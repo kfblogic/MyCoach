@@ -1,5 +1,5 @@
 import React from "react";
-import { View, TouchableOpacity, Text, StyleSheet } from "react-native";
+import { View, TouchableOpacity, Text, StyleSheet, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { LogoMark } from "../../components/LogoMark";
@@ -12,13 +12,15 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
+import { LogoMarkSmall } from "../../components/LogoMarkSmall";
 
 export default function RoleSelect() {
   const router = useRouter();
   const c1 = useFadeSlide(0, 28, 420);
   const c2 = useFadeSlide(80, 28, 420);
   const foot = useFadeSlide(180, 10, 360);
-
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
@@ -27,11 +29,15 @@ export default function RoleSelect() {
       style={styles.container}
     >
       <View style={styles.innerContainer}>
+           <View style={styles.progressBar}>
+              <View style={styles.progressActive} />
+              <View style={styles.progressInactive} />
+            </View>
         <View style={styles.roleContainer}>
           <AnimatedContainer style={c1}>
             <TouchableOpacity
               onPress={() =>
-                router.push({ pathname: "/login", params: { role: "customer" } })
+                router.push({ pathname: "/signup", params: { role: "customer" } })
               }
               activeOpacity={0.85}
               style={styles.roleButton}
@@ -44,7 +50,7 @@ export default function RoleSelect() {
           <AnimatedContainer style={c2}>
             <TouchableOpacity
               onPress={() =>
-                router.push({ pathname: "/login", params: { role: "trainer" } })
+                router.push({ pathname: "/signup", params: { role: "trainer" } })
               }
               activeOpacity={0.85}
               style={styles.roleButton}
@@ -57,7 +63,7 @@ export default function RoleSelect() {
 
         <AnimatedContainer style={foot}>
           <View style={styles.footer}>
-            <LogoMark size={wp("15%")} />
+            <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
           </View>
         </AnimatedContainer>
       </View>
@@ -79,7 +85,27 @@ const styles = StyleSheet.create({
   roleContainer: {
     flexDirection: "row",
     justifyContent: "space-around",
-    marginTop: hp("10%"),
+    marginTop: hp("8%"),
+  },
+  progressBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: hp("4%"),
+    marginTop: hp("1%"),
+  },
+  progressActive: {
+    width: wp("35%"),
+    height: 3,
+    backgroundColor: "#ffffff",
+    borderRadius: 5,
+  },
+  progressInactive: {
+    width: wp("35%"),
+    height: 3,
+    backgroundColor: "#4C4C4C",
+    opacity: 0.6,
+    borderRadius: 5,
   },
   roleButton: {
     backgroundColor: "#7A6430",

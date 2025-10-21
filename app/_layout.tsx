@@ -29,6 +29,7 @@ export default function Layout() {
         <Stack.Screen name="welcome" />
         <Stack.Screen name="login/index" />
         <Stack.Screen name="login/role" />
+        <Stack.Screen name="signup/index" />
       </Stack>
     </View>
   );
