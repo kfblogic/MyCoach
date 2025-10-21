@@ -1,5 +1,5 @@
 import React from "react";
-import { Text, TouchableOpacity, ViewStyle } from "react-native";
+import { Text, TouchableOpacity, ViewStyle, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
 interface Props {
@@ -10,14 +10,37 @@ interface Props {
 
 export const GradientButton = ({ title, onPress, style }: Props) => {
   return (
-    <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={style}>
+    <TouchableOpacity
+      activeOpacity={0.9}
+      onPress={onPress}
+      style={[{ width: "100%", alignSelf: "center" }, style]} 
+    >
       <LinearGradient
-        colors={["#E7CA66", "#C79B44", "#BA8D3A"]}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={{ borderRadius: 999, paddingVertical: 14, alignItems: "center" }}
+        colors={["#E7CA66", "#C79B44", "#B8860B"] as const}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          borderRadius: 50,
+          paddingVertical: 14,
+          alignItems: "center",
+          justifyContent: "center",
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.25,
+          shadowRadius: 3.5,
+          elevation: 5,
+        }}
       >
-        <Text style={{ color: "#000", fontSize: 16, fontWeight: "600" }}>{title}</Text>
+        <Text
+          style={{
+            color: "#FFFFFF",
+            fontSize: 16,
+            fontWeight: Platform.OS === "ios" ? "700" : "600",
+            letterSpacing: 1,
+          }}
+        >
+          {title}
+        </Text>
       </LinearGradient>
     </TouchableOpacity>
   );
