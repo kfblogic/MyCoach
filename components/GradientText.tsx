@@ -30,7 +30,7 @@ export const GradientText = ({ children, style }: Props) => {
   }
 
   return (
-    <View className="">
+    <View>
       <MaskedView
         maskElement={
           <Text

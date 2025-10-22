@@ -61,14 +61,14 @@ const videos = [
     name: "Hendra K",
     role: "Fitness Trainer",
     image:
-      "https://images.unsplash.com/photo-1598970434795-0c54fe7c0642?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80",
   },
   {
     id: "2",
     name: "Liana",
     role: "Fitness Trainer",
     image:
-      "https://images.unsplash.com/photo-1594737625785-cbdb0b7f97eb?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80",
   },
 ];
 
