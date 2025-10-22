@@ -80,12 +80,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: wp("6%"),
     paddingBottom: hp("6%"),
-    paddingTop: hp("18%"),
+    paddingTop: hp("11%"),
   },
   roleContainer: {
     flexDirection: "row",
     justifyContent: "space-around",
-    marginTop: hp("8%"),
+    marginTop: hp("1%"),
   },
   progressBar: {
     flexDirection: "row",

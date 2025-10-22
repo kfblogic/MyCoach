@@ -124,7 +124,6 @@ const styles = StyleSheet.create({
     width: wp("35%"),
     height: 3,
     backgroundColor: "#ffffff",
-    opacity: 0.6,
     borderRadius: 5,
   },
   title: {
