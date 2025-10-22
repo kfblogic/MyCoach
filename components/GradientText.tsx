@@ -9,7 +9,6 @@ interface Props {
 }
 
 export const GradientText = ({ children, style }: Props) => {
-
   const gradientColors = ["#E7CA66", "#C79B44", "#BA8D3A"];
 
   if (Platform.OS === "web") {
@@ -23,13 +22,15 @@ export const GradientText = ({ children, style }: Props) => {
             WebkitTextFillColor: "transparent",
           },
         ]}
+        className=""
       >
         {children}
       </Text>
     );
   }
+
   return (
-    <View>
+    <View className="">
       <MaskedView
         maskElement={
           <Text
@@ -40,6 +41,7 @@ export const GradientText = ({ children, style }: Props) => {
                 color: "black",
               },
             ]}
+            className="bg-transparent text-black"
           >
             {children}
           </Text>
@@ -49,6 +51,7 @@ export const GradientText = ({ children, style }: Props) => {
           colors={["#E7CA66", "#C79B44", "#BA8D3A"]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
+          className=""
         >
           <Text
             style={[
@@ -57,6 +60,7 @@ export const GradientText = ({ children, style }: Props) => {
                 opacity: 0,
               },
             ]}
+            className="opacity-0"
           >
             {children}
           </Text>

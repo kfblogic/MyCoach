@@ -13,17 +13,14 @@ export const GradientButton = ({ title, onPress, style }: Props) => {
     <TouchableOpacity
       activeOpacity={0.9}
       onPress={onPress}
-      style={[{ width: "100%", alignSelf: "center" }, style]} 
+      style={[{ width: "100%", alignSelf: "center" }, style]}
     >
       <LinearGradient
         colors={["#E7CA66", "#C79B44", "#B8860B"] as const}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
+        className="rounded-full py-[14px] items-center justify-center shadow-black"
         style={{
-          borderRadius: 50,
-          paddingVertical: 14,
-          alignItems: "center",
-          justifyContent: "center",
           shadowColor: "#000",
           shadowOffset: { width: 0, height: 2 },
           shadowOpacity: 0.25,
@@ -32,11 +29,10 @@ export const GradientButton = ({ title, onPress, style }: Props) => {
         }}
       >
         <Text
+          className="text-white tracking-[1px]"
           style={{
-            color: "#FFFFFF",
             fontSize: 16,
             fontWeight: Platform.OS === "ios" ? "700" : "600",
-            letterSpacing: 1,
           }}
         >
           {title}

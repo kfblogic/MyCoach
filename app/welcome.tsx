@@ -1,5 +1,5 @@
 import React from "react";
-import { View, TouchableOpacity, StyleSheet } from "react-native";
+import { View, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { LogoMark } from "../components/LogoMark";
@@ -23,30 +23,47 @@ export default function Welcome() {
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      style={styles.container}
+      className="flex-1"
     >
-      <View style={styles.innerContainer}>
-
-        <AnimatedContainer style={[head, { position: "absolute", top: hp("28%") }]}>
-          <View style={styles.logoWrapper}>
+      <View className="flex-1 justify-end items-center px-[10vw] pb-[25vh]">
+        {/* Logo */}
+        <AnimatedContainer
+          style={[
+            head,
+            { position: "absolute", top: hp("28%") },
+          ]}
+        >
+          <View className="items-center justify-center">
             <LogoMark size={wp("30%")} />
           </View>
         </AnimatedContainer>
 
-        <AnimatedContainer style={[btn, styles.buttonWrapper]}>
+        {/* Tombol LOGIN */}
+        <AnimatedContainer
+          style={[btn, { width: wp("70%"), marginBottom: hp("-2%") }]}
+          className="w-[70vw] mb-[5vh]"
+        >
           <GradientButton
             title="LOGIN"
             onPress={() => router.push("/login?mode=signup")}
           />
         </AnimatedContainer>
 
+        {/* Link CREATE ACCOUNT */}
         <AnimatedContainer style={link}>
           <TouchableOpacity
             onPress={() => router.push("/login/role")}
             activeOpacity={0.7}
-            style={styles.footerContainer}
+            className="mt-[-1vh] items-center"
           >
-            <GradientText style={styles.footerText}>
+            <GradientText
+              style={{
+                fontSize: RFValue(12, 680),
+                fontWeight: "600",
+                letterSpacing: 1,
+                textTransform: "uppercase",
+              }}
+            >
               CREATE ACCOUNT
             </GradientText>
           </TouchableOpacity>
@@ -55,34 +72,3 @@ export default function Welcome() {
     </LinearGradient>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  innerContainer: {
-    flex: 1,
-    justifyContent: "flex-end",
-    alignItems: "center",
-    paddingHorizontal: wp("10%"),
-    paddingBottom: hp("25%"),
-  },
-  logoWrapper: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonWrapper: {
-    width: wp("70%"),
-    marginBottom: hp("5%"),
-  },
-  footerContainer: {
-    marginTop: hp("-1%"),
-    alignItems: "center",
-  },
-  footerText: {
-    fontSize: RFValue(12, 680),
-    fontWeight: "600",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-});

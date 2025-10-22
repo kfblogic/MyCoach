@@ -1,18 +1,15 @@
 import React from "react";
-import { View, TouchableOpacity, Text, StyleSheet, useWindowDimensions } from "react-native";
+import { View, TouchableOpacity, Text, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { LogoMark } from "../../components/LogoMark";
+import { LogoMarkSmall } from "../../components/LogoMarkSmall";
 import { AnimatedContainer, useFadeSlide } from "../../components/Ani";
 import { UserIcon, UserGroupIcon } from "react-native-heroicons/solid";
-
-// Responsiveness helper
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
-import { LogoMarkSmall } from "../../components/LogoMarkSmall";
 
 export default function RoleSelect() {
   const router = useRouter();
@@ -21,48 +18,118 @@ export default function RoleSelect() {
   const foot = useFadeSlide(180, 10, 360);
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
+
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      style={styles.container}
+      className="flex-1"
     >
-      <View style={styles.innerContainer}>
-           <View style={styles.progressBar}>
-              <View style={styles.progressActive} />
-              <View style={styles.progressInactive} />
-            </View>
-        <View style={styles.roleContainer}>
+      <View
+        className="flex-1 justify-between"
+        style={{
+          paddingHorizontal: wp("6%"),
+          paddingBottom: hp("6%"),
+          paddingTop: hp("11%"),
+        }}
+      >
+        {/* Progress Bar */}
+        <View
+          className="flex-row items-center justify-center"
+          style={{
+            marginBottom: hp("4%"),
+            marginTop: hp("1%"),
+          }}
+        >
+          <View
+            className="rounded-full bg-white"
+            style={{ width: wp("35%"), height: 3 }}
+          />
+          <View
+            className="rounded-full bg-[#4C4C4C] opacity-60"
+            style={{ width: wp("35%"), height: 3 }}
+          />
+        </View>
+
+        {/* Role Options */}
+        <View
+          className="flex-row justify-around"
+          style={{ marginTop: hp("1%") }}
+        >
+          {/* Customer */}
           <AnimatedContainer style={c1}>
             <TouchableOpacity
               onPress={() =>
                 router.push({ pathname: "/signup", params: { role: "customer" } })
               }
               activeOpacity={0.85}
-              style={styles.roleButton}
+              className="justify-center items-center"
+              style={{
+                backgroundColor: "#7A6430",
+                width: wp("35%"),
+                height: wp("35%"),
+                borderRadius: wp("5%"),
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: 0.4,
+                shadowRadius: 6,
+                elevation: 5,
+              }}
             >
               <UserIcon size={RFValue(46)} color="#C79B44" />
-              <Text style={styles.roleText}>Customer</Text>
+              <Text
+                className="text-white text-center font-medium"
+                style={{
+                  fontSize: RFValue(13),
+                  marginTop: hp("1%"),
+                }}
+              >
+                Customer
+              </Text>
             </TouchableOpacity>
           </AnimatedContainer>
 
+          {/* Trainer */}
           <AnimatedContainer style={c2}>
             <TouchableOpacity
               onPress={() =>
                 router.push({ pathname: "/signup", params: { role: "trainer" } })
               }
               activeOpacity={0.85}
-              style={styles.roleButton}
+              className="justify-center items-center"
+              style={{
+                backgroundColor: "#7A6430",
+                width: wp("35%"),
+                height: wp("35%"),
+                borderRadius: wp("5%"),
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: 0.4,
+                shadowRadius: 6,
+                elevation: 5,
+              }}
             >
               <UserGroupIcon size={RFValue(46)} color="#C79B44" />
-              <Text style={styles.roleText}>Personal Trainer</Text>
+              <Text
+                className="text-white text-center font-medium"
+                style={{
+                  fontSize: RFValue(13),
+                  marginTop: hp("1%"),
+                }}
+              >
+                Personal Trainer
+              </Text>
             </TouchableOpacity>
           </AnimatedContainer>
         </View>
 
+        {/* Footer */}
         <AnimatedContainer style={foot}>
-          <View style={styles.footer}>
+          <View
+            className="items-center"
+            style={{ marginBottom: hp("-1%") }}
+          >
             <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
           </View>
         </AnimatedContainer>
@@ -70,65 +137,3 @@ export default function RoleSelect() {
     </LinearGradient>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  innerContainer: {
-    flex: 1,
-    justifyContent: "space-between",
-    paddingHorizontal: wp("6%"),
-    paddingBottom: hp("6%"),
-    paddingTop: hp("11%"),
-  },
-  roleContainer: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    marginTop: hp("1%"),
-  },
-  progressBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: hp("4%"),
-    marginTop: hp("1%"),
-  },
-  progressActive: {
-    width: wp("35%"),
-    height: 3,
-    backgroundColor: "#ffffff",
-    borderRadius: 5,
-  },
-  progressInactive: {
-    width: wp("35%"),
-    height: 3,
-    backgroundColor: "#4C4C4C",
-    opacity: 0.6,
-    borderRadius: 5,
-  },
-  roleButton: {
-    backgroundColor: "#7A6430",
-    width: wp("35%"),
-    height: wp("35%"),
-    borderRadius: wp("5%"),
-    justifyContent: "center",
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-    elevation: 5,
-  },
-  roleText: {
-    color: "#FFFFFF",
-    fontSize: RFValue(13),
-    fontWeight: "500",
-    marginTop: hp("1%"),
-    textAlign: "center",
-  },
-  footer: {
-    alignItems: "center",
-    marginBottom: hp("-1%"),
-  },
-});

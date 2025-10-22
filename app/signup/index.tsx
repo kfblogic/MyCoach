@@ -4,18 +4,16 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
   ScrollView,
   useWindowDimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { LogoMark } from "../../components/LogoMark";
+import { LogoMarkSmall } from "../../components/LogoMarkSmall";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
-import { LogoMarkSmall } from "../../components/LogoMarkSmall";
 
 export default function SignUpCustomer() {
   const { width } = useWindowDimensions();
@@ -26,7 +24,7 @@ export default function SignUpCustomer() {
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      style={styles.container}
+      className="flex-1"
     >
       <ScrollView
         contentContainerStyle={{
@@ -36,40 +34,77 @@ export default function SignUpCustomer() {
         }}
         showsVerticalScrollIndicator={false}
       >
-
-
-   
-        <View style={styles.progressBar}>
-          <View style={styles.progressActive} />
-          <View style={styles.progressInactive} />
+        {/* Progress Bar */}
+        <View className="flex-row items-center justify-center mb-[6%] mt-[1%]">
+          <View
+            style={{
+              width: wp("35%"),
+              height: 3,
+              backgroundColor: "#4C4C4C",
+              borderRadius: 5,
+            }}
+          />
+          <View
+            style={{
+              width: wp("35%"),
+              height: 3,
+              backgroundColor: "#ffffff",
+              borderRadius: 5,
+            }}
+          />
         </View>
 
-  
-        <Text style={styles.title}>Sign Up Customer</Text>
+        {/* Title */}
+        <Text
+          style={{ fontSize: RFValue(20) }}
+          className="text-center text-[#C79B44] font-bold mb-[3%] mt-[10%]"
+        >
+          Sign Up Customer
+        </Text>
 
-  
-        <View style={styles.formContainer}>
+        {/* Form */}
+        <View style={{ paddingHorizontal: wp("10%") }}>
           <TextInput
             placeholder="Enter your full name"
             placeholderTextColor="#d3c49c"
-            style={styles.input}
+            style={{
+              fontSize: RFValue(14),
+              paddingVertical: hp("2%"),
+              paddingHorizontal: wp("4%"),
+            }}
+            className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9] mb-[2%]"
           />
           <TextInput
             placeholder="Email"
             placeholderTextColor="#d3c49c"
-            style={styles.input}
+            style={{
+              fontSize: RFValue(14),
+              paddingVertical: hp("2%"),
+              paddingHorizontal: wp("4%"),
+            }}
+            className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9] mb-[2%]"
           />
           <TextInput
             placeholder="Password"
             placeholderTextColor="#d3c49c"
             secureTextEntry
-            style={styles.input}
+            style={{
+              fontSize: RFValue(14),
+              paddingVertical: hp("2%"),
+              paddingHorizontal: wp("4%"),
+            }}
+            className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9] mb-[2%]"
           />
           <TextInput
             placeholder="Nomor Telepon"
             placeholderTextColor="#d3c49c"
             keyboardType="phone-pad"
-            style={styles.input}
+            style={{
+              fontSize: RFValue(14),
+              paddingVertical: hp("2%"),
+              paddingHorizontal: wp("4%"),
+            }}
+            className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9] mb-[2%]"
           />
         </View>
 
@@ -79,98 +114,45 @@ export default function SignUpCustomer() {
             colors={["#E7CA66", "#C79B44", "#B8860B"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={styles.button}
+            style={{
+              width: wp("80%"),
+              alignSelf: "center",
+              paddingVertical: hp("2%"),
+              borderRadius: 30,
+              marginTop: hp("5%"),
+            }}
+            className="items-center"
           >
-            <Text style={styles.buttonText}>SIGN UP</Text>
+            <Text
+              style={{ fontSize: RFValue(14) }}
+              className="text-white font-bold"
+            >
+              SIGN UP
+            </Text>
           </LinearGradient>
         </TouchableOpacity>
 
         {/* FOOTER */}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Have an account? <Text style={styles.loginLink}>Log in</Text>
+        <View className="items-center mt-[3%]">
+          <Text
+            style={{ fontSize: RFValue(12) }}
+            className="text-[#C79B44]"
+          >
+            Have an account?{" "}
+            <Text className="text-[#E5C880] underline font-semibold">
+              Log in
+            </Text>
           </Text>
         </View>
       </ScrollView>
-      <View style={styles.logoContainer}>
-          <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
-        </View>
+
+      {/* LOGO */}
+      <View
+        style={{ marginBottom: hp("-1%") }}
+        className="items-center"
+      >
+        <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
+      </View>
     </LinearGradient>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  logoContainer: {
-    alignItems: "center",
-    marginBottom: hp("-1%"),
-  },
-  progressBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: hp("4%"),
-    marginTop: hp("1%"),
-  },
-  progressActive: {
-    width: wp("35%"),
-    height: 3,
-    backgroundColor: "#4C4C4C",
-    borderRadius: 5,
-  },
-  progressInactive: {
-    width: wp("35%"),
-    height: 3,
-    backgroundColor: "#ffffff",
-    borderRadius: 5,
-  },
-  title: {
-    textAlign: "center",
-    color: "#C79B44",
-    fontSize: RFValue(20),
-    fontWeight: "700",
-    marginBottom: hp("3%"),
-  },
-  formContainer: {
-    paddingHorizontal: wp("10%"),
-  },
-  input: {
-    backgroundColor: "#1C1B1B",
-    borderWidth: 1,
-    borderColor: "#C79B44",
-    borderRadius: 12,
-    paddingVertical: hp("2%"),
-    paddingHorizontal: wp("4%"),
-    color: "#F3E8C9",
-    fontSize: RFValue(14),
-    marginBottom: hp("2%"),
-  },
-  button: {
-    width: wp("80%"),
-    alignSelf: "center",
-    paddingVertical: hp("2%"),
-    borderRadius: 30,
-    alignItems: "center",
-    marginTop: hp("5%"),
-  },
-  buttonText: {
-    color: "#fff",
-    fontWeight: "700",
-    fontSize: RFValue(14),
-  },
-  footer: {
-    alignItems: "center",
-    marginTop: hp("3%"),
-  },
-  footerText: {
-    color: "#C79B44",
-    fontSize: RFValue(12),
-  },
-  loginLink: {
-    color: "#E5C880",
-    textDecorationLine: "underline",
-    fontWeight: "600",
-  },
-});

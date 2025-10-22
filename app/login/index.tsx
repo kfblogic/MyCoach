@@ -3,13 +3,12 @@ import {
   View,
   Text,
   TextInput,
-  StyleSheet,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { LogoMark } from "../../components/LogoMark";
 import { AnimatedContainer, useFadeSlide } from "../../components/Ani";
@@ -21,7 +20,7 @@ import {
 import { RFValue } from "react-native-responsive-fontsize";
 
 export default function Login() {
-  const { role } = useLocalSearchParams<{ role?: string }>();
+  const { role } = useLocalSearchParams();
   const h = useFadeSlide(0, 10, 380);
   const f1 = useFadeSlide(80, 16, 420);
   const f2 = useFadeSlide(140, 18, 420);
@@ -32,69 +31,132 @@ export default function Login() {
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      style={styles.container}
+      className="flex-1"
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{ flex: 1 }}
+        className="flex-1"
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContainer}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.innerContainer}>
-
+          <View
+            className="justify-center items-center"
+            style={{
+              paddingHorizontal: wp("7%"),
+              paddingVertical: hp("5%"),
+            }}
+          >
+            {/* Logo */}
             <AnimatedContainer style={h}>
-              <View style={styles.logoContainer}>
+              <View
+                className="items-center"
+                style={{ marginBottom: hp("6%") }}
+              >
                 <LogoMark size={wp("25%")} />
               </View>
             </AnimatedContainer>
 
-
+            {/* Email Input */}
             <AnimatedContainer style={f1}>
               <TextInput
                 placeholder="Enter your email"
                 placeholderTextColor="#d3c49c"
-                style={styles.input}
+                className="w-full text-[#F3E8C9]"
+                style={{
+                  backgroundColor: "#7A6430",
+                  borderRadius: wp("3%"),
+                  paddingHorizontal: wp("4%"),
+                  paddingVertical: hp("1.8%"),
+                  fontSize: RFValue(15),
+                  marginBottom: hp("2%"),
+                  width: wp("85%"),
+                }}
               />
             </AnimatedContainer>
 
+            {/* Password Input */}
             <AnimatedContainer style={f2}>
               <TextInput
                 placeholder="Enter your password"
                 placeholderTextColor="#d3c49c"
                 secureTextEntry
-                style={styles.input}
+                className="text-[#F3E8C9]"
+                style={{
+                  backgroundColor: "#7A6430",
+                  borderRadius: wp("3%"),
+                  paddingHorizontal: wp("4%"),
+                  paddingVertical: hp("1.8%"),
+                  fontSize: RFValue(15),
+                  marginBottom: hp("2%"),
+                  width: wp("85%"),
+                }}
               />
               <TouchableOpacity>
-                <Text style={styles.forgotText}>Forgot Password?</Text>
+                <Text
+                  className="text-right text-[#C79B44]"
+                  style={{
+                    fontSize: RFValue(12),
+                    width: wp("85%"),
+                  }}
+                >
+                  Forgot Password?
+                </Text>
               </TouchableOpacity>
             </AnimatedContainer>
 
+            {/* Button + Fingerprint */}
             <AnimatedContainer style={btn}>
-              <View style={styles.buttonRow}>
-                <TouchableOpacity activeOpacity={0.9}>
+              <View
+                className="flex-row items-center justify-center"
+                style={{
+                  marginTop: hp("3%"),
+                  gap: wp("2%"),
+                }}
+              >
+                <TouchableOpacity activeOpacity={0.9}  onPress={() => router.push("/customer/HomeScreen")}>
                   <LinearGradient
                     colors={["#E7CA66", "#C79B44", "#B8860B"]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
-                    style={styles.loginButton}
+                    className="items-center"
+                    style={{
+                      width: wp("55%"),
+                      paddingVertical: hp("1.8%"),
+                      borderRadius: wp("8%"),
+                    }}
                   >
-                    <Text style={styles.loginText}>LOGIN</Text>
+                    <Text
+                      className="text-white font-semibold"
+                      style={{ fontSize: RFValue(15) }}
+                    >
+                      LOGIN
+                    </Text>
                   </LinearGradient>
                 </TouchableOpacity>
+
                 <FingerPrintIcon
                   color="#C79B44"
                   size={RFValue(36)}
-                  style={styles.fingerLogo}
+                  style={{ marginTop: hp("0.5%") }}
                 />
               </View>
             </AnimatedContainer>
 
-            <View style={styles.footer}>
-              <Text style={styles.footerText}>
+            {/* Footer */}
+            <View
+              className="items-center"
+              style={{ marginTop: hp("5%") }}
+            >
+              <Text
+                className="text-[#C79B44] text-center"
+                style={{ fontSize: RFValue(12) }}
+              >
                 Don’t have an account?{" "}
-                <Text style={styles.registerText}>Register here</Text>
+                <Text className="text-[#E5C880] font-semibold">
+                  Register here
+                </Text>
               </Text>
             </View>
           </View>
@@ -103,73 +165,3 @@ export default function Login() {
     </LinearGradient>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollContainer: {
-    flexGrow: 1,
-    justifyContent: "center",
-  },
-  innerContainer: {
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: wp("7%"),
-    paddingVertical: hp("5%"),
-  },
-  logoContainer: {
-    alignItems: "center",
-    marginBottom: hp("6%"),
-  },
-  input: {
-    backgroundColor: "#7A6430",
-    borderRadius: wp("3%"),
-    paddingHorizontal: wp("4%"),
-    paddingVertical: hp("1.8%"),
-    color: "#F3E8C9",
-    fontSize: RFValue(15),
-    marginBottom: hp("2%"),
-    width: wp("85%"),
-  },
-  forgotText: {
-    color: "#C79B44",
-    textAlign: "right",
-    fontSize: RFValue(12),
-    width: wp("85%"),
-  },
-  buttonRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: hp("3%"),
-    gap: wp("2%"),
-  },
-  loginButton: {
-    width: wp("55%"),
-    paddingVertical: hp("1.8%"),
-    borderRadius: wp("8%"),
-    alignItems: "center",
-  },
-  fingerLogo: {
-    marginTop: hp("0.5%"),
-  },
-  loginText: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: RFValue(15),
-  },
-  footer: {
-    alignItems: "center",
-    marginTop: hp("5%"),
-  },
-  footerText: {
-    color: "#C79B44",
-    fontSize: RFValue(12),
-    textAlign: "center",
-  },
-  registerText: {
-    color: "#E5C880",
-    fontWeight: "600",
-  },
-});
