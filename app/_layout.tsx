@@ -1,3 +1,5 @@
+import "./global.css";
+
 import React from "react";
 import { Stack } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
