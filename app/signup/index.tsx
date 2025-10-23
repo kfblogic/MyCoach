@@ -71,13 +71,13 @@ export default function SignUpCustomer() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Progress Bar */}
-          <View className="flex-row items-center justify-center mb-6 mt-2">
+          <View className="flex-row items-center justify-center mb-6 mt-8">
             <View style={{ width: wp("35%"), height: 3, backgroundColor: "#4C4C4C", borderRadius: 5 }} />
             <View style={{ width: wp("35%"), height: 3, backgroundColor: "#ffffff", borderRadius: 5, marginLeft: 8 }} />
           </View>
 
           {/* Title */}
-          <Text className="text-center text-[#C79B44] font-bold mb-3" style={{ fontSize: RFValue(20) }}>
+          <Text className="text-center text-[#C79B44] font-bold mb-8 mt-20" style={{ fontSize: RFValue(20) }}>
             Sign Up Customer
           </Text>
 
@@ -160,7 +160,7 @@ export default function SignUpCustomer() {
           </View>
 
           {/* LOGO */}
-          <View className="items-center mb-2">
+          <View className="items-center mb-1 mt-24">
             <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
           </View>
         </ScrollView>

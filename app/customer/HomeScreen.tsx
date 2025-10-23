@@ -15,15 +15,16 @@ import { Navbar } from "../../components/Navbar";
 import { LogoMarkSmall } from "../../components/LogoMarkSmall";
 import { ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { router } from "expo-router";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const isTablet = SCREEN_WIDTH >= 768;
 
 const categories = [
-  { id: "1", name: "Gym",   image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
-  { id: "2", name: "Yoga",  image: "https://images.unsplash.com/photo-1605296867304-46d5465a13f1?auto=format&fit=crop&w=600&q=80" },
-  { id: "3", name: "Cardio",image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
-  { id: "4", name: "Etc",   image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
+  { id: "1", name: "Gym", image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
+  { id: "2", name: "Yoga", image: "https://images.unsplash.com/photo-1605296867304-46d5465a13f1?auto=format&fit=crop&w=600&q=80" },
+  { id: "3", name: "Cardio", image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
+  { id: "4", name: "Etc", image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
 ];
 
 const trainers = [
@@ -37,8 +38,8 @@ const trainers = [
 
 const videos = [
   { id: "1", name: "Hendra K", role: "Fitness Trainer", image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
-  { id: "2", name: "Liana",    role: "Fitness Trainer", image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
-  { id: "3", name: "Kevin",    role: "Cardio Coach",     image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
+  { id: "2", name: "Liana", role: "Fitness Trainer", image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
+  { id: "3", name: "Kevin", role: "Cardio Coach", image: "https://images.unsplash.com/photo-1558611848-73f7eb4001a1?auto=format&fit=crop&w=600&q=80" },
 ];
 
 export default function HomeScreen() {
@@ -67,10 +68,16 @@ export default function HomeScreen() {
       {/* safe area TOP supaya header pas di bawah notch */}
       <SafeAreaView edges={["top"]} className="flex-1">
         {/* HEADER */}
-        <View className="px-4 pt-1 pb-2 flex-row items-center justify-between">
-          <LogoMarkSmall size={isTablet ? 60 : 40} />
-          <TouchableOpacity activeOpacity={0.7} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <ChatBubbleOvalLeftEllipsisIcon color="white" size={28} />
+        <View className="mx-[-20] px-[-6] mr-8 pt-1 pb-1 flex-row items-center justify-between">
+          <View className="pr-12">
+            <LogoMarkSmall size={isTablet ? 20 : 10} />
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            className="relative bg-[#2B2518]/80 p-2 rounded-full border border-[#D6B24E]/30"
+          >
+            <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
+            <View className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
           </TouchableOpacity>
         </View>
 
@@ -141,19 +148,26 @@ export default function HomeScreen() {
                       </View>
 
                       {/* Chip Gradient */}
-                      <LinearGradient
-                        colors={["#F8D64E", "#C79A27"]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={{
-                          paddingHorizontal: 16,
-                          paddingVertical: 4,
-                          marginTop: 8,
-                          borderRadius: 9999,
-                        }}
+                      <TouchableOpacity
+                        onPress={() => router.push({
+                          pathname: "/customer/ListCoach",
+                          params: { category: cat.name } // 🔥 kirim nama kategori ke ListCoach
+                        })}
                       >
-                        <Text className="text-black font-semibold text-sm">{cat.name}</Text>
-                      </LinearGradient>
+                        <LinearGradient
+                          colors={["#F8D64E", "#C79A27"]}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={{
+                            paddingHorizontal: 16,
+                            paddingVertical: 4,
+                            marginTop: 8,
+                            borderRadius: 9999,
+                          }}
+                        >
+                          <Text className="text-black font-semibold text-sm">{cat.name}</Text>
+                        </LinearGradient>
+                      </TouchableOpacity>
                     </View>
                   </TouchableOpacity>
                 );
@@ -213,7 +227,7 @@ export default function HomeScreen() {
 
         {/* Bottom Navbar — pinned absolut di bawah */}
         <View
-          style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
+          style={{ position: "absolute", left: 0, right: 0, bottom: 12 }}
           onLayout={(e) => setNavHeight(e.nativeEvent.layout.height)}
         >
           <Navbar />
