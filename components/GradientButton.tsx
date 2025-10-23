@@ -19,8 +19,11 @@ export const GradientButton = ({ title, onPress, style }: Props) => {
         colors={["#E7CA66", "#C79B44", "#B8860B"] as const}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        className="rounded-full py-[14px] items-center justify-center shadow-black"
         style={{
+          borderRadius: 9999,
+          paddingVertical: 14,
+          alignItems: "center",
+          justifyContent: "center",
           shadowColor: "#000",
           shadowOffset: { width: 0, height: 2 },
           shadowOpacity: 0.25,
@@ -29,8 +32,9 @@ export const GradientButton = ({ title, onPress, style }: Props) => {
         }}
       >
         <Text
-          className="text-white tracking-[1px]"
+          className="text-white"
           style={{
+            letterSpacing: 1,
             fontSize: 16,
             fontWeight: Platform.OS === "ios" ? "700" : "600",
           }}

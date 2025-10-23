@@ -24,7 +24,7 @@ export default function RoleSelect() {
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      className="flex-1"
+      style={{ flex: 1 }}
     >
       <View
         className="flex-1 justify-between"

@@ -31,11 +31,11 @@ export default function Login() {
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      className="flex-1"
+      style={{flex: 1}}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1"
+        style={{flex: 1}}
       >
         <ScrollView
           contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
@@ -120,11 +120,17 @@ export default function Login() {
                     colors={["#E7CA66", "#C79B44", "#B8860B"]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
-                    className="items-center"
                     style={{
+                      alignItems: "center",
                       width: wp("55%"),
                       paddingVertical: hp("1.8%"),
                       borderRadius: wp("8%"),
+                      // efek bayangan (biar tetap punya depth di iOS/Android)
+                      shadowColor: "#000",
+                      shadowOffset: { width: 0, height: 2 },
+                      shadowOpacity: 0.25,
+                      shadowRadius: 3.5,
+                      elevation: 5,
                     }}
                   >
                     <Text

@@ -22,7 +22,6 @@ export const GradientText = ({ children, style }: Props) => {
             WebkitTextFillColor: "transparent",
           },
         ]}
-        className=""
       >
         {children}
       </Text>
@@ -51,7 +50,6 @@ export const GradientText = ({ children, style }: Props) => {
           colors={["#E7CA66", "#C79B44", "#BA8D3A"]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
-          className=""
         >
           <Text
             style={[

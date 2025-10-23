@@ -14,7 +14,16 @@ export const Navbar = () => {
       colors={["#F8D64E", "#C79A27"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      className="mx-4 mb-2 rounded-full shadow-2xl"
+      style={{
+        marginHorizontal: 16,   
+        marginBottom: 8,        
+        borderRadius: 9999,     
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 6,
+        elevation: 8,
+      }}
     >
       <View className="flex-row justify-around items-center py-4">
         <TouchableOpacity activeOpacity={0.8}>
