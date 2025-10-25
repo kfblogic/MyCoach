@@ -45,7 +45,7 @@ export const LogoMark = ({ size = 80 }) => {
           style={{
             fontFamily: "Moul_400Regular",
             fontSize: RFValue(isTablet ? 34 : 28),
-            lineHeight: RFValue(isTablet ? 44 : 36),
+            lineHeight: RFValue(isTablet ? 44 : 40),
           }}
         >
           MyCoach

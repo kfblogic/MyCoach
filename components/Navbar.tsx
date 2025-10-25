@@ -7,6 +7,7 @@ import {
   UserIcon,
 } from "react-native-heroicons/outline";
 import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
 
 export const Navbar = () => {
   return (
@@ -35,7 +36,7 @@ export const Navbar = () => {
         <TouchableOpacity activeOpacity={0.8}>
           <ClipboardDocumentListIcon size={28} color="white" />
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.8}>
+        <TouchableOpacity activeOpacity={0.8} onPress={() => router.push("/customer/profile/")}>
           <UserIcon size={28} color="white" />
         </TouchableOpacity>
       </View>

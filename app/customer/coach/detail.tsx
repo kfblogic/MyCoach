@@ -15,7 +15,8 @@ import {
     ArrowLeftIcon,
     ChatBubbleOvalLeftEllipsisIcon,
 } from "react-native-heroicons/outline";
-import { Navbar } from "../../components/Navbar";
+import { Navbar } from "../../../components/Navbar";
+import { router } from "expo-router";
 
 const { width } = Dimensions.get("window");
 
@@ -29,6 +30,7 @@ export default function CoachDetail() {
                 <TouchableOpacity
                     activeOpacity={0.8}
                     className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
+                    onPress={() => router.push("/customer/coach")}
                 >
                     <ArrowLeftIcon size={22} color="#D6B24E" />
                 </TouchableOpacity>

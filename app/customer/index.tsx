@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react"
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { LogoMarkSmall } from "../../components/LogoMarkSmall";
 import { ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { supabase } from "../../lib/supabase";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const isTablet = SCREEN_WIDTH >= 768;
@@ -150,7 +151,7 @@ export default function HomeScreen() {
                       {/* Chip Gradient */}
                       <TouchableOpacity
                         onPress={() => router.push({
-                          pathname: "/customer/ListCoach",
+                          pathname: "/customer/coach",
                           params: { category: cat.name } // 🔥 kirim nama kategori ke ListCoach
                         })}
                       >

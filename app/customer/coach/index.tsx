@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { View, Text, Image, ScrollView, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { StarIcon } from "react-native-heroicons/solid";
-import { Navbar } from "../../components/Navbar";
+import { ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, StarIcon } from "react-native-heroicons/solid";
+import { Navbar } from "../../../components/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 export default function ListCoach() {
     const { category } = useLocalSearchParams();
@@ -91,7 +91,24 @@ export default function ListCoach() {
             end={{ x: 1, y: 1 }}
             style={{ flex: 1 }} // LinearGradient non-host → style
         >
-            <View className="flex-1 px-4 pt-24">
+            <View className="flex-1 px-4 pt-32">
+                <View className="absolute top-0 left-0 right-0 flex-row justify-between items-center px-6 pt-16 z-10">
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
+                        onPress={() => router.push("/customer")}
+                    >
+                        <ArrowLeftIcon size={22} color="#D6B24E" />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        className="relative bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
+                    >
+                        <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
+                        <View className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
+                    </TouchableOpacity>
+                </View>
                 <Text className="text-white text-xl font-semibold mb-5 tracking-wide">
                     {category ? `Coach ${category}` : "All Coaches"}
                 </Text>
@@ -126,7 +143,7 @@ export default function ListCoach() {
                             >
                                 <TouchableOpacity
                                     activeOpacity={0.85}
-                                    onPress={() => router.push("/customer/DetailCoach")}
+                                    onPress={() => router.push("/customer/coach/detail")}
                                     className="rounded-3xl shadow-lg p-[1.5]"
                                     style={{
                                         shadowColor: "#C79A27",

@@ -13,7 +13,7 @@ export default function Layout() {
 
   return (
     <SafeAreaProvider>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: "#090909"}}>
         <LinearGradient
           colors={["#0a0a0a", "#000000"]}
           start={{ x: 0.5, y: 0 }}
@@ -29,14 +29,6 @@ export default function Layout() {
             gestureEnabled: true,
           }}
         >
-          <Stack.Screen name="index" />
-          <Stack.Screen name="welcome" />
-          <Stack.Screen name="login/index" />
-          <Stack.Screen name="login/role" />
-          <Stack.Screen name="signup/index" />
-          <Stack.Screen name="customer/HomeScreen" />
-          <Stack.Screen name="customer/ListCoach" />
-          {/* <Stack.Screen name="signup/index" /> */}
         </Stack>
       </View>
     </SafeAreaProvider>

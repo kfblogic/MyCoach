@@ -1,56 +1,118 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
   useWindowDimensions,
+  Platform
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { LogoMarkSmall } from "../../components/LogoMarkSmall";
+import { SafeAreaView } from "react-native-safe-area-context";
+import * as Linking from "expo-linking";
+import { useLocalSearchParams, router } from "expo-router";
+import { RFValue } from "react-native-responsive-fontsize";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
-import { RFValue } from "react-native-responsive-fontsize";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "../../lib/supabase";
+
+import { LogoMarkSmall } from "../../../components/LogoMarkSmall";
+import { supabase } from "../../../lib/supabase";
+
 
 export default function SignUpCustomer() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail]     = useState("");
-  const [password, setPassword] = useState("");
-  const [phone, setPhone]     = useState("");
-  const [loading, setLoading] = useState(false);
+  // role dari params ("/login/role?role=trainer" atau default customer)
+  const { role } = useLocalSearchParams<{ role?: string }>();
+  const effectiveRole = useMemo<"customer" | "trainer">(
+    () => (role === "trainer" ? "trainer" : "customer"),
+    [role]
+  );
+
+  const [fullName, setFullName]   = useState("");
+  const [email, setEmail]         = useState("");
+  const [password, setPassword]   = useState("");
+  const [phone, setPhone]         = useState("");
+  const [loading, setLoading]     = useState(false);
+
+  const [errorText, setErrorText]     = useState<string | null>(null);
+  const [successText, setSuccessText] = useState<string | null>(null);
+
+  const validate = () => {
+    if (!fullName.trim() || !email.trim() || !password || !phone.trim()) {
+      return "Semua field wajib diisi.";
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return "Format email tidak valid.";
+    }
+    if (password.length < 6) {
+      return "Password minimal 6 karakter.";
+    }
+    if (!/^[0-9+\-\s()]{6,}$/.test(phone.trim())) {
+      return "Nomor telepon tidak valid.";
+    }
+    return null;
+  };
 
   const handleSignUp = async () => {
-    if (!fullName || !email || !password || !phone) {
-      Alert.alert("Error", "Semua field wajib diisi!");
+    setErrorText(null);
+    setSuccessText(null);
+
+    const v = validate();
+    if (v) {
+      setErrorText(v);
       return;
     }
+
     try {
       setLoading(true);
-      const { data, error: signUpError } = await supabase.auth.signUp({ email, password });
-      if (signUpError) throw signUpError;
-      if (!data.user) throw new Error("Gagal membuat akun pengguna.");
 
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: data.user.id,
-        full_name: fullName,
-        phone: phone,
+      // penting: arahkan link verifikasi ke deep link app
+      const emailRedirectTo =
+        Platform.select({
+          // Saat native (iOS/Android) → gunakan deep link
+          ios: Linking.createURL("/callback"),
+          android: Linking.createURL("/callback"),
+          // Saat web dev → arahkan ke origin saat ini
+          web: window.location.origin + "/callback",
+        })!;
+
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo,
+          data: {
+            full_name: fullName.trim(),
+            phone: phone.trim(),
+            role: effectiveRole,
+          },
+        },
       });
-      if (profileError) throw profileError;
 
-      Alert.alert("Registrasi Berhasil!", "Silakan verifikasi email sebelum login.");
-      setFullName(""); setEmail(""); setPassword(""); setPhone("");
+      if (signUpError) throw signUpError;
+
+      setSuccessText(
+        "Registrasi berhasil. Silakan cek email dan klik link verifikasi untuk mengaktifkan akun."
+      );
+
+      // reset form
+      setFullName("");
+      setEmail("");
+      setPassword("");
+      setPhone("");
+
+      // arahkan ke login setelah beberapa detik
+      setTimeout(() => router.replace("/login"), 1400);
     } catch (err: any) {
-      Alert.alert("Error", err.message);
+      console.error("SignUp Error:", err);
+      // tampilkan pesan error inline
+      setErrorText(err?.message ?? "Terjadi kesalahan saat registrasi.");
     } finally {
       setLoading(false);
     }
@@ -61,7 +123,6 @@ export default function SignUpCustomer() {
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      // ⬇️ gunakan style, jangan className (LinearGradient bukan host)
       style={{ flex: 1 }}
     >
       <SafeAreaView className="flex-1">
@@ -76,10 +137,29 @@ export default function SignUpCustomer() {
             <View style={{ width: wp("35%"), height: 3, backgroundColor: "#ffffff", borderRadius: 5, marginLeft: 8 }} />
           </View>
 
-          {/* Title */}
-          <Text className="text-center text-[#C79B44] font-bold mb-8 mt-20" style={{ fontSize: RFValue(20) }}>
-            Sign Up Customer
-          </Text>
+          {/* Title + role chip */}
+          <View className="items-center mb-6">
+            <Text className="text-center text-[#C79B44] font-bold" style={{ fontSize: RFValue(20) }}>
+              Sign Up {effectiveRole === "trainer" ? "Trainer" : "Customer"}
+            </Text>
+            <View className="mt-2 px-3 py-1 rounded-full bg-[#2A2A2A]">
+              <Text className="text-[#E5C880] text-xs tracking-widest">
+                ROLE: {effectiveRole.toUpperCase()}
+              </Text>
+            </View>
+          </View>
+
+          {/* Error / Success */}
+          {errorText && (
+            <View className="px-6 mb-3">
+              <Text className="text-red-400">{errorText}</Text>
+            </View>
+          )}
+          {successText && (
+            <View className="px-6 mb-3">
+              <Text className="text-emerald-400">{successText}</Text>
+            </View>
+          )}
 
           {/* Form */}
           <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
@@ -90,15 +170,18 @@ export default function SignUpCustomer() {
               onChangeText={setFullName}
               className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
               style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
+              returnKeyType="next"
             />
             <TextInput
               placeholder="Email"
               placeholderTextColor="#d3c49c"
               keyboardType="email-address"
+              autoCapitalize="none"
               value={email}
               onChangeText={setEmail}
               className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
               style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
+              returnKeyType="next"
             />
             <TextInput
               placeholder="Password"
@@ -108,6 +191,7 @@ export default function SignUpCustomer() {
               onChangeText={setPassword}
               className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
               style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
+              returnKeyType="done"
             />
             <TextInput
               placeholder="Nomor Telepon"
@@ -139,6 +223,7 @@ export default function SignUpCustomer() {
                 shadowOpacity: 0.25,
                 shadowRadius: 3.5,
                 elevation: 5,
+                opacity: loading ? 0.7 : 1,
               }}
             >
               {loading ? (
@@ -155,12 +240,14 @@ export default function SignUpCustomer() {
           <View className="items-center mt-4 mb-3">
             <Text className="text-[#C79B44]" style={{ fontSize: RFValue(12) }}>
               Have an account?{" "}
-              <Text className="text-[#E5C880] underline font-semibold">Log in</Text>
+              <Text onPress={() => router.replace("/login")} className="text-[#E5C880] underline font-semibold">
+                Log in
+              </Text>
             </Text>
           </View>
 
           {/* LOGO */}
-          <View className="items-center mb-1 mt-24">
+          <View className="items-center mb-1 mt-40">
             <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
           </View>
         </ScrollView>
