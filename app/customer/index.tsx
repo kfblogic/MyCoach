@@ -11,12 +11,12 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import { Navbar } from "../../components/Navbar";
-import { LogoMarkSmall } from "../../components/LogoMarkSmall";
+import { Navbar } from "@ui/Navbar";
+import { LogoMarkSmall } from "@ui/LogoMarkSmall";
 import { ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { supabase } from "../../lib/supabase";
+// import { supabase } from "@lib/supabase";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const isTablet = SCREEN_WIDTH >= 768;

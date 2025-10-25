@@ -17,13 +17,15 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Digunakan untuk login cepat dengan Face ID."
+        "NSFaceIDUsageDescription": "Digunakan untuk login cepat dengan Face ID.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "splash": {
         "image": "./assets/logo.png",
         "resizeMode": "contain",
         "backgroundColor": "#090909"
-      }
+      },
+      "bundleIdentifier": "com.arkehil.mycoach"
     },
     "android": {
       "adaptiveIcon": {
@@ -35,7 +37,12 @@
         "image": "./assets/logo.png",
         "resizeMode": "contain",
         "backgroundColor": "#090909"
-      }
+      },
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ],
+      "package": "com.arkehil.mycoach"
     },
     "androidStatusBar": {
       "barStyle": "light-content",
@@ -54,7 +61,8 @@
           "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID."
         }
       ],
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "expo-secure-store"
     ],
     "extra": {
       "router": {},

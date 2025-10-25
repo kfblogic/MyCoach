@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Image, Text, useWindowDimensions } from "react-native";
-import { GradientText } from "./GradientText";
+import { GradientText } from "@ui/GradientText";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
@@ -23,7 +23,7 @@ export const LogoMarkSmall = ({ size = 80 }) => {
     >
       {/* Logo Image */}
       <Image
-        source={require("../assets/logo.png")}
+        source={require("@assets/logo.png")}
         className="tint-[#C79B44]"
         style={{
           width: imageSize,

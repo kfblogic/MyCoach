@@ -2,8 +2,8 @@ import React from "react";
 import { View, TouchableOpacity, Text, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { LogoMarkSmall } from "../../../components/LogoMarkSmall";
-import { AnimatedContainer, useFadeSlide } from "../../../components/Ani";
+import { LogoMarkSmall } from "@ui/LogoMarkSmall";
+import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { UserIcon, UserGroupIcon } from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
@@ -93,10 +93,9 @@ export default function RoleSelect() {
           {/* Trainer */}
           <AnimatedContainer style={c2}>
             <TouchableOpacity
-              onPress={() => router.push("/trainer")}
-              // onPress={() =>
-              //   router.push({ pathname: "/signup", params: { role: "trainer" } })
-              // }
+              onPress={() =>
+                router.push({ pathname: "/signup", params: { role: "trainer" } })
+              }
               activeOpacity={0.85}
               className="justify-center items-center"
               style={{

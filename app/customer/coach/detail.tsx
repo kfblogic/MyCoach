@@ -15,7 +15,7 @@ import {
     ArrowLeftIcon,
     ChatBubbleOvalLeftEllipsisIcon,
 } from "react-native-heroicons/outline";
-import { Navbar } from "../../../components/Navbar";
+import { Navbar } from "@ui/Navbar";
 import { router } from "expo-router";
 
 const { width } = Dimensions.get("window");
@@ -24,9 +24,14 @@ export default function CoachDetail() {
     const [navHeight, setNavHeight] = useState(0);
 
     return (
-        <View className="flex-1 bg-black">
+        <LinearGradient
+            colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ flex: 1 }} // LinearGradient non-host → style
+        >
             {/* HEADER */}
-            <View className="absolute top-0 left-0 right-0 flex-row justify-between items-center px-6 pt-12 z-10">
+            <View className="absolute top-5 left-0 right-0 flex-row justify-between items-center px-6 pt-12 z-10">
                 <TouchableOpacity
                     activeOpacity={0.8}
                     className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
@@ -50,7 +55,7 @@ export default function CoachDetail() {
                 contentContainerStyle={{
                     paddingBottom: navHeight + 32,
                     paddingHorizontal: 20,
-                    paddingTop: 100,
+                    paddingTop: 150,
                 }}
             >
                 {/* COACH IMAGE CARD */}
@@ -153,7 +158,8 @@ export default function CoachDetail() {
             >
                 <Navbar />
             </View>
-        </View>
+
+        </LinearGradient>
     );
 }
 const styles = StyleSheet.create({

@@ -1,6 +1,6 @@
 import React from "react";
 import { Stack } from "expo-router";
-import { Protected } from "../../lib/guards";
+import { Protected } from "@lib/guards";
 
 export const unstable_settings = {
   initialRouteName: "index",

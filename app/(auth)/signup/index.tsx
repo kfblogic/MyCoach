@@ -19,15 +19,14 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 
-import { LogoMarkSmall } from "../../../components/LogoMarkSmall";
-import { supabase } from "../../../lib/supabase";
+import { LogoMarkSmall } from "@ui/LogoMarkSmall";
+import { supabase } from "@lib/supabase";
 
 
 export default function SignUpCustomer() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
-  // role dari params ("/login/role?role=trainer" atau default customer)
   const { role } = useLocalSearchParams<{ role?: string }>();
   const effectiveRole = useMemo<"customer" | "trainer">(
     () => (role === "trainer" ? "trainer" : "customer"),

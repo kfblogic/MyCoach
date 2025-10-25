@@ -6,14 +6,16 @@ interface Props {
   title: string;
   onPress?: () => void;
   style?: ViewStyle;
+  disabled?: boolean;
 }
 
-export const GradientButton = ({ title, onPress, style }: Props) => {
+export const GradientButton = ({ title, onPress, style, disabled }: Props) => {
   return (
     <TouchableOpacity
       activeOpacity={0.9}
       onPress={onPress}
       style={[{ width: "100%", alignSelf: "center" }, style]}
+      disabled={disabled}
     >
       <LinearGradient
         colors={["#E7CA66", "#C79B44", "#B8860B"] as const}

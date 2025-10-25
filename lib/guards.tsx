@@ -117,20 +117,23 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
 
 
 /** Komponen Protected: menampilkan pesan alasan jika ditolak */
+// lib/guards.tsx
 export function Protected({
   requiredRole,
   children,
   redirectOnDeny = "/login",
+  showDeniedScreen = false,           // <- tambahkan optional prop
 }: {
   requiredRole?: AppRole;
   children: React.ReactNode;
   redirectOnDeny?: string;
+  showDeniedScreen?: boolean;
 }) {
   const { loading, ready, user, isVerified, role } = useSessionAndProfile();
   const [deniedReason, setDeniedReason] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!ready) return; // ⬅️ tahan evaluasi sampai siap
+    if (!ready) return;
     if (!user) {
       setDeniedReason("Anda belum login. Silakan login terlebih dahulu.");
       return;
@@ -146,6 +149,14 @@ export function Protected({
     setDeniedReason(null);
   }, [ready, user, isVerified, role, requiredRole]);
 
+  // ⬇️ Silent redirect ketika ditolak (default)
+  useEffect(() => {
+    if (!ready) return;
+    if (deniedReason && !showDeniedScreen) {
+      router.replace(redirectOnDeny);
+    }
+  }, [ready, deniedReason, showDeniedScreen, redirectOnDeny]);
+
   if (!ready) {
     return (
       <View className="flex-1 items-center justify-center">
@@ -156,15 +167,25 @@ export function Protected({
   }
 
   if (deniedReason) {
+    // Jika ingin tetap menampilkan layar pesan, aktifkan showDeniedScreen
+    if (showDeniedScreen) {
+      return (
+        <View className="flex-1 items-center justify-center bg-black px-8">
+          <Text className="text-red-400 text-center mb-4">{deniedReason}</Text>
+          <TouchableOpacity
+            onPress={() => router.replace(redirectOnDeny)}
+            className="bg-[#C79B44] px-6 py-3 rounded-full"
+          >
+            <Text className="text-white font-semibold">Kembali ke Login</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    // Silent redirect state (sekilas loader)
     return (
-      <View className="flex-1 items-center justify-center bg-black px-8">
-        <Text className="text-red-400 text-center mb-4">{deniedReason}</Text>
-        <TouchableOpacity
-          onPress={() => router.replace(redirectOnDeny)}
-          className="bg-[#C79B44] px-6 py-3 rounded-full"
-        >
-          <Text className="text-white font-semibold">Kembali ke Login</Text>
-        </TouchableOpacity>
+      <View className="flex-1 items-center justify-center">
+        <ActivityIndicator />
+        <Text className="text-white mt-3">Mengalihkan…</Text>
       </View>
     );
   }

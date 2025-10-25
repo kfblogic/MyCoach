@@ -5,10 +5,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 
-import { LogoMark } from "../components/LogoMark";
-import { AnimatedContainer, useFadeSlide } from "../components/Ani";
-import { GradientButton } from "../components/GradientButton";
-import { GradientText } from "../components/GradientText";
+import { LogoMark } from "@ui/LogoMark";
+import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
+import { GradientButton } from "@ui/GradientButton";
+import { GradientText } from "@ui/GradientText";
 import {
   widthPercentageToDP as wp,
 } from "react-native-responsive-screen";
@@ -43,14 +43,14 @@ export default function Welcome() {
           <AnimatedContainer style={[btn, { width: wp("70%") }]}>
             <GradientButton
               title="LOGIN"
-              onPress={() => router.push("/login?mode=signup")}
+              onPress={() => router.push("/login")}
             />
           </AnimatedContainer>
 
           {/* Link CREATE ACCOUNT */}
           <AnimatedContainer style={link}>
             <TouchableOpacity
-              onPress={() => router.push("/login/role")}
+              onPress={() => router.push("/signup/role")}
               activeOpacity={0.7}
               className="items-center"
             >

@@ -1,26 +1,25 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from "react-native";
+// app/(auth)/login.tsx
+import React, {useEffect, useMemo, useState } from "react";
+import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { LogoMark } from "../../../components/LogoMark";
-import { AnimatedContainer, useFadeSlide } from "../../../components/Ani";
+import { LogoMark } from "@ui/LogoMark";
+import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { FingerPrintIcon } from "react-native-heroicons/solid";
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from "react-native-responsive-screen";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
-import { supabase } from "../../../lib/supabase";
+import { supabase } from "@lib/supabase";
 import * as Linking from "expo-linking";
-import * as LocalAuthentication from "expo-local-authentication";
+import { useFocusEffect } from "expo-router";
+import {
+  isBiometricAvailable,
+  isBiometricEnabledFlag,
+  promptBiometricOnce,
+  setBiometricRefreshTokenSilentlyIfEnabled,
+  loadBiometricRefreshToken,
+} from "@lib/auth/biometric";
+
+import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
 
 export default function Login() {
   const h = useFadeSlide(0, 10, 380);
@@ -28,66 +27,55 @@ export default function Login() {
   const f2 = useFadeSlide(140, 18, 420);
   const btn = useFadeSlide(200, 22, 420);
 
-  const [email, setEmail]       = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading]   = useState(false);
-  const [errorText, setErrorText]   = useState<string | null>(null);
+  const [email, setEmail]         = useState("");
+  const [password, setPassword]   = useState("");
+  const [loading, setLoading]     = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
   const [showResend, setShowResend] = useState(false);
 
   // biometrik
   const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioReady, setBioReady]         = useState(false); // true jika refresh_token sudah tersimpan
 
-  // deep link / web callback untuk email verifikasi
-  const emailRedirectTo =
+  const [bioKind, setBioKind] = useState<"face" | "fingerprint" | "iris" | "unknown">("unknown");
+  const bioLabel = kindToLabel(bioKind);
+
+  const emailRedirectTo = useMemo(() => (
     Platform.select({
       ios: Linking.createURL("/callback"),
       android: Linking.createURL("/callback"),
-      web: window.location.origin + "/callback",
-    })!;
+      web: (typeof window !== "undefined" ? window.location.origin : "") + "/callback",
+    })!
+  ), []);
 
-  // === AUTO-LOGIN jika sudah ada session valid ===
   useEffect(() => {
-    let mounted = true;
     (async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        const user = session?.user;
-        if (!mounted || !user) return;
+      const avail = await isBiometricAvailable();
+      const enabled = await isBiometricEnabledFlag();
+      const kind = await detectBiometricKind();
+      setBioAvailable(avail);
+      setBioReady(enabled);
+      setBioKind(kind);
+    })();
+  }, []);
 
-        // hanya auto-route kalau email sudah terverifikasi
-        if (user.email_confirmed_at) {
-          let role: "customer" | "trainer" = "customer";
-          const { data: prof } = await supabase
-            .from("profiles")
-            .select("role")
-            .eq("id", user.id)
-            .maybeSingle();
-
-          if (prof?.role === "trainer") role = "trainer";
-          if (prof?.role === "customer") role = "customer";
-          if (!prof) {
-            const metaRole = user.user_metadata?.role;
-            if (metaRole === "trainer" || metaRole === "customer") role = metaRole;
-          }
-
-          // arahkan ke folder (biar _layout yang handle index)
-          router.replace(role === "trainer" ? "/trainer" : "/customer");
+  useFocusEffect(
+    React.useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        const avail = await isBiometricAvailable();
+        const enabled = await isBiometricEnabledFlag();
+        const kind = await detectBiometricKind();
+        if (!cancelled) {
+          setBioAvailable(avail);
+          setBioReady(enabled);
+          setBioKind(kind);
         }
-      } catch {
-        // diamkan saja (user belum login)
-      }
-    })();
-    return () => { mounted = false; };
-  }, []);
+      })();
+      return () => { cancelled = true; };
+    }, [])
+  );
 
-  // Cek ketersediaan FaceID/Fingerprint
-  useEffect(() => {
-    (async () => {
-      const hasHw = await LocalAuthentication.hasHardwareAsync();
-      const enrolled = await LocalAuthentication.isEnrolledAsync();
-      setBioAvailable(hasHw && enrolled);
-    })();
-  }, []);
 
   const handleResend = async () => {
     setLoading(true);
@@ -107,6 +95,34 @@ export default function Login() {
     }
   };
 
+  async function routeByRole(userId: string, fallbackRole: "customer" | "trainer" = "customer") {
+    let role: "customer" | "trainer" = fallbackRole;
+    const { data: prof, error: profErr } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profErr) throw profErr;
+
+    if (!prof) {
+      const { data: user } = await supabase.auth.getUser();
+      const r = user.user?.user_metadata?.role;
+      role = r === "trainer" ? "trainer" : "customer";
+      await supabase.from("profiles").upsert(
+        {
+          id: userId,
+          role,
+          full_name: user.user?.user_metadata?.full_name ?? null,
+          phone: user.user?.user_metadata?.phone ?? null,
+        },
+        { onConflict: "id" }
+      );
+    } else {
+      role = prof.role === "trainer" ? "trainer" : "customer";
+    }
+    router.replace(role === "trainer" ? "/trainer" : "/customer");
+  }
+
   const handleLogin = async () => {
     setErrorText(null);
     setShowResend(false);
@@ -115,9 +131,9 @@ export default function Login() {
       setErrorText("Email & password wajib diisi.");
       return;
     }
-    try {
-      setLoading(true);
 
+    setLoading(true);
+    try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -125,45 +141,15 @@ export default function Login() {
       if (error) throw error;
 
       const user = data.user;
-      if (!user?.email_confirmed_at) {
+      if (!user) throw new Error("User tidak ditemukan.");
+      if (!user.email_confirmed_at) {
         setErrorText("Email belum terverifikasi. Klik tombol di bawah untuk kirim ulang link.");
         setShowResend(true);
         return;
       }
 
-      // Pastikan profile ada + tentukan role
-      let role: "customer" | "trainer" = "customer";
-      const { data: prof, error: profErr } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (profErr) throw profErr;
-
-      if (!prof) {
-        const metaRole = user.user_metadata?.role;
-        role = metaRole === "trainer" ? "trainer" : "customer";
-        const { error: upsertErr } = await supabase
-          .from("profiles")
-          .upsert(
-            {
-              id: user.id,
-              role,
-              full_name: user.user_metadata?.full_name ?? null,
-              phone: user.user_metadata?.phone ?? null,
-            },
-            { onConflict: "id" }
-          );
-        if (upsertErr) throw upsertErr;
-      } else {
-        if (prof.role === "trainer") role = "trainer";
-        if (prof.role === "customer") role = "customer";
-      }
-
-      router.replace(role === "trainer" ? "/trainer" : "/customer");
+      await routeByRole(user.id);
     } catch (e: any) {
-      console.error("Login error:", e);
       const msg = String(e?.message ?? "").toLowerCase();
       const likelyUnverified =
         e?.status === 400 ||
@@ -171,9 +157,7 @@ export default function Login() {
         msg.includes("email not confirmed");
 
       if (likelyUnverified) {
-        setErrorText(
-          "Email belum terverifikasi atau password salah. Jika belum verifikasi, kirim ulang link di bawah."
-        );
+        setErrorText("Email belum terverifikasi atau password salah. Jika belum verifikasi, kirim ulang link di bawah.");
         setShowResend(true);
       } else {
         setErrorText(e?.message ?? "Gagal login. Coba lagi.");
@@ -183,56 +167,67 @@ export default function Login() {
     }
   };
 
-  // Login via FaceID/Fingerprint — hanya bekerja kalau SUDAH ada session tersimpan
+  /** Login via biometrik menggunakan refresh_token tersimpan */
+  /** Login via biometrik menggunakan refresh_token tersimpan */
   const handleBiometric = async () => {
+    setErrorText(null);
     try {
-      setErrorText(null);
-      const hasHw = await LocalAuthentication.hasHardwareAsync();
-      const enrolled = await LocalAuthentication.isEnrolledAsync();
-      if (!hasHw || !enrolled) {
-        setErrorText("Biometrik tidak tersedia/ belum diaktifkan di perangkat ini.");
+      const available = await isBiometricAvailable();
+      if (!available) {
+        setErrorText("Biometrik tidak tersedia / belum diaktifkan di perangkat ini.");
         return;
       }
 
-      const ok = await LocalAuthentication.authenticateAsync({
-        promptMessage: "Login dengan biometrik",
-        cancelLabel: "Batal",
-        disableDeviceFallback: false,
-      });
+      const ok = await promptBiometricOnce(`Login dengan ${bioLabel}`);
       if (!ok.success) return;
 
-      const { data: { session } } = await supabase.auth.getSession();
-      const user = session?.user;
-      if (!user) {
-        setErrorText("Tidak ada sesi aktif. Login email/password dulu sekali.");
-        return;
-      }
-      if (!user.email_confirmed_at) {
-        setErrorText("Email kamu belum terverifikasi.");
+      setLoading(true);
+
+      const refreshToken = await loadBiometricRefreshToken();
+      console.log("Loaded RT len:", refreshToken?.length, refreshToken);
+      if (!refreshToken) {
+        setErrorText(`Tidak menemukan token ${bioLabel}. Aktifkan kembali di Settings.`);
+        setBioReady(false);
         return;
       }
 
-      let role: "customer" | "trainer" = "customer";
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (prof?.role === "trainer") role = "trainer";
-      if (prof?.role === "customer") role = "customer";
-      if (!prof) {
-        const r = user.user_metadata?.role;
-        if (r === "trainer" || r === "customer") role = r;
+      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+      if (error) throw error;
+
+      const user = data.user;
+      if (!user) throw new Error("Gagal mendapatkan user setelah refresh session.");
+
+      console.log("Refresh Token:", data);
+      const newRt = data.session?.refresh_token;
+      if (newRt) {
+        await setBiometricRefreshTokenSilentlyIfEnabled(newRt); // perbarui agar tidak basi
       }
-      router.replace(role === "trainer" ? "/trainer" : "/customer");
+
+      if (!user.email_confirmed_at) {
+        setErrorText("Email belum terverifikasi. Coba login biasa atau kirim ulang link verifikasi.");
+        setShowResend(true);
+        return;
+      }
+
+      await routeByRole(user.id);
     } catch (e: any) {
-      setErrorText(e?.message ?? "Gagal autentikasi biometrik.");
+      // Tampilkan pesan yang ramah jika "not found"
+      const msg = String(e?.message ?? "").toLowerCase();
+      if (msg.includes("not found")) {
+        setErrorText(`Token ${bioLabel} sudah tidak berlaku. Nonaktifkan lalu aktifkan ulang di Settings.`);
+        setBioReady(false);
+      } else {
+        setErrorText(e?.message ?? "Gagal login via biometrik.");
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
+
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{flex: 1}}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{flex: 1}}>
+    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View className="justify-center items-center" style={{ paddingHorizontal: wp("7%"), paddingVertical: hp("5%") }}>
             {/* Logo */}
@@ -250,49 +245,26 @@ export default function Login() {
             )}
 
             {showResend && (
-            <TouchableOpacity
-              onPress={handleResend}
-              disabled={loading || !email.trim()}
-              style={{ width: wp("85%"), alignSelf: "center", marginBottom: 8 }}
-              activeOpacity={0.8}
-            >
-              <View
-                style={{
-                  paddingVertical: 10,
-                  borderRadius: 9999,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "#C79B44",
-                  opacity: loading ? 0.7 : 1,
-                }}
-              >
-                <Text className="text-white font-semibold">Kirim Ulang Email Verifikasi</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-
-            {/* Tombol Biometrik (opsional) */}
-            {/* {bioAvailable && (
               <TouchableOpacity
-                onPress={handleBiometric}
-                activeOpacity={0.9}
-                style={{ width: wp("85%"), alignSelf: "center", marginBottom: 10 }}
+                onPress={handleResend}
+                disabled={loading || !email.trim()}
+                style={{ width: wp("85%"), alignSelf: "center", marginBottom: 8 }}
+                activeOpacity={0.8}
               >
                 <View
                   style={{
-                    backgroundColor: "#2B2518",
-                    borderColor: "#C79B44",
-                    borderWidth: 1,
-                    paddingVertical: 12,
+                    paddingVertical: 10,
                     borderRadius: 9999,
                     alignItems: "center",
                     justifyContent: "center",
+                    backgroundColor: "#C79B44",
+                    opacity: loading ? 0.7 : 1,
                   }}
                 >
-                  <Text className="text-[#C79B44] font-semibold">Login dengan Face ID / Fingerprint</Text>
+                  <Text className="text-white font-semibold">Kirim Ulang Email Verifikasi</Text>
                 </View>
               </TouchableOpacity>
-            )} */}
+            )}
 
             {/* Email */}
             <AnimatedContainer style={f1}>
@@ -375,8 +347,8 @@ export default function Login() {
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={handleBiometric}
-                  disabled={!bioAvailable}
-                  style={{ opacity: bioAvailable ? 1 : 0.45 }}
+                  disabled={!bioAvailable || !bioReady || loading}
+                  style={{ opacity: bioAvailable && bioReady && !loading ? 1 : 0.45 }}
                 >
                   <FingerPrintIcon color="#C79B44" size={RFValue(36)} style={{ marginTop: hp("0.5%") }} />
                 </TouchableOpacity>
@@ -387,7 +359,7 @@ export default function Login() {
             <View className="items-center" style={{ marginTop: hp("5%") }}>
               <Text className="text-[#C79B44] text-center" style={{ fontSize: RFValue(12) }}>
                 Don’t have an account?{" "}
-                <Text className="text-[#E5C880] font-semibold">Register here</Text>
+                <Text onPress={() => router.replace("/signup/role")} className="text-[#E5C880] font-semibold">Register here</Text>
               </Text>
             </View>
           </View>

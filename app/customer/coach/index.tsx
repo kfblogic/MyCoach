@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { View, Text, Image, ScrollView, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, StarIcon } from "react-native-heroicons/solid";
-import { Navbar } from "../../../components/Navbar";
+import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 export default function ListCoach() {
     const { category } = useLocalSearchParams();
@@ -92,7 +92,7 @@ export default function ListCoach() {
             style={{ flex: 1 }} // LinearGradient non-host → style
         >
             <View className="flex-1 px-4 pt-32">
-                <View className="absolute top-0 left-0 right-0 flex-row justify-between items-center px-6 pt-16 z-10">
+                <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center px-6 pt-16 z-10">
                     <TouchableOpacity
                         activeOpacity={0.8}
                         className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"

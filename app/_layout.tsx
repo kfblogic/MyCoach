@@ -1,15 +1,22 @@
 import "../global.css";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Stack } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
 import { View, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { attachRefreshTokenPersistence } from "@lib/auth/persist-refresh-listener";
 
 export default function Layout() {
   const [loaded] = useFonts({ Moul_400Regular });
+  useEffect(() => {
+    const detach = attachRefreshTokenPersistence();
+    return detach;
+  }, []);
   if (!loaded) return null;
+
+
 
   return (
     <SafeAreaProvider>

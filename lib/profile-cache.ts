@@ -1,0 +1,34 @@
+// lib/profile-cache.ts
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const KEY = (uid: string) => `profile_cache_${uid}`;
+
+export type CachedProfile = {
+  id: string;
+  full_name?: string | null;
+  email?: string | null;      // simpan juga biar cepat
+  avatar_url?: string | null;
+  updatedAt: number;
+};
+
+// simpan
+export async function setCachedProfile(p: CachedProfile) {
+  try {
+    await AsyncStorage.setItem(KEY(p.id), JSON.stringify(p));
+  } catch {}
+}
+
+// ambil
+export async function getCachedProfile(uid: string): Promise<CachedProfile | null> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY(uid));
+    return raw ? (JSON.parse(raw) as CachedProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
+// hapus ketika logout total
+export async function clearCachedProfile(uid: string) {
+  try { await AsyncStorage.removeItem(KEY(uid)); } catch {}
+}

@@ -6,11 +6,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
 
-import { supabase } from "../../lib/supabase";              
-import { LogoMark } from "../../components/LogoMark";       
-import { GradientButton } from "../../components/GradientButton";
-import { GradientText } from "../../components/GradientText";
-import { AnimatedContainer, useFadeSlide } from "../../components/Ani";
+import { supabase } from "@lib/supabase";              
+import { LogoMark } from "@ui/LogoMark";       
+import { GradientButton } from "@ui/GradientButton";
+import { GradientText } from "@ui/GradientText";
+import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 
@@ -164,7 +164,7 @@ export default function AuthCallback() {
           {status === "error" && (
             <AnimatedContainer style={link}>
               <TouchableOpacity
-                onPress={() => router.replace("/login/role")}
+                onPress={() => router.replace("/signup/role")}
                 activeOpacity={0.7}
                 className="items-center"
               >
