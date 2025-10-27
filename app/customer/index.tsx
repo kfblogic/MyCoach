@@ -16,7 +16,7 @@ import { LogoMarkSmall } from "@ui/LogoMarkSmall";
 import { ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-// import { supabase } from "@lib/supabase";
+import { useProfile } from "@hooks/useProfile";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const isTablet = SCREEN_WIDTH >= 768;
@@ -44,21 +44,36 @@ const videos = [
 ];
 
 export default function HomeScreen() {
-  const insets = useSafeAreaInsets();
   const [navHeight, setNavHeight] = useState(0);
-
+  
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-
+  
   // ⬇️ kembalikan fitur pencarian (by name); kalau mau filter kategori tinggal tambahkan kondisi di bawah
   const filteredVideos = useMemo(() => {
     const q = search.trim().toLowerCase();
     return videos.filter((v) => v.name.toLowerCase().includes(q));
   }, [search]);
-
+  
   const CARD_GUTTER = 16;
   const CARD_WIDTH = Math.floor((SCREEN_WIDTH - CARD_GUTTER * 3) / 2);
+  
+  const { user, profile } = useProfile();
+  const rawName =
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    user?.email ||
+    "";
 
+  const firstName = React.useMemo(() => {
+    const s = (rawName || "").trim();
+    if (!s) return "Friend";
+    // kalau pakai email, ambil sebelum '@'
+    if (s.includes("@")) return s.split("@")[0];
+    // ambil kata pertama dari nama lengkap
+    return s.split(/\s+/)[0];
+  }, [rawName]);
+  
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
@@ -92,7 +107,7 @@ export default function HomeScreen() {
           {/* Greeting */}
           <Animated.View entering={FadeInDown.delay(50).duration(400)}>
             <Text className="text-white text-4xl font-bold mt-2">
-              HELLO <Text className="text-yellow-500">KEVIN,</Text>
+              HELLO <Text className="text-yellow-500">{firstName.toUpperCase()},</Text>
             </Text>
             <Text className="text-gray-300 text-lg mt-1 font-light">Good Morning</Text>
           </Animated.View>

@@ -32,6 +32,8 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState<string | null>(null);
 
+  const [hydrated, setHydrated] = useState(false);
+
   // 1) Hydrate user dari session paling cepat
   useEffect(() => {
     let mounted = true;
@@ -48,8 +50,14 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
     })();
 
     // 2) Subscribe event auth; update user dan refetch profile
-    const sub = supabase.auth.onAuthStateChange((_event, session) => {
+    const sub = supabase.auth.onAuthStateChange((event, session) => {
+      // event "INITIAL_SESSION" biasanya pertama kali dipanggil
+      if (event === "INITIAL_SESSION") setHydrated(true);
       setUser(session?.user ?? null);
+      // kalau SDK kamu tidak mengirim INITIAL_SESSION, aman juga men-set hydrated saat event SIGNED_IN/SIGNED_OUT pertama
+      if (!hydrated && (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED")) {
+        setHydrated(true);
+      }
     });
 
     return () => {
@@ -60,13 +68,16 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
 
   // 3) Fetch profile setiap kali user berubah; set ready saat siklus selesai
   useEffect(() => {
+    if (!hydrated) return;
     let mounted = true;
     const run = async () => {
+      setReady(false);
       if (!user?.id) {
         setProfile(null);
         setLoading(false);
         // beri micro delay agar transisi halus
-        setTimeout(() => setReady(true), 0);
+        // setTimeout(() => setReady(true), 0);
+        setReady(true);
         return;
       }
       setLoading(true);
@@ -86,7 +97,8 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
         if (mounted) {
           setLoading(false);
           // beri sedikit grace time untuk mencegah flash
-          setTimeout(() => setReady(true), 60);
+          // setTimeout(() => setReady(true), 60);
+          setReady(true);
         }
       }
     };
@@ -95,7 +107,7 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
     return () => {
       mounted = false;
     };
-  }, [user?.id]);
+  }, [hydrated, user?.id]);
 
   const isVerified = !!user?.email_confirmed_at;
   const role: AppRole | null = useMemo(() => {
@@ -106,6 +118,7 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
   }, [profile?.role, user?.user_metadata?.role]);
 
   useEffect(() => {
+    if (!ready) return;
     if (!user) setReason("Anda belum login.");
     else if (!isVerified) setReason("Email Anda belum terverifikasi.");
     else if (!role) setReason("Peran pengguna tidak ditemukan.");
