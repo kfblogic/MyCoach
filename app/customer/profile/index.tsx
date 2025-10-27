@@ -4,7 +4,7 @@ import { View, Text, ScrollView, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { LogoMarkSmall } from "@ui/LogoMarkSmall";
-import { ChevronRightIcon, PencilIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
+import { ChevronRightIcon, PencilIcon, ChatBubbleOvalLeftEllipsisIcon, ArrowLeftIcon } from "react-native-heroicons/solid";
 import MenuItem from "@ui/MenuItem";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { useProfile } from "@hooks/useProfile";
@@ -17,7 +17,7 @@ export default function CustomerProfile() {
   const { loading, user, profile } = useProfile();
 
   // Fallback dengan urutan: cache/hook → user metadata → default
-  const name  = profile?.full_name || user?.user_metadata?.full_name || user?.email || " ";
+  const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || " ";
   const email = user?.email || " ";
   const avatarUrl =
     (profile as any)?.avatar_url ||
@@ -37,14 +37,16 @@ export default function CustomerProfile() {
 
   return (
     <LinearGradient colors={["#000000", "#1A1A1A", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: wp(6), paddingTop: hp(8), paddingBottom: hp(10) }} showsVerticalScrollIndicator={false}>
+      <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}>
+        <TouchableOpacity activeOpacity={0.8} className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30" style={{ padding: wp(2.5) }} onPress={() => router.push("/customer")}>
+          <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
+        </TouchableOpacity>
+        <TouchableOpacity activeOpacity={0.8} className="relative bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30" style={{ padding: wp(2.5) }}>
+          <ChatBubbleOvalLeftEllipsisIcon size={wp(5)} color="#D6B24E" />
+        </TouchableOpacity>
+      </View>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: wp(6), paddingTop: hp(4)}} showsVerticalScrollIndicator={false}>
         {/* Header minimal chat btn */}
-        <View className="absolute top-2 left-0 right-0 flex-row justify-end items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}>
-          <TouchableOpacity activeOpacity={0.8} className="relative bg-[#2B2518]/80 rounded-full border border-[#D6B24E]/30" style={{ padding: wp(isTablet ? 1.5 : 2.5) }}>
-            <ChatBubbleOvalLeftEllipsisIcon size={isTablet ? wp(2.5) : wp(5)} color="#D6B24E" />
-            <View className="absolute bg-[#D6B24E] rounded-full" style={{ top: hp(0.4), right: wp(0.7), width: wp(isTablet ? 0.8 : 2), height: wp(isTablet ? 0.8 : 2) }} />
-          </TouchableOpacity>
-        </View>
 
         {/* Title */}
         <Text className="text-[#d6b25e] font-extrabold" style={{ fontSize: isTablet ? wp(3) : wp(8), marginTop: hp(10), marginBottom: hp(3) }}>
@@ -86,12 +88,13 @@ export default function CustomerProfile() {
           <MenuItem icon={<ChevronRightIcon color="#d6b25e" size={0} />} label="Personal Trainer"
             chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />} />
           <MenuItem icon={<ChevronRightIcon color="#d6b25e" size={0} />} label="Verification Data"
+            onPress={() => router.push("/customer/profile/verifyData")}
             chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />} />
           <MenuItem icon={<ChevronRightIcon color="red" size={0} />} label="Logout" textColor="text-red-500"
             chevron={<ChevronRightIcon color="red" size={isTablet ? wp(2.2) : wp(4)} />} onPress={handleLogout} />
         </View>
 
-        <View className="flex-row justify-center" style={{ marginTop: hp(10) }}>
+        <View className="flex-row justify-center" style={{ marginTop: hp(14) }}>
           <LogoMarkSmall size={isTablet ? wp(5) : wp(8)} />
         </View>
       </ScrollView>
