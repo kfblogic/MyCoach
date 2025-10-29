@@ -413,7 +413,7 @@ export default function Login() {
 
             {/* Button + Fingerprint icon */}
             <AnimatedContainer style={btn}>
-              <View className="flex-row items-center justify-beetwen gap-20 " style={{ marginTop: hp("3%"), gap: wp("2%") }}>
+              <View className="flex-row items-center justify-beetwen gap-6 " style={{ marginTop: hp("3%"), gap: wp("2%") }}>
                 <TouchableOpacity activeOpacity={0.9} onPress={handleLogin} disabled={loading}>
                   <LinearGradient
                     colors={["#E7CA66", "#C79B44", "#B8860B"]}
@@ -421,7 +421,7 @@ export default function Login() {
                     end={{ x: 1, y: 1 }}
                     style={{
                       alignItems: "center",
-                      width: wp("55%"),
+                      width: wp("65%"),
                       paddingVertical: hp("1.8%"),
                       borderRadius: wp("8%"),
                       shadowColor: "#000",
