@@ -16,10 +16,13 @@ import {
   isBiometricEnabledFlag,
   promptBiometricOnce,
   setBiometricRefreshTokenSilentlyIfEnabled,
+  setBiometricProtectedTokenSilently,
   loadBiometricRefreshToken,
 } from "@lib/auth/biometric";
 
 import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
+import { ensureRoleRecord } from "@lib/profile";
+import * as SecureStore from "expo-secure-store";
 
 export default function Login() {
   const h = useFadeSlide(0, 10, 380);
@@ -95,32 +98,71 @@ export default function Login() {
     }
   };
 
-  async function routeByRole(userId: string, fallbackRole: "customer" | "trainer" = "customer") {
-    let role: "customer" | "trainer" = fallbackRole;
-    const { data: prof, error: profErr } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", userId)
-      .maybeSingle();
-    if (profErr) throw profErr;
+  function safeNavigate(path: string) {
+    // Lepas loading dulu
+    setLoading(false);
+    // Yield microtask sebelum mengganti route
+    Promise.resolve().then(() => router.replace(path));
+  }
 
-    if (!prof) {
-      const { data: user } = await supabase.auth.getUser();
-      const r = user.user?.user_metadata?.role;
-      role = r === "trainer" ? "trainer" : "customer";
-      await supabase.from("profiles").upsert(
-        {
-          id: userId,
-          role,
-          full_name: user.user?.user_metadata?.full_name ?? null,
-          phone: user.user?.user_metadata?.phone ?? null,
-        },
-        { onConflict: "id" }
-      );
-    } else {
-      role = prof.role === "trainer" ? "trainer" : "customer";
+  async function routeByRole(userId: string, fallbackRole: "customer" | "trainer" = "customer") {
+    // Helper timeout agar promise tidak ngegantung
+    function withTimeout<T>(p: PromiseLike<T>, ms = 6000): Promise<T> {
+      return new Promise<T>((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error("Timeout role")), ms);
+        Promise.resolve(p).then(
+          (v) => { clearTimeout(t); resolve(v); },
+          (e) => { clearTimeout(t); reject(e); }
+        );
+      });
     }
-    router.replace(role === "trainer" ? "/trainer" : "/customer");
+
+
+    let role: "customer" | "trainer" = fallbackRole;
+
+    try {
+      console.log("[routeByRole] before query");
+      // Coba ambil profile → role utama
+      const profRes = await withTimeout(
+        supabase.from("profiles").select("role").eq("id", userId).maybeSingle().then(res => res)
+      );
+      if (profRes.error) throw profRes.error;
+
+      if (!profRes.data) {
+        // fallback metadata
+        const ures = await supabase.auth.getUser();
+        const r = ures.data.user?.user_metadata?.role;
+        role = r === "trainer" ? "trainer" : "customer";
+        await supabase.from("profiles").upsert(
+          {
+            id: userId,
+            role,
+            full_name: ures.data.user?.user_metadata?.full_name ?? null,
+            phone: ures.data.user?.user_metadata?.phone ?? null,
+          },
+          { onConflict: "id" }
+        );
+      } else {
+        role = profRes.data.role === "trainer" ? "trainer" : "customer";
+      }
+    } catch (e) {
+      // Kalau query gagal/timeout: fallback metadata saja
+      const ures = await supabase.auth.getUser();
+      const r = ures.data.user?.user_metadata?.role;
+      role = r === "trainer" ? "trainer" : "customer";
+    }
+
+    // Pastikan tabel role spesifik
+    try {
+      // const { ensureRoleRecord } = await import("@lib/profile");
+      void ensureRoleRecord(userId, role);
+    } catch (e) {
+      console.log("[routeByRole] ensureRoleRecord err:", e);
+    }
+
+    // **PENTING**: lepas loading SEBELUM navigate supaya UI tidak “stuck”
+    // (kamu panggil ini dari handler; kita hanya mengembalikan path)
+    return role === "trainer" ? "/trainer" : "/customer";
   }
 
   const handleLogin = async () => {
@@ -138,7 +180,36 @@ export default function Login() {
         email: email.trim(),
         password,
       });
-      if (error) throw error;
+      if (error) {
+        const m = String(error.message || "").toLowerCase();
+
+        // ---- klasifikasi pesan yang lebih akurat ----
+        // beberapa variasi pesan dari GoTrue
+        const notConfirmed =
+          m.includes("email not confirmed") ||
+          m.includes("confirm your email") ||
+          m.includes("email needs to be confirmed") ||
+          m.includes("email not verified");
+
+        const invalidCreds =
+          m.includes("invalid login credentials") ||
+          m.includes("invalid email or password") ||
+          m.includes("invalid credentials") ||
+          m.includes("invalid password");
+
+        if (notConfirmed) {
+          setErrorText("Email belum terverifikasi.");
+          setShowResend(true);
+          return;
+        }
+        if (invalidCreds) {
+          setErrorText("Salah email/password.");
+          return;
+        }
+
+        // fallback
+        throw error;
+      }
 
       const user = data.user;
       if (!user) throw new Error("User tidak ditemukan.");
@@ -147,8 +218,11 @@ export default function Login() {
         setShowResend(true);
         return;
       }
+      console.log("[handleLogin] signed in user:", user.id);
 
-      await routeByRole(user.id);
+      const path = await routeByRole(user.id);
+      safeNavigate(path);
+      return;
     } catch (e: any) {
       const msg = String(e?.message ?? "").toLowerCase();
       const likelyUnverified =
@@ -167,7 +241,15 @@ export default function Login() {
     }
   };
 
-  /** Login via biometrik menggunakan refresh_token tersimpan */
+  async function loadShadowRT(): Promise<string | null> {
+    try {
+      const raw = await SecureStore.getItemAsync("sb_rt_shadow_v1");
+      if (!raw) return null;
+      const obj = raw.trim().startsWith("{") ? JSON.parse(raw) : { rt: raw };
+      return typeof obj.rt === "string" && obj.rt.length > 0 ? obj.rt : null;
+    } catch { return null; }
+  }
+
   /** Login via biometrik menggunakan refresh_token tersimpan */
   const handleBiometric = async () => {
     setErrorText(null);
@@ -182,38 +264,50 @@ export default function Login() {
       if (!ok.success) return;
 
       setLoading(true);
-
-      const refreshToken = await loadBiometricRefreshToken();
-      console.log("Loaded RT len:", refreshToken?.length, refreshToken);
+      let refreshToken = await loadBiometricRefreshToken(); // baca PROTECTED dulu
       if (!refreshToken) {
         setErrorText(`Tidak menemukan token ${bioLabel}. Aktifkan kembali di Settings.`);
         setBioReady(false);
         return;
       }
 
-      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
-      if (error) throw error;
-
-      const user = data.user;
-      if (!user) throw new Error("Gagal mendapatkan user setelah refresh session.");
-
-      console.log("Refresh Token:", data);
-      const newRt = data.session?.refresh_token;
-      if (newRt) {
-        await setBiometricRefreshTokenSilentlyIfEnabled(newRt); // perbarui agar tidak basi
+      let res = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+      if (res.error) {
+        const msg = String(res.error.message || "").toLowerCase();
+        // Jika PROTECTED gagal (basi), coba SHADOW
+        if (msg.includes("invalid refresh token") || msg.includes("not found")) {
+          const shadow = await loadShadowRT();
+          if (shadow && shadow !== refreshToken) {
+            res = await supabase.auth.refreshSession({ refresh_token: shadow });
+            if (!res.error) {
+              // sukses dengan SHADOW → sinkronkan keduanya agar fresh
+              const newRt = res.data.session?.refresh_token;
+              if (newRt) {
+                await setBiometricRefreshTokenSilentlyIfEnabled(newRt);
+                await setBiometricProtectedTokenSilently(newRt);
+              }
+            }
+          }
+        }
       }
+      if (res.error) throw res.error;
 
+      // lanjut verifikasi, routeByRole, safe navigate seperti sebelumnya…
+      const ures = await supabase.auth.getUser();
+      const user = ures.data.user;
+      if (!user) throw new Error("Gagal mendapatkan user setelah refresh session.");
       if (!user.email_confirmed_at) {
         setErrorText("Email belum terverifikasi. Coba login biasa atau kirim ulang link verifikasi.");
         setShowResend(true);
         return;
       }
 
-      await routeByRole(user.id);
+      const path = await routeByRole(user.id);
+      setLoading(false);
+      Promise.resolve().then(() => router.replace(path));
     } catch (e: any) {
-      // Tampilkan pesan yang ramah jika "not found"
       const msg = String(e?.message ?? "").toLowerCase();
-      if (msg.includes("not found")) {
+      if (msg.includes("invalid refresh token") || msg.includes("not found")) {
         setErrorText(`Token ${bioLabel} sudah tidak berlaku. Nonaktifkan lalu aktifkan ulang di Settings.`);
         setBioReady(false);
       } else {

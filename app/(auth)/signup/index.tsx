@@ -94,7 +94,29 @@ export default function SignUpCustomer() {
         },
       });
 
-      if (signUpError) throw signUpError;
+      if (signUpError) {
+        const msg = String(signUpError.message || "").toLowerCase();
+        // frasa umum dari GoTrue/Supabase
+        if (
+          msg.includes("user already registered") ||
+          msg.includes("already registered") ||
+          msg.includes("already exists") ||
+          msg.includes("user_already_exists")
+        ) {
+          setErrorText("Email sudah terdaftar. Silakan login atau gunakan email lain.");
+          return;
+        }
+        throw signUpError;
+      }
+
+      const identities = (data?.user as any)?.identities ?? [];
+      if (Array.isArray(identities) && identities.length === 0) {
+        // Artinya akun dengan email ini sudah pernah dibuat.
+        // Biasanya Supabase juga mengirim email verifikasi lagi kalau sebelumnya belum confirm.
+        setErrorText("Email sudah terdaftar. Silakan login atau cek inbox untuk verifikasi.");
+        return;
+      }
+
 
       setSuccessText(
         "Registrasi berhasil. Silakan cek email dan klik link verifikasi untuk mengaktifkan akun."

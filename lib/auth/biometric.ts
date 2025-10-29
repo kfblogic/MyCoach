@@ -76,6 +76,23 @@ export async function setBiometricRefreshTokenSilentlyIfEnabled(refreshToken: st
   await SecureStore.setItemAsync(KEY_REFRESH_SHADOW, payload);
 }
 
+export async function setBiometricProtectedTokenSilently(rt: string) {
+  const enabled = await SecureStore.getItemAsync(KEY_ENABLED);
+  if (enabled !== "1") return;
+
+  const payload = pack(rt);
+  if (IS_EXPO_GO) {
+    await SecureStore.setItemAsync(KEY_REFRESH_PROTECTED, payload);
+  } else {
+    await SecureStore.setItemAsync(KEY_REFRESH_PROTECTED, payload, {
+      requireAuthentication: true,
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      keychainService: KEY_REFRESH_PROTECTED,
+    });
+  }
+}
+
+
 /** Dipakai saat user tekan tombol biometrik. */
 export async function loadBiometricRefreshToken(): Promise<string | null> {
   // 1) Ambil PROTECTED dulu (interaktif untuk non-ExpoGo)

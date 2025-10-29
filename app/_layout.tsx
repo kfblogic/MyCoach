@@ -1,3 +1,4 @@
+// app/_layout.tsx
 import "../global.css";
 
 import React, { useEffect } from "react";
@@ -6,21 +7,29 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
 import { View, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+
 import { attachRefreshTokenPersistence } from "@lib/auth/persist-refresh-listener";
+import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
 
 export default function Layout() {
   const [loaded] = useFonts({ Moul_400Regular });
+
   useEffect(() => {
-    const detach = attachRefreshTokenPersistence();
-    return detach;
+    // Pasang kedua listener, dan deteach saat unmount
+    const detachRefresh = attachRefreshTokenPersistence();
+    const detachEnsureRole = attachEnsureRoleOnSignIn();
+
+    return () => {
+      detachRefresh?.();
+      detachEnsureRole?.();
+    };
   }, []);
+
   if (!loaded) return null;
-
-
 
   return (
     <SafeAreaProvider>
-      <View style={{ flex: 1, backgroundColor: "#090909"}}>
+      <View style={{ flex: 1, backgroundColor: "#090909" }}>
         <LinearGradient
           colors={["#0a0a0a", "#000000"]}
           start={{ x: 0.5, y: 0 }}
@@ -31,12 +40,11 @@ export default function Layout() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: "transparent" },
-            animation: "fade",                // transisi antar screen mulus
+            animation: "fade",
             animationDuration: 200,
             gestureEnabled: true,
           }}
-        >
-        </Stack>
+        />
       </View>
     </SafeAreaProvider>
   );
