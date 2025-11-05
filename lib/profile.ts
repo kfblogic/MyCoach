@@ -40,6 +40,38 @@ export async function getProfile(userId: string) {
   return data ?? null;
 }
 
+export async function ensureRoleRecord(userId: string, role: AppRole) {
+  if (!userId) return;
+
+  if (role === "customer") {
+    const { data, error } = await supabase
+      .from("customer")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!data) {
+      const ins = await supabase.from("customer").insert({ id: userId });
+      if (ins.error) throw ins.error;
+    }
+    return;
+  }
+
+  if (role === "trainer") {
+    const { data, error } = await supabase
+      .from("trainer")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!data) {
+      const ins = await supabase.from("trainer").insert({ id: userId });
+      if (ins.error) throw ins.error;
+    }
+    return;
+  }
+}
+
 export async function upsertProfile(row: Partial<ProfileRow> & { id: string }) {
   const { error } = await supabase.from("profiles").upsert(row, { onConflict: "id" });
   if (error) throw error;
@@ -53,7 +85,7 @@ export async function handleLogout() {
     if (latestRt) {
       await setBiometricRefreshTokenSilentlyIfEnabled(latestRt);
     }
-    // await supabase.auth.signOut({ scope: "local" as const }); 
+    await supabase.auth.signOut({ scope: "local" as const }); 
     router.replace("/login");
   } catch (e: any) {
     Alert.alert("Logout gagal", e?.message ?? "Coba lagi.");
@@ -82,24 +114,10 @@ export async function uploadAvatar(
 ): Promise<string> {
   const { useSignedUrl = false, expiresIn = 3600 } = opts;
 
-  const { data: prof, error: profErr } = await supabase
-    .from("profiles")
-    .select("role, full_name")
-    .eq("id", userId)
-    .maybeSingle<{ role: "customer" | "trainer" | null; full_name: string | null }>();
-  if (profErr) throw profErr;
-
-  const role =
-    prof?.role === "trainer" || prof?.role === "customer" ? prof.role : "customer";
-  const displayName = prof?.full_name || "user";
-  const slug = slugify(displayName);
-  const short = userId.slice(0, 8);
-
   // ambil ekstensi
   const clean = fileUri.split("?")[0];
   const ext = (/\.(\w+)$/.exec(clean)?.[1] ?? "jpg").toLowerCase();
-  const fileName = `${role}-${slug}-${short}.${ext}`;
-  const path = `${userId}/${fileName}`;
+  const path = `${userId}/avatar.${ext}`;
 
   // baca bytes → ArrayBuffer (kompatibel Expo)
   const resp = await fetch(fileUri);

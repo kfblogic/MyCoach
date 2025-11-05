@@ -48,16 +48,12 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
         // jangan set ready di sini; kita ingin fetch profile (jika ada user) dulu
       }
     })();
-
-    // 2) Subscribe event auth; update user dan refetch profile
     const sub = supabase.auth.onAuthStateChange((event, session) => {
-      // event "INITIAL_SESSION" biasanya pertama kali dipanggil
       if (event === "INITIAL_SESSION") setHydrated(true);
-      setUser(session?.user ?? null);
-      // kalau SDK kamu tidak mengirim INITIAL_SESSION, aman juga men-set hydrated saat event SIGNED_IN/SIGNED_OUT pertama
-      if (!hydrated && (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED")) {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
         setHydrated(true);
       }
+      setUser(session?.user ?? null);
     });
 
     return () => {
