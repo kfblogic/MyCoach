@@ -115,50 +115,50 @@ export default function ListCoach() {
 
                 <ScrollView showsVerticalScrollIndicator={false}>
                     {coaches.map((coach) => (
-                        <View
-                            key={coach.id}
-                            className="flex-row items-center bg-[#1C1C1E] rounded-3xl mb-5 p-4 shadow-lg"
+                        <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={() => router.push("/customer/coach/detail")}
+                            className="rounded-3xl shadow-lg p-[1.5]"
+                            style={{
+                                shadowColor: "#C79A27",
+                                shadowOffset: { width: 0, height: 6 },
+                                shadowOpacity: 0.2,
+                                shadowRadius: 8,
+                                elevation: 6,
+                            }}
                         >
-                            <Image
-                                source={{ uri: coach.image }}
-                                className="w-20 h-20 rounded-full mr-4"
-                                resizeMode="cover"
-                            />
-                            <View className="flex-1">
-                                <Text className="text-white text-base font-semibold">
-                                    {coach.name}
-                                </Text>
-                                <Text className="text-gray-400 text-sm">{coach.category}</Text>
-                                <View className="flex-row items-center mt-1">
-                                    <StarIcon color="#FFD700" size={18} />
-                                    <Text className="text-gray-300 ml-1">{coach.rating}</Text>
-                                </View>
-                                <Text className="text-white text-sm mt-1">{coach.price}</Text>
-                            </View>
-                            <LinearGradient
-                                colors={["#E7CA66", "#C79B44", "#BA8D3A"]}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                className="px-6 py-3 rounded-4xl flex-row justify-center items-center"
+                            <View
+                                key={coach.id}
+                                className="flex-row items-center bg-[#1C1C1E] rounded-3xl mb-5 p-4 shadow-lg"
                             >
-                                <TouchableOpacity
-                                    activeOpacity={0.85}
-                                    onPress={() => router.push("/customer/coach/detail")}
-                                    className="rounded-3xl shadow-lg p-[1.5]"
-                                    style={{
-                                        shadowColor: "#C79A27",
-                                        shadowOffset: { width: 0, height: 6 },
-                                        shadowOpacity: 0.4,
-                                        shadowRadius: 8,
-                                        elevation: 6,
-                                    }}
-                                >
-                                    <Text className="text-black font-semibold text-base tracking-wide">
-                                        Book Now
+                                <Image
+                                    source={{ uri: coach.image }}
+                                    className="w-20 h-20 rounded-full mr-4"
+                                    resizeMode="cover"
+                                />
+                                <View className="flex-1">
+                                    <Text className="text-white text-base font-semibold">
+                                        {coach.name}
                                     </Text>
-                                </TouchableOpacity>
-                            </LinearGradient>
-                        </View>
+                                    <Text className="text-gray-400 text-sm">{coach.category}</Text>
+                                    <View className="flex-row items-center mt-1">
+                                        <StarIcon color="#FFD700" size={18} />
+                                        <Text className="text-gray-300 ml-1">{coach.rating}</Text>
+                                    </View>
+                                    <Text className="text-white text-sm mt-1">{coach.price}</Text>
+                                </View>
+                                <LinearGradient
+                                    colors={["#E7CA66", "#C79B44", "#BA8D3A"]}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                    className="px-6 py-3 rounded-4xl flex-row justify-center items-center"
+                                >
+                                    {/* <Text className="text-black font-semibold text-base tracking-wide">
+                                        Book Now
+                                    </Text> */}
+                                </LinearGradient>
+                            </View>
+                        </TouchableOpacity>
                     ))}
                 </ScrollView>
 

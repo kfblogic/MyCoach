@@ -7,7 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
   useWindowDimensions,
-  Platform
+  Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,32 +18,68 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+import Svg, { Path } from "react-native-svg";
 
 import { LogoMarkSmall } from "@ui/LogoMarkSmall";
 import { supabase } from "@lib/supabase";
 
+// Eye Icons
+const EyeIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M1.5 12s3.5-6.5 10.5-6.5S22.5 12 22.5 12s-3.5 6.5-10.5 6.5S1.5 12 1.5 12z"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill={color} />
+  </Svg>
+);
+
+const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M3 3l18 18"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <Path
+      d="M10.5 10.5A3 3 0 0113.5 13.5M9.3 5.6A10.45 10.45 0 0112 5.5C19 5.5 22.5 12 22.5 12a11.17 11.17 0 01-4.67 4.67M5.63 5.63A10.86 10.86 0 001.5 12s3.5 6.5 10.5 6.5a10.9 10.9 0 004.37-.87"
+      stroke={color}
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
 
 export default function SignUpCustomer() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
-
   const { role } = useLocalSearchParams<{ role?: string }>();
+
   const effectiveRole = useMemo<"customer" | "trainer">(
     () => (role === "trainer" ? "trainer" : "customer"),
     [role]
   );
 
-  const [fullName, setFullName]   = useState("");
-  const [email, setEmail]         = useState("");
-  const [password, setPassword]   = useState("");
-  const [phone, setPhone]         = useState("");
-  const [loading, setLoading]     = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [phone, setPhone] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
-  const [errorText, setErrorText]     = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
   const [successText, setSuccessText] = useState<string | null>(null);
 
   const validate = () => {
-    if (!fullName.trim() || !email.trim() || !password || !phone.trim()) {
+    if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
       return "Semua field wajib diisi.";
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -52,8 +88,8 @@ export default function SignUpCustomer() {
     if (password.length < 6) {
       return "Password minimal 6 karakter.";
     }
-    if (!/^[0-9+\-\s()]{6,}$/.test(phone.trim())) {
-      return "Nomor telepon tidak valid.";
+    if (password !== confirmPassword) {
+      return "Konfirmasi password tidak cocok.";
     }
     return null;
   };
@@ -61,27 +97,19 @@ export default function SignUpCustomer() {
   const handleSignUp = async () => {
     setErrorText(null);
     setSuccessText(null);
-
     const v = validate();
-    if (v) {
-      setErrorText(v);
-      return;
-    }
+    if (v) return setErrorText(v);
 
     try {
       setLoading(true);
 
-      // penting: arahkan link verifikasi ke deep link app
-      const emailRedirectTo =
-        Platform.select({
-          // Saat native (iOS/Android) → gunakan deep link
-          ios: Linking.createURL("/callback"),
-          android: Linking.createURL("/callback"),
-          // Saat web dev → arahkan ke origin saat ini
-          web: window.location.origin + "/callback",
-        })!;
+      const emailRedirectTo = Platform.select({
+        ios: Linking.createURL("/callback"),
+        android: Linking.createURL("/callback"),
+        web: window.location.origin + "/callback",
+      })!;
 
-      const { data, error: signUpError } = await supabase.auth.signUp({
+      const { error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: {
@@ -100,17 +128,15 @@ export default function SignUpCustomer() {
         "Registrasi berhasil. Silakan cek email dan klik link verifikasi untuk mengaktifkan akun."
       );
 
-      // reset form
       setFullName("");
       setEmail("");
       setPassword("");
+      setConfirmPassword("");
       setPhone("");
 
-      // arahkan ke login setelah beberapa detik
       setTimeout(() => router.replace("/login"), 1400);
     } catch (err: any) {
       console.error("SignUp Error:", err);
-      // tampilkan pesan error inline
       setErrorText(err?.message ?? "Terjadi kesalahan saat registrasi.");
     } finally {
       setLoading(false);
@@ -136,7 +162,7 @@ export default function SignUpCustomer() {
             <View style={{ width: wp("35%"), height: 3, backgroundColor: "#ffffff", borderRadius: 5, marginLeft: 8 }} />
           </View>
 
-          {/* Title + role chip */}
+          {/* Title */}
           <View className="items-center mb-6">
             <Text className="text-center text-[#C79B44] font-bold" style={{ fontSize: RFValue(20) }}>
               Sign Up {effectiveRole === "trainer" ? "Trainer" : "Customer"}
@@ -163,7 +189,7 @@ export default function SignUpCustomer() {
           {/* Form */}
           <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
             <TextInput
-              placeholder="Enter your full name"
+              placeholder="Full Name"
               placeholderTextColor="#d3c49c"
               value={fullName}
               onChangeText={setFullName}
@@ -182,28 +208,49 @@ export default function SignUpCustomer() {
               style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
               returnKeyType="next"
             />
-            <TextInput
-              placeholder="Password"
-              placeholderTextColor="#d3c49c"
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-              className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
-              style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
-              returnKeyType="done"
-            />
-            <TextInput
-              placeholder="Nomor Telepon"
-              placeholderTextColor="#d3c49c"
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={setPhone}
-              className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
-              style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
-            />
+
+            {/* Password */}
+            <View className="relative">
+              <TextInput
+                placeholder="Password"
+                placeholderTextColor="#d3c49c"
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+                className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
+                style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
+                returnKeyType="next"
+              />
+              <TouchableOpacity
+                onPress={() => setShowPassword(!showPassword)}
+                className="absolute right-4 top-[30%]"
+              >
+                {showPassword ? <EyeIcon /> : <EyeOffIcon />}
+              </TouchableOpacity>
+            </View>
+
+            {/* Confirm Password */}
+            <View className="relative">
+              <TextInput
+                placeholder="Confirm Password"
+                placeholderTextColor="#d3c49c"
+                secureTextEntry={!showConfirm}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
+                style={{ fontSize: RFValue(14), paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%") }}
+                returnKeyType="done"
+              />
+              <TouchableOpacity
+                onPress={() => setShowConfirm(!showConfirm)}
+                className="absolute right-4 top-[30%]"
+              >
+                {showConfirm ? <EyeIcon /> : <EyeOffIcon />}
+              </TouchableOpacity>
+            </View>
           </View>
 
-          {/* BUTTON */}
+          {/* Button */}
           <TouchableOpacity activeOpacity={0.9} onPress={handleSignUp} disabled={loading}>
             <LinearGradient
               colors={["#E7CA66", "#C79B44", "#B8860B"]}
@@ -235,7 +282,7 @@ export default function SignUpCustomer() {
             </LinearGradient>
           </TouchableOpacity>
 
-          {/* FOOTER */}
+          {/* Footer */}
           <View className="items-center mt-4 mb-3">
             <Text className="text-[#C79B44]" style={{ fontSize: RFValue(12) }}>
               Have an account?{" "}
@@ -245,7 +292,7 @@ export default function SignUpCustomer() {
             </Text>
           </View>
 
-          {/* LOGO */}
+          {/* Logo */}
           <View className="items-center mb-1 mt-40">
             <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
           </View>

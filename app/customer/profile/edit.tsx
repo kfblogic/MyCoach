@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, Alert } fro
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
+import { ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, UserIcon, UserCircleIcon } from "react-native-heroicons/solid";
 import { router } from "expo-router";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";
@@ -19,31 +19,28 @@ export default function EditProfile() {
   const { isTablet } = useScreenSize();
   const { loading, user, profile } = useProfile();
 
-  // field data dari DB
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [bio, setBio] = useState(""); // 🆕
+  const [gender, setGender] = useState<"male" | "female" | null>(null); // 🆕
 
-  // url avatar yang tersimpan di DB (public/signed url)
   const [avatarUrl, setAvatarUrl] = useState<string>(DEFAULT_AVATAR);
-
-  // uri lokal (belum diupload). Kalau ada → pakai utk preview, nanti diupload saat SAVE
   const [localAvatarUri, setLocalAvatarUri] = useState<string | null>(null);
-
   const [saving, setSaving] = useState(false);
 
   const btn = useFadeSlide(120, 22, 420);
 
-  // isi form dari DB saat hook selesai
   useEffect(() => {
     if (!loading) {
       setName(profile?.full_name ?? user?.user_metadata?.full_name ?? "");
       setEmail(user?.email ?? "");
       setPhone(profile?.phone ?? user?.user_metadata?.phone ?? "");
       setAddress(profile?.address ?? "");
+      setBio(profile?.bio ?? ""); // 🆕
+      setGender(profile?.gender ?? null); // 🆕
       setAvatarUrl(profile?.avatar_url || DEFAULT_AVATAR);
-      // jangan setLocalAvatarUri di sini (biarkan null)
     }
   }, [loading, profile, user]);
 
@@ -54,11 +51,10 @@ export default function EditProfile() {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
+      mediaTypes: ["images"],
       quality: 0.85,
     });
     if (!result.canceled && result.assets?.[0]?.uri) {
-      // ❗ Tidak upload di sini — hanya simpan untuk preview
       setLocalAvatarUri(result.assets[0].uri);
     }
   };
@@ -73,38 +69,29 @@ export default function EditProfile() {
 
       let finalAvatarUrl = avatarUrl;
 
-      // kalau user baru pilih gambar (localAvatarUri ada) → upload sekarang
       if (localAvatarUri) {
-        finalAvatarUrl = await uploadAvatar(user.id, localAvatarUri, {
-          useSignedUrl: false, // atau true jika mau signed
-        });
+        finalAvatarUrl = await uploadAvatar(user.id, localAvatarUri, { useSignedUrl: false });
       }
 
-      // update profil sekali saja
       await updateProfile(user.id, {
         full_name: name || null,
         phone: phone || null,
         address: address || null,
+        bio: bio || null, // 🆕
+        gender: gender || null, // 🆕
         avatar_url: finalAvatarUrl || null,
       });
 
       await setCachedProfile({
         id: user.id,
         full_name: name || null,
-        email: user.email ?? null, 
+        email: user.email ?? null,
         avatar_url: finalAvatarUrl || null,
         updatedAt: Date.now(),
       });
 
-      // sinkronkan state lokal
       setAvatarUrl(finalAvatarUrl);
       setLocalAvatarUri(null);
-
-      // (Opsional) update email auth (akan kirim verif):
-      // if (email && email !== user.email) {
-      //   const { error } = await supabase.auth.updateUser({ email });
-      //   if (error) throw error;
-      // }
 
       Alert.alert("Sukses", "Profil tersimpan.");
       router.push("/customer/profile");
@@ -125,12 +112,13 @@ export default function EditProfile() {
     );
   }
 
-  const previewUri = localAvatarUri || avatarUrl || DEFAULT_AVATAR; // ← hindari empty string
+  const previewUri = localAvatarUri || avatarUrl || DEFAULT_AVATAR;
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: wp(7), paddingTop: hp(14), paddingBottom: hp(10) }}>
-        {/* Header */}
+        
+        {/* HEADER */}
         <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}>
           <TouchableOpacity activeOpacity={0.8} className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30" style={{ padding: wp(2.5) }} onPress={() => router.push("/customer/profile")}>
             <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
@@ -145,15 +133,11 @@ export default function EditProfile() {
           Edit Profile
         </Text>
 
-        {/* PROFILE PHOTO */}
+        {/* AVATAR */}
         <View className="items-center mb-12">
           <View className="items-center mt-6">
             <View className="relative">
-              <Image
-                source={{ uri: previewUri }}
-                className="w-32 h-32 rounded-full"
-                style={{ borderWidth: 2, borderColor: "#c6a15b" }}
-              />
+              <Image source={{ uri: previewUri }} className="w-32 h-32 rounded-full" style={{ borderWidth: 2, borderColor: "#c6a15b" }} />
               <TouchableOpacity
                 activeOpacity={0.9}
                 className="absolute bottom-1 right-1 bg-[#c6a15b] w-8 h-8 rounded-full items-center justify-center"
@@ -171,7 +155,7 @@ export default function EditProfile() {
         <View className="space-y-8 mb-5">
           {[
             { label: "Nama Lengkap", value: name, set: setName, placeholder: "Masukkan nama kamu" },
-            { label: "Email", value: email, set: setEmail, placeholder: "Masukkan email kamu" }, // (auth update optional)
+            { label: "Email", value: email, set: setEmail, placeholder: "Masukkan email kamu" },
             { label: "Nomor Handphone", value: phone, set: setPhone, placeholder: "Masukkan nomor HP kamu" },
             { label: "Alamat", value: address, set: setAddress, placeholder: "Masukkan alamat kamu" },
           ].map((f, i) => (
@@ -189,6 +173,59 @@ export default function EditProfile() {
               />
             </View>
           ))}
+
+          {/* 🆕 GENDER */}
+          <View className="mt-3">
+            <Text className="text-[#c6a15b] font-semibold mb-3" style={{ fontSize: wp(4) }}>
+              Jenis Kelamin
+            </Text>
+            <View className="flex-row justify-between px-2">
+              {[
+                { id: "male", label: "Laki-laki", icon: UserIcon },
+                { id: "female", label: "Perempuan", icon: UserCircleIcon },
+              ].map((g) => {
+                const Icon = g.icon;
+                const isSelected = gender === g.id;
+                return (
+                  <TouchableOpacity
+                    key={g.id}
+                    activeOpacity={0.9}
+                    onPress={() => setGender(g.id as "male" | "female")}
+                    className={`flex-1 mx-2 py-3 rounded-2xl items-center justify-center border ${
+                      isSelected ? "border-[#E7CA66] bg-[#E7CA6620]" : "border-[#3a3a3a] bg-[#161616]"
+                    }`}
+                    style={{ shadowColor: "#E7CA66", shadowOpacity: isSelected ? 0.3 : 0 }}
+                  >
+                    <Icon size={wp(7)} color={isSelected ? "#E7CA66" : "#888"} />
+                    <Text className={`mt-2 ${isSelected ? "text-[#E7CA66] font-semibold" : "text-gray-400"}`}>{g.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* 🆕 BIO */}
+          <View className="mt-6">
+            <Text className="text-[#c6a15b] font-semibold mb-2" style={{ fontSize: wp(4) }}>
+              Bio
+            </Text>
+            <TextInput
+              value={bio}
+              onChangeText={setBio}
+              placeholder="Ceritakan sedikit tentang dirimu..."
+              placeholderTextColor="#777"
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+              className="text-white rounded-2xl px-5 py-4 bg-[#161616] border border-[#2a2a2a] shadow-inner"
+              style={{
+                fontSize: wp(3.8),
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: "#C8A94F50",
+              }}
+            />
+          </View>
         </View>
 
         {/* SAVE BUTTON */}

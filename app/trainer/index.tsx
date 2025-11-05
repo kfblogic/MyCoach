@@ -122,8 +122,8 @@ export default function HomeScreen() {
           </View>
           <View className="flex-1 items-center">
             <UserIcon color="#d6b25e" size={28} />
-            <Text className="text-[#d6b25e] text-2xl font-bold mt-1">$250</Text>
-            <Text className="text-gray-400 text-sm">Earnings</Text>
+            <Text className="text-[#d6b25e] text-2xl font-bold mt-1">100</Text>
+            <Text className="text-gray-400 text-sm">Point</Text>
           </View>
         </View>
         {/* Next Session Card */}

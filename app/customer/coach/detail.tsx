@@ -61,7 +61,7 @@ export default function CoachDetail() {
                 {/* COACH IMAGE CARD */}
                 <View className="bg-[#121010] rounded-3xl p-5 items-center shadow-lg shadow-black/40">
                     <Image
-                        source={{ uri: "https://i.ibb.co/6txDqLz/coach.jpg" }}
+                        source={{ uri: "https://i.pravatar.cc/150?img=15" }}
                         className="w-full rounded-3xl mb-4"
                         style={{
                             height: width * 0.8,

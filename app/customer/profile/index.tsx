@@ -45,13 +45,13 @@ export default function CustomerProfile() {
           <ChatBubbleOvalLeftEllipsisIcon size={wp(5)} color="#D6B24E" />
         </TouchableOpacity>
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: wp(6), paddingTop: hp(4)}} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: wp(6), paddingTop: hp(16)}} showsVerticalScrollIndicator={false}>
         {/* Header minimal chat btn */}
 
         {/* Title */}
-        <Text className="text-[#d6b25e] font-extrabold" style={{ fontSize: isTablet ? wp(3) : wp(8), marginTop: hp(10), marginBottom: hp(3) }}>
+        {/* <Text className="text-[#d6b25e] font-extrabold" style={{ fontSize: isTablet ? wp(3) : wp(8), marginTop: hp(10), marginBottom: hp(3) }}>
           Profil
-        </Text>
+        </Text> */}
 
         {/* Profile Card */}
         <View className="flex-row items-center justify-between rounded-2xl mb-8" style={{ backgroundColor: "rgba(0,0,0,0)", paddingVertical: hp(1.5), paddingHorizontal: wp(4) }}>
