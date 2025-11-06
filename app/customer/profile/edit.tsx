@@ -8,7 +8,6 @@ import { router } from "expo-router";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";
 import * as ImagePicker from "expo-image-picker";
-import { useScreenSize } from "@hooks/useScreenSize";
 import { useProfile } from "@hooks/useProfile";
 import { uploadAvatar, updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
@@ -16,7 +15,6 @@ import { setCachedProfile } from "@lib/profile-cache";
 const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
 export default function EditProfile() {
-  const { isTablet } = useScreenSize();
   const { loading, user, profile } = useProfile();
 
   const [name, setName] = useState("");

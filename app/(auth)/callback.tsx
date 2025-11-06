@@ -1,6 +1,6 @@
 // app/(auth)/callback.tsx
 import React, { useEffect, useState } from "react";
-import { View, Text, ActivityIndicator, TouchableOpacity, Platform } from "react-native";
+import { View, Text, ActivityIndicator, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";

@@ -7,11 +7,14 @@ import { setBiometricRefreshTokenSilentlyIfEnabled } from "@lib/auth/biometric";
 
 
 export type AppRole = "customer" | "trainer";
+export type Gender = "male" | "female";
 export type ProfileRow = {
   id: string;
   full_name: string | null;
   phone: string | null;
   address?: string | null;
+  bio?: string | null;
+  gender: Gender | null;
   role: AppRole | null;
   avatar_url?: string | null;
 };
@@ -33,7 +36,7 @@ export async function updateProfile(userId: string, row: Partial<ProfileRow>) {
 export async function getProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, address, role, avatar_url")
+    .select("id, full_name, phone, address, gender, bio, role, avatar_url")
     .eq("id", userId)
     .maybeSingle<ProfileRow>();
   if (error) throw error;
@@ -90,14 +93,6 @@ export async function handleLogout() {
   } catch (e: any) {
     Alert.alert("Logout gagal", e?.message ?? "Coba lagi.");
   }
-}
-
-function slugify(input: string) {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)+/g, "");
 }
 
 /**

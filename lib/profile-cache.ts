@@ -3,9 +3,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const KEY = (uid: string) => `profile_cache_${uid}`;
 
+export type Gender = "male" | "female";
 export type CachedProfile = {
   id: string;
   full_name?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  bio?: string | null;
+  gender?: Gender | null;
   email?: string | null;      // simpan juga biar cepat
   avatar_url?: string | null;
   updatedAt: number;

@@ -1,20 +1,40 @@
-import React, { useState } from "react";
-import { View, Text, TouchableOpacity, SafeAreaView } from "react-native";
+import React, { useEffect, useState } from "react";
+import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
+import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { router } from "expo-router";
+import { supabase } from "@lib/supabase";
 export default function VerifyIdentity() {
   const [verified, setVerified] = useState({
     idCard: false,
     certificate: false,
   });
 
-  const handleVerify = (type: "idCard" | "certificate") => {
-    setVerified((prev) => ({ ...prev, [type]: !prev[type] }));
-  };
+  const [statusText, setStatusText] = useState<"pending"|"approved"|"rejected"|"empty">("empty");
+
+  useEffect(() => {
+    (async () => {
+      const { data: session } = await supabase.auth.getUser();
+      const uid = session.user?.id;
+      if (!uid) return;
+
+      const { data, error } = await supabase
+        .from("verifications")
+        .select("ktp_path, face_path, status")
+        .eq("user_id", uid)
+        .maybeSingle();
+      if (error) return;
+
+      setVerified({
+        idCard: !!data?.ktp_path,
+        certificate: !!data?.face_path,
+      });
+      setStatusText(data?.status ?? "empty");
+    })();
+  }, []);
 
   return (
     <LinearGradient colors={["#000000", "#1A1A1A", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
@@ -31,20 +51,23 @@ export default function VerifyIdentity() {
         <Text className="text-[#c9a84a] mt-2">
           Account verification is required using your ID card and certificate.
         </Text>
+        {statusText !== "empty" && (
+          <Text className="text-[#c9a84a] mt-2">
+            Status: {statusText.toUpperCase()}
+          </Text>
+        )}
       </View>
 
       {/* ID Card */}
       <TouchableOpacity
-        onPress={() => handleVerify("idCard")}
+        onPress={() => router.push("/customer/profile/verifyData/dataId")}
         className="flex-row items-center justify-between border border-[#a07c2d] rounded-xl px-5 py-4 mx-6 mt-10"
       >
-        <TouchableOpacity onPress={() => router.push("/customer/profile/verifyData/dataId")}>
-            <View className="flex-row items-center space-x-3">
-            <Ionicons name="card" size={24} color="#d6b25e" />
-            <Text className="text-white text-base font-medium ml-2">ID card</Text>
-            </View>
-        </TouchableOpacity>
-        {verified.idCard && (
+        <View className="flex-row items-center space-x-3">
+          <Ionicons name="card" size={24} color="#d6b25e" />
+          <Text className="text-white text-base font-medium ml-2">ID card</Text>
+        </View>
+        {verified.idCard && verified.certificate && (
           <Animated.View entering={FadeIn} exiting={FadeOut}>
             <Ionicons name="checkmark-circle" size={26} color="#22c55e" />
           </Animated.View>

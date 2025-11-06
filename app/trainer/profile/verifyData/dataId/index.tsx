@@ -5,11 +5,11 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Dimensions,
   Platform,
   StyleSheet
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown, FadeIn, FadeOut } from "react-native-reanimated";
@@ -22,8 +22,8 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { router } from "expo-router";
-import { AnimatedContainer, useFadeSlide } from "my-coach/components/ui/Ani";
-import { GradientButton } from "my-coach/components/ui/GradientButton";
+import { AnimatedContainer, useFadeSlide } from "@components/ui/Ani";
+import { GradientButton } from "@components/ui/GradientButton";
 
 export default function VerifyDataScreen() {
   const [form, setForm] = useState<{

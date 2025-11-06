@@ -1,5 +1,5 @@
 // hooks/useProfile.ts
-import { useEffect, useState } from "react";
+import { cache, useEffect, useState } from "react";
 import { getCurrentUser, getProfile, ProfileRow } from "@lib/profile";
 import type { User } from "@supabase/supabase-js";
 import { getCachedProfile, setCachedProfile } from "@lib/profile-cache";
@@ -34,9 +34,11 @@ export function useProfile(): State {
             setProfile({
               id: cached.id,
               full_name: cached.full_name ?? null,
-              phone: null,
+              phone: cached.phone ?? null,
+              address: cached.address ?? null,
+              bio: cached.bio ?? null,
+              gender: cached.gender ?? null,
               role: null,
-              // tambahkan field lain sesuai definisi ProfileRow kamu jika ada
               avatar_url: cached.avatar_url ?? null,
             } as any);
           }
@@ -50,6 +52,10 @@ export function useProfile(): State {
             await setCachedProfile({
               id: u.id,
               full_name: fresh.full_name ?? null,
+              phone: fresh.phone ?? null,
+              address: fresh.address ?? null,
+              bio: fresh.bio ?? null,
+              gender: fresh.gender ?? null,
               email: u.email ?? null,
               avatar_url: (fresh as any).avatar_url ?? null,
               updatedAt: Date.now(),
