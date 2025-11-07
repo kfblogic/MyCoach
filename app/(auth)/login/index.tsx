@@ -19,6 +19,7 @@ import {
   setBiometricProtectedTokenSilently,
   loadBiometricRefreshToken,
 } from "@lib/auth/biometric";
+import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 
 import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
 import { ensureRoleRecord } from "@lib/profile";
@@ -261,6 +262,8 @@ export default function Login() {
       }
       console.log("[handleLogin] signed in user:", user.id);
 
+      await keepOnlyActiveUserSlice();
+
       const path = await routeByRole(user.id);
       safeNavigate(path);
       return;
@@ -342,6 +345,8 @@ export default function Login() {
         setShowResend(true);
         return;
       }
+
+      await keepOnlyActiveUserSlice();
 
       const path = await routeByRole(user.id);
       setLoading(false);

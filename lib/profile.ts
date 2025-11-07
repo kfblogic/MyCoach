@@ -4,6 +4,9 @@ import type { User } from '@supabase/supabase-js';
 import { router } from "expo-router";
 import { Alert } from "react-native";
 import { setBiometricRefreshTokenSilentlyIfEnabled } from "@lib/auth/biometric";
+import { clearCachedProfile } from "@lib/profile-cache";
+import { clearVerifyLocalCache } from "@lib/verify/verify-clean";
+import { useVerifyStore } from "@lib/verify/verify-store";
 
 
 export type AppRole = "customer" | "trainer";
@@ -88,6 +91,12 @@ export async function handleLogout() {
     if (latestRt) {
       await setBiometricRefreshTokenSilentlyIfEnabled(latestRt);
     }
+    const user = await getCurrentUser();
+    if (user) {
+      await clearCachedProfile(user.id);
+    }
+    const s = (useVerifyStore.getState() as any);
+    await clearVerifyLocalCache({ ktpUri: s?.byUser?.__last?.ktpUri, faceUri: s?.byUser?.__last?.faceUri });
     await supabase.auth.signOut({ scope: "local" as const }); 
     router.replace("/login");
   } catch (e: any) {

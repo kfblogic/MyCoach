@@ -4,6 +4,7 @@ import {
   Dimensions, Platform, StyleSheet, Alert, ActivityIndicator,
   Image, Modal
 } from "react-native";
+import type { KeyboardTypeOptions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,24 +12,78 @@ import Animated, { FadeInDown, FadeIn, FadeOut } from "react-native-reanimated";
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { router } from "expo-router";
-import { AnimatedContainer, useFadeSlide } from "my-coach/components/ui/Ani";
-import { GradientButton } from "my-coach/components/ui/GradientButton";
-import { useVerifyStore } from "@lib/verify-store";
+import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
+import { GradientButton } from "@ui/GradientButton";
+import { useVerifyStore } from "@lib/verify/verify-store";
 import { supabase } from "@lib/supabase";
-import { uploadEncryptedAsset } from "@lib/verify-upload";
+import { uploadEncryptedAsset } from "@lib/verify/verify-upload";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+
+function debounce<F extends (...args:any[])=>void>(fn:F, ms=600){
+  let t: any; 
+  return (...args:any[]) => { clearTimeout(t); t = setTimeout(()=>fn(...args), ms); };
+}
+
+type FieldKey = "nik" | "name";
+const FIELDS = [
+  { label: "NIK",       field: "nik",  placeholder: "Enter your NIK",  keyboardType: "number-pad" },
+  { label: "Full Name", field: "name", placeholder: "Your full name",  keyboardType: "default" },
+] satisfies Array<{
+  label: string;
+  field: FieldKey;
+  placeholder: string;
+  keyboardType?: KeyboardTypeOptions;
+}>;
+
 
 export default function VerifyDataScreen() {
   const [form, setForm] = useState({ nik: "", name: "", age: "", birthDate: "", address: "" });
-  const { ktpUri, faceUri, reset, draft, setDraftField, setDraft } = useVerifyStore();
+  const { ktpUri, faceUri, reset } = useVerifyStore();
 
   useEffect(() => {
-    setForm(draft);
+    (async () => {
+      // ambil lokal per-uid
+      const slice = await (useVerifyStore.getState() as any).getSliceForUid();
+      setForm(slice.draft);
+
+      // fetch server draft
+      const { data: u } = await supabase.auth.getUser();
+      const uid = u.user?.id;
+      if (!uid) return;
+
+      const { data: row } = await supabase
+        .from("verification_drafts")
+        .select("data")
+        .eq("user_id", uid)
+        .maybeSingle();
+
+      if (row?.data) {
+        // merge: server sebagai sumber utama
+        const merged = { ...slice.draft, ...row.data };
+        setForm(merged);
+        await (useVerifyStore.getState() as any).setDraft(merged);
+      }
+    })();
   }, []);
 
+  const upsertServerDraft = React.useRef(
+    debounce(async (payload) => {
+      const { data: u } = await supabase.auth.getUser();
+      const uid = u.user?.id; if (!uid) return;
+      await supabase.from("verification_drafts").upsert({
+        user_id: uid,
+        data: payload,
+        updated_at: new Date().toISOString(),
+      });
+    }, 600)
+  ).current;
+
   useEffect(() => {
-    setDraft(form);
-  }, [form]);
+    upsertServerDraft({
+      nik: form.nik, name: form.name, age: form.age,
+      birthDate: form.birthDate, address: form.address,
+    });
+  }, [form.nik, form.name, form.age, form.birthDate, form.address]);
 
   // ---------- DatePicker State ----------
   const [showDobPicker, setShowDobPicker] = useState(false);
@@ -43,8 +98,9 @@ export default function VerifyDataScreen() {
   const handleInput = (field: keyof typeof form, value: string) => {
     const next = { ...form, [field]: value };
     setForm(next);
-    setDraftField(field as any, value as any);
+    (useVerifyStore.getState() as any).setDraftField(field as any, value as any);
   };
+
 
   function pad2(n: number) { return n < 10 ? `0${n}` : `${n}`; }
   function toYMD(d: Date) {
@@ -151,12 +207,11 @@ export default function VerifyDataScreen() {
 
         {/* Form */}
         <Animated.View entering={FadeInDown.delay(300).springify()} className="mt-10 space-y-5">
-          {[
-            { label: "NIK", field: "nik", placeholder: "Enter your NIK" },
-            { label: "Full Name", field: "name", placeholder: "Your full name" },
-          ].map((item, i) => (
+          {FIELDS.map((item, i) => (
             <View key={i}>
-              <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>{item.label}</Text>
+              <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>
+                {item.label}
+              </Text>
               <View className="bg-[#1a1a1a]/60 border border-[#a07c2d]/60 rounded-2xl px-4 py-3 mb-2">
                 <TextInput
                   value={(form as any)[item.field]}
@@ -165,10 +220,12 @@ export default function VerifyDataScreen() {
                   placeholderTextColor="#777"
                   className="text-white"
                   style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
+                  keyboardType={item.keyboardType}   // ✅ sekarang typed
                 />
               </View>
             </View>
           ))}
+
 
           {/* Age + Birth Date (Date picker) */}
           <View className="flex-row space-x-4 mb-4 gap-2 mt-2">

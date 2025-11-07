@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity } from "react-native";
+import { View, Text, TouchableOpacity, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,7 +10,7 @@ import { supabase } from "@lib/supabase";
 export default function VerifyIdentity() {
   const [verified, setVerified] = useState({
     idCard: false,
-    certificate: false,
+    face: false,
   });
 
   const [statusText, setStatusText] = useState<"pending"|"approved"|"rejected"|"empty">("empty");
@@ -30,7 +30,7 @@ export default function VerifyIdentity() {
 
       setVerified({
         idCard: !!data?.ktp_path,
-        certificate: !!data?.face_path,
+        face: !!data?.face_path,
       });
       setStatusText(data?.status ?? "empty");
     })();
@@ -60,14 +60,25 @@ export default function VerifyIdentity() {
 
       {/* ID Card */}
       <TouchableOpacity
-        onPress={() => router.push("/customer/profile/verifyData/dataId")}
-        className="flex-row items-center justify-between border border-[#a07c2d] rounded-xl px-5 py-4 mx-6 mt-10"
+        onPress={() => {
+          if (statusText === "pending") {
+            Alert.alert("Sedang ditinjau", "Data Anda sudah terkirim dan menunggu persetujuan. Anda tidak bisa mengubah data sementara status masih PENDING.");
+            return;
+          }
+          router.push("/customer/profile/verifyData/dataId");
+        }}
+        className="flex-row items-center justify-between rounded-xl px-5 py-4 mx-6 mt-10"
+        style={{
+          borderWidth: 1,
+          borderColor: "#a07c2d",
+          opacity: statusText === "pending" ? 0.5 : 1,
+        }}
       >
         <View className="flex-row items-center space-x-3">
           <Ionicons name="card" size={24} color="#d6b25e" />
           <Text className="text-white text-base font-medium ml-2">ID card</Text>
         </View>
-        {verified.idCard && verified.certificate && (
+        {(verified.idCard && verified.face) && (
           <Animated.View entering={FadeIn} exiting={FadeOut}>
             <Ionicons name="checkmark-circle" size={26} color="#22c55e" />
           </Animated.View>

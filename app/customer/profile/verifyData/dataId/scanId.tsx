@@ -7,8 +7,8 @@ import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
-import { useVerifyStore } from "@lib/verify-store";
-import { compressToJpeg } from "@lib/verify-upload";
+import { useVerifyStore } from "@lib/verify/verify-store";
+import { compressToJpeg } from "@lib/verify/verify-upload";
 
 const { width } = Dimensions.get("window");
 
