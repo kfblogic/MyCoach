@@ -87,7 +87,7 @@ export default function CustomerProfile() {
           <MenuItem icon={<ChevronRightIcon color="#d6b25e" size={0} />} label="Personal Trainer"
             chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />} />
           <MenuItem icon={<ChevronRightIcon color="#d6b25e" size={0} />} label="Verification Data"
-            onPress={() => router.push("/trainer/profile/verifyData")}
+            onPress={() => router.push("/trainer/profile/verify")}
             chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />} />
           <MenuItem icon={<ChevronRightIcon color="red" size={0} />} label="Logout" textColor="text-red-500"
             chevron={<ChevronRightIcon color="red" size={isTablet ? wp(2.2) : wp(4)} />} onPress={handleLogout} />

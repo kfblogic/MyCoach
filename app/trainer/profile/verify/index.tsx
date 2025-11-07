@@ -53,7 +53,7 @@ export default function VerifyIdentity() {
       Alert.alert("Menunggu review", "Verifikasi kamu sedang diproses. Kamu tidak bisa mengubah data sementara status masih PENDING.");
       return;
     }
-    router.push("/trainer/profile/verifyData/dataId");
+    router.push("/trainer/profile/verify/data");
   };
 
   const goCertificate = () => {
@@ -61,7 +61,7 @@ export default function VerifyIdentity() {
       Alert.alert("Menunggu review", "Verifikasi kamu sedang diproses. Kamu tidak bisa mengubah data sementara status masih PENDING.");
       return;
     }
-    router.push("/trainer/profile/verifyData/certificate");
+    router.push("/trainer/profile/verify/certificate");
   };
 
   return (

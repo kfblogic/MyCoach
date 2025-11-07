@@ -65,7 +65,7 @@ export default function VerifyIdentity() {
             Alert.alert("Sedang ditinjau", "Data Anda sudah terkirim dan menunggu persetujuan. Anda tidak bisa mengubah data sementara status masih PENDING.");
             return;
           }
-          router.push("/customer/profile/verifyData/dataId");
+          router.push("/customer/profile/verify/data");
         }}
         className="flex-row items-center justify-between rounded-xl px-5 py-4 mx-6 mt-10"
         style={{

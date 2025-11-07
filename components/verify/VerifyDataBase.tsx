@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+// components/verify/VerifyDataBase.tsx
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   Dimensions, Platform, StyleSheet, Alert, ActivityIndicator,
@@ -11,78 +12,82 @@ import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown, FadeIn, FadeOut } from "react-native-reanimated";
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { router } from "expo-router";
+import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";
-import { useVerifyStore } from "@lib/verify/verify-store";
 import { supabase } from "@lib/supabase";
-import { uploadEncryptedAsset } from "@lib/verify/verify-upload";
-import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import { useServerDraft } from "@lib/verify/useServerDraft";
 
-function debounce<F extends (...args:any[])=>void>(fn:F, ms=600){
-  let t: any; 
-  return (...args:any[]) => { clearTimeout(t); t = setTimeout(()=>fn(...args), ms); };
-}
+type Draft = { nik: string; name: string; age: string; birthDate: string; address: string; };
 
-type FieldKey = "nik" | "name";
-const FIELDS = [
+type Props = {
+  // routing
+  backTo: string;                                  // e.g. "/customer/profile/verifyData"
+  scanIdTo: string;                                // e.g. "/customer/profile/verifyData/dataId/scanId"
+  scanFaceTo: string;                              // e.g. "/customer/profile/verifyData/dataId/scanFace"
+  afterSubmitReplaceTo: string;                    // after submit success
+
+  // store
+  getUris: () => { ktpUri?: string | null; faceUri?: string | null };
+  resetStore: () => void;
+
+  // server draft scope
+  purpose?: "customer" | "trainer";
+
+  // submit ke DB (beda tabel untuk trainer boleh diganti)
+  onSubmit: (payload: {
+    draft: Draft;
+    ktpPath: string; // storage path hasil edge-function upload
+    facePath: string;
+  }) => Promise<void>;
+
+  // fungsi upload terenkripsi (dipakai user)
+  uploadEncryptedAsset: (localUri: string, kind: "ktp" | "face") => Promise<{ objectPath: string }>;
+
+  // router instance (expo-router)
+  router: any;
+};
+
+const FIELDS: Array<{ label: string; field: keyof Draft; placeholder: string; keyboardType?: KeyboardTypeOptions }> = [
   { label: "NIK",       field: "nik",  placeholder: "Enter your NIK",  keyboardType: "number-pad" },
   { label: "Full Name", field: "name", placeholder: "Your full name",  keyboardType: "default" },
-] satisfies Array<{
-  label: string;
-  field: FieldKey;
-  placeholder: string;
-  keyboardType?: KeyboardTypeOptions;
-}>;
+];
 
+function pad2(n: number) { return n < 10 ? `0${n}` : `${n}`; }
+function toYMD(d: Date) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
 
-export default function VerifyDataScreen() {
-  const [form, setForm] = useState({ nik: "", name: "", age: "", birthDate: "", address: "" });
-  const { ktpUri, faceUri, reset } = useVerifyStore();
+const INITIAL: Draft = { nik: "", name: "", age: "", birthDate: "", address: "" };
 
-  useEffect(() => {
-    (async () => {
-      // ambil lokal per-uid
-      const slice = await (useVerifyStore.getState() as any).getSliceForUid();
-      setForm(slice.draft);
+export default function VerifyDataBase({
+  backTo, scanIdTo, scanFaceTo, afterSubmitReplaceTo,
+  getUris, resetStore, purpose = "customer",
+  onSubmit, uploadEncryptedAsset, router,
+}: Props) {
+  const [form, setForm] = useState<Draft>(INITIAL);
 
-      // fetch server draft
-      const { data: u } = await supabase.auth.getUser();
-      const uid = u.user?.id;
-      if (!uid) return;
+  // ----- sinkronisasi server draft per-akun & per-purpose -----
+  const readLocal = async (): Promise<Draft> => {
+    // kalau kamu punya zustand per-akun: (useVerifyStore.getState() as any).getSliceForUid()
+    // untuk contoh, balikkan form saat ini saja:
+    return form;
+  };
+  const writeLocal = async (draft: Draft) => {
+    setForm(draft);
+    // kalau ada zustand: (useVerifyStore.getState() as any).setDraft(draft);
+  };
 
-      const { data: row } = await supabase
-        .from("verification_drafts")
-        .select("data")
-        .eq("user_id", uid)
-        .maybeSingle();
-
-      if (row?.data) {
-        // merge: server sebagai sumber utama
-        const merged = { ...slice.draft, ...row.data };
-        setForm(merged);
-        await (useVerifyStore.getState() as any).setDraft(merged);
-      }
-    })();
-  }, []);
-
-  const upsertServerDraft = React.useRef(
-    debounce(async (payload) => {
-      const { data: u } = await supabase.auth.getUser();
-      const uid = u.user?.id; if (!uid) return;
-      await supabase.from("verification_drafts").upsert({
-        user_id: uid,
-        data: payload,
-        updated_at: new Date().toISOString(),
-      });
-    }, 600)
-  ).current;
+  const { upsertServerDraft } = useServerDraft({
+    purpose,
+    initial: INITIAL,
+    onLocalLoad: (d) => setForm(d),
+    readLocal,
+    writeLocal,
+  });
 
   useEffect(() => {
-    upsertServerDraft({
-      nik: form.nik, name: form.name, age: form.age,
-      birthDate: form.birthDate, address: form.address,
-    });
+    upsertServerDraft(form);
   }, [form.nik, form.name, form.age, form.birthDate, form.address]);
 
   // ---------- DatePicker State ----------
@@ -95,20 +100,9 @@ export default function VerifyDataScreen() {
   const screenWidth = Dimensions.get("window").width;
   const isTablet = screenWidth > 768;
 
-  const handleInput = (field: keyof typeof form, value: string) => {
-    const next = { ...form, [field]: value };
-    setForm(next);
-    (useVerifyStore.getState() as any).setDraftField(field as any, value as any);
-  };
-
-
-  function pad2(n: number) { return n < 10 ? `0${n}` : `${n}`; }
-  function toYMD(d: Date) {
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  }
+  const handleInput = (field: keyof Draft, value: string) => setForm((p) => ({ ...p, [field]: value }));
 
   function openDobPicker() {
-    // prefilling nilai
     if (form.birthDate) {
       const parts = form.birthDate.split("-");
       if (parts.length === 3) {
@@ -119,13 +113,8 @@ export default function VerifyDataScreen() {
     }
     setShowDobPicker(true);
   }
-
-  function onChangeDob(event: DateTimePickerEvent, selected?: Date) {
-    if (Platform.OS === "android") {
-      // Android menutup dialog otomatis saat pilih
-      // event.type bisa "set" (pilih) atau "dismissed"
-      setShowDobPicker(false);
-    }
+  function onChangeDob(_e: DateTimePickerEvent, selected?: Date) {
+    if (Platform.OS === "android") setShowDobPicker(false);
     if (selected) {
       setDob(selected);
       setForm((prev) => ({ ...prev, birthDate: toYMD(selected) }));
@@ -133,6 +122,7 @@ export default function VerifyDataScreen() {
   }
 
   async function validate() {
+    const { ktpUri, faceUri } = getUris();
     if (!form.nik.trim() || !form.name.trim() || !form.age.trim() || !form.birthDate.trim() || !form.address.trim()) {
       throw new Error("Lengkapi semua data (NIK, Nama, Umur, Tanggal Lahir, Alamat).");
     }
@@ -141,39 +131,32 @@ export default function VerifyDataScreen() {
   }
 
   async function submitVerification() {
-    console.log("submitVerification: start");
     try {
       await validate();
       setSubmitting(true);
 
+      const { ktpUri, faceUri } = getUris();
       const [ktpRes, faceRes] = await Promise.all([
         uploadEncryptedAsset(ktpUri!, "ktp"),
         uploadEncryptedAsset(faceUri!, "face"),
       ]);
 
-      const { data: userRes } = await supabase.auth.getUser();
-      const uid = userRes.user?.id;
-      if (!uid) throw new Error("Tidak menemukan user.");
+      await onSubmit({
+        draft: {
+          nik: form.nik.trim(),
+          name: form.name.trim(),
+          age: form.age.trim(),
+          birthDate: form.birthDate.trim(),
+          address: form.address.trim(),
+        },
+        ktpPath: ktpRes.objectPath,
+        facePath: faceRes.objectPath,
+      });
 
-      const { error } = await supabase.from("verifications").upsert({
-        user_id: uid,
-        nik: form.nik.trim(),
-        full_name: form.name.trim(),
-        age: Number(form.age),
-        birth_date: form.birthDate.trim(),
-        address: form.address.trim(),
-        ktp_path: ktpRes.objectPath,
-        face_path: faceRes.objectPath,
-        status: "pending",
-        updated_at: new Date().toISOString(),
-      }, { onConflict: "user_id" });
-      if (error) throw error;
-
-      reset();
+      resetStore?.();
       Alert.alert("Berhasil", "Data verifikasi terkirim. Status: PENDING.");
-      router.replace("/customer/profile/verifyData");
+      router.replace(afterSubmitReplaceTo);
     } catch (e: any) {
-      console.log(e);
       Alert.alert("Gagal", e?.message ?? "Gagal mengirim verifikasi.");
     } finally {
       setSubmitting(false);
@@ -181,7 +164,7 @@ export default function VerifyDataScreen() {
   }
 
   const minDate = new Date(1900, 0, 1);
-  const maxDate = new Date(); // tidak boleh lebih dari hari ini
+  const maxDate = new Date();
 
   return (
     <SafeAreaView className="flex-1 bg-[#0a0a0a]" style={{ paddingTop: Platform.OS === "android" ? hp(2) : 0 }}>
@@ -189,7 +172,7 @@ export default function VerifyDataScreen() {
 
       {/* Header */}
       <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(6), zIndex: 10 }}>
-        <TouchableOpacity activeOpacity={0.8} className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30" style={{ padding: wp(2.5) }} onPress={() => router.back()}>
+        <TouchableOpacity activeOpacity={0.8} className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30" style={{ padding: wp(2.5) }} onPress={() => router.replace(backTo)}>
           <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
         </TouchableOpacity>
       </View>
@@ -207,27 +190,26 @@ export default function VerifyDataScreen() {
 
         {/* Form */}
         <Animated.View entering={FadeInDown.delay(300).springify()} className="mt-10 space-y-5">
-          {FIELDS.map((item, i) => (
-            <View key={i}>
+          {FIELDS.map((item) => (
+            <View key={item.field}>
               <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>
                 {item.label}
               </Text>
               <View className="bg-[#1a1a1a]/60 border border-[#a07c2d]/60 rounded-2xl px-4 py-3 mb-2">
                 <TextInput
                   value={(form as any)[item.field]}
-                  onChangeText={(v) => handleInput(item.field as any, v)}
+                  onChangeText={(v) => handleInput(item.field, v)}
                   placeholder={item.placeholder}
                   placeholderTextColor="#777"
                   className="text-white"
                   style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
-                  keyboardType={item.keyboardType}   // ✅ sekarang typed
+                  keyboardType={item.keyboardType}
                 />
               </View>
             </View>
           ))}
 
-
-          {/* Age + Birth Date (Date picker) */}
+          {/* Age + Birth Date */}
           <View className="flex-row space-x-4 mb-4 gap-2 mt-2">
             <View className="flex-1">
               <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>Age</Text>
@@ -244,7 +226,6 @@ export default function VerifyDataScreen() {
               </View>
             </View>
 
-            {/* DOB Picker trigger */}
             <View className="flex-1">
               <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>Date of Birth</Text>
               <TouchableOpacity
@@ -280,7 +261,7 @@ export default function VerifyDataScreen() {
         {/* Scan buttons */}
         <Animated.View entering={FadeInDown.delay(400).springify()} className="flex-row justify-between mt-8 space-x-3 gap-2">
           <TouchableOpacity
-            onPress={() => router.push("/customer/profile/verifyData/dataId/scanId")}
+            onPress={() => router.push(scanIdTo)}
             className="flex-1 bg-[#131313] border border-[#a07c2d]/70 rounded-2xl px-5 py-4 flex-row justify-between items-center"
             style={{ paddingVertical: isTablet ? hp(2.2) : hp(1.5), paddingHorizontal: isTablet ? wp(2) : wp(4) }}
           >
@@ -290,7 +271,7 @@ export default function VerifyDataScreen() {
                 Scan Your ID
               </Text>
             </View>
-            {!!ktpUri && (
+            {!!getUris().ktpUri && (
               <Animated.View entering={FadeIn} exiting={FadeOut}>
                 <Ionicons name="checkmark-circle" size={wp(isTablet ? 2 : 6)} color="#22c55e" />
               </Animated.View>
@@ -298,7 +279,7 @@ export default function VerifyDataScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => router.push("/customer/profile/verifyData/dataId/scanFace")}
+            onPress={() => router.push(scanFaceTo)}
             className="flex-1 bg-[#131313] border border-[#a07c2d]/70 rounded-2xl px-5 py-4 flex-row justify-between items-center"
             style={{ paddingVertical: isTablet ? hp(2.2) : hp(1.5), paddingHorizontal: isTablet ? wp(2) : wp(4) }}
           >
@@ -308,64 +289,13 @@ export default function VerifyDataScreen() {
                 Scan Face
               </Text>
             </View>
-            {!!faceUri && (
+            {!!getUris().faceUri && (
               <Animated.View entering={FadeIn} exiting={FadeOut}>
                 <Ionicons name="checkmark-circle" size={wp(isTablet ? 2 : 6)} color="#22c55e" />
               </Animated.View>
             )}
           </TouchableOpacity>
         </Animated.View>
-
-        {(ktpUri || faceUri) && (
-          <Animated.View entering={FadeInDown.delay(450).springify()} className="mt-8">
-            <Text className="text-[#e4c46c] font-semibold mb-3" style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}>
-              Preview
-            </Text>
-
-            <View style={{ flexDirection: isTablet ? "row" : "column", gap: 12 }}>
-              {ktpUri && (
-                <TouchableOpacity
-                  activeOpacity={0.9}
-                  onPress={() => router.push("/customer/profile/verifyData/dataId/scanId")}
-                  style={{
-                    flex: 1,
-                    backgroundColor: "#141414",
-                    borderWidth: 1,
-                    borderColor: "#a07c2d66",
-                    borderRadius: 16,
-                    overflow: "hidden",
-                  }}
-                >
-                  <Image source={{ uri: ktpUri }} style={{ width: "100%", height: isTablet ? wp(20) : wp(55) }} resizeMode="cover" />
-                  <View style={{ padding: 10 }}>
-                    <Text className="text-[#c9a84a] font-medium">KTP</Text>
-                    <Text className="text-gray-400 text-xs">Tap to retake</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-              {faceUri && (
-                <TouchableOpacity
-                  activeOpacity={0.9}
-                  onPress={() => router.push("/customer/profile/verifyData/dataId/scanFace")}
-                  style={{
-                    flex: 1,
-                    backgroundColor: "#141414",
-                    borderWidth: 1,
-                    borderColor: "#a07c2d66",
-                    borderRadius: 16,
-                    overflow: "hidden",
-                  }}
-                >
-                  <Image source={{ uri: faceUri }} style={{ width: "100%", height: isTablet ? wp(20) : wp(55) }} resizeMode="cover" />
-                  <View style={{ padding: 10 }}>
-                    <Text className="text-[#c9a84a] font-medium">Face</Text>
-                    <Text className="text-gray-400 text-xs">Tap to retake</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-            </View>
-          </Animated.View>
-        )}
 
         {/* Info & Submit */}
         <Animated.View entering={FadeInDown.delay(500).springify()} className="mt-10">
@@ -382,7 +312,7 @@ export default function VerifyDataScreen() {
         {submitting && (
           <View style={{
             ...StyleSheet.absoluteFillObject,
-            backgroundColor: "rgba(0,0,0,0.35)", // Transparan hitam
+            backgroundColor: "rgba(0,0,0,0.35)",
             justifyContent: "center",
             alignItems: "center",
             zIndex: 50,
@@ -394,16 +324,9 @@ export default function VerifyDataScreen() {
 
         <View pointerEvents="box-none" style={{ width: wp(isTablet ? "40%" : "80%") }} className="py-6 rounded-full mt-12 ml-5">
           <AnimatedContainer style={btn}>
-            {submitting ? (
-              <View className="bg-[#C79B44] px-6 py-3 rounded-full">
-                <ActivityIndicator color="#fff" size="small" /> 
-              </View>
-            ) : (
-              <GradientButton title="Submit Verification" onPress={submitVerification} disabled={submitting}/>
-            )}
+            <GradientButton title="Submit Verification" onPress={submitVerification} disabled={submitting}/>
           </AnimatedContainer>
         </View>
-
       </ScrollView>
 
       {/* iOS inline modal untuk picker */}

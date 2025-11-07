@@ -1,4 +1,4 @@
-// trainer/verifyData/certificate.tsx
+// trainer/verify/certificate.tsx
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -342,7 +342,7 @@ export default function CertificationScreen() {
   const handleBack = async () => {
     const uid = await getUserId();
     if (uid) await saveDraft(uid, draft);
-    router.push("/trainer/profile/verifyData");
+    router.push("/trainer/profile/verify");
   };
 
   /* Cancel -> clear draft (only), keep saved */
