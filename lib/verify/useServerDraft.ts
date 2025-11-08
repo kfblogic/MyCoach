@@ -1,8 +1,10 @@
 // lib/verify/useServerDraft.ts
 import { useEffect, useMemo, useRef } from "react";
 import { supabase } from "@lib/supabase";
+import { makeDebounce } from "./debounce";
 
-type DraftShape = {
+// Bentuk draft yang kita simpan
+export type DraftShape = {
   nik: string;
   name: string;
   age: string;
@@ -13,62 +15,101 @@ type DraftShape = {
 type Options = {
   purpose?: "customer" | "trainer";
   initial: DraftShape;
-  onLocalLoad: (draft: DraftShape) => void;     // set local form
-  readLocal: () => Promise<DraftShape>;         // read from local store (per-account slice)
-  writeLocal: (draft: DraftShape) => Promise<void> | void; // write to local store
+
+  // dipakai untuk sinkron ke state lokal (Zustand / useState di form)
+  onLocalLoad: (draft: DraftShape) => void;
+
+  // baca & tulis ke lokal (store kamu)
+  readLocal: () => Promise<DraftShape> | DraftShape;
+  writeLocal: (draft: DraftShape) => Promise<void> | void;
 };
 
-function debounce<F extends (...args: any[]) => void>(fn: F, ms = 600) {
-  let t: any;
-  return (...args: any[]) => {
-    clearTimeout(t);
-    t = setTimeout(() => fn(...args), ms);
-  };
-}
+/**
+ * useServerDraft:
+ * - initial load:
+ *   1) baca draft lokal (store/AsyncStorage)
+ *   2) cek draft server di tabel verification_drafts
+ *   3) merge kalau ada, lalu panggil onLocalLoad(base)
+ *
+ * - kembalikan:
+ *   - save(draft)    -> dipanggil setiap perubahan form (DEBOUNCED)
+ *   - saveNow()      -> flush langsung (dipakai saat back/submit)
+ */
+export function useServerDraft({
+  purpose = "customer",
+  initial,
+  onLocalLoad,
+  readLocal,
+  writeLocal,
+}: Options) {
+  // fungsi murni untuk upsert ke server
+  const saveServer = useRef(
+    async (payload: DraftShape) => {
+      const { data: u } = await supabase.auth.getUser();
+      const uid = u?.user?.id;
+      if (!uid) return;
 
-export function useServerDraft({ purpose = "customer", initial, onLocalLoad, readLocal, writeLocal }: Options) {
-  const upsertServerDraft = useMemo(
-    () =>
-      debounce(async (payload: DraftShape) => {
-        const { data: u } = await supabase.auth.getUser();
-        const uid = u.user?.id;
-        if (!uid) return;
+      await supabase
+        .from("verification_drafts")
+        .upsert(
+          {
+            user_id: uid,
+            purpose,
+            data: payload,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,purpose" }
+        );
+    }
+  ).current;
 
-        // upsert (user_id, purpose) unique
-        await supabase.from("verification_drafts").upsert({
-          user_id: uid,
-          purpose,
-          data: payload,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id,purpose" });
-      }, 600),
+  // bungkus dengan debounce
+  const debounced = useMemo(
+    () => makeDebounce(saveServer, 600),
     [purpose]
   );
+  // makeDebounce harus mengembalikan { call, flush }
 
-  // initial load: local slice, lalu server (server override)
+  // initial load: lokal dulu, lalu server override kalau ada
   useEffect(() => {
     (async () => {
+      // 1. baca dari lokal (store/zustand/AsyncStorage)
+      let base: DraftShape;
+      try {
+        const local = await readLocal();
+        base = local ?? initial;
+      } catch {
+        base = initial;
+      }
+
+      // 2. cek server
       const { data: u } = await supabase.auth.getUser();
-      const uid = u.user?.id;
-      const local = await readLocal();
-      let base = local ?? initial;
+      const uid = u?.user?.id;
 
       if (uid) {
-        const { data: row } = await supabase
+        const { data: row, error } = await supabase
           .from("verification_drafts")
           .select("data")
           .eq("user_id", uid)
           .eq("purpose", purpose)
           .maybeSingle();
 
-        if (row?.data) {
+        if (!error && row?.data) {
+          // merge: server override field yang ada
           base = { ...base, ...row.data };
           await writeLocal(base);
         }
       }
+
+      // 3. push ke form lokal
       onLocalLoad(base);
     })();
   }, [purpose]);
 
-  return { upsertServerDraft };
+  return {
+    // panggil ini setiap onChange form → otomatis debounce ke server
+    save: debounced.call,
+    // panggil ini sebelum navigate back / submit → pastikan tersimpan
+    saveNow: debounced.flush,
+  };
 }

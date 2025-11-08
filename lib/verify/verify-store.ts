@@ -1,4 +1,3 @@
-// lib/verify-store.ts
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import * as SecureStore from "expo-secure-store";
@@ -10,8 +9,6 @@ async function getUid(): Promise<string | null> {
   return data.user?.id ?? null;
 }
 
-
-// Adapter minimal agar shape-nya seperti Web Storage
 const SecureStorage = {
   getItem: async (key: string) => {
     try { return await SecureStore.getItemAsync(key); }
@@ -29,113 +26,186 @@ const SecureStorage = {
   },
 };
 
-type VerifyDraft = {
-  nik: string; name: string; age: string; birthDate: string; address: string;
-};
-
-type VerifyState = {
-  ktpUri?: string | null;
-  faceUri?: string | null;
-  setKtpUri: (u: string | null) => void;
-  setFaceUri: (u: string | null) => void;
-
-  draft: VerifyDraft;
-  setDraftField: <K extends keyof VerifyDraft>(k: K, v: VerifyDraft[K]) => void;
-  setDraft: (d: Partial<VerifyDraft>) => void;
-
-  reset: () => void;
+export type VerifyDraft = {
+  nik: string;
+  name: string;
+  age: string;
+  birthDate: string;
+  address: string;
 };
 
 const initialDraft: VerifyDraft = {
-  nik: "", name: "", age: "", birthDate: "", address: "",
+  nik: "",
+  name: "",
+  age: "",
+  birthDate: "",
+  address: "",
 };
 
 type PerUserSlice = {
-  ktpUri?: string | null;
-  faceUri?: string | null;
+  ktpUri: string | null;
+  faceUri: string | null;
   draft: VerifyDraft;
 };
+
 type PersistShape = {
   byUser: Record<string, PerUserSlice>;
 };
 
-const emptySlice: PerUserSlice = { ktpUri: null, faceUri: null, draft: { ...initialDraft } };
+const emptySlice: PerUserSlice = {
+  ktpUri: null,
+  faceUri: null,
+  draft: { ...initialDraft },
+};
 
-// NOTE: SecureStore hanya ada di native; kalau web, fallback ke memory supaya tidak error
+type VerifyState = {
+  byUser: Record<string, PerUserSlice>;
+  currentUid: string | null;
+
+  // current user view (dipakai langsung di komponen)
+  ktpUri: string | null;
+  faceUri: string | null;
+  draft: VerifyDraft;
+
+  loadForCurrentUser: () => Promise<void>;
+  getSliceForUid: () => Promise<PerUserSlice>;
+
+  setKtpUri: (u: string | null) => Promise<void>;
+  setFaceUri: (u: string | null) => Promise<void>;
+  setDraftField: <K extends keyof VerifyDraft>(k: K, v: VerifyDraft[K]) => Promise<void>;
+  setDraft: (d: Partial<VerifyDraft>) => Promise<void>;
+  reset: () => Promise<void>;
+};
+
 const storageForPlatform =
   Platform.OS === "ios" || Platform.OS === "android"
     ? createJSONStorage(() => SecureStorage)
-    : undefined; // (biarkan undefined untuk web/dev tools; atau buat memory adapter)
+    : undefined;
 
 export const useVerifyStore = create<VerifyState>()(
   persist(
     (set, get) => ({
-      // Hapus field langsung, kita akan akses via helper:
-      // ktpUri, faceUri, draft disimpan di persist.byUser[uid]
-      
-      setKtpUri: async (u: any) => {
-        const uid = await getUid(); if (!uid) return;
-        set((s:any) => ({
-          byUser: { 
-            ...(s.byUser || {}), 
-            [uid]: { ...(s.byUser?.[uid] || emptySlice), ktpUri: u } 
-          }
-        }));
-      },
-      setFaceUri: async (u: any) => {
-        const uid = await getUid(); if (!uid) return;
-        set((s:any) => ({
-          byUser: { 
-            ...(s.byUser || {}), 
-            [uid]: { ...(s.byUser?.[uid] || emptySlice), faceUri: u } 
-          }
-        }));
+      byUser: {},
+      currentUid: null,
+      ktpUri: null,
+      faceUri: null,
+      draft: { ...initialDraft },
+
+      loadForCurrentUser: async () => {
+        const uid = await getUid();
+        if (!uid) return;
+        const s = get();
+        const slice = s.byUser[uid] || { ...emptySlice };
+        set({
+          currentUid: uid,
+          ktpUri: slice.ktpUri,
+          faceUri: slice.faceUri,
+          draft: slice.draft || { ...initialDraft },
+        });
       },
 
-      // helper selector untuk komponen supaya gampang ambil data per-uid
       getSliceForUid: async () => {
-        const uid = await getUid(); if (!uid) return emptySlice;
-        const s:any = get();
-        return s.byUser?.[uid] || emptySlice;
+        const uid = await getUid();
+        if (!uid) return { ...emptySlice };
+        const s = get();
+        return s.byUser[uid] || { ...emptySlice };
       },
 
-      setDraftField: async (k: any, v: any) => {
-        const uid = await getUid(); if (!uid) return;
-        set((s:any) => {
-          const cur = s.byUser?.[uid] || emptySlice;
+      setKtpUri: async (u) => {
+        const uid = await getUid();
+        set((s) => {
+          if (!uid) {
+            return { ktpUri: u };
+          }
+          const prev = s.byUser[uid] || { ...emptySlice };
+          const next: PerUserSlice = { ...prev, ktpUri: u };
           return {
-            byUser: {
-              ...(s.byUser || {}),
-              [uid]: { ...cur, draft: { ...cur.draft, [k]: v } },
-            }
+            byUser: { ...s.byUser, [uid]: next },
+            currentUid: uid,
+            ktpUri: next.ktpUri,
           };
         });
       },
-      setDraft: async (d: any) => {
-        const uid = await getUid(); if (!uid) return;
-        set((s:any) => {
-          const cur = s.byUser?.[uid] || emptySlice;
+
+      setFaceUri: async (u) => {
+        const uid = await getUid();
+        set((s) => {
+          if (!uid) {
+            return { faceUri: u };
+          }
+          const prev = s.byUser[uid] || { ...emptySlice };
+          const next: PerUserSlice = { ...prev, faceUri: u };
           return {
-            byUser: {
-              ...(s.byUser || {}),
-              [uid]: { ...cur, draft: { ...cur.draft, ...d } },
-            }
+            byUser: { ...s.byUser, [uid]: next },
+            currentUid: uid,
+            faceUri: next.faceUri,
+          };
+        });
+      },
+
+      setDraftField: async (k, v) => {
+        const uid = await getUid();
+        set((s) => {
+          if (!uid) {
+            const nextDraft = { ...s.draft, [k]: v };
+            return { draft: nextDraft };
+          }
+          const prev = s.byUser[uid] || { ...emptySlice };
+          const nextDraft: VerifyDraft = { ...prev.draft, [k]: v };
+          const next: PerUserSlice = { ...prev, draft: nextDraft };
+          return {
+            byUser: { ...s.byUser, [uid]: next },
+            currentUid: uid,
+            draft: next.draft,
+          };
+        });
+      },
+
+      setDraft: async (d) => {
+        const uid = await getUid();
+        set((s) => {
+          if (!uid) {
+            const nextDraft = { ...s.draft, ...d };
+            return { draft: nextDraft };
+          }
+          const prev = s.byUser[uid] || { ...emptySlice };
+          const nextDraft: VerifyDraft = { ...prev.draft, ...d };
+          const next: PerUserSlice = { ...prev, draft: nextDraft };
+          return {
+            byUser: { ...s.byUser, [uid]: next },
+            currentUid: uid,
+            draft: next.draft,
           };
         });
       },
 
       reset: async () => {
-        const uid = await getUid(); if (!uid) return;
-        set((s:any) => ({
-          byUser: { ...(s.byUser || {}), [uid]: { ...emptySlice } }
-        }));
+        const uid = await getUid();
+        set((s) => {
+          if (!uid) {
+            return {
+              draft: { ...initialDraft },
+              ktpUri: null,
+              faceUri: null,
+            };
+          }
+          const nextByUser = { ...s.byUser, [uid]: { ...emptySlice } };
+          return {
+            byUser: nextByUser,
+            draft: { ...initialDraft },
+            ktpUri: null,
+            faceUri: null,
+          };
+        });
       },
     }),
     {
       name: "verify-draft-v2",
       version: 1,
       storage: storageForPlatform,
-      partialize: (state:any) => ({ byUser: state.byUser || {} } as PersistShape),
+      partialize: (s): PersistShape => ({
+        byUser: s.byUser || {},
+      }),
     }
   )
 );
