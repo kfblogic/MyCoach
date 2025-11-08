@@ -68,7 +68,8 @@ export default function AuthCallback() {
             return;
           }
 
-          const roleFromMeta = user.user_metadata?.role;
+          const roleFromMeta  = user.user_metadata?.role;
+          const email         = user.user_metadata?.email;
           const fullNameMeta  = user.user_metadata?.full_name ?? null;
           const phoneMeta     = user.user_metadata?.phone ?? null;
 
@@ -77,6 +78,7 @@ export default function AuthCallback() {
             .upsert(
               {
                 id: user.id,
+                email: email,
                 role: roleFromMeta === "trainer" ? "trainer" : "customer",
                 full_name: fullNameMeta,
                 phone: phoneMeta,

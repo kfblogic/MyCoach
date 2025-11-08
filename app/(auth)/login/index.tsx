@@ -174,11 +174,13 @@ export default function Login() {
         // fallback metadata
         const ures = await supabase.auth.getUser();
         const r = ures.data.user?.user_metadata?.role;
+        const email = ures.data.user?.user_metadata?.email;
         role = r === "trainer" ? "trainer" : "customer";
         await supabase.from("profiles").upsert(
           {
             id: userId,
             role,
+            email: email,
             full_name: ures.data.user?.user_metadata?.full_name ?? null,
             phone: ures.data.user?.user_metadata?.phone ?? null,
           },
