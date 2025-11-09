@@ -454,7 +454,7 @@ export default function Login() {
                   onSubmitEditing={handleLogin}
                 />
                 <TouchableOpacity
-                  className="absolute right-4 top-3"
+                  className="absolute right-4 top-5"
                   onPress={() => setVisible((prev) => !prev)}
                 >
                   {visible ? <EyeIcon size={RFValue(20)} /> : <EyeOffIcon size={RFValue(20)} />}

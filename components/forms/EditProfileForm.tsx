@@ -119,32 +119,32 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
 
     return (
         <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
+            {/* HEADER */}
+            <View
+                className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
+                style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}
+            >
+                <TouchableOpacity
+                    activeOpacity={0.8}
+                    className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30 p-2.5"
+                    onPress={() =>
+                        role === "trainer" ? router.back() : router.push("/customer/profile")
+                    }
+                >
+                    <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    activeOpacity={0.8}
+                    className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30 p-2.5"
+                >
+                    <ChatBubbleOvalLeftEllipsisIcon size={wp(5)} color="#D6B24E" />
+                </TouchableOpacity>
+            </View>
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingHorizontal: wp(7), paddingTop: hp(14), paddingBottom: hp(10) }}
             >
-                {/* HEADER */}
-                <View
-                    className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
-                    style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}
-                >
-                    <TouchableOpacity
-                        activeOpacity={0.8}
-                        className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30 p-2.5"
-                        onPress={() =>
-                            role === "trainer" ? router.back() : router.push("/customer/profile")
-                        }
-                    >
-                        <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        activeOpacity={0.8}
-                        className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30 p-2.5"
-                    >
-                        <ChatBubbleOvalLeftEllipsisIcon size={wp(5)} color="#D6B24E" />
-                    </TouchableOpacity>
-                </View>
 
                 {/* TITLE */}
                 <Text className="text-[#d6b25e] font-extrabold text-center mb-8 tracking-widest" style={{ fontSize: wp(7) }}>

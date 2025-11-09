@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -20,7 +20,9 @@ import {
   UserIcon,
   MapPinIcon,
   UserCircleIcon,
-  DocumentTextIcon
+  DocumentTextIcon,
+  ExclamationTriangleIcon,
+  CheckBadgeIcon,
 } from "react-native-heroicons/solid";
 import {
   CheckCircleIcon,
@@ -31,16 +33,110 @@ import { LinearGradient } from "expo-linear-gradient";
 import { LineChart } from "react-native-chart-kit";
 import { useRouter } from "expo-router";
 import { useProfile } from "@hooks/useProfile";
+import { supabase } from "@lib/supabase";
+
+type VerificationStatus = "approved" | "pending" | "unverified";
+
+function mapVerificationStatus(raw?: string | null): VerificationStatus {
+  if (raw === "approved") return "approved";
+  if (raw === "pending") return "pending";
+  return "unverified";
+}
 
 export default function HomeScreen() {
   const router = useRouter();
   const { loading, user, profile } = useProfile();
   const screenWidth = Dimensions.get("window").width - 60;
 
+  const [verificationStatus, setVerificationStatus] =
+    useState<VerificationStatus>("unverified");
+  const [verifLoading, setVerifLoading] = useState<boolean>(true);
+
   const chartData = {
     labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     datasets: [{ data: [60, 90, 120, 150, 180, 220] }],
   };
+
+  // ==== FETCH + REALTIME VERIFICATION STATUS ====
+  useEffect(() => {
+    if (!user?.id) {
+      setVerificationStatus("unverified");
+      setVerifLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    const loadInitial = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("verifications")
+          .select("status")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (!isMounted) return;
+
+        if (error && error.code !== "PGRST116") {
+          console.log("verification fetch error:", error);
+          setVerificationStatus("unverified");
+        } else if (!data) {
+          setVerificationStatus("unverified");
+        } else {
+          setVerificationStatus(mapVerificationStatus(data.status));
+        }
+      } catch (e) {
+        if (!isMounted) return;
+        console.log("verification fetch fatal:", e);
+        setVerificationStatus("unverified");
+      } finally {
+        if (isMounted) setVerifLoading(false);
+      }
+    };
+
+    loadInitial();
+
+    // Realtime subscription
+    const channel = supabase
+      .channel(`trainer-verification-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*", // INSERT | UPDATE | DELETE
+          schema: "public",
+          table: "verifications",
+          filter: `user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          // console.log("Realtime verif payload", payload);
+
+          if (!isMounted) return;
+
+          if (payload.eventType === "DELETE") {
+            // row verifications dihapus -> unverified
+            setVerificationStatus("unverified");
+            return;
+          }
+
+          // INSERT / UPDATE → pakai payload.new.status
+          const nextStatus = mapVerificationStatus(
+            (payload as any)?.new?.status
+          );
+          setVerificationStatus(nextStatus);
+        }
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          // opsional: console log
+          // console.log("Subscribed to trainer verification realtime");
+        }
+      });
+
+    return () => {
+      isMounted = false;
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
 
   if (loading) {
     return (
@@ -50,8 +146,12 @@ export default function HomeScreen() {
     );
   }
 
-  const avatar = profile?.avatar_url || "https://i.pravatar.cc/150?img=5";
-  const name = profile?.full_name || user?.user_metadata?.full_name || "Unknown";
+  const avatar =
+    profile?.avatar_url || "https://i.pravatar.cc/150?img=5";
+  const name =
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    "Unknown";
   const email = user?.email || "No email";
   const phone = profile?.phone || "-";
   const address = profile?.address || "-";
@@ -91,7 +191,9 @@ export default function HomeScreen() {
         </View>
 
         {/* PROFILE OVERVIEW */}
-        <TouchableOpacity onPress={() => router.push("/trainer/profile/edit")}>
+        <TouchableOpacity
+          onPress={() => router.push("/trainer/profile/edit")}
+        >
           <View className="bg-[#111111] mx-6 p-5 rounded-3xl shadow-lg shadow-black/40 mb-6">
             {/* Header Profile Section */}
             <View className="flex-row items-center mb-5">
@@ -105,14 +207,13 @@ export default function HomeScreen() {
                 </Text>
                 <View className="flex-row items-center space-x-1">
                   <UserIcon color="#d6b25e" size={16} />
-                  <Text className="text-gray-400 text-sm">Elite Trainer</Text>
+                  <Text className="text-gray-400 text-sm">
+                    Elite Trainer
+                  </Text>
                 </View>
                 <View className="mt-2 bg-[#1e1e1e] h-2 rounded-full overflow-hidden">
                   <View className="bg-[#d6b25e] h-2 w-[80%]" />
                 </View>
-                <Text className="text-gray-500 text-xs mt-1 italic">
-                  Level Progress 80%
-                </Text>
               </View>
             </View>
 
@@ -124,7 +225,9 @@ export default function HomeScreen() {
               <View className="flex-row items-center">
                 <EnvelopeIcon color="#d6b25e" size={18} />
                 <Text className="text-gray-300 text-sm ml-2">
-                  <Text className="text-[#d6b25e] font-semibold">Email: </Text>
+                  <Text className="text-[#d6b25e] font-semibold">
+                    Email:{" "}
+                  </Text>
                   {email}
                 </Text>
               </View>
@@ -132,7 +235,9 @@ export default function HomeScreen() {
               <View className="flex-row items-center">
                 <PhoneIcon color="#d6b25e" size={18} />
                 <Text className="text-gray-300 text-sm ml-2">
-                  <Text className="text-[#d6b25e] font-semibold">Phone: </Text>
+                  <Text className="text-[#d6b25e] font-semibold">
+                    Phone:{" "}
+                  </Text>
                   {phone}
                 </Text>
               </View>
@@ -140,7 +245,9 @@ export default function HomeScreen() {
               <View className="flex-row items-start">
                 <MapPinIcon color="#d6b25e" size={18} />
                 <Text className="text-gray-300 text-sm ml-2 flex-1">
-                  <Text className="text-[#d6b25e] font-semibold">Address: </Text>
+                  <Text className="text-[#d6b25e] font-semibold">
+                    Address:{" "}
+                  </Text>
                   {address}
                 </Text>
               </View>
@@ -148,7 +255,9 @@ export default function HomeScreen() {
               <View className="flex-row items-center">
                 <UserCircleIcon color="#d6b25e" size={18} />
                 <Text className="text-gray-300 text-sm ml-2">
-                  <Text className="text-[#d6b25e] font-semibold">Gender: </Text>
+                  <Text className="text-[#d6b25e] font-semibold">
+                    Gender:{" "}
+                  </Text>
                   {gender}
                 </Text>
               </View>
@@ -156,24 +265,82 @@ export default function HomeScreen() {
               <View className="flex-row items-start">
                 <DocumentTextIcon color="#d6b25e" size={18} />
                 <Text className="text-gray-300 text-sm ml-2 flex-1 leading-5">
-                  <Text className="text-[#d6b25e] font-semibold">Bio: </Text>
+                  <Text className="text-[#d6b25e] font-semibold">
+                    Bio:{" "}
+                  </Text>
                   {bio}
                 </Text>
+              </View>
+
+              {/* VERIFICATION BADGE (REALTIME) */}
+              <View className="flex-row items-center mt-2 space-x-2">
+                {verifLoading ? (
+                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-[#444]/40">
+                    <ClockIcon color="#d6b25e" size={16} />
+                    <Text className="text-gray-300 ml-2 text-xs">
+                      Checking verification...
+                    </Text>
+                  </View>
+                ) : verificationStatus === "approved" ? (
+                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-[#22c55e]/60">
+                    <CheckBadgeIcon color="#22c55e" size={18} />
+                    <Text className="text-green-400 ml-2 font-semibold text-sm">
+                      Verified
+                    </Text>
+                  </View>
+                ) : verificationStatus === "pending" ? (
+                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-yellow-500/60">
+                    <ExclamationTriangleIcon
+                      color="#facc15"
+                      size={18}
+                    />
+                    <Text className="text-yellow-400 ml-2 font-semibold text-sm">
+                      Pending Verification
+                    </Text>
+                  </View>
+                ) : (
+                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-red-500/60">
+                    <ExclamationTriangleIcon
+                      color="#f87171"
+                      size={18}
+                    />
+                    <Text className="text-red-400 ml-2 font-semibold text-sm">
+                      Unverified
+                    </Text>
+                  </View>
+                )}
               </View>
             </View>
           </View>
         </TouchableOpacity>
 
-
         {/* MENU GRID */}
         <View className="mx-6 mb-8">
-          <Text className="text-white text-lg font-semibold mb-4">Quick Access</Text>
+          <Text className="text-white text-lg font-semibold mb-4">
+            Quick Access
+          </Text>
           <View className="flex-row flex-wrap justify-between">
             {[
-              { label: "Messages", icon: ChatBubbleOvalLeftIcon, route: "/trainer/messages" },
-              { label: "History", icon: ClockIcon, route: "/trainer/history" },
-              { label: "Videos", icon: PlayCircleIcon, route: "/trainer/videos" },
-              { label: "Reschedule", icon: ArrowRightOnRectangleIcon, route: "/trainer/reschedule" },
+              {
+                label: "Messages",
+                icon: ChatBubbleOvalLeftIcon,
+                route: "/trainer/messages",
+              },
+              {
+                label: "History",
+                icon: ClockIcon,
+                route: "/trainer/history",
+              },
+              {
+                label: "Videos",
+                icon: PlayCircleIcon,
+                route: "/trainer/videos",
+              },
+              {
+                label: "Reschedule",
+                icon: ArrowRightOnRectangleIcon,
+                route: "/trainer/reschedule",
+              },
             ].map((item, index) => {
               const Icon = item.icon;
               return (
@@ -210,7 +377,9 @@ export default function HomeScreen() {
                 <Text className="text-[#d6b25e] text-lg font-bold mt-1">
                   {item.value}
                 </Text>
-                <Text className="text-gray-400 text-xs">{item.label}</Text>
+                <Text className="text-gray-400 text-xs">
+                  {item.label}
+                </Text>
               </View>
             );
           })}
@@ -227,18 +396,24 @@ export default function HomeScreen() {
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Image
-                source={{ uri: "https://i.pravatar.cc/150?img=11" }}
+                source={{
+                  uri: "https://i.pravatar.cc/150?img=11",
+                }}
                 className="w-10 h-10 rounded-full mr-3"
               />
               <View>
                 <Text className="text-white font-semibold text-sm">
                   John Doe
                 </Text>
-                <Text className="text-gray-400 text-xs">Weight Training</Text>
+                <Text className="text-gray-400 text-xs">
+                  Weight Training
+                </Text>
               </View>
             </View>
             <TouchableOpacity className="bg-[#d6b25e] px-4 py-2 rounded-xl">
-              <Text className="text-black font-bold text-sm">Start Now</Text>
+              <Text className="text-black font-bold text-sm">
+                Start Now
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -263,7 +438,8 @@ export default function HomeScreen() {
             chartConfig={{
               backgroundGradientFrom: "#111111",
               backgroundGradientTo: "#111111",
-              color: (opacity = 1) => `rgba(214, 178, 94, ${opacity})`,
+              color: (opacity = 1) =>
+                `rgba(214, 178, 94, ${opacity})`,
               propsForDots: {
                 r: "4",
                 strokeWidth: "2",
@@ -316,26 +492,34 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
 
-          {["Lisa Park", "Michael Ray", "Sophie L"].map((name, i) => (
-            <View
-              key={i}
-              className="flex-row justify-between items-center mb-3 bg-[#1a1a1a] p-3 rounded-2xl"
-            >
-              <View className="flex-row items-center">
-                <Image
-                  source={{ uri: `https://i.pravatar.cc/150?img=${i + 20}` }}
-                  className="w-10 h-10 rounded-full mr-3"
-                />
-                <View>
-                  <Text className="text-white font-semibold text-sm">
-                    {name}
-                  </Text>
-                  <Text className="text-gray-400 text-xs">5 Sessions</Text>
+          {["Lisa Park", "Michael Ray", "Sophie L"].map(
+            (name, i) => (
+              <View
+                key={i}
+                className="flex-row justify-between items-center mb-3 bg-[#1a1a1a] p-3 rounded-2xl"
+              >
+                <View className="flex-row items-center">
+                  <Image
+                    source={{
+                      uri: `https://i.pravatar.cc/150?img=${
+                        i + 20
+                      }`,
+                    }}
+                    className="w-10 h-10 rounded-full mr-3"
+                  />
+                  <View>
+                    <Text className="text-white font-semibold text-sm">
+                      {name}
+                    </Text>
+                    <Text className="text-gray-400 text-xs">
+                      5 Sessions
+                    </Text>
+                  </View>
                 </View>
+                <StarIcon color="#d6b25e" size={18} />
               </View>
-              <StarIcon color="#d6b25e" size={18} />
-            </View>
-          ))}
+            )
+          )}
         </View>
       </ScrollView>
     </LinearGradient>
