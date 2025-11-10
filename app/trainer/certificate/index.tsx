@@ -442,7 +442,7 @@ export default function CertificationScreen() {
   const handleBack = async () => {
     const uid = await getUserId();
     if (uid) await saveDraft(uid, draft);
-    router.push("/trainer/profile/verify");
+    router.back();
   };
 
   /* Cancel draft saja */

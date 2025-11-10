@@ -14,10 +14,9 @@ import { useVerificationStatus } from "@hooks/useVerificationStatus";
 export default function VerifyIdentityTrainer() {
   const {
     loading,
-    status,          // "empty" | "pending" | "approved" | "rejected"
+    status, 
     hasIdCard,
     hasFace,
-    hasCertificate,
   } = useVerificationStatus({ withCertificate: true });
 
   // LOCK LOGIC:
@@ -25,13 +24,10 @@ export default function VerifyIdentityTrainer() {
   // - approved: tidak bisa diubah
   // - rejected & empty: boleh klik lagi
   const isIdLocked = status === "pending" || status === "approved";
-  const isCertLocked = status === "pending" || status === "approved";
 
   // Checkmark hanya tampil jika BUKAN rejected & BUKAN empty
   const showIdCheck =
     hasIdCard && hasFace && status !== "rejected" && status !== "empty";
-  const showCertCheck =
-    hasCertificate && status !== "rejected" && status !== "empty";
 
   const goBack = () => router.push("/trainer/profile");
 
@@ -45,18 +41,6 @@ export default function VerifyIdentityTrainer() {
       return;
     }
     router.push("/trainer/profile/verify/data");
-  };
-
-  const goCertificate = () => {
-    if (isCertLocked) {
-      const msg =
-        status === "approved"
-          ? "Verifikasi kamu sudah DISETUJUI. Certificate tidak dapat diubah."
-          : "Certificate kamu sedang ditinjau. Tidak bisa diubah saat status masih PENDING.";
-      Alert.alert("Tidak dapat mengubah certificate", msg);
-      return;
-    }
-    router.push("/trainer/profile/verify/certificate");
   };
 
   return (
@@ -118,26 +102,6 @@ export default function VerifyIdentityTrainer() {
           </Text>
         </View>
         {showIdCheck && (
-          <Animated.View entering={FadeIn} exiting={FadeOut}>
-            <Ionicons name="checkmark-circle" size={26} color="#22c55e" />
-          </Animated.View>
-        )}
-      </TouchableOpacity>
-
-      {/* Certificate */}
-      <TouchableOpacity
-        onPress={goCertificate}
-        disabled={isCertLocked}
-        className="flex-row items-center justify-between border border-[#a07c2d] rounded-xl px-5 py-4 mx-6 mt-4"
-        style={{ opacity: isCertLocked ? 0.6 : 1 }}
-      >
-        <View className="flex-row items-center space-x-3">
-          <Ionicons name="document-text" size={24} color="#d6b25e" />
-          <Text className="text-white text-base font-medium ml-2">
-            Certificates
-          </Text>
-        </View>
-        {showCertCheck && (
           <Animated.View entering={FadeIn} exiting={FadeOut}>
             <Ionicons name="checkmark-circle" size={26} color="#22c55e" />
           </Animated.View>

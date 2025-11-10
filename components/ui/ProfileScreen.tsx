@@ -225,6 +225,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             />
                         }
                     />
+                    <MenuItem
+                        icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                        label="Address"
+                        onPress={() =>
+                            router.push(
+                                role === "customer"
+                                    ? "/customer/address"
+                                    : "/trainer/address"
+                            )
+                        }
+                        chevron={
+                            <ChevronRightIcon
+                                color="#d6b25e"
+                                size={isTablet ? wp(2.2) : wp(4)}
+                            />
+                        }
+                    />
 
                     {/* Hanya tampil di CUSTOMER */}
                     {role === "customer" && (
@@ -238,6 +255,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
+                    )}
+                    {role === "trainer" && (
+                        <MenuItem
+                            icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                            label="Specialistion"
+                            onPress={() => router.push("/trainer/specialist")}
+                            chevron={
+                                <ChevronRightIcon
+                                    color="#d6b25e"
+                                    size={isTablet ? wp(2.2) : wp(4)}
+                                />
+                            }
+                        />
+                        
+                    )}
+                    {role === "trainer" && (
+                        <MenuItem
+                            icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                            label="Certificate"
+                            onPress={() => router.push("/trainer/certificate")}
+                            chevron={
+                                <ChevronRightIcon
+                                    color="#d6b25e"
+                                    size={isTablet ? wp(2.2) : wp(4)}
+                                />
+                            }
+                        />
+                        
                     )}
 
                     <MenuItem
