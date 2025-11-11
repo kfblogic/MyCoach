@@ -28,7 +28,7 @@ import {
   CheckCircleIcon,
   StarIcon,
   ChartBarIcon,
-} from "react-native-heroicons/outline";
+} from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { LineChart } from "react-native-chart-kit";
 import { useRouter } from "expo-router";

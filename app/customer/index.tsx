@@ -19,7 +19,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useProfile } from "@hooks/useProfile";
-import { SparklesIcon, FireIcon, HeartIcon } from "react-native-heroicons/outline";
+import { SparklesIcon, FireIcon, HeartIcon } from "react-native-heroicons/solid";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const isTablet = SCREEN_WIDTH >= 768;
@@ -135,11 +135,11 @@ export default function HomeScreen() {
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
       <SafeAreaView edges={["top"]} className="flex-1">
         {/* Header */}
-        <View className="flex-row items-center justify-between right-8 px-1 py-1">
+        <View className="flex-row items-center justify-between right-6 px-0 py-1">
           <LogoMarkSmall size={isTablet ? 20 : 12} />
           <TouchableOpacity activeOpacity={0.8} className="relative bg-[#2B2518]/80 p-2 rounded-full border border-[#D6B24E]/30">
             <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
-            <View className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
+            <View className="absolute top-1 right- w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
           </TouchableOpacity>
         </View>
 

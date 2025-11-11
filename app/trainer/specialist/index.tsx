@@ -25,7 +25,7 @@ import {
   PlusCircleIcon,
   ArrowUpTrayIcon,
   TrashIcon,
-} from "react-native-heroicons/outline";
+} from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

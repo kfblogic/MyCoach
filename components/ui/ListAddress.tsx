@@ -20,6 +20,7 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+import { Address } from "react-native-maps";
 
 /**
  * Base shape alamat untuk list.
@@ -32,7 +33,6 @@ export interface AddressBase {
   address: string;
   isDefault?: boolean;
 }
-
 export interface AddressListProps<T extends AddressBase = AddressBase> {
   title: string;
   role: "trainer" | "customer";
@@ -41,6 +41,7 @@ export interface AddressListProps<T extends AddressBase = AddressBase> {
   onAdd?: () => void;
   onEdit?: (address: T) => void;
   onDelete?: (id: T["id"]) => void;
+  onSelect?: (address: T) => void;
 }
 
 function AddressListInner<T extends AddressBase = AddressBase>({
@@ -51,6 +52,7 @@ function AddressListInner<T extends AddressBase = AddressBase>({
   onAdd,
   onEdit,
   onDelete,
+  onSelect,
 }: AddressListProps<T>) {
   const router = useRouter();
   const addresses = initialAddresses ?? [];
@@ -89,6 +91,13 @@ function AddressListInner<T extends AddressBase = AddressBase>({
       },
     ]);
   };
+  type Props = {
+    addresses: Address[];
+    onSelectAddress?: (item: Address) => void; // ✅ ganti nama props
+  };
+  function onSelectAddress<T extends AddressBase>(item: T): void {
+    throw new Error("Function not implemented.");
+  }
 
   return (
     <View className="flex-1 px-4">
@@ -140,89 +149,90 @@ function AddressListInner<T extends AddressBase = AddressBase>({
         contentContainerStyle={{ paddingBottom: hp(14) }}
       >
         {addresses.map((item) => (
-          <LinearGradient
+          <TouchableOpacity
             key={String(item.id)}
-            colors={
-              item.isDefault
-                ? ["#E7CA66", "#C79B44"]
-                : ["#1A1A1A", "#0A0A0A"]
-            }
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{
-              padding: 1.5,
-              borderRadius: 20,
-              marginBottom: hp(2),
-              shadowColor: "#E7CA66",
-              shadowOpacity: item.isDefault ? 0.25 : 0.08,
-              shadowRadius: 10,
-              elevation: 4,
-            }}
+            activeOpacity={0.9}
+            onPress={() => onSelect?.(item)}   // 🔹 klik alamat
           >
-            <View className="bg-[#090909] rounded-2xl px-4 py-3.5">
-              {/* Nama */}
-              <View className="flex-row items-center mb-1.5">
-                <UserIcon color="#E7CA66" size={wp(4.5)} />
-                <Text className="ml-2 text-[13px] font-semibold text-neutral-100">
-                  {item.name}
-                </Text>
-                {item.isDefault && (
-                  <View className="ml-2 px-2 py-0.5 rounded-full bg-black/80 border border-[#E7CA66]/60">
-                    <Text className="text-[8px] text-[#E7CA66] font-semibold">
-                      Default
+            <LinearGradient
+              colors={item.isDefault ? ["#E7CA66", "#C79B44"] : ["#1A1A1A", "#0A0A0A"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{
+                padding: 3,
+                borderRadius: 20,
+                marginBottom: wp(4),
+                shadowColor: "#E7CA66",
+                shadowOpacity: item.isDefault ? 0.25 : 0.08,
+                shadowRadius: 10,
+                elevation: 4,
+              }}
+            >
+              <View className="bg-[#090909] rounded-2xl px-4 py-3.5">
+                {/* Nama */}
+                <View className="flex-row items-center mb-1.5">
+                  <UserIcon color="#E7CA66" size={wp(4.5)} />
+                  <Text className="ml-2 text-[13px] font-semibold text-neutral-100">
+                    {item.name}
+                  </Text>
+                  {item.isDefault && (
+                    <View className="ml-2 px-2 py-0.5 rounded-full bg-black/80 border border-[#E7CA66]/60">
+                      <Text className="text-[8px] text-[#E7CA66] font-semibold">
+                        Default
+                      </Text>
+                    </View>
+                  )}
+                </View>
+
+                {/* Telepon */}
+                <View className="flex-row items-center mb-1">
+                  <PhoneIcon color="#E7CA66" size={wp(4.2)} />
+                  <Text className="ml-2 text-[11px] text-neutral-400">
+                    {item.phone}
+                  </Text>
+                </View>
+
+                {/* Alamat */}
+                <View className="flex-row items-start mt-1.5">
+                  <MapPinIcon color="#E7CA66" size={wp(4.4)} />
+                  <Text
+                    className="ml-2 flex-1 text-[11px] text-neutral-300 leading-5"
+                    numberOfLines={3}
+                  >
+                    {item.address}
+                  </Text>
+                </View>
+
+                {/* Actions */}
+                <View className="flex-row justify-end mt-3 space-x-2">
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => handleEditAddress(item)}
+                    className="flex-row items-center px-3.5 py-2 rounded-full bg-[#111111] border border-[#E7CA66]/40"
+                  >
+                    <PencilSquareIcon
+                      size={wp(3.8)}
+                      color="#E7CA66"
+                    />
+                    <Text className="ml-1.5 text-[10px] text-[#E7CA66] font-medium">
+                      Edit
                     </Text>
-                  </View>
-                )}
-              </View>
+                  </TouchableOpacity>
 
-              {/* Telepon */}
-              <View className="flex-row items-center mb-1">
-                <PhoneIcon color="#E7CA66" size={wp(4.2)} />
-                <Text className="ml-2 text-[11px] text-neutral-400">
-                  {item.phone}
-                </Text>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => handleDelete(item.id)}
+                    className="flex-row items-center px-3 py-2 rounded-full bg-[#111111] border border-red-600/40"
+                  >
+                    <TrashIcon size={wp(3.8)} color="#FF5A5A" />
+                    <Text className="ml-1 text-[10px] text-red-400 font-medium">
+                      Hapus
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-
-              {/* Alamat */}
-              <View className="flex-row items-start mt-1.5">
-                <MapPinIcon color="#E7CA66" size={wp(4.4)} />
-                <Text
-                  className="ml-2 flex-1 text-[11px] text-neutral-300 leading-5"
-                  numberOfLines={3}
-                >
-                  {item.address}
-                </Text>
-              </View>
-
-              {/* Actions */}
-              <View className="flex-row justify-end mt-3 space-x-2">
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => handleEditAddress(item)}
-                  className="flex-row items-center px-3.5 py-2 rounded-full bg-[#111111] border border-[#E7CA66]/40"
-                >
-                  <PencilSquareIcon
-                    size={wp(3.8)}
-                    color="#E7CA66"
-                  />
-                  <Text className="ml-1.5 text-[10px] text-[#E7CA66] font-medium">
-                    Edit
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => handleDelete(item.id)}
-                  className="flex-row items-center px-3 py-2 rounded-full bg-[#111111] border border-red-600/40"
-                >
-                  <TrashIcon size={wp(3.8)} color="#FF5A5A" />
-                  <Text className="ml-1 text-[10px] text-red-400 font-medium">
-                    Hapus
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </LinearGradient>
+            </LinearGradient>
+          </TouchableOpacity>
         ))}
       </ScrollView>
 

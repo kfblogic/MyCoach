@@ -16,6 +16,7 @@ import {
 } from "react-native-heroicons/outline";
 import { Navbar } from "@ui/Navbar";
 import { router } from "expo-router";
+import HeaderActions from "my-coach/components/ui/BackChatHeader";
 
 const { width } = Dimensions.get("window");
 
@@ -30,23 +31,11 @@ export default function CoachDetail() {
             style={{ flex: 1 }} // LinearGradient non-host → style
         >
             {/* HEADER */}
-            <View className="absolute top-5 left-0 right-0 flex-row justify-between items-center px-6 pt-12 z-10">
-                <TouchableOpacity
-                    activeOpacity={0.8}
-                    className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
-                    onPress={() => router.push("/customer/coach")}
-                >
-                    <ArrowLeftIcon size={22} color="#D6B24E" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    activeOpacity={0.8}
-                    className="relative bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
-                >
-                    <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
-                    <View className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
-                </TouchableOpacity>
-            </View>
+            <HeaderActions
+                backTo="/customer/coach"
+                showChatDot={true}
+                onPressChat={() => console.log("chat clicked")}
+            />
 
             {/* MAIN CONTENT */}
             <ScrollView
@@ -143,7 +132,7 @@ export default function CoachDetail() {
                             <Text style={styles.buttonText}>Chat</Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={[styles.button, styles.rightButton]}>
+                        <TouchableOpacity style={[styles.button, styles.rightButton]} onPress={() => router.push("/customer/booking")}>
                             <Text style={styles.buttonText}>Book Now</Text>
                         </TouchableOpacity>
                     </LinearGradient>

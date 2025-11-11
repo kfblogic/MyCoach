@@ -5,7 +5,7 @@ import {
   EnvelopeIcon,
   ClipboardDocumentListIcon,
   UserIcon,
-} from "react-native-heroicons/outline";
+} from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 

@@ -8,6 +8,7 @@ import {
 } from "react-native-heroicons/solid";
 import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
+import HeaderActions from "my-coach/components/ui/BackChatHeader";
 
 export default function ListCoach() {
   const { category } = useLocalSearchParams();
@@ -100,23 +101,11 @@ export default function ListCoach() {
       style={{ flex: 1 }}
     >
       <View className="flex-1 px-4 pt-32">
-        <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center px-6 pt-16 z-10">
-          <TouchableOpacity
-            activeOpacity={0.8}
-            className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
-            onPress={() => router.push("/customer")}
-          >
-            <ArrowLeftIcon size={22} color="#D6B24E" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.8}
-            className="relative bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
-          >
-            <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
-            <View className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
-          </TouchableOpacity>
-        </View>
+        <HeaderActions
+          backTo="/customer"
+          showChatDot={true}
+          onPressChat={() => console.log("chat clicked")}
+        />
 
         <Text className="text-white text-xl font-semibold mb-5 tracking-wide">
           {category ? `Coach ${category}` : "All Coaches"}
