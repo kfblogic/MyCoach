@@ -47,7 +47,7 @@ import {
 } from "@hooks/useSpecializationsRealtime";
 
 // ❗️Sesuaikan path ini dengan util kamu
-import { getSignedUrl } from "my-coach/lib/getSignedUrl";
+import { getSignedUrl } from "@lib/getSignedUrl";
 
 /* ==========================
    Local type for merged view
@@ -84,6 +84,8 @@ const formatRupiahInput = (text: string) => {
   return `Rp ${withDots}`;
 };
 
+const CATEGORY_BUCKET = "service-category-images";
+
 /* ==========================
    Component
    ========================== */
@@ -91,6 +93,7 @@ const formatRupiahInput = (text: string) => {
 const SpecializationScreen: React.FC = () => {
   const [trainerId, setTrainerId] = useState<string | null>(null);
   const [certificates, setCertificates] = useState<TrainerCertificate[]>([]);
+  const [categorySignedUrls, setCategorySignedUrls] = useState<Record<string, string>>({});
   const [loadingCert, setLoadingCert] = useState(true);
 
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
@@ -129,6 +132,51 @@ const SpecializationScreen: React.FC = () => {
   /* ==========================
      Load trainer + certificates
      ========================== */
+
+  useEffect(() => {
+    let active = true;
+
+    const loadSigned = async () => {
+      // kalau groups belum siap, kosongin dulu
+      if (!groups.length) {
+        if (active) setCategorySignedUrls({});
+        return;
+      }
+
+      const map: Record<string, string> = {};
+
+      // loop semua kategori yang punya image_url (path)
+      await Promise.all(
+        groups.flatMap((g) =>
+          g.categories
+            .filter((c) => !!c.image_url)
+            .map(async (c) => {
+              try {
+                // asumsi getSignedUrl(path, bucket?) → string
+                const url = await getSignedUrl(c.image_url!, CATEGORY_BUCKET);
+                map[c.id] = url;
+              } catch (err) {
+                console.warn(
+                  "[signedUrl][category]",
+                  c.id,
+                  c.image_url,
+                  (err as Error).message
+                );
+              }
+            })
+        )
+      );
+
+      if (active) setCategorySignedUrls(map);
+    };
+
+    loadSigned();
+
+    return () => {
+      active = false;
+    };
+  }, [groups]);
+
 
   useEffect(() => {
     let active = true;
@@ -186,17 +234,21 @@ const SpecializationScreen: React.FC = () => {
      ========================== */
 
   const services: TrainerServiceView[] = useMemo(() => {
-    if (!specItems.length || !groups.length) return [];
+    if (!groups.length) return [];
 
-    return specItems.map((item) => {
+    // anggap status Pending Delete = tidak aktif, jangan ditampilkan
+    // const activeSpecs = specItems.filter(
+    //   (item) => item.status !== "Pending Delete"
+    // );
+
+    const activeSpecs = specItems;
+
+    if (!activeSpecs.length) return [];
+
+    return activeSpecs.map((item) => {
       let group: CategoryGroup | undefined;
       let cat:
-        | {
-          id: string;
-          name: string;
-          image_url: string | null;
-          group_id: string;
-        }
+        | { id: string; name: string; image_url: string | null; group_id: string }
         | undefined;
 
       for (const g of groups) {
@@ -222,6 +274,7 @@ const SpecializationScreen: React.FC = () => {
     });
   }, [specItems, groups]);
 
+
   /* ==========================
      Helpers
      ========================== */
@@ -239,12 +292,20 @@ const SpecializationScreen: React.FC = () => {
   const getServiceImage = (s: TrainerServiceView) => {
     const group = groups.find((g) => g.id === s.groupId);
     const cat = group?.categories.find((c) => c.id === s.categoryId);
+
+    const catSigned = cat ? categorySignedUrls[cat.id] : undefined;
+    const fallbackCatSigned =
+      group && group.categories[0]
+        ? categorySignedUrls[group.categories[0].id]
+        : undefined;
+
     return (
-      cat?.image_url ||
-      group?.categories[0]?.image_url ||
+      catSigned ||
+      fallbackCatSigned ||
       "https://via.placeholder.com/150"
     );
   };
+
 
   const renderStatusBadge = (status: ServiceStatus) => {
     if (status === "Verified") {
@@ -291,7 +352,7 @@ const SpecializationScreen: React.FC = () => {
       setPreviewLoading(true);
       setPreviewVisible(true);
 
-      const signedUrl = await getSignedUrl(cert.url);
+      const signedUrl = await getSignedUrl(cert.url, 'certificate');
 
       let type: "image" | "pdf" | "file" = "file";
       const lowerType = (cert.type || "").toLowerCase();
@@ -403,6 +464,9 @@ const SpecializationScreen: React.FC = () => {
         return;
       }
 
+      // 🔥 refresh lokal (di luar realtime)
+      reloadSpecs();
+
       Alert.alert(
         "Permintaan hapus dikirim",
         "Jasa pelatihan akan dihapus setelah diverifikasi admin."
@@ -412,6 +476,7 @@ const SpecializationScreen: React.FC = () => {
       Alert.alert("Error", "Terjadi kesalahan saat mengajukan hapus.");
     }
   };
+
 
   /* ==========================
      Render
@@ -581,7 +646,7 @@ const SpecializationScreen: React.FC = () => {
                           </Text>
                           {s.price != null && (
                             <Text className="text-[11px] text-[#E7CA66] mt-1">
-                              {formatRupiah(s.price)} / sesi
+                              {formatRupiah(s.price)} / Sesi
                             </Text>
                           )}
                         </View>
@@ -817,6 +882,7 @@ const SpecializationScreen: React.FC = () => {
                     .find((g) => g.id === chosenGroupId)
                     ?.categories.map((c) => {
                       const active = chosenCategoryId === c.id;
+                      const thumb = categorySignedUrls[c.id] || "https://via.placeholder.com/80";
                       return (
                         <TouchableOpacity
                           key={c.id}
@@ -838,11 +904,7 @@ const SpecializationScreen: React.FC = () => {
                         >
                           <View className="flex-row items-center">
                             <Image
-                              source={{
-                                uri:
-                                  c.image_url ||
-                                  "https://via.placeholder.com/80",
-                              }}
+                              source={{ uri: thumb }}
                               style={{
                                 width: wp(11),
                                 height: wp(11),

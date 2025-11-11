@@ -1,20 +1,21 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@lib/supabase";
+import { getSignedUrl } from "@lib/getSignedUrl";
 
 export interface CategoryGroup {
   id: string;
   name: string;
-  color_start: string | null;
-  color_end: string | null;
   categories: Category[];
 }
 
 export interface Category {
   id: string;
   name: string;
-  image_url: string | null;
+  image_url: string | null; // sudah berupa signed url kalau ada
   group_id: string;
 }
+
+const CATEGORY_BUCKET = "service-category-images"; // sesuaikan dengan nama bucket kamu
 
 export function useCategoriesRealtime() {
   const [groups, setGroups] = useState<CategoryGroup[]>([]);
@@ -26,22 +27,43 @@ export function useCategoriesRealtime() {
 
       const { data: groupRows, error: gErr } = await supabase
         .from("service_category_groups")
-        .select("id, name, color_start, color_end")
+        .select("id, name")
         .order("name", { ascending: true });
+
+      if (gErr) {
+        console.error("load groups error", gErr);
+        return;
+      }
 
       const { data: catRows, error: cErr } = await supabase
         .from("service_categories")
         .select("id, name, image_url, group_id")
         .order("name", { ascending: true });
 
-      if (gErr || cErr) {
-        console.error("load categories error", gErr || cErr);
+      if (cErr) {
+        console.error("load categories error", cErr);
         return;
       }
 
+      // generate signed URL untuk setiap category yang punya path
+      const categoriesWithSigned = await Promise.all(
+        (catRows ?? []).map(async (c) => {
+          if (c.image_url) {
+            try {
+              const signed = await getSignedUrl(c.image_url, CATEGORY_BUCKET);
+              return { ...c, image_url: signed };
+            } catch (err) {
+              console.error("failed to sign category image", err);
+              return c; // fallback pakai path asli (walau mungkin 403)
+            }
+          }
+          return c;
+        })
+      );
+
       const grouped: CategoryGroup[] = (groupRows ?? []).map((g) => ({
         ...g,
-        categories: (catRows ?? []).filter((c) => c.group_id === g.id),
+        categories: categoriesWithSigned.filter((c) => c.group_id === g.id),
       }));
 
       setGroups(grouped);
@@ -57,25 +79,13 @@ export function useCategoriesRealtime() {
       .channel("realtime-categories")
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "service_category_groups",
-        },
-        () => {
-          load();
-        }
+        { event: "*", schema: "public", table: "service_category_groups" },
+        () => load()
       )
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "service_categories",
-        },
-        () => {
-          load();
-        }
+        { event: "*", schema: "public", table: "service_categories" },
+        () => load()
       )
       .subscribe();
 

@@ -7,11 +7,12 @@ import { router } from "expo-router";
 const AddAddressScreen = () => {
   return (
     <GradientPage>
-      <BackHeader title="Add Address" backTo="/trainer/profile/address" />
+      <BackHeader title="Add Address" backTo="/customer/address" />
       <AddressForm
+        role="customer"
         mode="create"
-        onSubmit={(data) => alert(JSON.stringify(data, null, 2))}
-        onCancel={() => router.push("/trainer/address")}
+        onSubmit={() => router.back()}
+        onCancel={() => router.back()}
       />
     </GradientPage>
   );

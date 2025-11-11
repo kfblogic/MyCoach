@@ -91,5 +91,12 @@ export function useSpecializationsRealtime(trainerId?: string) {
     };
   }, [trainerId, load]);
 
-  return { items, loading, reload: () => trainerId && load(trainerId) };
+  return {
+    items,
+    loading,
+    reload: (tid?: string) => {
+      const id = tid || trainerId;
+      if (id) return load(id);
+    },
+  };
 }

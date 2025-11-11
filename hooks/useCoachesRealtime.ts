@@ -1,0 +1,328 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@lib/supabase";
+
+export interface CoachCategoryInfo {
+  id: string;
+  name: string;
+}
+
+export interface CoachLocation {
+  latitude: number;
+  longitude: number;
+  is_default?: boolean;
+}
+
+export interface Coach {
+  id: string;
+  name: string;
+  avatar_url: string | null;
+  rating: number;
+  is_active: boolean;
+  experience_years: number | null;
+  categories: CoachCategoryInfo[];
+  min_price: number | null;
+  total_approved_services: number;
+  created_at: string;
+  locations: CoachLocation[];
+  distanceKm?: number | null; // diisi kalau pakai filter radius
+}
+
+export interface UseCoachesOptions {
+  categoryId?: string;
+  categoryName?: string;
+  search?: string;
+  centerLocation?: { latitude: number; longitude: number };
+  maxDistanceKm?: number;
+}
+
+const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+// Haversine (km)
+const distanceKm = (
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number => {
+  const R = 6371.0088; 
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c;
+};
+
+export function useCoachesRealtime(opts?: UseCoachesOptions) {
+  const [coaches, setCoaches] = useState<Coach[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      setLoading(true);
+
+      const { data: trainerRows, error: tErr } = await supabase
+        .from("trainer")
+        .select("id, is_active, rating, experience_years, created_at, locations")
+        .eq("is_active", true);
+
+      if (tErr) {
+        console.error("load trainers error", tErr);
+        return;
+      }
+
+      const trainerIds = (trainerRows ?? []).map((t) => t.id);
+      if (!trainerIds.length) {
+        setCoaches([]);
+        return;
+      }
+
+      const { data: profileRows, error: pErr } = await supabase
+        .from("profiles")
+        .select("id, full_name, avatar_url")
+        .in("id", trainerIds);
+
+      if (pErr) {
+        console.error("load profiles error", pErr);
+        return;
+      }
+
+      const { data: specRows, error: sErr } = await supabase
+        .from("trainer_specializations")
+        .select(
+          `
+          id,
+          trainer_id,
+          status,
+          price,
+          category:service_categories (
+            id,
+            name
+          )
+        `
+        )
+        .in("trainer_id", trainerIds);
+
+      if (sErr) {
+        console.error("load trainer_specializations error", sErr);
+        return;
+      }
+
+      const profilesById = new Map(
+        (profileRows ?? []).map((p) => [p.id, p])
+      );
+
+      const specsByTrainer = new Map<
+        string,
+        {
+          category: CoachCategoryInfo;
+          status: string;
+          price: number | null;
+        }[]
+      >();
+
+      (specRows ?? []).forEach((row: any) => {
+        if (!row.trainer_id || !row.category) return;
+        const list = specsByTrainer.get(row.trainer_id) ?? [];
+        list.push({
+          category: {
+            id: row.category.id,
+            name: row.category.name,
+          },
+          status: row.status,
+          price: row.price ?? null,
+        });
+        specsByTrainer.set(row.trainer_id, list);
+      });
+
+      const mapped: Coach[] = (trainerRows ?? []).map((t: any) => {
+        const profile = profilesById.get(t.id);
+        const specs = specsByTrainer.get(t.id) ?? [];
+        const approvedSpecs = specs.filter((s) => s.status === "approved");
+
+        const categories = approvedSpecs.map((s) => s.category);
+
+        const prices = approvedSpecs
+          .map((s) => s.price)
+          .filter((p): p is number => typeof p === "number");
+        const min_price = prices.length ? Math.min(...prices) : null;
+
+        const locations: CoachLocation[] = Array.isArray(t.locations)
+          ? t.locations
+              .filter(
+                (l: any) =>
+                  typeof l.latitude === "number" &&
+                  typeof l.longitude === "number"
+              )
+              .map((l: any) => ({
+                latitude: l.latitude,
+                longitude: l.longitude,
+                is_default: !!l.is_default,
+              }))
+          : [];
+
+        return {
+          id: t.id,
+          name: profile?.full_name || "Unknown Coach",
+          avatar_url: profile?.avatar_url ?? null,
+          rating: Number(t.rating ?? 0),
+          is_active: t.is_active ?? true,
+          experience_years:
+            typeof t.experience_years === "number"
+              ? t.experience_years
+              : null,
+          categories,
+          min_price,
+          total_approved_services: approvedSpecs.length,
+          created_at: t.created_at,
+          locations,
+          distanceKm: null,
+        };
+      });
+
+      setCoaches(mapped);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+
+    const channel = supabase
+      .channel("realtime-coaches")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer" },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profiles" },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer_specializations" },
+        () => load()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    let result = coaches;
+
+    // by categoryId
+    if (opts?.categoryId) {
+      result = result.filter((coach) =>
+        coach.categories.some((c) => c.id === opts.categoryId)
+      );
+    } else if (opts?.categoryName) {
+      const cname = opts.categoryName.toLowerCase();
+      result = result.filter((coach) =>
+        coach.categories.some((c) =>
+          c.name.toLowerCase().includes(cname)
+        )
+      );
+    }
+
+    // search
+    if (opts?.search) {
+      const q = opts.search.toLowerCase();
+      if (q) {
+        result = result.filter(
+          (coach) =>
+            coach.name.toLowerCase().includes(q) ||
+            coach.categories.some((c) =>
+              c.name.toLowerCase().includes(q)
+            )
+        );
+      }
+    }
+
+    // radius filter
+    if (opts?.centerLocation && opts?.maxDistanceKm) {
+      const { latitude: clat, longitude: clon } = opts.centerLocation;
+      const maxD = opts.maxDistanceKm;
+
+      result = result
+        .map((coach) => {
+          if (!coach.locations.length) {
+            return { ...coach, distanceKm: null };
+          }
+
+          const min = coach.locations.reduce((acc, loc) => {
+            const d = distanceKm(
+              clat,
+              clon,
+              loc.latitude,
+              loc.longitude
+            );
+            return d < acc ? d : acc;
+          }, Number.POSITIVE_INFINITY);
+
+          return {
+            ...coach,
+            distanceKm: Number.isFinite(min) ? min : null,
+          };
+        })
+        .filter(
+          (coach) =>
+            coach.distanceKm !== null && coach.distanceKm <= maxD
+        )
+        .sort(
+          (a, b) =>
+            (a.distanceKm ?? 0) - (b.distanceKm ?? 0)
+        );
+    }
+
+    return result;
+  }, [
+    coaches,
+    opts?.categoryId,
+    opts?.categoryName,
+    opts?.search,
+    opts?.centerLocation,
+    opts?.maxDistanceKm,
+  ]);
+
+  const bestCoachOfWeek = useMemo(() => {
+    if (!coaches.length) return null;
+    const candidates = coaches.filter(
+      (c) => c.is_active && c.total_approved_services > 0
+    );
+    if (!candidates.length) return null;
+
+    const sorted = [...candidates].sort((a, b) => {
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      if (b.total_approved_services !== a.total_approved_services)
+        return b.total_approved_services - a.total_approved_services;
+      if ((b.experience_years ?? 0) !== (a.experience_years ?? 0))
+        return (b.experience_years ?? 0) - (a.experience_years ?? 0);
+      return (
+        new Date(a.created_at).getTime() -
+        new Date(b.created_at).getTime()
+      );
+    });
+
+    return sorted[0];
+  }, [coaches]);
+
+  return {
+    coaches: filtered,
+    allCoaches: coaches,
+    bestCoachOfWeek,
+    loading,
+    reload: load,
+  };
+}

@@ -28,7 +28,7 @@ const TrainerAddressScreen = () => {
 
   return (
     <GradientPage>
-      <BackHeader title="Alamat Trainer" backTo="/trainer/profile" />
+      <BackHeader title="Alamat Saya" backTo="/trainer/profile" />
       <AddressList
         title="Address Trainer"
         role="trainer"

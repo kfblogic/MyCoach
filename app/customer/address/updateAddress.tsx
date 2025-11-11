@@ -1,27 +1,54 @@
 import React from "react";
+import { ActivityIndicator, View, Text } from "react-native";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressForm from "@forms/AddressForm";
-import { router } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCustomerLocations } from "@hooks/useCustomerLocations";
 
 const UpdateAddressScreen = () => {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { addresses, loading } = useCustomerLocations();
+
+  const current = addresses.find((a) => String(a.id) === String(id));
+
+  if (loading) {
+    return (
+      <GradientPage>
+        <BackHeader title="Update Address" backTo="/customer/address" />
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color="#E7CA66" />
+          <Text className="mt-2 text-xs text-neutral-400">
+            Memuat alamat...
+          </Text>
+        </View>
+      </GradientPage>
+    );
+  }
+
+  if (!current) {
+    return (
+      <GradientPage>
+        <BackHeader title="Update Address" backTo="/customer/address" />
+        <View className="flex-1 items-center justify-center px-6">
+          <Text className="text-sm text-neutral-300 text-center">
+            Alamat tidak ditemukan atau sudah dihapus.
+          </Text>
+        </View>
+      </GradientPage>
+    );
+  }
+
   return (
     <GradientPage>
       <BackHeader title="Update Address" backTo="/customer/address" />
       <AddressForm
-        mode="update"
-        initialData={{
-          name: "Coach Riko",
-          phone: "081234567890",
-          country: "Indonesia",
-          province: "Jawa Barat",
-          city: "Bandung",
-          address: "Jl. Kebugaran No. 12, Bandung",
-          latitude: -6.9175,
-          longitude: 107.6191,
-        }}
-        onSubmit={(data) => alert(JSON.stringify(data, null, 2))}
-        onCancel={() => router.push("/customer/address")}
+        role="customer"
+        mode="edit"
+        initial={current.raw}
+        onSubmit={() => router.back()}
+        onCancel={() => router.back()}
       />
     </GradientPage>
   );

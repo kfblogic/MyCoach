@@ -169,16 +169,90 @@ const genId = () =>
     .toString()
     .padStart(6, "0")}`;
 
-const norm = (s?: string | null) =>
-  (s || "")
+const baseNorm = (s?: string | null) => {
+  if (!s) return "";
+  return s
     .toLowerCase()
-    .replace(
-      /kota administrasi|kota|kabupaten|kab\.?|kec\.?|kecamatan|kelurahan|desa|provinsi/g,
-      ""
-    )
-    .replace(/-/g, " ")
+    .normalize("NFD") // buang aksen kalau ada
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\./g, " ")
     .replace(/\s+/g, " ")
     .trim();
+};
+
+// Provinsi: fokus ke nama inti, handle DKI Jakarta
+const normProvince = (s?: string | null) => {
+  let v = baseNorm(s);
+
+  if (!v) return "";
+
+  // variasi DKI Jakarta
+  if (
+    /daerah khusus ibu?kota jakarta/.test(v) ||
+    /^dki jakarta$/.test(v) ||
+    /^jakarta raya$/.test(v)
+  ) {
+    return "dki jakarta";
+  }
+
+  v = v
+    .replace(/\bprovinsi\b/g, "")
+    .replace(/\bpropinsi\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return v;
+};
+
+type RegencyNorm = {
+  name: string;    // nama tanpa "kota/kabupaten"
+  isKota: boolean;
+  isKab: boolean;
+};
+
+// Kab/Kota: simpan info apakah kota atau kabupaten
+const normRegency = (s?: string | null): RegencyNorm => {
+  let v = baseNorm(s);
+
+  if (!v) return { name: "", isKota: false, isKab: false };
+
+  const isKota = /\bkota\b/.test(v);
+  const isKab = /\bkabupaten\b|\bkab\b/.test(v);
+
+  v = v
+    .replace(/\bkota administrasi\b/g, "")
+    .replace(/\bkota\b/g, "")
+    .replace(/\bkabupaten\b/g, "")
+    .replace(/\bkab\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return { name: v, isKota, isKab };
+};
+
+const normDistrict = (s?: string | null) => {
+  let v = baseNorm(s);
+  if (!v) return "";
+  v = v
+    .replace(/\bkecamatan\b/g, "")
+    .replace(/\bkec\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return v;
+};
+
+const normVillage = (s?: string | null) => {
+  let v = baseNorm(s);
+  if (!v) return "";
+  v = v
+    .replace(/\bkelurahan\b/g, "")
+    .replace(/\bkel\b/g, "")
+    .replace(/\bdesa\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return v;
+};
+
 
 type SearchOption = {
   type: "province" | "regency" | "district" | "village";
@@ -198,6 +272,14 @@ const AddressForm: React.FC<Props> = ({
 }) => {
   const mapRef = useRef<MapView | null>(null);
   const geoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [makeDefault, setMakeDefault] = useState<boolean>(
+    !!initial.is_default
+  );
+  const hasInitialCoords =
+    typeof initial.latitude === "number" &&
+    typeof initial.longitude === "number";
+
+
 
   const [loadingWilayah, setLoadingWilayah] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -244,6 +326,20 @@ const AddressForm: React.FC<Props> = ({
         setLoadingWilayah(true);
         const prov = await getProvinces();
         setProvinces(prov);
+
+        // preload chain kalau lagi edit & punya kode
+        if (initial.province_code) {
+          const regs = await getRegencies(initial.province_code);
+          setRegencies(regs);
+        }
+        if (initial.regency_code) {
+          const dists = await getDistricts(initial.regency_code);
+          setDistricts(dists);
+        }
+        if (initial.district_code) {
+          const vils = await getVillages(initial.district_code);
+          setVillages(vils);
+        }
       } catch (e) {
         console.error("load provinces error", e);
         Alert.alert("Error", "Gagal memuat data wilayah.");
@@ -254,6 +350,20 @@ const AddressForm: React.FC<Props> = ({
 
     (async () => {
       try {
+        if (hasInitialCoords) {
+          // kalau edit & sudah ada koordinat, jangan override
+          mapRef.current?.animateToRegion(
+            {
+              latitude: initial.latitude!,
+              longitude: initial.longitude!,
+              latitudeDelta: 0.02,
+              longitudeDelta: 0.02,
+            },
+            500
+          );
+          return;
+        }
+
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") return;
 
@@ -271,7 +381,8 @@ const AddressForm: React.FC<Props> = ({
         console.log("location error", e);
       }
     })();
-  }, []);
+  }, [hasInitialCoords]);
+
 
   /* ========== Modal helpers ========== */
   const openModal = (type: typeof modalType) => {
@@ -469,36 +580,71 @@ const AddressForm: React.FC<Props> = ({
   const updateWilayahFromRegion = useCallback(
     async (r: Region) => {
       try {
-        const [geo] = await Location.reverseGeocodeAsync({
+        const results = await Location.reverseGeocodeAsync({
           latitude: r.latitude,
           longitude: r.longitude,
         });
+
+        const geo = results?.[0];
         if (!geo) return;
 
-        // pastikan provinces ada
+        // ----- Build full address dari reverse geocode -----
+        const fullAddressParts = [
+          geo.name,          // nama tempat
+          geo.street,        // nama jalan
+          geo.subregion,     // kecamatan / area
+          geo.city,          // kota/kab
+          geo.region,        // provinsi
+          geo.postalCode,
+        ].filter(Boolean);
+
+        const fullAddress = fullAddressParts.join(", ");
+
+        // Selalu update address dari pin (auto-fill)
+        setAddress(fullAddress);
+
+        // ----- Normalized text dari geocode -----
+        const nRegionProv = normProvince(geo.region || "");
+        const nCityReg = normRegency(geo.city || "");
+        const nDistrictName = normDistrict(geo.district || geo.subregion || "");
+        const nNameVillage = normVillage(geo.name || geo.street || "");
+
+        // ===== 1. Province =====
         let provList = provinces;
         if (!provList || provList.length === 0) {
           provList = await getProvinces();
           setProvinces(provList);
         }
 
-        const gProvince = norm(geo.region || geo.subregion || geo.city);
-        const gCity = norm(geo.city || geo.subregion || geo.district);
-        const gDistrict = norm(geo.district);
-        const gVillage = norm(geo.name);
+        let foundProvince: Province | null = null;
 
-        // --- Province ---
+        if (nRegionProv) {
+          foundProvince =
+            provList.find((p) => normProvince(p.name) === nRegionProv) || null;
+        }
+
+        if (!foundProvince && nCityReg.name) {
+          foundProvince =
+            provList.find((p) =>
+              nCityReg.name.includes(normProvince(p.name)) ||
+              normProvince(p.name).includes(nCityReg.name)
+            ) || null;
+        }
+
         let newProvinceCode = provinceCode;
         let newProvinceName = provinceName;
-        const pMatch =
-          provList.find((p) => norm(p.name) === gProvince) ||
-          provList.find((p) => norm(p.name).includes(gProvince));
-        if (pMatch) {
-          newProvinceCode = pMatch.code;
-          newProvinceName = pMatch.name;
-          if (pMatch.code !== provinceCode || pMatch.name !== provinceName) {
-            setProvinceCode(pMatch.code);
-            setProvinceName(pMatch.name);
+
+        if (foundProvince) {
+          if (
+            foundProvince.code !== provinceCode ||
+            foundProvince.name !== provinceName
+          ) {
+            newProvinceCode = foundProvince.code;
+            newProvinceName = foundProvince.name;
+
+            setProvinceCode(foundProvince.code);
+            setProvinceName(foundProvince.name);
+
             setRegencyCode("");
             setRegencyName("");
             setDistrictCode("");
@@ -511,24 +657,88 @@ const AddressForm: React.FC<Props> = ({
           }
         }
 
-        // --- Regency ---
+        // ===== 2. Regency (Kab/Kota) =====
         let newRegencyCode = regencyCode;
         let newRegencyName = regencyName;
+
         if (newProvinceCode) {
           let regs = memCache.regencies[newProvinceCode] || regencies;
           if (!regs || regs.length === 0) {
             regs = await getRegencies(newProvinceCode);
             setRegencies(regs);
           }
-          const rMatch =
-            regs.find((rg) => norm(rg.name) === gCity) ||
-            regs.find((rg) => norm(rg.name).includes(gCity));
-          if (rMatch) {
-            newRegencyCode = rMatch.code;
-            newRegencyName = rMatch.name;
-            if (rMatch.code !== regencyCode || rMatch.name !== regencyName) {
-              setRegencyCode(rMatch.code);
-              setRegencyName(rMatch.name);
+
+          let foundRegency: Regency | null = null;
+
+          const geoReg = normRegency(geo.city || "");
+          const preferKota = geoReg.isKota;
+          const preferKab = geoReg.isKab;
+
+          if (geoReg.name) {
+            const candidates = regs.filter((rg) => {
+              const nr = normRegency(rg.name);
+              return (
+                nr.name === geoReg.name ||
+                nr.name.includes(geoReg.name) ||
+                geoReg.name.includes(nr.name)
+              );
+            });
+
+            if (candidates.length === 1) {
+              foundRegency = candidates[0];
+            } else if (candidates.length > 1) {
+              // pilih yang tipenya sama (kota/kab)
+              if (preferKota) {
+                foundRegency =
+                  candidates.find((c) => normRegency(c.name).isKota) ||
+                  candidates[0];
+              } else if (preferKab) {
+                foundRegency =
+                  candidates.find((c) => normRegency(c.name).isKab) ||
+                  candidates[0];
+              } else {
+                foundRegency = candidates[0];
+              }
+            }
+          }
+
+          // fallback pakai district kalau dari city belum ketemu
+          if (!foundRegency && nDistrictName) {
+            const candidates = regs.filter((rg) => {
+              const nr = normRegency(rg.name).name;
+              return (
+                nr.includes(nDistrictName) || nDistrictName.includes(nr)
+              );
+            });
+
+            if (candidates.length === 1) {
+              foundRegency = candidates[0];
+            } else if (candidates.length > 1) {
+              if (preferKota) {
+                foundRegency =
+                  candidates.find((c) => normRegency(c.name).isKota) ||
+                  candidates[0];
+              } else if (preferKab) {
+                foundRegency =
+                  candidates.find((c) => normRegency(c.name).isKab) ||
+                  candidates[0];
+              } else {
+                foundRegency = candidates[0];
+              }
+            }
+          }
+
+          if (foundRegency) {
+            if (
+              foundRegency.code !== regencyCode ||
+              foundRegency.name !== regencyName
+            ) {
+              newRegencyCode = foundRegency.code;
+              newRegencyName = foundRegency.name;
+
+              setRegencyCode(foundRegency.code);
+              setRegencyName(foundRegency.name);
+
               setDistrictCode("");
               setDistrictName("");
               setVillageCode("");
@@ -539,24 +749,61 @@ const AddressForm: React.FC<Props> = ({
           }
         }
 
-        // --- District ---
+        // ===== 3. District (Kecamatan) =====
         let newDistrictCode = districtCode;
         let newDistrictName = districtName;
+
         if (newRegencyCode) {
           let dists = memCache.districts[newRegencyCode] || districts;
           if (!dists || dists.length === 0) {
             dists = await getDistricts(newRegencyCode);
             setDistricts(dists);
           }
-          const dMatch =
-            dists.find((d) => norm(d.name) === gDistrict) ||
-            dists.find((d) => norm(d.name).includes(gDistrict));
-          if (dMatch) {
-            newDistrictCode = dMatch.code;
-            newDistrictName = dMatch.name;
-            if (dMatch.code !== districtCode || dMatch.name !== districtName) {
-              setDistrictCode(dMatch.code);
-              setDistrictName(dMatch.name);
+
+          let foundDistrict: District | null = null;
+          const nd = nDistrictName;
+
+          if (nd) {
+            const candidates = dists.filter((d) => {
+              const ndName = normDistrict(d.name);
+              return (
+                ndName === nd ||
+                ndName.includes(nd) ||
+                nd.includes(ndName)
+              );
+            });
+
+            if (candidates.length === 1) {
+              foundDistrict = candidates[0];
+            } else if (candidates.length > 1) {
+              foundDistrict = candidates[0];
+            }
+          }
+
+          if (!foundDistrict && nNameVillage) {
+            const candidates = dists.filter((d) => {
+              const ndName = normDistrict(d.name);
+              return (
+                ndName.includes(nNameVillage) ||
+                nNameVillage.includes(ndName)
+              );
+            });
+            if (candidates.length > 0) {
+              foundDistrict = candidates[0];
+            }
+          }
+
+          if (foundDistrict) {
+            if (
+              foundDistrict.code !== districtCode ||
+              foundDistrict.name !== districtName
+            ) {
+              newDistrictCode = foundDistrict.code;
+              newDistrictName = foundDistrict.name;
+
+              setDistrictCode(foundDistrict.code);
+              setDistrictName(foundDistrict.name);
+
               setVillageCode("");
               setVillageName("");
               setVillages([]);
@@ -564,24 +811,53 @@ const AddressForm: React.FC<Props> = ({
           }
         }
 
-        // --- Village ---
+        // ===== 4. Village (Kel/Desa) =====
         if (newDistrictCode) {
           let vils = memCache.villages[newDistrictCode] || villages;
           if (!vils || vils.length === 0) {
             vils = await getVillages(newDistrictCode);
             setVillages(vils);
           }
-          const vMatch =
-            vils.find((v) => norm(v.name) === gVillage) ||
-            vils.find((v) => norm(v.name).includes(gVillage));
-          if (
-            vMatch &&
-            (vMatch.code !== villageCode || vMatch.name !== villageName)
-          ) {
-            setVillageCode(vMatch.code);
-            setVillageName(vMatch.name);
+
+          let foundVillage: Village | null = null;
+
+          if (nNameVillage) {
+            const candidates = vils.filter((v) => {
+              const nv = normVillage(v.name);
+              return (
+                nv === nNameVillage ||
+                nv.includes(nNameVillage) ||
+                nNameVillage.includes(nv)
+              );
+            });
+            if (candidates.length === 1) {
+              foundVillage = candidates[0];
+            } else if (candidates.length > 1) {
+              foundVillage = candidates[0];
+            }
+          }
+
+          if (!foundVillage && fullAddress) {
+            const nAddr = baseNorm(fullAddress);
+            const candidates = vils.filter((v) =>
+              nAddr.includes(normVillage(v.name))
+            );
+            if (candidates.length > 0) {
+              foundVillage = candidates[0];
+            }
+          }
+
+          if (foundVillage) {
+            if (
+              foundVillage.code !== villageCode ||
+              foundVillage.name !== villageName
+            ) {
+              setVillageCode(foundVillage.code);
+              setVillageName(foundVillage.name);
+            }
           }
         }
+
       } catch (e) {
         console.log("reverse geocode error", e);
       }
@@ -599,14 +875,33 @@ const AddressForm: React.FC<Props> = ({
       districtName,
       villageCode,
       villageName,
+      setProvinces,
+      setRegencies,
+      setDistricts,
+      setVillages,
+      setProvinceCode,
+      setProvinceName,
+      setRegencyCode,
+      setRegencyName,
+      setDistrictCode,
+      setDistrictName,
+      setVillageCode,
+      setVillageName,
+      setAddress,
     ]
   );
 
+
   const onRegionChangeComplete = (r: Region) => {
     setRegion(r);
-    if (geoTimer.current) clearTimeout(geoTimer.current);
-    geoTimer.current = setTimeout(() => updateWilayahFromRegion(r), 600);
+    if (geoTimer.current) {
+      clearTimeout(geoTimer.current);
+    }
+    geoTimer.current = setTimeout(() => {
+      updateWilayahFromRegion(r);
+    }, 600);
   };
+
 
   const recenterToDevice = () => {
     const target = deviceRegion || region;
@@ -645,19 +940,13 @@ const AddressForm: React.FC<Props> = ({
         return;
       }
 
-      const tableName = role === "trainer" ? "trainer" : "customers";
+      const tableName = role === "trainer" ? "trainer" : "customer";
 
       const { data: row, error: rowErr } = await supabase
         .from(tableName)
         .select("locations")
         .eq("id", user.id)
         .maybeSingle();
-
-      if (rowErr) {
-        console.error(rowErr);
-        Alert.alert("Error", "Gagal membaca data lokasi.");
-        return;
-      }
 
       const existing: LocationItem[] = Array.isArray(row?.locations)
         ? row!.locations
@@ -682,19 +971,34 @@ const AddressForm: React.FC<Props> = ({
         latitude: region.latitude,
         longitude: region.longitude,
         updated_at: now,
-        is_default:
-          existing.length === 0
-            ? true
-            : existing.find((l) => l.id === id)?.is_default ?? false,
+        is_default: makeDefault,
       };
 
       let updated: LocationItem[];
       if (mode === "edit" && initial.id) {
-        updated = existing.map((loc) =>
-          loc.id === initial.id ? { ...loc, ...newItem } : loc
-        );
+        updated = existing.map((loc) => {
+          if (loc.id === initial.id) {
+            // alamat yang sedang diedit
+            return { ...loc, ...newItem };
+          }
+          // kalau user set makeDefault, alamat lain harus non-default
+          if (makeDefault) {
+            return { ...loc, is_default: false };
+          }
+          return loc;
+        });
       } else {
-        updated = [...existing, newItem];
+        // mode create
+        updated = existing.map((loc) =>
+          makeDefault ? { ...loc, is_default: false } : loc
+        );
+        updated.push(newItem);
+      }
+
+      if (!updated.some((loc) => loc.is_default)) {
+        if (updated.length > 0) {
+          updated[0] = { ...updated[0], is_default: true };
+        }
       }
 
       const { error: upErr } = await supabase
@@ -735,6 +1039,7 @@ const AddressForm: React.FC<Props> = ({
     villageName,
     address,
     region,
+    makeDefault,
     onSubmit,
   ]);
 
@@ -744,12 +1049,12 @@ const AddressForm: React.FC<Props> = ({
     modalType === "province"
       ? provinces
       : modalType === "regency"
-      ? regencies
-      : modalType === "district"
-      ? districts
-      : modalType === "village"
-      ? villages
-      : [];
+        ? regencies
+        : modalType === "district"
+          ? districts
+          : modalType === "village"
+            ? villages
+            : [];
 
   const title = mode === "create" ? "Add New Address" : "Edit Address";
 
@@ -847,9 +1152,8 @@ const AddressForm: React.FC<Props> = ({
               onPress={() => !loadingWilayah && openModal("province")}
             >
               <Text
-                className={`text-[11px] ${
-                  provinceName ? "text-neutral-100" : "text-neutral-500"
-                }`}
+                className={`text-[11px] ${provinceName ? "text-neutral-100" : "text-neutral-500"
+                  }`}
               >
                 {provinceName || "Pilih Provinsi"}
               </Text>
@@ -873,9 +1177,8 @@ const AddressForm: React.FC<Props> = ({
               }}
             >
               <Text
-                className={`text-[11px] ${
-                  regencyName ? "text-neutral-100" : "text-neutral-500"
-                }`}
+                className={`text-[11px] ${regencyName ? "text-neutral-100" : "text-neutral-500"
+                  }`}
               >
                 {regencyName || "Pilih Kab/Kota"}
               </Text>
@@ -901,9 +1204,8 @@ const AddressForm: React.FC<Props> = ({
               }}
             >
               <Text
-                className={`text-[11px] ${
-                  districtName ? "text-neutral-100" : "text-neutral-500"
-                }`}
+                className={`text-[11px] ${districtName ? "text-neutral-100" : "text-neutral-500"
+                  }`}
               >
                 {districtName || "Pilih Kecamatan"}
               </Text>
@@ -927,9 +1229,8 @@ const AddressForm: React.FC<Props> = ({
               }}
             >
               <Text
-                className={`text-[11px] ${
-                  villageName ? "text-neutral-100" : "text-neutral-500"
-                }`}
+                className={`text-[11px] ${villageName ? "text-neutral-100" : "text-neutral-500"
+                  }`}
               >
                 {villageName || "Pilih Kel/Desa"}
               </Text>
@@ -999,10 +1300,10 @@ const AddressForm: React.FC<Props> = ({
               {villageName
                 ? `${villageName}, ${districtName}, ${regencyName}, ${provinceName}`
                 : districtName
-                ? `${districtName}, ${regencyName}, ${provinceName}`
-                : regencyName
-                ? `${regencyName}, ${provinceName}`
-                : provinceName || "Belum ada wilayah dipilih"}
+                  ? `${districtName}, ${regencyName}, ${provinceName}`
+                  : regencyName
+                    ? `${regencyName}, ${provinceName}`
+                    : provinceName || "Belum ada wilayah dipilih"}
             </Text>
             <Text className="text-[9px] text-neutral-500">
               Koordinat: {region.latitude.toFixed(5)},{" "}
@@ -1010,6 +1311,22 @@ const AddressForm: React.FC<Props> = ({
             </Text>
           </View>
         </View>
+
+        {/* Set default */}
+        <View className="px-4 mt-4 flex-row items-center">
+          <TouchableOpacity
+            onPress={() => setMakeDefault((v) => !v)}
+            activeOpacity={0.8}
+            className={`w-5 h-5 mr-2 rounded-md border ${makeDefault ? "bg-[#E7CA66] border-[#E7CA66]" : "border-neutral-600"
+              } items-center justify-center`}
+          >
+            {makeDefault && <CheckIcon size={14} color="#111111" />}
+          </TouchableOpacity>
+          <Text className="text-[11px] text-neutral-200">
+            Jadikan sebagai alamat default
+          </Text>
+        </View>
+
 
         {/* Actions */}
         <View className="mb-[-2] mt-6 mr-2 ml-2 flex-row justify-between ">
@@ -1067,10 +1384,10 @@ const AddressForm: React.FC<Props> = ({
                 {modalType === "province"
                   ? "Pilih Provinsi"
                   : modalType === "regency"
-                  ? "Pilih Kabupaten/Kota"
-                  : modalType === "district"
-                  ? "Pilih Kecamatan"
-                  : "Pilih Kelurahan/Desa"}
+                    ? "Pilih Kabupaten/Kota"
+                    : modalType === "district"
+                      ? "Pilih Kecamatan"
+                      : "Pilih Kelurahan/Desa"}
               </Text>
               <TouchableOpacity onPress={closeModal} className="ml-auto p-1">
                 <XMarkIcon color="#E7CA66" size={20} />
