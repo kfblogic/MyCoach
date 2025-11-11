@@ -11,6 +11,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useProfile } from "@hooks/useProfile";
 import { uploadAvatar, updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
+import HeaderActions from "../ui/BackChatHeader";
 
 const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
@@ -24,7 +25,6 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [phone, setPhone] = useState("");
-    const [address, setAddress] = useState("");
     const [bio, setBio] = useState("");
     const [gender, setGender] = useState<"male" | "female" | null>(null);
 
@@ -39,7 +39,6 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
             setName(profile?.full_name ?? user?.user_metadata?.full_name ?? "");
             setEmail(user?.email ?? "");
             setPhone(profile?.phone ?? user?.user_metadata?.phone ?? "");
-            setAddress(profile?.address ?? "");
             setBio(profile?.bio ?? "");
             setGender(profile?.gender ?? null);
             setAvatarUrl(profile?.avatar_url || DEFAULT_AVATAR);
@@ -77,7 +76,6 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
             const updateData: any = {
                 full_name: name || null,
                 phone: phone || null,
-                address: address || null,
                 bio: bio || null,
                 gender: gender || null,
                 avatar_url: finalAvatarUrl || null,
@@ -120,36 +118,21 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
     return (
         <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
             {/* HEADER */}
-            <View
-                className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
-                style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}
-            >
-                <TouchableOpacity
-                    activeOpacity={0.8}
-                    className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30 p-2.5"
-                    onPress={() =>
-                        role === "trainer" ? router.back() : router.push("/customer/profile")
-                    }
-                >
-                    <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    activeOpacity={0.8}
-                    className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30 p-2.5"
-                >
-                    <ChatBubbleOvalLeftEllipsisIcon size={wp(5)} color="#D6B24E" />
-                </TouchableOpacity>
-            </View>
-            <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: wp(7), paddingTop: hp(14), paddingBottom: hp(10) }}
-            >
+            <HeaderActions
+                backTo="/trainer"
+                showChatDot={true}
+                onPressChat={() => console.log("chat clicked")}
+            />
 
                 {/* TITLE */}
-                <Text className="text-[#d6b25e] font-extrabold text-center mb-8 tracking-widest" style={{ fontSize: wp(7) }}>
-                    {role === "trainer" ? "Edit Trainer Profile" : "Edit Profile"}
+                <Text className="text-[#d6b25e] font-extrabold text-center mt-20 mb-2 tracking-widest" style={{ fontSize: wp(7) }}>
+                    {role === "trainer" ? "Trainer Profile" : "Customer Profile"}
                 </Text>
+            <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: wp(7), paddingTop: hp(4), paddingBottom: hp(10) }}
+            >
+
 
                 {/* AVATAR */}
                 <View className="items-center mb-12">
@@ -177,7 +160,6 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
                         { label: "Nama Lengkap", value: name, set: setName, placeholder: "Masukkan nama kamu" },
                         { label: "Email", value: email, set: setEmail, placeholder: "Masukkan email kamu" },
                         { label: "Nomor Handphone", value: phone, set: setPhone, placeholder: "Masukkan nomor HP kamu" },
-                        { label: "Alamat", value: address, set: setAddress, placeholder: "Masukkan alamat kamu" },
                     ].map((f, i) => (
                         <View key={i}>
                             <Text className="text-[#c6a15b] font-semibold mb-1.5" style={{ fontSize: wp(4) }}>
