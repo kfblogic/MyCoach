@@ -23,6 +23,7 @@ import {
   DocumentTextIcon,
   ExclamationTriangleIcon,
   CheckBadgeIcon,
+  CalendarDaysIcon,
 } from "react-native-heroicons/solid";
 import {
   CheckCircleIcon,
@@ -189,7 +190,30 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         </View>
-
+        <View className="flex-row justify-between mx-6 mb-8">
+          {[
+            { label: "Points", value: "320", icon: StarIcon },
+            { label: "Sessions", value: "12", icon: ClockIcon },
+            { label: "Customers", value: "8", icon: UserGroupIcon },
+            { label: "Income", value: "$540", icon: ChartBarIcon },
+          ].map((item, index) => {
+            const Icon = item.icon;
+            return (
+              <View
+                key={index}
+                className="bg-[#111111] p-3 rounded-2xl w-[22%] items-center shadow-md shadow-black/40"
+              >
+                <Icon color="#d6b25e" size={22} />
+                <Text className="text-[#d6b25e] text-lg font-bold mt-1">
+                  {item.value}
+                </Text>
+                <Text className="text-gray-400 text-xs">
+                  {item.label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
         {/* PROFILE OVERVIEW */}
         <TouchableOpacity
           onPress={() => router.push("/trainer/profile/edit")}
@@ -332,14 +356,14 @@ export default function HomeScreen() {
                 route: "/trainer/history",
               },
               {
-                label: "Videos",
-                icon: PlayCircleIcon,
-                route: "/trainer/videos",
+                label: "Trainer",
+                icon: CalendarDaysIcon,
+                route: "/trainer/trainercalendar",
               },
               {
-                label: "Reschedule",
-                icon: ArrowRightOnRectangleIcon,
-                route: "/trainer/reschedule",
+                label: "Time Trainer",
+                icon: PlayCircleIcon,
+                route: "/trainer/timetrainer",
               },
             ].map((item, index) => {
               const Icon = item.icon;
@@ -360,30 +384,7 @@ export default function HomeScreen() {
         </View>
 
         {/* STATS OVERVIEW */}
-        <View className="flex-row justify-between mx-6 mb-8">
-          {[
-            { label: "Points", value: "320", icon: StarIcon },
-            { label: "Sessions", value: "12", icon: ClockIcon },
-            { label: "Customers", value: "8", icon: UserGroupIcon },
-            { label: "Income", value: "$540", icon: ChartBarIcon },
-          ].map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <View
-                key={index}
-                className="bg-[#111111] p-3 rounded-2xl w-[22%] items-center shadow-md shadow-black/40"
-              >
-                <Icon color="#d6b25e" size={22} />
-                <Text className="text-[#d6b25e] text-lg font-bold mt-1">
-                  {item.value}
-                </Text>
-                <Text className="text-gray-400 text-xs">
-                  {item.label}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
+
 
         {/* TODAY’S SESSION */}
         <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/50">
@@ -417,70 +418,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         </View>
-
-        {/* WEEKLY INCOME CHART */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/40">
-          <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-white text-lg font-semibold">
-              Weekly Income
-            </Text>
-            <Text className="text-[#d6b25e] text-sm font-semibold">
-              +12.4%
-            </Text>
-          </View>
-          <LineChart
-            data={chartData}
-            width={screenWidth}
-            height={220}
-            bezier
-            withInnerLines={false}
-            withOuterLines={false}
-            chartConfig={{
-              backgroundGradientFrom: "#111111",
-              backgroundGradientTo: "#111111",
-              color: (opacity = 1) =>
-                `rgba(214, 178, 94, ${opacity})`,
-              propsForDots: {
-                r: "4",
-                strokeWidth: "2",
-                stroke: "#d6b25e",
-              },
-            }}
-            style={{
-              borderRadius: 16,
-            }}
-          />
-        </View>
-
-        {/* ACHIEVEMENTS */}
-        <View className="mx-6 mb-8">
-          <Text className="text-white text-lg font-semibold mb-4">
-            Achievements
-          </Text>
-          <View className="flex-row justify-between">
-            {[
-              { label: "Top Rated", icon: StarIcon },
-              { label: "100 Sessions", icon: CheckCircleIcon },
-              { label: "5K Income", icon: ChartBarIcon },
-            ].map((badge, index) => {
-              const Icon = badge.icon;
-              return (
-                <View
-                  key={index}
-                  className="bg-[#111111] p-4 rounded-2xl items-center w-[30%] shadow-md shadow-black/40"
-                >
-                  <Icon color="#d6b25e" size={26} />
-                  <Text className="text-[#d6b25e] font-semibold text-sm mt-2">
-                    {badge.label}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* TOP CUSTOMERS */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-24 shadow-lg shadow-black/40">
+        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-18 shadow-lg shadow-black/40">
           <View className="flex-row justify-between mb-3">
             <Text className="text-white text-lg font-semibold">
               New Customers
@@ -521,6 +459,40 @@ export default function HomeScreen() {
             )
           )}
         </View>
+        {/* WEEKLY INCOME CHART */}
+        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/40">
+          <View className="flex-row justify-between items-center mb-4">
+            <Text className="text-white text-lg font-semibold">
+              Weekly Income
+            </Text>
+            <Text className="text-[#d6b25e] text-sm font-semibold">
+              +12.4%
+            </Text>
+          </View>
+          <LineChart
+            data={chartData}
+            width={screenWidth}
+            height={220}
+            bezier
+            withInnerLines={false}
+            withOuterLines={false}
+            chartConfig={{
+              backgroundGradientFrom: "#111111",
+              backgroundGradientTo: "#111111",
+              color: (opacity = 1) =>
+                `rgba(214, 178, 94, ${opacity})`,
+              propsForDots: {
+                r: "4",
+                strokeWidth: "2",
+                stroke: "#d6b25e",
+              },
+            }}
+            style={{
+              borderRadius: 16,
+            }}
+          />
+        </View>
+        
       </ScrollView>
     </LinearGradient>
   );
