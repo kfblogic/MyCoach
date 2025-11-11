@@ -151,7 +151,7 @@ export default function CalendarSessionScreen() {
         try {
             await AsyncStorage.setItem("booking_sessions", JSON.stringify(sessions));
             Alert.alert(" Berhasil", "Semua sesi berhasil disimpan!", [
-                { text: "OK", onPress: () => router.push("/customer/booking") },
+                { text: "OK", onPress: () => router.back() },
             ]);
         } catch (error) {
             console.error(error);
