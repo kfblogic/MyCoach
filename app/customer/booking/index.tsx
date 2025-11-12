@@ -1,5 +1,5 @@
 // app/customer/booking/index.tsx
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
     View,
     Text,
@@ -49,6 +49,14 @@ const pricePerSessionFallback = 175000;
 const taxRate = 0.037;
 const serviceFee = 22000;
 
+const MIN_LEAD_HOURS = 2;
+const DEFAULT_SLOT_MIN = 60;
+const CATEGORY_SLOT_MIN: Record<string, number> = {
+  // "Yoga & Flexibility": 90,
+  // "Strength & Conditioning": 60,
+  // ...
+};
+
 const BookingTrainer: React.FC = () => {
     const router = useRouter();
     const params = useLocalSearchParams<{
@@ -64,8 +72,6 @@ const BookingTrainer: React.FC = () => {
 
     const [showDistanceModal, setShowDistanceModal] = useState(false);
     const [sessions, setSessions] = useState<Session[]>([]);
-    const [modalVisible, setModalVisible] = useState(false);
-    const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
     const [subtotal, setSubtotal] = useState(0);
     const [coach, setCoach] = useState<CoachSummary | null>(null);
     const [loading, setLoading] = useState(true);
@@ -193,6 +199,12 @@ const BookingTrainer: React.FC = () => {
         }
     }, [sessions, coach?.base_price]);
 
+    const primaryCategory = useMemo(() => {
+        if (!coach?.category_label) return undefined;
+        const parts = coach.category_label.split("•").map((s) => s.trim()).filter(Boolean);
+        return parts[0];
+    }, [coach?.category_label]);
+
     const tax = Math.round(subtotal * taxRate);
     const total = subtotal + tax + serviceFee;
 
@@ -201,60 +213,107 @@ const BookingTrainer: React.FC = () => {
     };
 
     const handleEditSessions = () => {
-        router.push("/customer/booking/calendarsessions");
+        if (!coachId) {
+            Alert.alert("Coach belum dipilih");
+            return;
+        }
+        router.push({
+            pathname: "/customer/booking/calendarsessions",
+            params: {
+                trainerId: coachId,
+                ...(primaryCategory ? { category: primaryCategory } : {}),
+            },
+        });
+    };
+
+    // Utility untuk normalisasi jam "HH:MM"/"AMPM"
+    const normalizeHM = (s: string) => {
+        const up = s.trim().toUpperCase();
+        if (up.endsWith("AM") || up.endsWith("PM")) {
+            let [hm, ap] = up.split(" ");
+            let [h, m] = hm.split(":").map((n) => parseInt(n || "0", 10));
+            if (ap === "PM" && h < 12) h += 12;
+            if (ap === "AM" && h === 12) h = 0;
+            return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+        }
+        const [h, m] = s.split(":");
+        return `${String(parseInt(h || "0", 10)).padStart(2, "0")}:${String(parseInt((m || "0").slice(0, 2), 10)).padStart(2, "0")}`;
+    };
+
+    // Validasi server-side ringan sebelum create booking
+    const validateSessionsOrThrow = async (trainer_id: string, ss: { date: string; time: string }[]) => {
+        // 1) lead-time
+        const now = new Date();
+        for (const s of ss) {
+            const hm = normalizeHM(s.time);
+            const [h, m] = hm.split(":").map((n) => parseInt(n, 10));
+            const dt = new Date(`${s.date}T00:00:00`);
+            dt.setHours(h, m, 0, 0);
+            const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
+            if (diffH < MIN_LEAD_HOURS) throw new Error(`Slot ${s.date} ${hm} kurang dari ${MIN_LEAD_HOURS} jam dari sekarang`);
+        }
+
+        // 2) conflict dengan booking lain
+        const { data: bookings, error } = await supabase
+            .from("bookings")
+            .select("id, sessions, status")
+            .eq("trainer_id", trainer_id)
+            .in("status", ["paid", "pending_payment", "cod_pending", "ongoing"]);
+        if (error) throw error;
+
+        const busy = new Map<string, Set<string>>(); // key=date → set(hm)
+        (bookings || []).forEach((b: any) => {
+            (Array.isArray(b.sessions) ? b.sessions : []).forEach((x: any) => {
+                const d = String(x.date); const hm = normalizeHM(String(x.time || ""));
+                if (!d || !hm) return;
+                if (!busy.has(d)) busy.set(d, new Set()); busy.get(d)!.add(hm);
+            });
+        });
+
+        for (const s of ss) {
+            const d = s.date; const hm = normalizeHM(s.time);
+            if (busy.get(d)?.has(hm)) throw new Error(`Slot ${d} ${hm} sudah terpakai`);
+        }
+
+        // 3) sesuai availability (ambil windows & cek)
+        const { data: avs, error: aerr } = await supabase
+            .from("trainer_availability")
+            .select("days, start_time, end_time, category, duration_minutes")
+            .eq("trainer_id", trainer_id);
+        if (aerr) throw aerr;
+
+        const dayOfWeek = (iso: string) => { const js = new Date(iso + "T00:00:00").getDay(); return js === 0 ? 7 : js; };
+        const parseHM = (s: string) => { const [h, m] = s.split(":"); return { h: parseInt(h || "0", 10), m: parseInt((m || "0").slice(0, 2), 10) }; };
+        const cmpHM = (a: string, b: string) => { const A = parseHM(a), B = parseHM(b); return A.h !== B.h ? A.h - B.h : A.m - B.m; };
+        const addMin = (hm: string, mnt: number) => { const { h, m } = parseHM(hm); const d = new Date(); d.setHours(h, m, 0, 0); d.setMinutes(d.getMinutes() + mnt); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+
+        const slotMinFor = (row: any) => row?.duration_minutes || (primaryCategory ? (CATEGORY_SLOT_MIN as any)[primaryCategory] : undefined) || DEFAULT_SLOT_MIN;
+
+        for (const s of ss) {
+            const dow = dayOfWeek(s.date);
+            const hm = normalizeHM(s.time);
+            const windows = (avs || []).filter((r: any) => (r.days || []).includes(dow) && (!primaryCategory || String(r.category || "").toLowerCase() === String(primaryCategory).toLowerCase()));
+            if (windows.length === 0) throw new Error(`Tidak ada availability pada ${s.date}`);
+
+            // slot harus persis salah satu titik grid
+            const ok = windows.some((w: any) => {
+                const start = String(w.start_time).slice(0, 5);
+                const end = String(w.end_time).slice(0, 5);
+                let cur = start;
+                const step = slotMinFor(w);
+                while (cmpHM(addMin(cur, step), end) <= 0) {
+                    if (cur === hm) return true;
+                    cur = addMin(cur, step);
+                }
+                return false;
+            });
+            if (!ok) throw new Error(`Jam ${hm} tidak sesuai grid ketersediaan pada ${s.date}`);
+        }
     };
 
     const handleClearSessions = async () => {
         await AsyncStorage.removeItem("booking_sessions");
         setSessions([]);
-    };
-
-    const methods = [
-        {
-            name: "COD (Bayar di Tempat)",
-            icon: <BanknotesIcon color="#E7CA66" size={20} />,
-            desc: "Bayar langsung kepada coach saat sesi pertama dimulai.",
-        },
-        {
-            name: "Transfer Bank BCA",
-            icon: <BuildingLibraryIcon color="#E7CA66" size={20} />,
-            desc: "Virtual Account BCA via Midtrans.",
-        },
-        {
-            name: "SeaBank",
-            icon: <BuildingLibraryIcon color="#E7CA66" size={20} />,
-            desc: "VA / bank via Midtrans.",
-        },
-        {
-            name: "GoPay",
-            icon: <WalletIcon color="#E7CA66" size={20} />,
-            desc: "QRIS / E-wallet via Midtrans.",
-        },
-        {
-            name: "OVO",
-            icon: <WalletIcon color="#E7CA66" size={20} />,
-            desc: "OVO via Midtrans.",
-        },
-        {
-            name: "DANA",
-            icon: <WalletIcon color="#E7CA66" size={20} />,
-            desc: "DANA via Midtrans.",
-        },
-        {
-            name: "ShopeePay",
-            icon: <WalletIcon color="#E7CA66" size={20} />,
-            desc: "ShopeePay via Midtrans.",
-        },
-        {
-            name: "Kartu Kredit / Debit",
-            icon: <CreditCardIcon color="#E7CA66" size={20} />,
-            desc: "CC / DC via Midtrans.",
-        },
-    ];
-
-    const handleSelectMethod = (m: string) => {
-        setSelectedMethod(m);
-        setModalVisible(true);
     };
 
     // ====== Midtrans finish handler (dipanggil dari WebView deep link) ======
@@ -304,13 +363,7 @@ const BookingTrainer: React.FC = () => {
                 return;
             }
 
-            if (!selectedMethod) {
-                Alert.alert(
-                    "Metode pembayaran",
-                    "Pilih metode pembayaran terlebih dahulu."
-                );
-                return;
-            }
+            await validateSessionsOrThrow(coachId, sessions);
 
             const bookingAddress = selectedAddress
                 ? {
@@ -347,23 +400,12 @@ const BookingTrainer: React.FC = () => {
                 setProcessing(false);
                 return;
             }
-
-            const baseStatus = selectedMethod.startsWith("COD")
-                ? "cod_pending"
-                : "pending_payment";
-
-            // 1. Insert booking dengan schema baru
             const { data: booking, error: bErr } = await supabase
                 .from("bookings")
                 .insert({
                     customer_id: user.id,
                     trainer_id: coach.id,
-                    payment_method: selectedMethod,
-                    status: baseStatus,
-                    subtotal_amount: subtotal,
-                    tax_amount: tax,
-                    service_fee: serviceFee,
-                    total_amount: total,
+                    status: "pending_payment",
                     sessions,
                     address: bookingAddress,
                 })
@@ -379,24 +421,14 @@ const BookingTrainer: React.FC = () => {
 
             setCreatedBookingId(booking.id);
 
-            // 2. COD: selesai tanpa Midtrans
-            if (selectedMethod.startsWith("COD")) {
-                await AsyncStorage.removeItem("booking_sessions");
-                setProcessing(false);
-                router.replace({
-                    pathname: "/customer/booking/result",
-                    params: { bookingId: booking.id },
-                });
-                return;
-            }
-
             // 3. Non-COD → invoke Edge Function Midtrans
             const { data: mid, error: midErr } = await supabase.functions.invoke(
                 "create-midtrans-transaction",
                 {
                     body: {
                         booking_id: booking.id,
-                        amount: total,
+                        amount: total,               // backward comp
+                        subtotal, tax, service_fee: serviceFee, total,  // NEW: kirim komponen biaya
                         customer: {
                             id: user.id,
                             name: bookingAddress.name,
@@ -416,18 +448,6 @@ const BookingTrainer: React.FC = () => {
                 setProcessing(false);
                 return;
             }
-
-            // 4. Update booking dengan info Midtrans
-            await supabase
-                .from("bookings")
-                .update({
-                    midtrans_order_id: mid.order_id,
-                    midtrans_token: mid.token,
-                    midtrans_redirect_url: mid.redirect_url,
-                })
-                .eq("id", booking.id);
-
-            // 5. Tampilkan Snap di dalam modal WebView
             setCurrentBookingId(booking.id);
             setMidtransUrl(mid.redirect_url);
             setMidtransVisible(true);
@@ -583,39 +603,6 @@ const BookingTrainer: React.FC = () => {
                     )}
                 </View>
 
-                {/* METODE PEMBAYARAN */}
-                <View className="bg-[#1B1B1B] rounded-2xl p-4 mb-4 border border-[#2C2C2C]">
-                    <Text className="text-[#E7CA66] font-semibold mb-3 text-lg">
-                        Metode Pembayaran
-                    </Text>
-
-                    {methods.map((m) => (
-                        <TouchableOpacity
-                            key={m.name}
-                            onPress={() => handleSelectMethod(m.name)}
-                            activeOpacity={0.8}
-                            className={`flex-row justify-between items-center py-3 px-2 rounded-xl ${selectedMethod === m.name
-                                    ? "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
-                                    : ""
-                                }`}
-                        >
-                            <View className="flex-row items-center space-x-3">
-                                {m.icon}
-                                <Text className="text-white text-sm font-medium">
-                                    {m.name}
-                                </Text>
-                            </View>
-
-                            <View
-                                className={`w-5 h-5 rounded-full border ${selectedMethod === m.name
-                                        ? "bg-[#E7CA66]"
-                                        : "border-gray-500"
-                                    }`}
-                            />
-                        </TouchableOpacity>
-                    ))}
-                </View>
-
                 {/* RINGKASAN */}
                 <View className="bg-[#1B1B1B] rounded-2xl p-4 border border-[#2C2C2C] mb-6">
                     <Text className="text-gray-300 text-sm mb-2">
@@ -655,7 +642,7 @@ const BookingTrainer: React.FC = () => {
                     activeOpacity={0.9}
                     disabled={processing}
                     onPress={handleConfirmPayment}
-                    className={`flex-1 rounded-full overflow-hidden ${processing ? "opacity-60" : ""
+                    className={`flex-1 rounded-full overflow-hidden mb-8 ${processing ? "opacity-60" : ""
                         }`}
                 >
                     <LinearGradient
@@ -688,66 +675,6 @@ const BookingTrainer: React.FC = () => {
                         >
                             <Text className="text-black font-semibold text-center">
                                 Mengerti
-                            </Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
-
-            {/* Modal detail metode pembayaran (info saja) */}
-            <Modal visible={modalVisible} transparent animationType="slide">
-                <View className="flex-1 bg-black/60 justify-center items-center">
-                    <View className="bg-[#1B1B1B] w-11/12 rounded-2xl p-6 border border-[#E7CA66]/30 shadow-lg shadow-black/40">
-                        <View className="flex-row justify-between items-center mb-4">
-                            <Text className="text-[#E7CA66] font-semibold text-lg">
-                                Detail Pembayaran
-                            </Text>
-                            <Pressable
-                                onPress={() => setModalVisible(false)}
-                                className="bg-[#E7CA66]/10 p-1.5 rounded-full border border-[#E7CA66]/40"
-                            >
-                                <XMarkIcon color="#E7CA66" size={20} />
-                            </Pressable>
-                        </View>
-
-                        <ScrollView showsVerticalScrollIndicator={false}>
-                            {methods
-                                .filter((m) => m.name === selectedMethod)
-                                .map((m) => (
-                                    <View key={m.name}>
-                                        <View className="flex-row items-center mb-3">
-                                            <View className="bg-[#E7CA66]/10 p-2 rounded-lg mr-2">
-                                                {m.icon}
-                                            </View>
-                                            <Text className="text-white text-base font-semibold">
-                                                {m.name}
-                                            </Text>
-                                        </View>
-                                        <Text className="text-neutral-400 leading-relaxed mb-4">
-                                            {m.desc}
-                                        </Text>
-                                        <View className="bg-[#E7CA66]/10 rounded-xl p-4 border border-[#E7CA66]/40">
-                                            <Text className="text-[#E7CA66] font-semibold text-sm mb-2">
-                                                <CheckBadgeIcon color="#E7CA66" size={16} /> Instruksi
-                                                pembayaran akan ditampilkan setelah kamu menekan
-                                                "Confirm Payment".
-                                            </Text>
-                                            <Text className="text-neutral-300 text-xs">
-                                                Untuk metode non-COD, pembayaran diproses aman melalui
-                                                Midtrans.
-                                            </Text>
-                                        </View>
-                                    </View>
-                                ))}
-                        </ScrollView>
-
-                        <TouchableOpacity
-                            onPress={() => setModalVisible(false)}
-                            activeOpacity={0.9}
-                            className="bg-[#E7CA66] py-3 rounded-xl mt-6 shadow-md shadow-[#E7CA66]/30"
-                        >
-                            <Text className="text-black font-bold text-center text-base">
-                                Pilih Metode Ini
                             </Text>
                         </TouchableOpacity>
                     </View>

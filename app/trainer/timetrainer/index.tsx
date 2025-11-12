@@ -1,179 +1,193 @@
-import React, { useEffect, useState } from "react";
-import {
-    View,
-    Text,
-    TouchableOpacity,
-    ScrollView,
-    Alert,
-} from "react-native";
+import React, { useMemo, useState, useRef } from "react";
+import { View, Text, TouchableOpacity, ScrollView, Alert, Modal } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-    widthPercentageToDP as wp,
-    heightPercentageToDP as hp,
-} from "react-native-responsive-screen";
-import {
-    TrashIcon,
-    PencilIcon,
-    ChevronDownIcon,
-} from "react-native-heroicons/solid";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { TrashIcon, PencilIcon, ChevronDownIcon } from "react-native-heroicons/solid";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import { supabase } from "@lib/supabase";
+import { useWindowDimensions, FlatList } from "react-native";
 
-interface OpenWork {
+import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
+import { useTrainerAvailabilityRealtime } from "@hooks/useTrainerAvailabilityRealtime";
+
+
+const daysList = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+const dayLabelToInt = (d: string) => daysList.indexOf(d) + 1; // 1..7
+const dayIntToLabel = (i: number) => daysList[i - 1];        // 1..7
+const toHHMM = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+type OpenWork = {
     id: string;
-    category: string;
-    days: string[];
-    start: string;
-    end: string;
-}
+    category: string;   // kategori (text)
+    days: string[];     // labels
+    start: string;      // "HH:mm"
+    end: string;        // "HH:mm"
+};
 
-const TimeTrainer: React.FC = () => {
-    const categories = [
-        "Gym & Fitness",
-        "Yoga",
-        "Pilates",
-        "Cardio",
-        "Bodyweight",
-        "Zumba",
-        "Bodybuilding",
-        "Calisthenics",
-    ];
+const TrainerAvailabilityScreen: React.FC = () => {
+    // ====== Auth & hooks ======
+    const [authUserId, setAuthUserId] = useState<string | null>(null);
+    React.useEffect(() => {
+        supabase.auth.getUser().then(({ data: { user } }) => setAuthUserId(user?.id ?? null));
+    }, []);
 
-    const daysList = [
-        "Senin",
-        "Selasa",
-        "Rabu",
-        "Kamis",
-        "Jumat",
-        "Sabtu",
-        "Minggu",
-    ];
+    const { items: specs, loading: specsLoading } = useSpecializationsRealtime(authUserId ?? undefined);
+    const { items: availabilityItems, loading: availLoading, upsert, remove } =
+        useTrainerAvailabilityRealtime(authUserId ?? undefined);
 
-    // STATES
+    // Kategori dari spesialisasi (Verified saja), unik by name
+    const categoryOptions = useMemo(() => {
+        const names = (specs || [])
+            .filter((s) => s.status === "Verified" && s.category_name)
+            .map((s) => s.category_name as string);
+        return Array.from(new Set(names));
+    }, [specs]);
+
+    // Map DB availability → UI list
+    const openWorks: OpenWork[] = useMemo(
+        () =>
+            (availabilityItems || []).map((row) => ({
+                id: row.id,
+                category: row.category,
+                days: (row.days || []).map(dayIntToLabel),
+                start: String(row.start_time).slice(0, 5),
+                end: String(row.end_time).slice(0, 5),
+            })),
+        [availabilityItems]
+    );
+
+    // ====== Form states ======
     const [category, setCategory] = useState("");
     const [selectedDays, setSelectedDays] = useState<string[]>([]);
-    const [startTime, setStartTime] = useState(new Date());
-    const [endTime, setEndTime] = useState(new Date());
+    const [startTime, setStartTime] = useState(() => { const d = new Date(); d.setHours(8, 0, 0, 0); return d; });
+    const [endTime, setEndTime] = useState(() => { const d = new Date(); d.setHours(17, 0, 0, 0); return d; });
     const [showCategoryList, setShowCategoryList] = useState(false);
-    const [openWorks, setOpenWorks] = useState<OpenWork[]>([]);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [showCustomPicker, setShowCustomPicker] = useState(false);
     const [tempTime, setTempTime] = useState(new Date());
     const [activeTarget, setActiveTarget] = useState<"start" | "end">("start");
 
-    useEffect(() => {
-        (async () => {
-            const saved = await AsyncStorage.getItem("openWorks");
-            if (saved) {
-                const parsed = JSON.parse(saved);
+    const { width, height } = useWindowDimensions();
+    const modalWidth = Math.min(520, width - 24);
+    const wheelHeight = Math.min(320, Math.max(220, Math.floor(height * 0.35)));
+    const itemHeight = 44;
+    const HOURS = useMemo(() => Array.from({ length: 24 }, (_, i) => i), []);
+    const MINUTES = useMemo(() => [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], []);
 
-                const normalized = parsed.map((item: any) => ({
-                    id: item.id,
-                    category: item.category,
-                    days: Array.isArray(item.days)
-                        ? item.days
-                        : item.day
-                            ? [item.day]
-                            : [],
-                    start: item.start,
-                    end: item.end,
-                }));
+    // refs untuk kontrol scroll
+    const hourRef = useRef<FlatList<number>>(null);
+    const minuteRef = useRef<FlatList<number>>(null);
 
-                setOpenWorks(normalized);
-            }
-        })();
-    }, []);
+    const [hourIdx, setHourIdx] = useState<number>(tempTime.getHours());
+    const [minuteIdx, setMinuteIdx] = useState<number>(
+        Math.max(0, MINUTES.indexOf(tempTime.getMinutes()))
+    );
 
-    const saveToStorage = async (data: OpenWork[]) => {
-        await AsyncStorage.setItem("openWorks", JSON.stringify(data));
+    const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi);
+
+    const onHourSnap = (e: any) => {
+        const idx = clamp(offsetToIdx(e.nativeEvent.contentOffset.y), 0, HOURS.length - 1);
+        setHourIdx(idx);
+        const h = HOURS[idx];
+        const d = new Date(tempTime);
+        d.setHours(h);
+        setTempTime(d);
     };
 
-    const formatTime = (date: Date) => {
-        const h = date.getHours().toString().padStart(2, "0");
-        const m = date.getMinutes().toString().padStart(2, "0");
-        return `${h}:${m}`;
+    const onMinuteSnap = (e: any) => {
+        const idx = clamp(offsetToIdx(e.nativeEvent.contentOffset.y), 0, MINUTES.length - 1);
+        setMinuteIdx(idx);
+        const m = MINUTES[idx];
+        const d = new Date(tempTime);
+        d.setMinutes(m);
+        setTempTime(d);
     };
 
-    const toggleDay = (day: string) => {
-        setSelectedDays((prev) =>
-            prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
-        );
+    // util render item wheel
+    const renderWheelItem = (value: number, selected: boolean) => (
+        <View style={{ height: itemHeight, justifyContent: "center" }}>
+            <Text className={`text-center text-xl ${selected ? "text-[#E7CA66] font-bold" : "text-white/60"}`}>
+                {String(value).padStart(2, "0")}
+            </Text>
+        </View>
+    );
+
+    const offsetToIdx = (offsetY: number) => Math.round(offsetY / itemHeight);
+
+    // -- handlers scroll
+    const onHourScroll = (e: any) => {
+        const idx = clamp(offsetToIdx(e.nativeEvent.contentOffset.y), 0, HOURS.length - 1);
+        setHourIdx(idx);
     };
 
-    const handleSave = () => {
-        if (!category || selectedDays.length === 0) {
-            Alert.alert("Peringatan", "Pilih kategori dan minimal 1 hari!");
-            return;
-        }
-
-        const formattedStart = formatTime(startTime);
-        const formattedEnd = formatTime(endTime);
-
-        if (editingId) {
-            const updated = openWorks.map((item) =>
-                item.id === editingId
-                    ? {
-                        ...item,
-                        category,
-                        days: selectedDays,
-                        start: formattedStart,
-                        end: formattedEnd,
-                    }
-                    : item
-            );
-
-            setOpenWorks(updated);
-            saveToStorage(updated);
-            setEditingId(null);
-        } else {
-            const newItem: OpenWork = {
-                id: Date.now().toString(),
-                category,
-                days: selectedDays,
-                start: formattedStart,
-                end: formattedEnd,
-            };
-
-            const updated = [...openWorks, newItem];
-            setOpenWorks(updated);
-            saveToStorage(updated);
-        }
-
-        resetForm();
-        Alert.alert("Berhasil", "Jadwal berhasil disimpan!");
+    const onMinuteScroll = (e: any) => {
+        const idx = clamp(offsetToIdx(e.nativeEvent.contentOffset.y), 0, MINUTES.length - 1);
+        setMinuteIdx(idx);
     };
+
+    const toggleDay = (day: string) =>
+        setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
 
     const resetForm = () => {
         setCategory("");
         setSelectedDays([]);
         setStartTime(new Date());
         setEndTime(new Date());
+        setEditingId(null);
+    };
+
+    const handleSave = async () => {
+        if (!authUserId) {
+            Alert.alert("Error", "Silakan login ulang.");
+            return;
+        }
+        if (!category || selectedDays.length === 0) {
+            Alert.alert("Peringatan", "Pilih kategori dan minimal 1 hari!");
+            return;
+        }
+        const start = toHHMM(startTime) + ":00";
+        const end = toHHMM(endTime) + ":00";
+
+        const toMin = (d: Date) => d.getHours() * 60 + d.getMinutes();
+        const dur = toMin(endTime) - toMin(startTime);
+        if (dur <= 0) {
+            Alert.alert("Waktu tidak valid", "Jam selesai harus lebih besar dari jam mulai.");
+            return;
+        }
+
+        if (dur < 30) {
+            Alert.alert("Terlalu pendek", "Durasi minimal 30 menit.");
+            return;
+        }
+
+
+        try {
+            await upsert({
+                id: editingId ?? undefined,
+                trainer_id: authUserId,
+                category, // disimpan text
+                days: selectedDays.map(dayLabelToInt),
+                start_time: start,
+                end_time: end,
+            });
+
+            resetForm();
+            Alert.alert("Berhasil", `Jadwal ${editingId ? "diperbarui" : "disimpan"}!`);
+        } catch (e) {
+            console.error(e);
+            Alert.alert("Error", "Gagal menyimpan jadwal.");
+        }
     };
 
     const handleEdit = (item: OpenWork) => {
         setCategory(item.category);
         setSelectedDays(item.days);
-
-        // Normalisasi format jam
-        const normalize = (timeStr: string) => {
-            return timeStr.replace(".", ":").replace(" WIB", "").trim();
-        };
-
-        const startNorm = normalize(item.start);
-        const endNorm = normalize(item.end);
-
-        const [sh, sm] = startNorm.split(":");
-        const [eh, em] = endNorm.split(":");
-
-        const newStart = new Date();
-        newStart.setHours(parseInt(sh), parseInt(sm), 0);
-
-        const newEnd = new Date();
-        newEnd.setHours(parseInt(eh), parseInt(em), 0);
-
-        setStartTime(newStart);
-        setEndTime(newEnd);
-
+        const [sh, sm] = item.start.split(":").map(Number);
+        const [eh, em] = item.end.split(":").map(Number);
+        const s = new Date(); s.setHours(sh, sm, 0, 0);
+        const e = new Date(); e.setHours(eh, em, 0, 0);
+        setStartTime(s);
+        setEndTime(e);
         setActiveTarget("start");
         setEditingId(item.id);
     };
@@ -184,72 +198,79 @@ const TimeTrainer: React.FC = () => {
             {
                 text: "Hapus",
                 style: "destructive",
-                onPress: () => {
-                    const filtered = openWorks.filter((item) => item.id !== id);
-                    setOpenWorks(filtered);
-                    saveToStorage(filtered);
+                onPress: async () => {
+                    try {
+                        await remove(id);
+                    } catch (e) {
+                        console.error(e);
+                        Alert.alert("Error", "Gagal menghapus jadwal.");
+                    }
                 },
             },
         ]);
     };
 
+    React.useEffect(() => {
+        if (!showCustomPicker) return;
+        const hh = tempTime.getHours();
+        const mmIdx = Math.max(0, MINUTES.indexOf(tempTime.getMinutes()));
+        setHourIdx(hh);
+        setMinuteIdx(mmIdx);
+        requestAnimationFrame(() => {
+            hourRef.current?.scrollToOffset({ offset: itemHeight * hh, animated: false });
+            minuteRef.current?.scrollToOffset({ offset: itemHeight * mmIdx, animated: false });
+        });
+    }, [showCustomPicker]);
+
+
     return (
-        <LinearGradient
-            colors={["#000000", "#1A1A1A", "#0D0D0D"]}
-            style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}
-        >     
-            <HeaderActions
-                backTo="/trainer"
-                showChatDot={true}
-                onPressChat={() => console.log("chat clicked")}
-            />
+        <LinearGradient colors={["#000000", "#1A1A1A", "#0D0D0D"]} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
+            <HeaderActions backTo="/trainer" showChatDot={true} onPressChat={() => { }} />
             <Text className="text-center text-[#E7CA66] font-bold text-3xl mb-6 pt-[28px] tracking-wide">
-                Time Trainer
+                Trainer Availability
             </Text>
-            <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: 60 }}
-            >
 
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 60 }} scrollEnabled={!showCustomPicker}>
                 <View className="bg-[#1C1B1B]/80 p-5 rounded-2xl mb-6 border border-[#E7CA66]/20 shadow-2xl">
-
-                    {/* CATEGORY */}
-                    <Text className="text-[#E7CA66] mb-2 font-semibold text-lg">
-                        Pilih Kategori
-                    </Text>
+                    {/* CATEGORY (from hook) */}
+                    <Text className="text-[#E7CA66] mb-2 font-semibold text-lg">Pilih Kategori</Text>
 
                     <TouchableOpacity
-                        onPress={() => setShowCategoryList(!showCategoryList)}
+                        onPress={() => setShowCategoryList((s) => !s)}
                         className="bg-[#0D0D0D] px-4 py-3 rounded-xl flex-row justify-between items-center border border-[#E7CA66]/30"
+                        disabled={specsLoading}
                     >
                         <Text className="text-white text-base">
-                            {category || "Pilih kategori pelatihan"}
+                            {category || (specsLoading ? "Memuat kategori..." : "Pilih kategori pelatihan")}
                         </Text>
                         <ChevronDownIcon color="#E7CA66" size={22} />
                     </TouchableOpacity>
 
                     {showCategoryList && (
                         <View className="bg-[#1C1B1B] border border-[#E7CA66]/30 rounded-xl mt-2">
-                            {categories.map((c) => (
-                                <TouchableOpacity
-                                    key={c}
-                                    onPress={() => {
-                                        setCategory(c);
-                                        setShowCategoryList(false);
-                                    }}
-                                    className="px-4 py-3 border-b border-[#E7CA66]/10"
-                                >
-                                    <Text className="text-white text-base">{c}</Text>
-                                </TouchableOpacity>
-                            ))}
+                            {categoryOptions.length === 0 ? (
+                                <View className="px-4 py-3">
+                                    <Text className="text-neutral-400 text-sm">Belum ada kategori terverifikasi.</Text>
+                                </View>
+                            ) : (
+                                categoryOptions.map((c) => (
+                                    <TouchableOpacity
+                                        key={c}
+                                        onPress={() => {
+                                            setCategory(c);
+                                            setShowCategoryList(false);
+                                        }}
+                                        className="px-4 py-3 border-b border-[#E7CA66]/10"
+                                    >
+                                        <Text className="text-white text-base">{c}</Text>
+                                    </TouchableOpacity>
+                                ))
+                            )}
                         </View>
                     )}
 
                     {/* DAYS MULTI SELECT */}
-                    <Text className="text-[#E7CA66] mt-4 mb-2 font-semibold text-lg">
-                        Pilih Hari
-                    </Text>
-
+                    <Text className="text-[#E7CA66] mt-4 mb-2 font-semibold text-lg">Pilih Hari</Text>
                     <View className="flex-row flex-wrap gap-2">
                         {daysList.map((day) => {
                             const active = selectedDays.includes(day);
@@ -257,138 +278,124 @@ const TimeTrainer: React.FC = () => {
                                 <TouchableOpacity
                                     key={day}
                                     onPress={() => toggleDay(day)}
-                                    className={`px-4 py-2 rounded-full border ${active
-                                        ? "bg-[#E7CA66] border-[#E7CA66]"
-                                        : "bg-[#0D0D0D] border-[#E7CA66]/20"
-                                        }`}
+                                    className={`px-4 py-2 rounded-full border ${active ? "bg-[#E7CA66] border-[#E7CA66]" : "bg-[#0D0D0D] border-[#E7CA66]/20"}`}
                                 >
-                                    <Text
-                                        className={`font-semibold ${active ? "text-black" : "text-[#E7CA66]"
-                                            }`}
-                                    >
-                                        {day}
-                                    </Text>
+                                    <Text className={`font-semibold ${active ? "text-black" : "text-[#E7CA66]"}`}>{day}</Text>
                                 </TouchableOpacity>
                             );
                         })}
                     </View>
 
-                    {/* TIME PICKER */}
+                    {/* TIME RANGE */}
                     <Text className="text-[#E7CA66] mt-6 mb-2 font-semibold text-lg">
-                        Pilih Jam Pelatihan
+                        Rentang Waktu
                     </Text>
 
-                    <View className="flex-row justify-between mt-4">
-
+                    <View className="flex-row justify-between mt-2">
+                        {/* START */}
                         <TouchableOpacity
-                            onPress={() => {
-                                setActiveTarget("start");
-                                setTempTime(startTime);
-                                setShowCustomPicker(true);
-                            }}
-                            className="flex-1 bg-[#0D0D0D] rounded-2xl py-4 mr-2 border border-[#E7CA66]/30 items-center flex-row justify-center gap-2"
+                            onPress={() => { setActiveTarget("start"); setTempTime(startTime); setShowCustomPicker(true); }}
+                            className="flex-1 bg-[#0D0D0D] rounded-2xl py-4 mr-2 border border-[#E7CA66]/30 items-center"
+                            activeOpacity={0.8}
                         >
+                            <Text className="text-neutral-300 text-[11px]">Mulai</Text>
                             <Text className="text-[#E7CA66] text-lg font-semibold">
-                                Mulai • {formatTime(startTime)}
+                                {toHHMM(startTime)}
                             </Text>
                         </TouchableOpacity>
 
+                        {/* END */}
                         <TouchableOpacity
-                            onPress={() => {
-                                setActiveTarget("end");
-                                setTempTime(endTime);
-                                setShowCustomPicker(true);
-                            }}
-                            className="flex-1 bg-[#0D0D0D] rounded-2xl py-4 ml-2 border border-[#E7CA66]/30 items-center flex-row justify-center gap-2"
+                            onPress={() => { setActiveTarget("end"); setTempTime(endTime); setShowCustomPicker(true); }}
+                            className="flex-1 bg-[#0D0D0D] rounded-2xl py-4 ml-2 border border-[#E7CA66]/30 items-center"
+                            activeOpacity={0.8}
                         >
+                            <Text className="text-neutral-300 text-[11px]">Selesai</Text>
                             <Text className="text-[#E7CA66] text-lg font-semibold">
-                                Selesai • {formatTime(endTime)}
+                                {toHHMM(endTime)}
                             </Text>
                         </TouchableOpacity>
-
                     </View>
 
-
-                    {/* Time Picker Components */}
-                    {showCustomPicker && (
-                        <View className="absolute inset-0 bg-black/70 justify-center items-center px-6">
-
-                            <View className="bg-[#1C1B1B] w-full rounded-2xl p-6 border border-[#E7CA66]/20 shadow-2xl">
-
-                                <Text className="text-[#E7CA66] text-center font-bold text-2xl mb-5">
+                    <Modal visible={showCustomPicker} transparent animationType="fade" statusBarTranslucent>
+                        <View className="flex-1 bg-black/70 justify-center items-center px-3">
+                            <View
+                                className="bg-[#1C1B1B] rounded-2xl border border-[#E7CA66]/20"
+                                style={{ width: modalWidth, padding: 16 }}
+                            >
+                                <Text className="text-[#E7CA66] text-center font-bold text-2xl mb-3">
                                     {activeTarget === "start" ? "Pilih Jam Mulai" : "Pilih Jam Selesai"}
                                 </Text>
 
-                                <View className="flex-row justify-center items-center">
-
-                                    {/* Hour Scroll */}
-                                    <ScrollView
-                                        showsVerticalScrollIndicator={false}
-                                        className="h-40 w-20"
-                                    >
-                                        {Array.from({ length: 24 }).map((_, hour) => (
-                                            <TouchableOpacity
-                                                key={hour}
-                                                onPress={() => {
-                                                    const updated = new Date(tempTime);
-                                                    updated.setHours(hour);
-                                                    setTempTime(updated);
-                                                }}
-                                                className="py-2"
-                                            >
-                                                <Text
-                                                    className={`text-center text-xl ${tempTime.getHours() === hour
-                                                        ? "text-[#E7CA66] font-bold"
-                                                        : "text-white/60"
-                                                        }`}
-                                                >
-                                                    {hour.toString().padStart(2, "0")}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        ))}
-                                    </ScrollView>
-
-                                    <Text className="text-[#E7CA66] text-3xl mx-2 font-bold">:</Text>
-
-                                    {/* Minute Scroll */}
-                                    <ScrollView
-                                        showsVerticalScrollIndicator={false}
-                                        className="h-40 w-20"
-                                    >
-                                        {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((minute) => (
-                                            <TouchableOpacity
-                                                key={minute}
-                                                onPress={() => {
-                                                    const updated = new Date(tempTime);
-                                                    updated.setMinutes(minute);
-                                                    setTempTime(updated);
-                                                }}
-                                                className="py-2"
-                                            >
-                                                <Text
-                                                    className={`text-center text-xl ${tempTime.getMinutes() === minute
-                                                        ? "text-[#E7CA66] font-bold"
-                                                        : "text-white/60"
-                                                        }`}
-                                                >
-                                                    {minute.toString().padStart(2, "0")}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        ))}
-                                    </ScrollView>
-
+                                {/* garis highlight tengah untuk indikasi pilihan */}
+                                <View style={{ alignItems: "center" }}>
+                                    <View
+                                        style={{
+                                            position: "absolute",
+                                            top: (wheelHeight - itemHeight) / 2,
+                                            width: modalWidth - 32,
+                                            height: itemHeight,
+                                            borderTopWidth: 1,
+                                            borderBottomWidth: 1,
+                                            borderColor: "rgba(231,202,102,0.25)",
+                                            zIndex: 1,
+                                        }}
+                                    />
                                 </View>
 
-                                {/* Buttons */}
-                                <View className="flex-row mt-6">
+                                <View className="flex-row justify-center items-center">
+                                    {/* Hour wheel */}
+                                    <FlatList
+                                        ref={hourRef}
+                                        data={HOURS}
+                                        keyExtractor={(v) => `h-${v}`}
+                                        showsVerticalScrollIndicator={false}
+                                        style={{ height: wheelHeight, width: 80 }}
+                                        contentContainerStyle={{
+                                            paddingTop: (wheelHeight - itemHeight) / 2,
+                                            paddingBottom: (wheelHeight - itemHeight) / 2,
+                                        }}
+                                        getItemLayout={(_, index) => ({ length: itemHeight, offset: itemHeight * index, index })}
+                                        snapToInterval={itemHeight}
+                                        decelerationRate="fast"
+                                        onScroll={onHourScroll}
+                                        onMomentumScrollEnd={onHourSnap}
+                                        scrollEventThrottle={16}
+                                        nestedScrollEnabled
+                                        renderItem={({ item, index }) => renderWheelItem(item, index === hourIdx)}
+                                    />
 
+                                    <Text className="text-[#E7CA66] text-3xl mx-3 font-bold">:</Text>
+
+                                    {/* Minute wheel */}
+                                    <FlatList
+                                        ref={minuteRef}
+                                        data={MINUTES}
+                                        keyExtractor={(v) => `m-${v}`}
+                                        showsVerticalScrollIndicator={false}
+                                        style={{ height: wheelHeight, width: 80 }}
+                                        contentContainerStyle={{
+                                            paddingTop: (wheelHeight - itemHeight) / 2,
+                                            paddingBottom: (wheelHeight - itemHeight) / 2,
+                                        }}
+                                        getItemLayout={(_, index) => ({ length: itemHeight, offset: itemHeight * index, index })}
+                                        snapToInterval={itemHeight}
+                                        decelerationRate="fast"
+                                        onScroll={onMinuteScroll}
+                                        onMomentumScrollEnd={onMinuteSnap}
+                                        scrollEventThrottle={16}
+                                        nestedScrollEnabled
+                                        renderItem={({ item, index }) => renderWheelItem(item, index === minuteIdx)}
+                                    />
+                                </View>
+
+                                {/* tombol */}
+                                <View className="flex-row mt-5">
                                     <TouchableOpacity
                                         onPress={() => setShowCustomPicker(false)}
                                         className="flex-1 py-3 rounded-xl border border-[#E7CA66]/40 mr-2 bg-[#0D0D0D]"
                                     >
-                                        <Text className="text-center text-[#E7CA66] font-semibold">
-                                            Batal
-                                        </Text>
+                                        <Text className="text-center text-[#E7CA66] font-semibold">Batal</Text>
                                     </TouchableOpacity>
 
                                     <TouchableOpacity
@@ -399,76 +406,43 @@ const TimeTrainer: React.FC = () => {
                                         }}
                                         className="flex-1 py-3 rounded-xl bg-[#E7CA66] ml-2"
                                     >
-                                        <Text className="text-center text-black font-bold">
-                                            Simpan
-                                        </Text>
+                                        <Text className="text-center text-black font-bold">Simpan</Text>
                                     </TouchableOpacity>
-
                                 </View>
                             </View>
                         </View>
-                    )}
+                    </Modal>
+
 
                     {/* SAVE BUTTON */}
                     <TouchableOpacity onPress={handleSave} className="mt-7">
-                        <LinearGradient
-                            colors={["#E7CA66", "#C3923A", "#B8860B"]}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
-                            style={{
-                                borderRadius: 9999,
-                                paddingVertical: 14,
-                                alignItems: "center",
-                                justifyContent: "center",
-                                shadowColor: "#000",
-                                shadowOffset: { width: 0, height: 2 },
-                                shadowOpacity: 0.25,
-                                shadowRadius: 3.5,
-                                elevation: 5,
-                            }}
-                        >
-                            <Text className="text-black font-bold text-lg tracking-wide">
-                                {editingId ? "Perbarui Jadwal" : "Simpan Jadwal"}
-                            </Text>
+                        <LinearGradient colors={["#E7CA66", "#C3923A", "#B8860B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                            style={{ borderRadius: 9999, paddingVertical: 14, alignItems: "center", justifyContent: "center" }}>
+                            <Text className="text-black font-bold text-lg tracking-wide">{editingId ? "Perbarui Jadwal" : "Simpan Jadwal"}</Text>
                         </LinearGradient>
                     </TouchableOpacity>
                 </View>
 
                 {/* LIST SECTION */}
-                <Text className="text-[#E7CA66] font-semibold text-xl mb-3">
-                    Jadwal Anda
-                </Text>
+                <Text className="text-[#E7CA66] font-semibold text-xl mb-3">Jadwal Anda</Text>
 
-                {openWorks.length === 0 ? (
-                    <Text className="text-gray-400 text-center mt-4">
-                        Belum ada jadwal.
-                    </Text>
+                {availLoading ? (
+                    <Text className="text-gray-400 text-center mt-4">Memuat jadwal…</Text>
+                ) : openWorks.length === 0 ? (
+                    <Text className="text-gray-400 text-center mt-4">Belum ada jadwal.</Text>
                 ) : (
                     openWorks.map((item) => (
-                        <View
-                            key={item.id}
-                            className="bg-[#1C1B1B] border border-[#E7CA66]/20 p-5 rounded-2xl mb-4 shadow-xl"
-                        >
+                        <View key={item.id} className="bg-[#1C1B1B] border border-[#E7CA66]/20 p-5 rounded-2xl mb-4 shadow-xl">
                             <View className="flex-row justify-between items-start">
                                 <View className="flex-1">
-                                    <Text className="text-[#E7CA66] font-bold text-lg">
-                                        {item.category}
-                                    </Text>
-
-                                    <Text className="text-gray-300 mt-1 text-sm">
-                                        Hari: {item.days?.length ? item.days.join(", ") : "-"}
-                                    </Text>
-
-                                    <Text className="text-gray-300 text-sm mt-1">
-                                        Jam: {item.start} - {item.end}
-                                    </Text>
+                                    <Text className="text-[#E7CA66] font-bold text-lg">{item.category}</Text>
+                                    <Text className="text-gray-300 mt-1 text-sm">Hari: {item.days?.length ? item.days.join(", ") : "-"}</Text>
+                                    <Text className="text-gray-300 text-sm mt-1">Jam: {item.start} - {item.end}</Text>
                                 </View>
-
                                 <View className="flex-row gap-5">
                                     <TouchableOpacity onPress={() => handleEdit(item)}>
                                         <PencilIcon color="#C79B44" size={wp(6)} />
                                     </TouchableOpacity>
-
                                     <TouchableOpacity onPress={() => handleDelete(item.id)}>
                                         <TrashIcon color="#B8860B" size={wp(6)} />
                                     </TouchableOpacity>
@@ -482,4 +456,4 @@ const TimeTrainer: React.FC = () => {
     );
 };
 
-export default TimeTrainer;
+export default TrainerAvailabilityScreen;

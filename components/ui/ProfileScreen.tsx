@@ -85,13 +85,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
             </View>
 
             {/* CONTENT */}
-            <ScrollView
-                contentContainerStyle={{
+            <View
+                style={{
                     paddingHorizontal: wp(6),
                     paddingTop: hp(16),
                     paddingBottom: hp(10),
                 }}
-                showsVerticalScrollIndicator={false}
             >
                 {/* PROFILE CARD */}
                 <View
@@ -328,10 +327,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 </View>
 
                 {/* FOOTER LOGO */}
-                <View className="flex-row justify-center" style={{ marginTop: hp(14) }}>
+                <View className="flex-row justify-center" style={{ marginTop: hp(8)}}>
                     <LogoMarkSmall size={isTablet ? wp(5) : wp(8)} />
                 </View>
-            </ScrollView>
+            </View>
         </LinearGradient>
     );
 };

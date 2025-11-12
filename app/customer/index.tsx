@@ -11,9 +11,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { Navbar } from "@ui/Navbar";
-import { LogoMarkSmall } from "@ui/LogoMarkSmall";
 import {
-  ChatBubbleOvalLeftEllipsisIcon,
   AdjustmentsHorizontalIcon,
   MagnifyingGlassIcon,
   StarIcon,
@@ -25,7 +23,6 @@ import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const isTablet = SCREEN_WIDTH >= 768;
 
 const videos = [
   { id: "1", name: "Hendra K", role: "Fitness Trainer", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
@@ -111,7 +108,7 @@ export default function HomeScreen() {
       style={{ flex: 1 }}
     >
       <SafeAreaView edges={["top"]} className="flex-1">
-        {/* Header */}
+        {/* Header
         <View className="flex-row items-center justify-between px-4 py-1">
           <LogoMarkSmall size={isTablet ? 20 : 12} />
           <TouchableOpacity
@@ -121,10 +118,10 @@ export default function HomeScreen() {
             <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
             <View className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
           </TouchableOpacity>
-        </View>
+        </View> */}
 
         <ScrollView
-          className="flex-1 px-4"
+          className="flex-1 px-4 pt-12"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 100 }}
         >
@@ -295,7 +292,7 @@ export default function HomeScreen() {
                         <View className="items-center">
                           <View className="relative">
                             <Image
-                              source={{ uri: cat.image_url || undefined }}
+                              source={{ uri: cat.image_url || 'https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80' }}
                               className="rounded-2xl"
                               style={{
                                 width: SCREEN_WIDTH * 0.24,

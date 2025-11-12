@@ -13,7 +13,6 @@ import {
   ChatBubbleOvalLeftIcon,
   PlayCircleIcon,
   ClockIcon,
-  ArrowRightOnRectangleIcon,
   Cog6ToothIcon,
   EnvelopeIcon,
   PhoneIcon,
@@ -26,7 +25,6 @@ import {
   CalendarDaysIcon,
 } from "react-native-heroicons/solid";
 import {
-  CheckCircleIcon,
   StarIcon,
   ChartBarIcon,
 } from "react-native-heroicons/solid";
@@ -356,12 +354,12 @@ export default function HomeScreen() {
                 route: "/trainer/history",
               },
               {
-                label: "Trainer",
+                label: "Schedule",
                 icon: CalendarDaysIcon,
                 route: "/trainer/trainercalendar",
               },
               {
-                label: "Time Trainer",
+                label: "Availability",
                 icon: PlayCircleIcon,
                 route: "/trainer/timetrainer",
               },

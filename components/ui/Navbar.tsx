@@ -28,13 +28,13 @@ export const Navbar = () => {
     >
       <View className="flex-row justify-around items-center py-4">
         <TouchableOpacity activeOpacity={0.8}>
-          <HomeIcon size={28} color="white" />
+          <HomeIcon size={28} color="white"  onPress={() => router.push("/customer/")}/>
         </TouchableOpacity>
         <TouchableOpacity activeOpacity={0.8}>
           <EnvelopeIcon size={28} color="white" />
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.8}>
-          <ClipboardDocumentListIcon size={28} color="white" />
+        <TouchableOpacity activeOpacity={0.8} >
+          <ClipboardDocumentListIcon size={28} color="white" onPress={() => router.push("/customer/history/")} />
         </TouchableOpacity>
         <TouchableOpacity activeOpacity={0.8} onPress={() => router.push("/customer/profile/")}>
           <UserIcon size={28} color="white" />

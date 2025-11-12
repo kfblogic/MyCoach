@@ -26,10 +26,19 @@ export interface TrainerServiceItem {
   id: string;
   trainer_id: string;
   category_id: string;
+  category_name?: string;
   status: ServiceStatus;
   certificate?: TrainerCertificate;
   price?: number | null; // ✅ tambahkan
 }
+
+type SC = { name: string };
+type SCMaybe = SC | SC[] | null | undefined;
+
+const getCategoryName = (sc: SCMaybe) => {
+  if (!sc) return undefined;
+  return Array.isArray(sc) ? sc[0]?.name : sc.name;
+};
 
 export function useSpecializationsRealtime(trainerId?: string) {
   const [items, setItems] = useState<TrainerServiceItem[]>([]);
@@ -41,7 +50,7 @@ export function useSpecializationsRealtime(trainerId?: string) {
         setLoading(true);
         const { data, error } = await supabase
           .from("trainer_specializations")
-          .select("id, trainer_id, category_id, status, certificate, price")
+          .select("id, trainer_id, category_id, status, certificate, price, service_categories(name)")
           .eq("trainer_id", tid);
 
         if (error) {
@@ -54,6 +63,7 @@ export function useSpecializationsRealtime(trainerId?: string) {
             id: row.id,
             trainer_id: row.trainer_id,
             category_id: row.category_id,
+            category_name: getCategoryName(row.service_categories),
             certificate: row.certificate as TrainerCertificate | undefined,
             status: mapDbToUi(row.status as ServiceDbStatus),
             price: row.price ?? null,

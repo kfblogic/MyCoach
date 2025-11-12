@@ -60,7 +60,7 @@ export default function ListCoach() {
           onPressChat={() => console.log("chat clicked")}
         />
 
-        <Text className="text-white text-xl font-semibold mb-3 tracking-wide mt-2">
+        <Text className="text-white text-xl font-semibold mb-3 tracking-wide mt-2 pt-12">
           {params.category
             ? `Coach untuk ${params.category} (≤15 km)`
             : defaultAddress
