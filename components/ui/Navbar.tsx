@@ -30,7 +30,7 @@ export const Navbar = () => {
         <TouchableOpacity activeOpacity={0.8}>
           <HomeIcon size={28} color="white"  onPress={() => router.push("/customer/")}/>
         </TouchableOpacity>
-        <TouchableOpacity activeOpacity={0.8}>
+        <TouchableOpacity activeOpacity={0.8}onPress={() => router.push("/customer/message/CustomerChatList")}>
           <EnvelopeIcon size={28} color="white" />
         </TouchableOpacity>
         <TouchableOpacity activeOpacity={0.8} >

@@ -31,9 +31,9 @@ export default function ListCoach() {
     search: (params.search as string | undefined) ?? "",
     centerLocation: defaultAddress
       ? {
-          latitude: defaultAddress.raw.latitude,
-          longitude: defaultAddress.raw.longitude,
-        }
+        latitude: defaultAddress.raw.latitude,
+        longitude: defaultAddress.raw.longitude,
+      }
       : undefined,
     maxDistanceKm: defaultAddress ? 15 : undefined,
   });
@@ -57,15 +57,15 @@ export default function ListCoach() {
         <HeaderActions
           backTo="/customer"
           showChatDot={true}
-          onPressChat={() => console.log("chat clicked")}
+          onPressChat={() => router.push("/customer/message/CustomerChatList")}
         />
 
         <Text className="text-white text-xl font-semibold mb-3 tracking-wide mt-2 pt-12">
           {params.category
             ? `Coach untuk ${params.category} (≤15 km)`
             : defaultAddress
-            ? "Coach di dekat kamu (≤15 km)"
-            : "All Coaches"}
+              ? "Coach di dekat kamu (≤15 km)"
+              : "All Coaches"}
         </Text>
 
         {/* Search realtime */}

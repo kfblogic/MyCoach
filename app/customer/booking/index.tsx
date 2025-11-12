@@ -52,9 +52,9 @@ const serviceFee = 22000;
 const MIN_LEAD_HOURS = 2;
 const DEFAULT_SLOT_MIN = 60;
 const CATEGORY_SLOT_MIN: Record<string, number> = {
-  // "Yoga & Flexibility": 90,
-  // "Strength & Conditioning": 60,
-  // ...
+    // "Yoga & Flexibility": 90,
+    // "Strength & Conditioning": 60,
+    // ...
 };
 
 const BookingTrainer: React.FC = () => {
@@ -468,7 +468,7 @@ const BookingTrainer: React.FC = () => {
             <HeaderActions
                 backTo="/customer/coach"
                 showChatDot={true}
-                onPressChat={() => console.log("chat clicked")}
+                onPressChat={() => router.push("/customer/message/CustomerChatList")}
             />
 
             <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-20 mb-4">

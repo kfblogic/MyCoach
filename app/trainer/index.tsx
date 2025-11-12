@@ -346,7 +346,7 @@ export default function HomeScreen() {
               {
                 label: "Messages",
                 icon: ChatBubbleOvalLeftIcon,
-                route: "/trainer/messages",
+                route: "/trainer/message/TrainerChatList",
               },
               {
                 label: "History",

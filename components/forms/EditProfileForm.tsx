@@ -121,13 +121,13 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
             <HeaderActions
                 backTo="/trainer"
                 showChatDot={true}
-                onPressChat={() => console.log("chat clicked")}
+                onPressChat={() => router.push("/trainer/message/TrainerChatList")}
             />
 
-                {/* TITLE */}
-                <Text className="text-[#d6b25e] font-extrabold text-center mt-20 mb-2 tracking-widest" style={{ fontSize: wp(7) }}>
-                    {role === "trainer" ? "Trainer Profile" : "Customer Profile"}
-                </Text>
+            {/* TITLE */}
+            <Text className="text-[#d6b25e] font-extrabold text-center mt-20 mb-2 tracking-widest" style={{ fontSize: wp(7) }}>
+                {role === "trainer" ? "Trainer Profile" : "Customer Profile"}
+            </Text>
             <ScrollView
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingHorizontal: wp(7), paddingTop: hp(4), paddingBottom: hp(10) }}

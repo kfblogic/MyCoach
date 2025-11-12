@@ -190,6 +190,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="FAQ"
+                        onPress={() =>
+                            router.push(
+                                role === "customer"
+                                    ? "/customer/FAQ"
+                                    : "/trainer/FAQ"
+                            )
+                        }
                         chevron={
                             <ChevronRightIcon
                                 color="#d6b25e"
