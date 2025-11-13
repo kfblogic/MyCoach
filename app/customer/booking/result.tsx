@@ -263,7 +263,11 @@ export default function BookingResult() {
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-      <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => { }} />
+      <HeaderActions
+        backTo="/customer"
+        showChatDot={true}
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

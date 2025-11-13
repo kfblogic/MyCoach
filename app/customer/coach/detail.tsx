@@ -62,9 +62,9 @@ const distanceKm = (
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) *
+    Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
 };
@@ -151,16 +151,16 @@ export default function CoachDetailScreen() {
 
         const locations: CoachLocation[] = Array.isArray(trainer.locations)
           ? trainer.locations
-              .filter(
-                (l: any) =>
-                  typeof l.latitude === "number" &&
-                  typeof l.longitude === "number"
-              )
-              .map((l: any) => ({
-                latitude: l.latitude,
-                longitude: l.longitude,
-                is_default: !!l.is_default,
-              }))
+            .filter(
+              (l: any) =>
+                typeof l.latitude === "number" &&
+                typeof l.longitude === "number"
+            )
+            .map((l: any) => ({
+              latitude: l.latitude,
+              longitude: l.longitude,
+              is_default: !!l.is_default,
+            }))
           : [];
 
         setCoach({
@@ -229,7 +229,7 @@ export default function CoachDetailScreen() {
         <HeaderActions
           backTo="/customer/coach"
           showChatDot={false}
-          onPressChat={() => {}}
+          onPressChat={() => { }}
         />
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-neutral-300 text-sm text-center">
@@ -251,7 +251,7 @@ export default function CoachDetailScreen() {
       <HeaderActions
         backTo="/customer/coach"
         showChatDot={true}
-        onPressChat={() => console.log("chat with", coach.id)}
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
 
       {/* MAIN CONTENT */}
@@ -270,7 +270,7 @@ export default function CoachDetailScreen() {
               uri:
                 coach.avatar_url ||
                 "https://ui-avatars.com/api/?name=" +
-                  encodeURIComponent(coach.name),
+                encodeURIComponent(coach.name),
             }}
             className="w-full rounded-3xl mb-4"
             style={{
