@@ -50,24 +50,27 @@ type Payment = {
   updated_at: string;
 };
 
-const statusLabel = (status: string) => {
-  switch (status) {
+// ganti statusLabel agar fokus ke payments.status
+const paymentStatusLabel = (status?: string) => {
+  switch ((status || "").toLowerCase()) {
     case "paid":
-      return { label: "Pembayaran Berhasil", color: "#22c55e" };
+    case "settlement":   // jaga-jaga jika kamu langsung pakai provider_status
+      return { label: "Pembayaran Berhasil", color: "#22c55e", kind: "success" };
+    case "pending":
     case "pending_payment":
-      return { label: "Menunggu Pembayaran", color: "#facc15" };
-    case "cod_pending":
-      return { label: "Booking COD dibuat", color: "#38bdf8" };
+      return { label: "Menunggu Pembayaran", color: "#facc15", kind: "pending" };
     case "expired":
-      return { label: "Pembayaran Kedaluwarsa", color: "#f97316" };
+      return { label: "Pembayaran Kedaluwarsa", color: "#f97316", kind: "expired" };
     case "cancelled":
-      return { label: "Booking Dibatalkan", color: "#f97316" };
+    case "canceled":
+      return { label: "Pembayaran Dibatalkan", color: "#f97316", kind: "cancelled" };
     case "refunded":
-      return { label: "Pembayaran Direfund", color: "#38bdf8" };
+      return { label: "Pembayaran Direfund", color: "#38bdf8", kind: "refunded" };
     default:
-      return { label: status || "Status Tidak Dikenal", color: "#e5e5e5" };
+      return { label: status || "Status Tidak Dikenal", color: "#e5e5e5", kind: "unknown" };
   }
 };
+
 
 const isPayment = (v: any): v is Payment =>
   v && typeof v === "object" &&
@@ -88,137 +91,117 @@ export default function BookingResult() {
   const isMounted = useRef(true);
 
   const loadBookingAndPayment = useCallback(async () => {
-    if (!bookingId) {
-      setLoading(false);
-      return;
-    }
+    if (!bookingId) { setLoading(false); return; }
     try {
       setLoading(true);
 
-      const [{ data: bData, error: bErr }, { data: pData, error: pErr }] =
-        await Promise.all([
-          supabase
-            .from("bookings")
-            .select("id, status, sessions, address, notes, created_at")
-            .eq("id", bookingId)
-            .maybeSingle(),
-          supabase
-            .from("payments")
-            .select(
-              [
-                "id",
-                "booking_id",
-                "method",
-                "status",
-                "subtotal_amount",
-                "tax_amount",
-                "service_fee",
-                "total_amount",
-                "provider",
-                "order_id",
-                "token",
-                "redirect_url",
-                "transaction_id",
-                "payment_type",
-                "provider_status",
-                "bank",
-                "va_number",
-                "bill_key",
-                "biller_code",
-                "created_at",
-                "updated_at",
-              ].join(",")
-            )
-            .eq("booking_id", bookingId)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-        ]);
+      // 0) AUTH: pastikan user login
+      const { data: auth } = await supabase.auth.getUser();
+      const userId = auth?.user?.id;
+      if (!userId) { throw new Error("UNAUTHENTICATED"); }
 
-      if (bErr) console.error("load booking error", bErr);
-      if (pErr) console.error("load payment error", pErr);
+      // 1) Ambil booking untuk ambil sessions/address & cek kepemilikan
+      const { data: bData, error: bErr } = await supabase
+        .from("bookings")
+        .select("id, customer_id, sessions, address, notes, created_at, trainer_id")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (bErr) throw bErr;
+      if (!bData) throw new Error("BOOKING_NOT_FOUND");
+      if (bData.customer_id !== userId) { // SECURITY: hanya pemilik yang boleh lihat
+        throw new Error("FORBIDDEN");
+      }
+
+      // 2) Ambil payment terbaru untuk booking ini
+      const { data: pData, error: pErr } = await supabase
+        .from("payments")
+        .select(`
+        id, booking_id, method, status,
+        subtotal_amount, tax_amount, service_fee, total_amount,
+        provider, order_id, token, redirect_url, transaction_id,
+        payment_type, provider_status, bank, va_number, bill_key, biller_code,
+        created_at, updated_at
+      `)
+        .eq("booking_id", bookingId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (pErr) throw pErr;
+
+      // 3) (Tambahan keamanan) pastikan payment — kalau ada — benar-benar milik booking ini
+      if (pData && pData.booking_id !== bData.id) {
+        // anomali data -> jangan tampilkan payment
+        console.warn("Payment-Booking mismatch; hiding payment");
+      }
 
       if (isMounted.current) {
-        setBooking(isBooking(bData) ? bData : null);
-        setPayment(isPayment(pData) ? pData : null);
+        setBooking({
+          id: bData.id,
+          status: "ignored", // kita tidak pakai lagi
+          sessions: bData.sessions ?? [],
+          address: bData.address ?? {},
+          notes: bData.notes ?? null,
+          created_at: bData.created_at,
+        });
+
+        setPayment(pData && pData.booking_id === bData.id ? pData : null);
         setLastUpdated(Date.now());
       }
     } catch (e) {
-      console.error("booking result exception", e);
+      console.error("booking result load error", e);
+      if (isMounted.current) {
+        // kalau UNAUTH / FORBIDDEN, kita nolkan booking supaya UI menampilkan error
+        setBooking(null);
+      }
     } finally {
       if (isMounted.current) setLoading(false);
     }
   }, [bookingId]);
 
+
   useEffect(() => {
     isMounted.current = true;
     loadBookingAndPayment();
 
-    if (bookingId) {
-      // Realtime: update booking ini
-      const chBooking = supabase
-        .channel(`booking:${bookingId}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "bookings",
-            filter: `id=eq.${bookingId}`,
-          },
-          (payload) => {
-            setBooking((prev) => ({ ...(prev || ({} as Booking)), ...(payload.new as any) }));
+    if (!bookingId) return () => { isMounted.current = false; };
+
+    // realtime payments utk booking ini
+    const chPayment = supabase
+      .channel(`payment:booking:${bookingId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payments", filter: `booking_id=eq.${bookingId}` },
+        async () => {
+          const { data: pLatest } = await supabase
+            .from("payments")
+            .select(`
+            id, booking_id, method, status,
+            subtotal_amount, tax_amount, service_fee, total_amount,
+            provider, order_id, token, redirect_url, transaction_id,
+            payment_type, provider_status, bank, va_number, bill_key, biller_code,
+            created_at, updated_at
+          `)
+            .eq("booking_id", bookingId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (isMounted.current) {
+            setPayment(isPayment(pLatest) ? pLatest : null);
             setLastUpdated(Date.now());
           }
-        )
-        .subscribe();
-
-      // Realtime: update payment untuk booking ini
-      const chPayment = supabase
-        .channel(`payment:booking:${bookingId}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "payments",
-            filter: `booking_id=eq.${bookingId}`,
-          },
-          async () => {
-            // Ambil payment terbaru (kalau ada lebih dari satu record)
-            const { data: pLatest } = await supabase
-              .from("payments")
-              .select(`
-                id, booking_id, method, status,
-                subtotal_amount, tax_amount, service_fee, total_amount,
-                provider, order_id, token, redirect_url, transaction_id,
-                payment_type, provider_status, bank, va_number, bill_key, biller_code,
-                created_at, updated_at
-              `)
-              .eq("booking_id", bookingId)
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
-
-            if (isMounted.current) {
-              setPayment(isPayment(pLatest) ? pLatest : null);
-              setLastUpdated(Date.now());
-            }
-          }
-        )
-        .subscribe();
-
-      return () => {
-        isMounted.current = false;
-        supabase.removeChannel(chBooking);
-        supabase.removeChannel(chPayment);
-      };
-    }
+        }
+      )
+      .subscribe();
 
     return () => {
       isMounted.current = false;
+      supabase.removeChannel(chPayment);
     };
   }, [bookingId, loadBookingAndPayment]);
+
 
   const goHome = () => router.replace("/customer");
   const goCoaches = () => router.replace("/customer/coach");
@@ -250,16 +233,17 @@ export default function BookingResult() {
     );
   }
 
-  // Sumber status utama tetap dari bookings.status (disinkronkan webhook)
-  const s = statusLabel(booking.status);
-  const isSuccess = booking.status === "paid" || booking.status === "cod_pending";
-  const isPending = booking.status === "pending_payment";
+  // UTAMA: status dari payments (fallback: unknown kalau belum ada payment record)
+  const pStat = paymentStatusLabel(payment?.status || payment?.provider_status || "");
+  const isSuccess = pStat.kind === "success";
+  const isPending = pStat.kind === "pending";
 
-  // Pembayaran mungkin belum ada (misal user batal sebelum Snap)
+  // nilai uang juga murni dari payments
   const subtotal = payment?.subtotal_amount ?? 0;
   const tax = payment?.tax_amount ?? 0;
   const fee = payment?.service_fee ?? 0;
-  const total = payment?.total_amount ?? subtotal + tax + fee;
+  const total = payment?.total_amount ?? (subtotal + tax + fee);
+
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
@@ -280,33 +264,28 @@ export default function BookingResult() {
           ) : isPending ? (
             <ClockIcon color="#facc15" size={40} />
           ) : (
-            <XCircleIcon color={s.color} size={40} />
+            <XCircleIcon color={pStat.color} size={40} />
           )}
 
-          <Text className="mt-3 text-lg font-semibold" style={{ color: s.color }}>
-            {s.label}
+          <Text className="mt-3 text-lg font-semibold" style={{ color: pStat.color }}>
+            {pStat.label}
           </Text>
 
           <Text className="text-neutral-400 text-xs mt-2 text-center">ID Booking: {booking.id}</Text>
 
-          {/* Detail Midtrans diambil dari payments */}
-          {payment?.order_id && (
-            <Text className="text-neutral-500 text-[10px] mt-1">
-              Order ID Midtrans: {payment.order_id}
-            </Text>
-          )}
-          {payment?.provider_status && (
-            <Text className="text-neutral-500 text-[10px] mt-1">
-              Status Midtrans: {payment.provider_status}
-            </Text>
-          )}
+          {payment?.order_id ? (
+            <Text className="text-neutral-500 text-[10px] mt-1">Order ID: {payment.order_id}</Text>
+          ) : null}
+          {payment?.provider_status ? (
+            <Text className="text-neutral-500 text-[10px] mt-1">Provider: {payment.provider_status}</Text>
+          ) : null}
 
-          {/* Info auto update */}
           <Text className="text-neutral-500 text-[10px] mt-3">
             Status akan diperbarui otomatis
             {lastUpdated ? ` • Terakhir: ${new Date(lastUpdated).toLocaleTimeString()}` : ""}
           </Text>
         </View>
+
 
         {/* Ringkasan Pembayaran */}
         <View className="bg-[#111111] rounded-3xl px-5 py-4 border border-[#272727] mb-4">

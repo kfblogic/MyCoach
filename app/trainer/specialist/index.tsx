@@ -93,7 +93,6 @@ const CATEGORY_BUCKET = "service-category-images";
 const SpecializationScreen: React.FC = () => {
   const [trainerId, setTrainerId] = useState<string | null>(null);
   const [certificates, setCertificates] = useState<TrainerCertificate[]>([]);
-  const [categorySignedUrls, setCategorySignedUrls] = useState<Record<string, string>>({});
   const [loadingCert, setLoadingCert] = useState(true);
 
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
@@ -115,7 +114,6 @@ const SpecializationScreen: React.FC = () => {
   const [selectedCertificateIndex, setSelectedCertificateIndex] = useState<
     number | null
   >(null);
-  const [titleInput, setTitleInput] = useState("");
   const [priceInput, setPriceInput] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -132,51 +130,6 @@ const SpecializationScreen: React.FC = () => {
   /* ==========================
      Load trainer + certificates
      ========================== */
-
-  useEffect(() => {
-    let active = true;
-
-    const loadSigned = async () => {
-      // kalau groups belum siap, kosongin dulu
-      if (!groups.length) {
-        if (active) setCategorySignedUrls({});
-        return;
-      }
-
-      const map: Record<string, string> = {};
-
-      // loop semua kategori yang punya image_url (path)
-      await Promise.all(
-        groups.flatMap((g) =>
-          g.categories
-            .filter((c) => !!c.image_url)
-            .map(async (c) => {
-              try {
-                // asumsi getSignedUrl(path, bucket?) → string
-                const url = await getSignedUrl(c.image_url!, CATEGORY_BUCKET);
-                map[c.id] = url;
-              } catch (err) {
-                console.warn(
-                  "[signedUrl][category]",
-                  c.id,
-                  c.image_url,
-                  (err as Error).message
-                );
-              }
-            })
-        )
-      );
-
-      if (active) setCategorySignedUrls(map);
-    };
-
-    loadSigned();
-
-    return () => {
-      active = false;
-    };
-  }, [groups]);
-
 
   useEffect(() => {
     let active = true;
@@ -285,7 +238,6 @@ const SpecializationScreen: React.FC = () => {
     setChosenCategoryId(null);
     setChosenCategoryName(null);
     setSelectedCertificateIndex(null);
-    setTitleInput("");
     setPriceInput("");
   };
 
@@ -293,10 +245,10 @@ const SpecializationScreen: React.FC = () => {
     const group = groups.find((g) => g.id === s.groupId);
     const cat = group?.categories.find((c) => c.id === s.categoryId);
 
-    const catSigned = cat ? categorySignedUrls[cat.id] : undefined;
+    const catSigned = cat ? cat.image_url: undefined;
     const fallbackCatSigned =
       group && group.categories[0]
-        ? categorySignedUrls[group.categories[0].id]
+        ? group.categories[0].image_url
         : undefined;
 
     return (
@@ -882,7 +834,7 @@ const SpecializationScreen: React.FC = () => {
                     .find((g) => g.id === chosenGroupId)
                     ?.categories.map((c) => {
                       const active = chosenCategoryId === c.id;
-                      const thumb = categorySignedUrls[c.id] || "https://via.placeholder.com/80";
+                      const thumb = c.image_url || "https://via.placeholder.com/80";
                       return (
                         <TouchableOpacity
                           key={c.id}

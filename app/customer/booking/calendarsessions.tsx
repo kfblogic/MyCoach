@@ -19,14 +19,7 @@ import { useTrainerAvailabilityRealtime } from "@hooks/useTrainerAvailabilityRea
 // === Konstanta baru ===
 const ROLLING_DAYS = 90;       // disable tanggal di luar 90 hari ke depan
 const MIN_LEAD_HOURS = 2;      // lead time minimal
-const DEFAULT_SLOT_MIN = 60;   // fallback slot
 
-// Opsional: durasi per kategori (kalau tabel availability tidak punya duration_minutes)
-const CATEGORY_SLOT_MIN: Record<string, number> = {
-  // "Yoga & Flexibility": 90,
-  // "Strength & Conditioning": 60,
-  // ...
-};
 
 type Session = {
   date: string; // YYYY-MM-DD
@@ -40,7 +33,17 @@ type Avail = ReturnType<typeof useTrainerAvailabilityRealtime>["items"][number] 
 
 export default function CalendarSessionScreen() {
   const router = useRouter();
-  const { mode, trainerId, category, bookingId, originalCount: originalCountParam } = useLocalSearchParams<{ mode?: string; trainerId?: string; category?: string; bookingId?: string; originalCount?: string }>();
+  const {
+    mode, trainerId, bookingId, originalCount: originalCountParam,
+    serviceCategoryId, serviceCategoryName, serviceDuration,
+  } = useLocalSearchParams<{
+    mode?: string; trainerId?: string; bookingId?: string; originalCount?: string;
+    serviceCategoryId?: string; serviceCategoryName?: string; serviceDuration?: string;
+  }>();
+  const serviceStep = useMemo(
+    () => (serviceDuration ? Math.max(1, parseInt(String(serviceDuration), 10)) : 60),
+    [serviceDuration]
+  );
   const [maxReschedSessions, setMaxReschedSessions] = useState<number | null>(null);
 
   const STORAGE_KEY = mode === "reschedule" ? RESCHEDULE_SESSIONS_KEY : BOOKING_SESSIONS_KEY;
@@ -51,43 +54,121 @@ export default function CalendarSessionScreen() {
   const [showTimePicker, setShowTimePicker] = useState<boolean>(false);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [busyTimes, setBusyTimes] = useState<string[]>([]);
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [disabledMap, setDisabledMap] = useState<Record<string, { disabled: boolean; disableTouchEvent: boolean }>>({});
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const calcSeqRef = useRef(0);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const { items: rawAvailability } = useTrainerAvailabilityRealtime(trainerId || undefined);
   const availability = rawAvailability as Avail[];
 
-  // ==== Helpers tanggal & waktu
-  const toISODate = (input: string) => (/^\d{4}-\d{2}-\d{2}$/.test(input) ? input : (d => isNaN(d.getTime()) ? input : d.toISOString().split("T")[0])(new Date(input)));
-  const dayOfWeekNumber = (iso: string) => { const js = new Date(iso + "T00:00:00").getDay(); return js === 0 ? 7 : js; };
-  const hmFromDate = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }).padStart(5, "0");
-  const parseHM = (s: string): { h: number; m: number } => {
-    if (!s) return { h: 0, m: 0 };
-    const up = s.trim().toUpperCase();
-    if (up.endsWith("AM") || up.endsWith("PM")) {
-      const [hm, ap] = up.split(" ");
-      const [hStr, mStr] = hm.split(":"); let h = parseInt(hStr || "0", 10); const m = parseInt(mStr || "0", 10);
-      if (ap === "PM" && h < 12) h += 12; if (ap === "AM" && h === 12) h = 0; return { h, m };
-    }
-    const [hStr, mStr] = s.split(":"); return { h: parseInt(hStr || "0", 10), m: parseInt((mStr || "0").slice(0, 2), 10) };
+  const noSlotsToday = !!selectedDate && availableSlots.length === 0;
+
+  const isBlank = (v: any) => v == null || String(v).trim() === "" || v === "undefined" || v === "null";
+  const matchWindowByCategory = (row: Avail) => {
+    const want = isBlank(serviceCategoryId) ? null : String(serviceCategoryId).trim();
+    const have = isBlank((row as any).service_category_id) ? null : String((row as any).service_category_id).trim();
+    // Jika availability tidak punya kategori (umum), anggap match.
+    if (have === null) return true;
+    if (want === null) return true;
+    return have === want;
   };
-  const addMinutesHM = (hm: string, minutes: number) => { const { h, m } = parseHM(hm); const d = new Date(); d.setHours(h, m, 0, 0); d.setMinutes(d.getMinutes() + minutes); return hmFromDate(d); };
-  const compareHM = (a: string, b: string) => { const A = parseHM(a), B = parseHM(b); return A.h !== B.h ? A.h - B.h : A.m - B.m; };
-  const normalizeHM = (s?: string | null) => { if (!s) return null; const { h, m } = parseHM(s); const d = new Date(); d.setHours(h, m, 0, 0); return hmFromDate(d); };
+
+  // ==== Helpers tanggal & waktu
+  const toISODate = (input: string) =>
+  (/^\d{4}-\d{2}-\d{2}$/.test(input)
+    ? input
+    : ((d) => (isNaN(d.getTime()) ? input : d.toISOString().split("T")[0]))(
+      new Date(input)
+    ));
+  const dayOfWeekNumber = (iso: string) => {
+    const js = new Date(iso + "T00:00:00").getDay();
+    return js === 0 ? 7 : js;
+  };
+
+  const normalizeToHM = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    let s = String(raw).trim().toUpperCase();
+
+    // AM/PM?
+    const ampm = s.endsWith("AM") || s.endsWith("PM") ? s.slice(-2) : null;
+    if (ampm) s = s.slice(0, -2).trim();
+
+    // ganti titik ke kolon, buang detik
+    s = s.replace(/\./g, ":");
+    const m = s.match(/^(\d{1,2}):?(\d{0,2})/);
+    if (!m) return null;
+
+    let h = parseInt(m[1], 10);
+    let mm = m[2] ? parseInt(m[2].slice(0, 2) || "0", 10) : 0;
+
+    if (ampm === "PM" && h < 12) h += 12;
+    if (ampm === "AM" && h === 12) h = 0;
+
+    if (Number.isNaN(h) || Number.isNaN(mm)) return null;
+    return `${String(h).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+  };
+
+  const hmFromDate = (d: Date) =>
+    `${String(d.getHours()).padStart(2, "0")}:${String(
+      d.getMinutes()
+    ).padStart(2, "0")}`;
+
+
+  const parseHM = (s: string): { h: number; m: number } => {
+    const hm = normalizeToHM(s) || "00:00";
+    const [hStr, mStr] = hm.split(":");
+    return { h: parseInt(hStr, 10), m: parseInt(mStr, 10) };
+  };
+  // ---- Helpers jam → menit (mendukung 24:00) ----
+  const hmToMinutes = (hm: string) => {
+    const n = normalizeToHM(hm) || "00:00";
+    const [h, m] = n.split(":").map((x) => parseInt(x, 10));
+    return h * 60 + m;
+  };
+  const minutesToHM = (mins: number) => {
+    // izinkan 0..1440
+    const clamped = Math.max(0, Math.min(1440, mins));
+    const h = Math.floor(clamped / 60);
+    const m = clamped % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  };
+
+  // Ganti compareHM agar pakai menit (0..1440)
+  const compareHM = (a: string, b: string) => hmToMinutes(a) - hmToMinutes(b);
+
+  // Tambah util tambah-menit berbasis menit-int
+  const addMinutesHM = (hm: string, minutes: number) =>
+    minutesToHM(hmToMinutes(hm) + minutes);
+
+  // sebelumnya normalizeHM(); ganti semua pemanggilan ke fungsi baru ini:
+  const normalizeHM = (s?: string | null) => normalizeToHM(s);
 
   // Durasi slot efektif (per window → per kategori → default)
-  const slotMinutesFor = (w?: Avail) => w?.duration_minutes || (category ? CATEGORY_SLOT_MIN[category] : undefined) || DEFAULT_SLOT_MIN;
+  const slotMinutesFor = (w?: Avail) => w?.duration_minutes || serviceStep;
 
   // Build slot dari satu window
   const buildSlots = (start: string, end: string, stepMin: number) => {
-    const s = start.slice(0, 5), e = end.slice(0, 5);
-    const out: string[] = []; let cur = s;
-    while (compareHM(addMinutesHM(cur, stepMin), e) <= 0) { out.push(cur); cur = addMinutesHM(cur, stepMin); }
+    const sHM = normalizeToHM(start) || "00:00";
+    const eHM = normalizeToHM(end) || "00:00";
+
+    let s = hmToMinutes(sHM);
+    let e = hmToMinutes(eHM);
+
+    // Jika end <= start, anggap crossing midnight → tambah 24 jam
+    if (e <= s) e += 24 * 60;
+
+    const out: string[] = [];
+    let cur = s;
+    while (cur + stepMin <= e) {
+      // render jam untuk "hari ini" (mod 1440, supaya 24:00 jadi 00:00)
+      const hm = minutesToHM(cur % (24 * 60));
+      out.push(hm);
+      cur += stepMin;
+    }
     return out;
   };
-
   // Mark tanggal yang sudah dipilih user (dot)
   const markDatesFromSessions = (list: Session[]) => {
     const m: Record<string, any> = {};
@@ -114,15 +195,26 @@ export default function CalendarSessionScreen() {
     if (!trainerId || availability.length === 0) { setDisabledMap({}); return; }
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const out: Record<string, { disabled: boolean; disableTouchEvent: boolean }> = {};
+
+    const anyMatchable = availability.some((row) => matchWindowByCategory(row as any));
+
     for (let i = 0; i <= ROLLING_DAYS; i++) {
       const d = new Date(today); d.setDate(today.getDate() + i);
-      const iso = d.toISOString().split("T")[0];
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const dow = dayOfWeekNumber(iso);
-      const has = availability.some((row) => (row.days || []).includes(dow) && (!category || String(row.category || "").toLowerCase() === String(category).toLowerCase()));
-      if (!has) out[iso] = { disabled: true, disableTouchEvent: true };
+      const hasRaw = availability.some((row) => {
+        const days = Array.isArray(row.days) ? row.days.map((d: any) => Number(d)) : [];
+        return days.includes(dow);
+      });
+      const hasCat = availability.some((row) => {
+        const days = Array.isArray(row.days) ? row.days.map((d: any) => Number(d)) : [];
+        return days.includes(dow) && matchWindowByCategory(row);
+      });
+      const has = hasCat || hasRaw;
+      if (anyMatchable && !has) out[iso] = { disabled: true, disableTouchEvent: true };
     }
     setDisabledMap(out);
-  }, [trainerId, availability, category]);
+  }, [trainerId, availability, serviceCategoryId]);
 
   useEffect(() => {
     if (mode !== "reschedule") {
@@ -156,76 +248,99 @@ export default function CalendarSessionScreen() {
     loadOriginal();
   }, [mode, bookingId, originalCountParam]);
 
-  // ==== Ambil booking lain yang bentrok pada selectedDate
   useEffect(() => {
-    const fetchBusy = async () => {
-      if (!trainerId || !selectedDate) { setBusyTimes([]); return; }
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("id, sessions, status")
-        .eq("trainer_id", trainerId)
-        .in("status", ["paid", "pending_payment", "cod_pending", "ongoing"]);
-      if (error) { console.error(error); setBusyTimes([]); return; }
+    const run = async () => {
+      if (!selectedDate || !trainerId) {
+        setAvailableSlots([]);
+        setSlotsLoading(false);
+        return;
+      }
 
-      const times: string[] = [];
-      (data || []).forEach((b: any) => {
-        if (bookingId && b.id === bookingId) return; // jangan blokir diri sendiri saat reschedule
-        const ss: { date: string; time: string }[] = Array.isArray(b.sessions) ? b.sessions : [];
-        ss.forEach((s) => {
-          if (toISODate(s.date) === selectedDate) {
+      // naikkan seq agar kalkulasi lama tidak boleh commit
+      const mySeq = ++calcSeqRef.current;
+      setSlotsLoading(true);
+      // console.log("[slots] start seq", mySeq, { selectedDate, trainerId, availabilityCount: availability.length, serviceCategoryId });
+
+      try {
+        // 1) Kumpulkan jam bentrok (DB + draft lokal kecuali yg sedang diedit)
+        const { data, error } = await supabase
+          .from("bookings")
+          .select("id, sessions, status")
+          .eq("trainer_id", trainerId)
+          .in("status", ["ongoing", "upcoming"]);
+        if (error) console.log(error);
+        const times: string[] = [];
+        (data || []).forEach((b: any) => {
+          if (bookingId && b.id === bookingId) return;
+          const ss: { date: string; time: string }[] = Array.isArray(b.sessions) ? b.sessions : [];
+          ss.forEach((s) => {
+            if (toISODate(s.date) === selectedDate) {
+              const t = normalizeHM(s.time);
+              if (t) times.push(t);
+            }
+          });
+        });
+        sessions.forEach((s, idx) => {
+          if (toISODate(s.date) === selectedDate && editingIndex !== idx) {
             const t = normalizeHM(s.time);
             if (t) times.push(t);
           }
         });
-      });
+        const busySet = new Set(Array.from(new Set(times)).sort(compareHM));
 
-      // hindari juga tabrakan dengan draft lokal selain yang sedang diedit
-      sessions.forEach((s, idx) => {
-        if (toISODate(s.date) === selectedDate && editingIndex !== idx) {
-          const t = normalizeHM(s.time);
-          if (t) times.push(t);
+        // 2) Hitung slot tersedia dari availability (dengan filter kategori ID)
+        const dow = dayOfWeekNumber(selectedDate);
+        const windowsRaw = availability.filter((row) => {
+          const days = Array.isArray(row.days) ? row.days.map((d: any) => Number(d)) : [];
+          return days.includes(dow);
+        });
+        const windowsCat = windowsRaw.filter((row) => matchWindowByCategory(row));
+        const windows = windowsCat.length > 0 ? windowsCat : windowsRaw; // ⬅️ fallback ke umum
+        // console.log("[slots] windows", { raw: windowsRaw.length, cat: windowsCat.length, used: windows.length });
+        let all = windows.flatMap((w) =>
+          buildSlots(w.start_time, w.end_time, slotMinutesFor(w))
+        );
+
+        // 3) Filter busy + lead-time
+        all = all.filter((hm) => !busySet.has(hm));
+        const now = new Date();
+        const slotsLeadOk = all.filter((hm) => {
+          const { h, m } = parseHM(hm);
+          const dt = new Date(`${selectedDate}T00:00:00`);
+          dt.setHours(h, m, 0, 0);
+          const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
+          return diffH >= MIN_LEAD_HOURS;
+        });
+
+        // 4) Commit hanya jika belum ada kalkulasi lebih baru
+        if (calcSeqRef.current === mySeq) {
+          // console.log("[slots] commit seq", mySeq, "slots", slotsLeadOk.length);
+          setAvailableSlots(Array.from(new Set(slotsLeadOk)).sort(compareHM));
         }
-      });
-
-      setBusyTimes(Array.from(new Set(times)).sort(compareHM));
+      } catch (e) {
+        console.error("recompute slots error", e);
+        if (calcSeqRef.current === mySeq) {
+          setAvailableSlots([]);
+        }
+      } finally {
+        // console.log("[slots] finish seq", mySeq);
+        setSlotsLoading(false);
+      }
     };
-    fetchBusy();
-  }, [trainerId, selectedDate, sessions, bookingId, editingIndex]);
 
-  // ==== Hitung slot tersedia (availability + busyTimes) + validasi lead time
-  useEffect(() => {
-    if (!selectedDate) { setAvailableSlots([]); return; }
-    const dow = dayOfWeekNumber(selectedDate);
+    run();
+  }, [selectedDate, trainerId, availability, serviceCategoryId, sessions, editingIndex, bookingId]);
 
-    // windows sesuai hari & kategori
-    const windows = availability.filter((row) => (row.days || []).includes(dow) && (!category || String(row.category || "").toLowerCase() === String(category).toLowerCase()));
-
-    // buat semua slot (gabung semua window, step per window)
-    let all = windows.flatMap((w) => buildSlots(w.start_time, w.end_time, slotMinutesFor(w)));
-
-    // filter busy
-    all = all.filter((hm) => !busyTimes.includes(hm));
-
-    // filter lead-time (>= 2 jam dari sekarang)
-    const now = new Date();
-    const slotsLeadOk = all.filter((hm) => {
-      const { h, m } = parseHM(hm);
-      const dt = new Date(`${selectedDate}T00:00:00`);
-      dt.setHours(h, m, 0, 0);
-      const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
-      return diffH >= MIN_LEAD_HOURS;
-    });
-
-    setAvailableSlots(Array.from(new Set(slotsLeadOk)).sort(compareHM));
-  }, [selectedDate, availability, busyTimes, category]);
-
-  // ==== UI handlers
+  // + Saat pilih hari: kosongkan slots seketika supaya tidak ada “bayangan” jadwal lama
   const handleDayPress = (day: any) => {
     const iso = day.dateString as string;
+    if (iso === selectedDate && !slotsLoading) return;
     if (disabledMap[iso]?.disabled) {
       Alert.alert("Tidak tersedia", "Coach tidak memiliki slot pada tanggal ini.");
       return;
     }
+    setAvailableSlots([]);       // ⬅️ cegah flicker jam lama
+    setSlotsLoading(true);       // ⬅️ indikasi hitung ulang
     setSelectedDate(iso);
   };
 
@@ -265,7 +380,7 @@ export default function CalendarSessionScreen() {
     setSessions(updated);
     markDatesFromSessions(updated);
     setSelectedDate("");
-    Alert.alert("Sesi Disimpan", "Sesi latihan telah ditambahkan!");
+    Alert.alert("Sesi Disimpan", "Sesi latihan telah disimpan!");
   };
 
   const editSession = (i: number) => {
@@ -303,7 +418,9 @@ export default function CalendarSessionScreen() {
     if (!selectedDate) return null;
     return (
       <View className="mt-3 flex-row flex-wrap">
-        {availableSlots.length === 0 ? (
+        {slotsLoading ? (
+          <Text className="text-neutral-400 text-xs">Menghitung slot waktu…</Text>
+        ) : availableSlots.length === 0 ? (
           <Text className="text-neutral-400 text-xs">Tidak ada jam tersedia pada tanggal ini.</Text>
         ) : (
           availableSlots.map((hm) => {
@@ -369,8 +486,15 @@ export default function CalendarSessionScreen() {
                 textSectionTitleColor: "#888",
               }}
               // batas tanggal (opsional)
-              minDate={new Date().toISOString().split("T")[0]}
-              maxDate={(() => { const d = new Date(); d.setDate(d.getDate() + ROLLING_DAYS); return d.toISOString().split("T")[0]; })()}
+              minDate={(() => {
+                const d = new Date();
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+              })()}
+              maxDate={(() => {
+                const d = new Date();
+                d.setDate(d.getDate() + ROLLING_DAYS);
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+              })()}
             />
           </View>
 
@@ -385,6 +509,7 @@ export default function CalendarSessionScreen() {
 
             {/* Picker manual (tetap tervalidasi saat tambah) */}
             <TouchableOpacity
+              disabled={noSlotsToday}
               onPress={() => setShowTimePicker((v) => !v)}
               activeOpacity={0.8}
               className="bg-[#1B1B1B] rounded-2xl border border-[#E7CA66]/30 p-4 flex-row justify-between items-center mt-3"

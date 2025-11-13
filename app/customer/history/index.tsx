@@ -1,5 +1,5 @@
-// app/customer/history/index.tsx (atau file kamu di atas)
-import React, { useEffect, useMemo, useState } from "react";
+// app/customer/history/index.tsx
+import React, { useMemo, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, Modal, TextInput,
   FlatList, Platform, KeyboardAvoidingView,
@@ -10,9 +10,9 @@ import {
   CheckBadgeIcon, ClockIcon, CalendarDaysIcon,
   XMarkIcon, MagnifyingGlassIcon, CalendarIcon,
 } from "react-native-heroicons/solid";
-import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import { Calendar } from "react-native-calendars";
+import HeaderActions from "@ui/BackChatHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { InteractionManager } from "react-native";
 
 import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
@@ -28,7 +28,10 @@ const CustomerHistory: React.FC = () => {
   const router = useRouter();
   const { bookings, completed, ongoing, upcoming, loading } = useBookingsRealtime();
   const [reschedDraft, setReschedDraft] = useState<{ date: string; time: string }[] | null>(null);
-  const [confirmingReschedule, setConfirmingReschedule] = useState(false); // tampilkan bar/section konfirmasi
+  const [confirmingReschedule, setConfirmingReschedule] = useState(false);
+  const [showRangePicker, setShowRangePicker] = useState(false);
+  const [rangeStart, setRangeStart] = useState<string>(""); // YYYY-MM-DD
+  const [rangeEnd, setRangeEnd] = useState<string>("");
 
   // === kategori untuk filter (useCategoriesRealtime) ===
   const { groups } = useCategoriesRealtime();
@@ -55,6 +58,89 @@ const CustomerHistory: React.FC = () => {
     return new Date(y, m - 1, d);
   };
 
+  // Date -> YYYY-MM-DD
+  const toISOLocal = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  // Buat marking untuk rentang
+  const buildRangeMarks = (start?: string, end?: string) => {
+    const marks: Record<string, any> = {};
+    if (!start && !end) return marks;
+
+    const s = start ? parseDate(start) : null;
+    const e = end ? parseDate(end) : null;
+
+    // hanya start
+    if (s && !e) {
+      const k = toISOLocal(s);
+      marks[k] = {
+        startingDay: true,
+        endingDay: true,
+        color: "#E7CA66",
+        textColor: "#000",
+      };
+      return marks;
+    }
+
+    if (!s || !e) return marks;
+
+    // Normalisasi urutan
+    const startD = new Date(Math.min(s.getTime(), e.getTime()));
+    const endD = new Date(Math.max(s.getTime(), e.getTime()));
+
+    // PRO TIPS: set jam ke 12:00 supaya aman dari DST
+    startD.setHours(12, 0, 0, 0);
+    endD.setHours(12, 0, 0, 0);
+
+    // Iterasi harian (inkremen lokal, bukan UTC)
+    const cur = new Date(startD);
+    while (cur.getTime() <= endD.getTime()) {
+      const iso = toISOLocal(cur);
+      const isStart = iso === toISOLocal(startD);
+      const isEnd = iso === toISOLocal(endD);
+
+      marks[iso] = {
+        ...(isStart ? { startingDay: true } : {}),
+        ...(isEnd ? { endingDay: true } : {}),
+        color: "#E7CA66",
+        textColor: "#000",
+      };
+
+      // tambah 1 hari secara lokal
+      cur.setDate(cur.getDate() + 1);
+      cur.setHours(12, 0, 0, 0); // jaga tetap 12:00
+    }
+    return marks;
+  };
+
+
+  // Klik hari pada kalender range
+  const onPickRangeDay = (day: { dateString: string }) => {
+    const picked = day.dateString; // YYYY-MM-DD
+    // 1) belum ada start -> set start
+    if (!rangeStart || (rangeStart && rangeEnd)) {
+      setRangeStart(picked);
+      setRangeEnd("");
+      return;
+    }
+    // 2) sudah ada start & belum ada end -> set end
+    if (rangeStart && !rangeEnd) {
+      // kalau user tap tanggal sebelum start, kita swap otomatis
+      const s = parseDate(rangeStart)!;
+      const p = parseDate(picked)!;
+      if (p.getTime() < s.getTime()) {
+        setRangeEnd(rangeStart);
+        setRangeStart(picked);
+      } else {
+        setRangeEnd(picked);
+      }
+    }
+  };
+
   const startReschedule = (b: EnrichedBooking) => {
     // simpan yang dipilih (untuk confirm nanti)
     setSelected(b);
@@ -65,10 +151,6 @@ const CustomerHistory: React.FC = () => {
     // TUTUP modal dulu, lalu navigasi setelah 1 frame
     setModalVisible(false);
 
-    // ambil kategori pertama untuk filter slot (opsional)
-    const primaryCategory =
-      b.category_names && b.category_names.length > 0 ? b.category_names[0] : undefined;
-    
     const originalCount = b.sessions?.length ?? 1;
 
     // aman: tunggu frame berikutnya supaya Modal benar-benar hilang
@@ -77,17 +159,13 @@ const CustomerHistory: React.FC = () => {
         pathname: "/customer/booking/calendarsessions",
         params: {
           mode: "reschedule",
-          trainerId: b.coach_id,       
-          category: primaryCategory,
-          bookingId: b.id, 
+          trainerId: b.coach_id,
+          serviceCategoryId: b.category_id || "",
+          bookingId: b.id,
           originalCount: String(originalCount),
         },
       });
     });
-
-    // Alternatif lain (sama efeknya), jika lebih suka:
-    // InteractionManager.runAfterInteractions(() => { ...router.push(...) });
-    // atau setTimeout(() => { router.push(...); }, 0);
   };
 
   useFocusEffect(
@@ -210,8 +288,7 @@ const CustomerHistory: React.FC = () => {
       }
 
       if (q) {
-        const hay = `${b.coach_name} ${b.category_names.join(" ")} ${b.status_raw}`
-          .toLowerCase();
+        const hay = `${b.coach_name} ${(b.category_names ?? []).join(" ")} ${b.status_raw}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
@@ -271,7 +348,7 @@ const CustomerHistory: React.FC = () => {
         <View className={`bg-gradient-to-r ${gradient} px-4 py-3 flex-row justify-between items-center`}>
           <View className="flex-1 pr-3">
             <Text className="text-[#E7CA66] font-semibold text-[15px]" numberOfLines={1}>
-              {item.category_names.join(" • ") || "Personal Coaching"}
+              {(item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching")}
             </Text>
             <Text className="text-gray-300 text-[12px] mt-1" numberOfLines={1}>
               {item.coach_name} • {item.sessions?.length ?? 0} sesi
@@ -291,7 +368,7 @@ const CustomerHistory: React.FC = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#000000]">
-      <HeaderActions backTo="/customer" showChatDot={true} onPressChat={() => { }} />
+      <HeaderActions backTo="/customer" showChatDot={true} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
 
       <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, padding: 16 }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
@@ -333,27 +410,39 @@ const CustomerHistory: React.FC = () => {
             </View>
 
             {/* Date range */}
-            <View className="mt-3 flex-row items-center space-x-2">
-              <View className="flex-row items-center bg-[#0F0F0F] rounded-full px-3 py-2 border border-[#E7CA66]/10 flex-1">
-                <CalendarIcon size={16} color="#E7CA66" />
-                <TextInput
-                  placeholder="From (YYYY-MM-DD)"
-                  placeholderTextColor="#9a8b58"
-                  value={dateFrom}
-                  onChangeText={setDateFrom}
-                  className="ml-2 text-sm text-gray-200 flex-1"
-                />
-              </View>
-              <View className="flex-row items-center bg-[#0F0F0F] rounded-full px-3 py-2 border border-[#E7CA66]/10 flex-1">
-                <CalendarIcon size={16} color="#E7CA66" />
-                <TextInput
-                  placeholder="To (YYYY-MM-DD)"
-                  placeholderTextColor="#9a8b58"
-                  value={dateTo}
-                  onChangeText={setDateTo}
-                  className="ml-2 text-sm text-gray-200 flex-1"
-                />
-              </View>
+            <View className="mt-3">
+              <TouchableOpacity
+                onPress={() => {
+                  // Prefill range picker dari filter aktif saat ini
+                  setRangeStart(dateFrom || "");
+                  setRangeEnd(dateTo || "");
+                  setShowRangePicker(true);
+                }}
+                activeOpacity={0.9}
+                className="flex-row items-center justify-between bg-[#0F0F0F] rounded-2xl px-4 py-3 border border-[#E7CA66]/10"
+              >
+                <View className="flex-row items-center">
+                  <CalendarIcon size={18} color="#E7CA66" />
+                  <Text className="text-gray-200 text-sm ml-2">
+                    {dateFrom && dateTo
+                      ? `${dateFrom}  →  ${dateTo}`
+                      : dateFrom
+                        ? `${dateFrom}  →  …`
+                        : "Filter by date range"}
+                  </Text>
+                </View>
+                <Text className="text-[#E7CA66] text-xs">Tap to pick</Text>
+              </TouchableOpacity>
+
+              {/* Quick actions kecil di bawah (opsional) */}
+              {(dateFrom || dateTo) && (
+                <TouchableOpacity
+                  onPress={() => { setDateFrom(""); setDateTo(""); }}
+                  className="self-start mt-2 px-3 py-1 rounded-full border border-[#E7CA66]/20 bg-[#141414]"
+                >
+                  <Text className="text-[#E7CA66] text-xs">Clear date filter</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 
@@ -412,7 +501,7 @@ const CustomerHistory: React.FC = () => {
                     <View className="mt-2">
                       <Text className="text-gray-300 text-sm">
                         <Text className="text-[#C79B44] font-semibold">
-                          {selected?.category_names.join(" • ") || "Personal Coaching"}
+                          {selected?.category_names?.length ? selected.category_names.join(" • ") : "Personal Coaching"}
                         </Text>{" "}
                         • {selected?.coach_name}
                       </Text>
@@ -575,6 +664,100 @@ const CustomerHistory: React.FC = () => {
               </View>
             </View>
           </Modal>
+          {/* Date Range Picker Modal */}
+          <Modal
+            visible={showRangePicker}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setShowRangePicker(false)}
+          >
+            <View className="flex-1 bg-black/70 justify-center items-center px-4">
+              <View className="w-full max-w-3xl bg-[#0F0F0F] rounded-3xl border border-[#E7CA66]/20 p-4">
+                <Text className="text-[#E7CA66] text-lg font-semibold text-center mb-2">
+                  Select Date Range
+                </Text>
+
+                <View className="rounded-2xl overflow-hidden border border-[#E7CA66]/20">
+                  <Calendar
+                    markingType="period"
+                    markedDates={buildRangeMarks(rangeStart, rangeEnd)}
+                    onDayPress={onPickRangeDay}
+                    // Biar konsisten sama tema
+                    theme={{
+                      calendarBackground: "#0F0F0F",
+                      monthTextColor: "#E7CA66",
+                      dayTextColor: "#E7CA66",
+                      arrowColor: "#E7CA66",
+                      textDisabledColor: "#444",
+                      textSectionTitleColor: "#888",
+                      todayTextColor: "#C79B44",
+                    }}
+                  // Opsi batas tanggal (kalau mau batasi ke 1 tahun kebelakang & 1 tahun depan)
+                  // minDate={new Date(new Date().setFullYear(new Date().getFullYear() - 1)).toISOString().split("T")[0]}
+                  // maxDate={new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split("T")[0]}
+                  />
+                </View>
+
+                {/* Info pilihan saat ini */}
+                <Text className="text-gray-400 text-xs text-center mt-3">
+                  {rangeStart ? rangeStart : "—"}  →  {rangeEnd ? rangeEnd : "—"}
+                </Text>
+
+                <View className="flex-row gap-2 mt-4">
+                  <TouchableOpacity
+                    onPress={() => { setRangeStart(""); setRangeEnd(""); }}
+                    className="flex-1 py-3 rounded-full border border-[#E7CA66]/30 bg-[#141414]"
+                  >
+                    <Text className="text-[#E7CA66] text-center font-semibold">Reset</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => setShowRangePicker(false)}
+                    className="flex-1 py-3 rounded-full border border-[#E7CA66]/30 bg-[#141414]"
+                  >
+                    <Text className="text-[#E7CA66] text-center font-semibold">Cancel</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (rangeStart && !rangeEnd) {
+                        setDateFrom(rangeStart);
+                        setDateTo(rangeStart);
+                      } else if (rangeStart && rangeEnd) {
+                        const s = parseDate(rangeStart)!;
+                        const e = parseDate(rangeEnd)!;
+
+                        // pastikan from <= to (lokal)
+                        const fromD = new Date(Math.min(s.getTime(), e.getTime()));
+                        const toD = new Date(Math.max(s.getTime(), e.getTime()));
+                        fromD.setHours(12, 0, 0, 0);
+                        toD.setHours(12, 0, 0, 0);
+
+                        setDateFrom(toISOLocal(fromD));
+                        setDateTo(toISOLocal(toD));
+                      } else {
+                        setDateFrom("");
+                        setDateTo("");
+                      }
+                      setShowRangePicker(false);
+                    }}
+
+                    className="flex-1 rounded-full overflow-hidden"
+                  >
+                    <LinearGradient
+                      colors={["#E7CA66", "#C79B44", "#B8860B"] as const}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={{ borderRadius: 9999, paddingVertical: 14, alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Text className="text-black font-semibold">Apply</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </Modal>
+
         </KeyboardAvoidingView>
       </LinearGradient>
     </SafeAreaView>

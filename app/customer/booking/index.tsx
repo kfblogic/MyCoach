@@ -19,14 +19,6 @@ import {
 } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-    BanknotesIcon,
-    CreditCardIcon,
-    WalletIcon,
-    BuildingLibraryIcon,
-    XMarkIcon,
-    CheckBadgeIcon,
-} from "react-native-heroicons/solid";
 import { supabase } from "@lib/supabase";
 import { useCustomerLocations } from "@hooks/useCustomerLocations";
 import { MidtransWebviewModal } from "components/modal/MidtransWebviewModal";
@@ -50,12 +42,6 @@ const taxRate = 0.037;
 const serviceFee = 22000;
 
 const MIN_LEAD_HOURS = 2;
-const DEFAULT_SLOT_MIN = 60;
-const CATEGORY_SLOT_MIN: Record<string, number> = {
-    // "Yoga & Flexibility": 90,
-    // "Strength & Conditioning": 60,
-    // ...
-};
 
 const BookingTrainer: React.FC = () => {
     const router = useRouter();
@@ -65,10 +51,15 @@ const BookingTrainer: React.FC = () => {
         selectedPhone?: string;
         selectedAddress?: string;
         isFar?: string;
+        serviceCategoryId?: string;
+        serviceCategoryName?: string;
+        serviceDuration?: string;
     }>();
 
-    const { coachId, selectedName, selectedPhone, selectedAddress, isFar } =
-        params;
+    const {
+        coachId, selectedName, selectedPhone, selectedAddress, isFar,
+        serviceCategoryId, serviceCategoryName, serviceDuration,
+    } = params;
 
     const [showDistanceModal, setShowDistanceModal] = useState(false);
     const [sessions, setSessions] = useState<Session[]>([]);
@@ -76,6 +67,7 @@ const BookingTrainer: React.FC = () => {
     const [coach, setCoach] = useState<CoachSummary | null>(null);
     const [loading, setLoading] = useState(true);
     const [processing, setProcessing] = useState(false);
+    const [selectedServiceDuration, setSelectedServiceDuration] = useState<number | null>(null);
 
     // Midtrans modal state
     const [midtransUrl, setMidtransUrl] = useState<string | null>(null);
@@ -84,6 +76,32 @@ const BookingTrainer: React.FC = () => {
     const [currentBookingId, setCurrentBookingId] = useState<string | null>(null);
 
     const { defaultAddress } = useCustomerLocations();
+
+
+    useEffect(() => {
+        // Prioritas: param -> fetch
+        const init = async () => {
+            if (serviceDuration) {
+                const m = parseInt(String(serviceDuration), 10);
+                if (Number.isFinite(m) && m > 0) { setSelectedServiceDuration(m); return; }
+            }
+            if (serviceCategoryId) {
+                const { data, error } = await supabase
+                    .from("service_categories")
+                    .select("id, name, session_minutes")
+                    .eq("id", serviceCategoryId)
+                    .maybeSingle();
+                if (!error && data) {
+                    setSelectedServiceDuration(Number(data.session_minutes ?? 60));
+                } else {
+                    setSelectedServiceDuration(60); // fallback aman sesuai schema
+                }
+            } else {
+                setSelectedServiceDuration(60); // fallback
+            }
+        };
+        init();
+    }, [serviceCategoryId, serviceDuration]);
 
     useEffect(() => {
         if (isFar === "true") setShowDistanceModal(true);
@@ -199,12 +217,6 @@ const BookingTrainer: React.FC = () => {
         }
     }, [sessions, coach?.base_price]);
 
-    const primaryCategory = useMemo(() => {
-        if (!coach?.category_label) return undefined;
-        const parts = coach.category_label.split("•").map((s) => s.trim()).filter(Boolean);
-        return parts[0];
-    }, [coach?.category_label]);
-
     const tax = Math.round(subtotal * taxRate);
     const total = subtotal + tax + serviceFee;
 
@@ -213,15 +225,13 @@ const BookingTrainer: React.FC = () => {
     };
 
     const handleEditSessions = () => {
-        if (!coachId) {
-            Alert.alert("Coach belum dipilih");
-            return;
-        }
+        if (!coachId) { Alert.alert("Coach belum dipilih"); return; }
         router.push({
             pathname: "/customer/booking/calendarsessions",
             params: {
                 trainerId: coachId,
-                ...(primaryCategory ? { category: primaryCategory } : {}),
+                ...(serviceCategoryId ? { serviceCategoryId } : {}),
+                ...(selectedServiceDuration ? { serviceDuration: String(selectedServiceDuration) } : {}),
             },
         });
     };
@@ -241,8 +251,10 @@ const BookingTrainer: React.FC = () => {
     };
 
     // Validasi server-side ringan sebelum create booking
-    const validateSessionsOrThrow = async (trainer_id: string, ss: { date: string; time: string }[]) => {
-        // 1) lead-time
+    const validateSessionsOrThrow = async (
+        trainer_id: string,
+        ss: { date: string; time: string }[]
+    ) => {
         const now = new Date();
         for (const s of ss) {
             const hm = normalizeHM(s.time);
@@ -250,10 +262,12 @@ const BookingTrainer: React.FC = () => {
             const dt = new Date(`${s.date}T00:00:00`);
             dt.setHours(h, m, 0, 0);
             const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
-            if (diffH < MIN_LEAD_HOURS) throw new Error(`Slot ${s.date} ${hm} kurang dari ${MIN_LEAD_HOURS} jam dari sekarang`);
+            if (diffH < MIN_LEAD_HOURS) {
+                throw new Error(`Slot ${s.date} ${hm} kurang dari ${MIN_LEAD_HOURS} jam dari sekarang`);
+            }
         }
 
-        // 2) conflict dengan booking lain
+        // 1) Cek konflik booking
         const { data: bookings, error } = await supabase
             .from("bookings")
             .select("id, sessions, status")
@@ -261,93 +275,128 @@ const BookingTrainer: React.FC = () => {
             .in("status", ["paid", "pending_payment", "cod_pending", "ongoing"]);
         if (error) throw error;
 
-        const busy = new Map<string, Set<string>>(); // key=date → set(hm)
+        const busy = new Map<string, Set<string>>();
         (bookings || []).forEach((b: any) => {
             (Array.isArray(b.sessions) ? b.sessions : []).forEach((x: any) => {
-                const d = String(x.date); const hm = normalizeHM(String(x.time || ""));
+                const d = String(x.date);
+                const hm = normalizeHM(String(x.time || ""));
                 if (!d || !hm) return;
-                if (!busy.has(d)) busy.set(d, new Set()); busy.get(d)!.add(hm);
+                if (!busy.has(d)) busy.set(d, new Set());
+                busy.get(d)!.add(hm);
             });
         });
 
         for (const s of ss) {
-            const d = s.date; const hm = normalizeHM(s.time);
+            const d = s.date;
+            const hm = normalizeHM(s.time);
             if (busy.get(d)?.has(hm)) throw new Error(`Slot ${d} ${hm} sudah terpakai`);
         }
 
-        // 3) sesuai availability (ambil windows & cek)
+        // 2) Ambil availability (TANPA duration_minutes)
         const { data: avs, error: aerr } = await supabase
             .from("trainer_availability")
-            .select("days, start_time, end_time, category, duration_minutes")
+            .select("days, start_time, end_time, service_category_id")
             .eq("trainer_id", trainer_id);
         if (aerr) throw aerr;
 
-        const dayOfWeek = (iso: string) => { const js = new Date(iso + "T00:00:00").getDay(); return js === 0 ? 7 : js; };
-        const parseHM = (s: string) => { const [h, m] = s.split(":"); return { h: parseInt(h || "0", 10), m: parseInt((m || "0").slice(0, 2), 10) }; };
-        const cmpHM = (a: string, b: string) => { const A = parseHM(a), B = parseHM(b); return A.h !== B.h ? A.h - B.h : A.m - B.m; };
-        const addMin = (hm: string, mnt: number) => { const { h, m } = parseHM(hm); const d = new Date(); d.setHours(h, m, 0, 0); d.setMinutes(d.getMinutes() + mnt); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+        // 3) Ambil session_minutes per kategori yang muncul di availability
+        const scIds = Array.from(
+            new Set(
+                (avs || [])
+                    .map((r: any) => r.service_category_id)
+                    .filter(Boolean)
+            )
+        ) as string[];
 
-        const slotMinFor = (row: any) => row?.duration_minutes || (primaryCategory ? (CATEGORY_SLOT_MIN as any)[primaryCategory] : undefined) || DEFAULT_SLOT_MIN;
+        const scMinutesMap = new Map<string, number>();
+        if (scIds.length) {
+            const { data: scRows, error: scErr } = await supabase
+                .from("service_categories")
+                .select("id, session_minutes")
+                .in("id", scIds);
+            if (scErr) throw scErr;
+            (scRows || []).forEach((sc: any) => {
+                const mins = Number(sc.session_minutes ?? NaN);
+                if (Number.isFinite(mins) && mins > 0) scMinutesMap.set(sc.id, mins);
+            });
+        }
 
+        // helpers waktu
+        const dayOfWeek = (iso: string) => {
+            const js = new Date(iso + "T00:00:00").getDay();
+            return js === 0 ? 7 : js;
+        };
+        const parseHM = (s: string) => {
+            const [h, m] = s.split(":");
+            return { h: parseInt(h || "0", 10), m: parseInt((m || "0").slice(0, 2), 10) };
+        };
+        const cmpHM = (a: string, b: string) => {
+            const A = parseHM(a), B = parseHM(b);
+            return A.h !== B.h ? A.h - B.h : A.m - B.m;
+        };
+        const addMin = (hm: string, mnt: number) => {
+            const { h, m } = parseHM(hm);
+            const d = new Date();
+            d.setHours(h, m, 0, 0);
+            d.setMinutes(d.getMinutes() + mnt);
+            return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        };
+
+        // fallback step: pakai param kategori (sudah diambil pada screen) atau 60
+        const stepFallback = selectedServiceDuration ?? 60;
+
+        // ambil step per-window dari kategori terkait; jika tidak ada, pakai fallback
+        const slotMinFor = (row: any) => {
+            const scId = row?.service_category_id as string | undefined;
+            if (scId && scMinutesMap.has(scId)) return scMinutesMap.get(scId)!;
+            return stepFallback;
+        };
+
+        // 4) Validasi setiap sesi mengikuti grid availability (dengan step per kategori)
         for (const s of ss) {
             const dow = dayOfWeek(s.date);
             const hm = normalizeHM(s.time);
-            const windows = (avs || []).filter((r: any) => (r.days || []).includes(dow) && (!primaryCategory || String(r.category || "").toLowerCase() === String(primaryCategory).toLowerCase()));
-            if (windows.length === 0) throw new Error(`Tidak ada availability pada ${s.date}`);
 
-            // slot harus persis salah satu titik grid
+            // 1) filter by hari
+            const windowsRaw = (avs || []).filter((r: any) => (r.days || []).includes(dow));
+            // 2) filter by kategori (anggap NULL sebagai "umum" yang selalu match)
+            const matchCategory = (r: any) => {
+                const want = serviceCategoryId ? String(serviceCategoryId).trim() : null;
+                const have = r?.service_category_id ? String(r.service_category_id).trim() : null;
+                if (have === null) return true;        // availability umum
+                if (want === null) return true;        // user tidak spesifik kategori
+                return have === want;                  // cocok spesifik
+            };
+            const windowsCat = windowsRaw.filter(matchCategory);
+            // 3) fallback: kalau tidak ada yang match kategori, pakai yang umum (raw)
+            const windows = windowsCat.length ? windowsCat : windowsRaw;
+
+            if (windows.length === 0) {
+                throw new Error(`Tidak ada availability pada ${s.date}`);
+            }
+
             const ok = windows.some((w: any) => {
                 const start = String(w.start_time).slice(0, 5);
                 const end = String(w.end_time).slice(0, 5);
                 let cur = start;
                 const step = slotMinFor(w);
+
+                // iterasi grid
                 while (cmpHM(addMin(cur, step), end) <= 0) {
                     if (cur === hm) return true;
                     cur = addMin(cur, step);
                 }
                 return false;
             });
+
             if (!ok) throw new Error(`Jam ${hm} tidak sesuai grid ketersediaan pada ${s.date}`);
         }
     };
 
+
     const handleClearSessions = async () => {
         await AsyncStorage.removeItem("booking_sessions");
         setSessions([]);
-    };
-
-    // ====== Midtrans finish handler (dipanggil dari WebView deep link) ======
-    const handleMidtransFinish = async (orderId: string) => {
-        try {
-            let bookingIdFromOrder = orderId.replace(/^BOOK-/, "");
-            if (!bookingIdFromOrder && createdBookingId) {
-                bookingIdFromOrder = createdBookingId;
-            }
-
-            setMidtransVisible(false);
-            setProcessing(false);
-            await AsyncStorage.removeItem("booking_sessions");
-
-            if (bookingIdFromOrder) {
-                router.replace({
-                    pathname: "/customer/booking/result",
-                    params: { bookingId: bookingIdFromOrder },
-                });
-            } else {
-                router.replace("/customer");
-            }
-        } catch (e) {
-            console.error("handleMidtransFinish error", e);
-            router.replace("/customer");
-        }
-    };
-
-    const handleMidtransClose = () => {
-        // User nutup modal sebelum selesai bayar
-        setMidtransVisible(false);
-        setProcessing(false);
-        // Booking tetap ada di DB dengan status pending_payment.
-        // User bisa cek di halaman riwayat atau booking/result manual.
     };
 
     // ========== KONFIRMASI & MIDTRANS ==========
@@ -406,6 +455,7 @@ const BookingTrainer: React.FC = () => {
                     customer_id: user.id,
                     trainer_id: coach.id,
                     status: "pending_payment",
+                    service_category_id: serviceCategoryId || null,
                     sessions,
                     address: bookingAddress,
                 })
@@ -468,7 +518,7 @@ const BookingTrainer: React.FC = () => {
             <HeaderActions
                 backTo="/customer/coach"
                 showChatDot={true}
-                onPressChat={() => router.push("/customer/message/CustomerChatList")}
+                onPressChat={() => console.log("chat clicked")}
             />
 
             <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-20 mb-4">
@@ -532,6 +582,20 @@ const BookingTrainer: React.FC = () => {
                         <Text className="text-gray-400 text-sm">
                             {coach?.category_label || "Personal Coach"}
                         </Text>
+                        {(serviceCategoryName || selectedServiceDuration) && (
+                            <View className="flex-row gap-2 mt-1">
+                                {serviceCategoryName ? (
+                                    <View className="px-2 py-1 rounded-full bg-[#E7CA66]/15 border border-[#E7CA66]/30">
+                                        <Text className="text-[#E7CA66] text-[10px] font-semibold">{serviceCategoryName}</Text>
+                                    </View>
+                                ) : null}
+                                {selectedServiceDuration ? (
+                                    <View className="px-2 py-1 rounded-full bg-[#E7CA66]">
+                                        <Text className="text-black text-[10px] font-semibold">⏱ {selectedServiceDuration} m</Text>
+                                    </View>
+                                ) : null}
+                            </View>
+                        )}
                         <View className="flex-row items-center mt-1">
                             <Ionicons name="star" size={14} color="#E7CA66" />
                             <Text className="text-[#E7CA66] text-sm ml-1">

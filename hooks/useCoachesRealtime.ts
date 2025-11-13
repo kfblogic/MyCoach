@@ -38,7 +38,7 @@ export interface UseCoachesOptions {
 type AvailabilityRow = {
   id: string;
   trainer_id: string;
-  category: string | null;     // kamu simpan teks kategori
+  service_category_id?: string | null;
   days: number[] | null;       // 1..7 (Senin=1)
   start_time: string;          // "HH:mm:ss"
   end_time: string;            // "HH:mm:ss"
@@ -143,7 +143,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
         .from("trainer_availability")
-        .select("id, trainer_id, category, days, start_time, end_time")
+        .select("id, trainer_id, service_category_id, days, start_time,  end_time")
         .in("trainer_id", trainerIds);
       if (aErr) { console.log("load trainer_availability error", aErr); }
 
@@ -153,7 +153,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         list.push({
           id: r.id,
           trainer_id: r.trainer_id,
-          category: r.category ?? null,
+          service_category_id: r.service_category_id ?? null,
           days: Array.isArray(r.days) ? r.days : null,
           start_time: String(r.start_time),
           end_time: String(r.end_time),
@@ -259,7 +259,8 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
     result = result.filter((coach) => {
       const avs = availabilityByTrainer[coach.id] ?? [];
       if (!avs.length) return false; // tidak punya availability -> anggap tidak tersedia
-      const catFilterName = opts?.categoryName?.trim().toLowerCase();                           // "HH:mm:ss"
+      const catIdFilter = opts?.categoryId?.trim();
+      const catFilterName = opts?.categoryName?.trim().toLowerCase();
       return avs.some((row) => {
         // NORMALISASI days -> number[]
         const days = Array.isArray(row.days) ? row.days.map((d: any) => Number(d)) : [];
@@ -270,10 +271,8 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         if (!timeOK) return false;
 
         // Jika user filter categoryName, cocokkan longgar (lowercase)
-        if (catFilterName) {
-          const rowCat = (row.category ?? "").trim().toLowerCase();
-          // jika availability.category kosong, JANGAN gugurkan — anggap cocok
-          if (rowCat && rowCat !== catFilterName) return false;
+        if (catIdFilter) {
+          if (row.service_category_id && row.service_category_id !== catIdFilter) return false;
         }
         return true;
       });

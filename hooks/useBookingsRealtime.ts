@@ -21,7 +21,8 @@ export type EnrichedBooking = {
   status_group: HistoryGroup;
   coach_name: string;
   coach_id: string;
-  category_names: string[];   // diambil dari service_categories (approved)
+  category_id: string | null   // diambil dari service_categories (approved)
+  category_names: string[];
   sessions: { date: string; time: string }[];
   first_date: string | null;  // YYYY-MM-DD (sesi terawal)
   address: { name?: string; phone?: string; address?: string } | null;
@@ -92,7 +93,7 @@ export function useBookingsRealtime() {
       // ambil bookings milik customer saat ini
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
-        .select("id, customer_id, trainer_id, status, sessions, address, notes, created_at")
+        .select("id, customer_id, trainer_id, service_category_id, status, sessions, address, notes, created_at")
         .eq("customer_id", userId)
         .order("created_at", { ascending: false });
 
@@ -115,33 +116,36 @@ export function useBookingsRealtime() {
         .in("id", trainerIds);
       if (pErr) console.error("load profiles error", pErr);
 
-      // specializations (approved) + category names
-      const { data: specs, error: sErr } = await supabase
-        .from("trainer_specializations")
-        .select(`
-          trainer_id,
-          status,
-          service_categories ( id, name )
-        `)
-        .in("trainer_id", trainerIds);
-      if (sErr) console.error("load specs error", sErr);
+      const catIds = Array.from(
+        new Set(
+          (bRows ?? [])
+            .map((b: any) => b.service_category_id)
+            .filter((x: string | null | undefined) => !!x)
+        )
+      ) as string[];
+
+      const catNameMap = new Map<string, string>();
+      if (catIds.length) {
+        const { data: cats, error: cErr } = await supabase
+          .from("service_categories")
+          .select("id, name")
+          .in("id", catIds);
+        if (cErr) {
+          console.error("load service_categories error", cErr);
+        } else {
+          (cats ?? []).forEach((c: any) => catNameMap.set(c.id, c.name || "Category"));
+        }
+      }
 
       const nameByTrainer = new Map<string, string>(
         (profiles ?? []).map((p: any) => [p.id, p.full_name || "Coach"])
       );
 
-      const categoriesByTrainer = new Map<string, string[]>();
-      (specs ?? []).forEach((row: any) => {
-        if (row.status !== "approved" || !row.service_categories) return;
-        const list = categoriesByTrainer.get(row.trainer_id) ?? [];
-        list.push(String(row.service_categories.name));
-        categoriesByTrainer.set(row.trainer_id, Array.from(new Set(list)));
-      });
-
       const mapped: EnrichedBooking[] = (bRows ?? []).map((b: any) => {
-        const cats = categoriesByTrainer.get(b.trainer_id) ?? [];
         const first = minSessionDate(b.sessions ?? []);
         const statusGroup = groupFromStatusAndDates(b.status, b.sessions ?? []);
+        const catId: string | null = b.service_category_id ?? null;
+        const catName = catId ? catNameMap.get(catId) : undefined;
 
         return {
           id: b.id,
@@ -149,7 +153,8 @@ export function useBookingsRealtime() {
           status_group: statusGroup,
           coach_name: nameByTrainer.get(b.trainer_id) || "Coach",
           coach_id: b.trainer_id,
-          category_names: cats,
+          category_id: catId,
+          category_names: catName ? [catName] : [],
           sessions: b.sessions ?? [],
           first_date: first,
           address: b.address ?? null,

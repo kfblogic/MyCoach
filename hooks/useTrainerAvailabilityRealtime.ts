@@ -1,10 +1,11 @@
+//hooks/useTrainerAvailabilityRealtime.ts
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type AvailabilityRow = {
   id: string;
   trainer_id: string;
-  category: string;          // disimpan sebagai text di tabel
+  service_category_id?: string | null;
   days: number[];            // 1..7 (Senin=1 ... Minggu=7)
   start_time: string;        // "HH:MM:SS"
   end_time: string;          // "HH:MM:SS"
@@ -21,7 +22,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
     try {
       const { data, error } = await supabase
         .from("trainer_availability")
-        .select("id, trainer_id, category, days, start_time, end_time, created_at, updated_at")
+        .select("id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at")
         .eq("trainer_id", tid)
         .order("created_at", { ascending: true });
 
@@ -30,7 +31,11 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
         return;
       }
 
-      setItems((data ?? []) as AvailabilityRow[]);
+      const normalized = (data ?? []).map((r: any) => ({
+        ...r,
+        days: Array.isArray(r.days) ? r.days.map((d: any) => Number(d)) : [],
+      }));
+      setItems(normalized as AvailabilityRow[]);
     } finally {
       setLoading(false);
     }
@@ -47,11 +52,15 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer_availability", filter: `trainer_id=eq.${trainerId}` },
         (payload) => {
+          const norm = (r: any) => ({
+            ...r,
+            days: Array.isArray(r.days) ? r.days.map((d: any) => Number(d)) : [],
+          });
           if (payload.eventType === "INSERT") {
-            setItems((prev) => [...prev, payload.new as AvailabilityRow]);
+            setItems((prev) => [...prev, norm(payload.new) as AvailabilityRow]);
           } else if (payload.eventType === "UPDATE") {
             setItems((prev) =>
-              prev.map((it) => (it.id === (payload.new as AvailabilityRow).id ? (payload.new as AvailabilityRow) : it))
+              prev.map((it) => (it.id === (payload.new as AvailabilityRow).id ? (norm(payload.new) as AvailabilityRow) : it))
             );
           } else if (payload.eventType === "DELETE") {
             setItems((prev) => prev.filter((it) => it.id !== (payload.old as AvailabilityRow).id));
