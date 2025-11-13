@@ -68,6 +68,8 @@ const CustomerHistory: React.FC = () => {
     // ambil kategori pertama untuk filter slot (opsional)
     const primaryCategory =
       b.category_names && b.category_names.length > 0 ? b.category_names[0] : undefined;
+    
+    const originalCount = b.sessions?.length ?? 1;
 
     // aman: tunggu frame berikutnya supaya Modal benar-benar hilang
     requestAnimationFrame(() => {
@@ -78,6 +80,7 @@ const CustomerHistory: React.FC = () => {
           trainerId: b.coach_id,       
           category: primaryCategory,
           bookingId: b.id, 
+          originalCount: String(originalCount),
         },
       });
     });
@@ -116,6 +119,14 @@ const CustomerHistory: React.FC = () => {
     if (!selected?.id) return;
     if (!reschedDraft?.length) {
       Alert.alert("Jadwal kosong", "Silakan pilih minimal 1 sesi terlebih dahulu.");
+      return;
+    }
+    const originalCount = selected.sessions?.length ?? 1;
+    if (reschedDraft.length !== originalCount) {
+      Alert.alert(
+        "Jumlah sesi tidak sesuai",
+        `Reschedule harus berjumlah ${originalCount} sesi (saat ini ${reschedDraft.length}).`
+      );
       return;
     }
     try {

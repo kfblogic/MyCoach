@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, Alert, Animated, Platform,
+  Modal,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Calendar } from "react-native-calendars";
@@ -39,9 +40,8 @@ type Avail = ReturnType<typeof useTrainerAvailabilityRealtime>["items"][number] 
 
 export default function CalendarSessionScreen() {
   const router = useRouter();
-  const { mode, trainerId, category, bookingId } = useLocalSearchParams<{
-    mode?: string; trainerId?: string; category?: string; bookingId?: string;
-  }>();
+  const { mode, trainerId, category, bookingId, originalCount: originalCountParam } = useLocalSearchParams<{ mode?: string; trainerId?: string; category?: string; bookingId?: string; originalCount?: string }>();
+  const [maxReschedSessions, setMaxReschedSessions] = useState<number | null>(null);
 
   const STORAGE_KEY = mode === "reschedule" ? RESCHEDULE_SESSIONS_KEY : BOOKING_SESSIONS_KEY;
 
@@ -124,6 +124,38 @@ export default function CalendarSessionScreen() {
     setDisabledMap(out);
   }, [trainerId, availability, category]);
 
+  useEffect(() => {
+    if (mode !== "reschedule") {
+      setMaxReschedSessions(null); // tidak dibatasi untuk booking baru
+      return;
+    }
+
+    // 1) kalau sudah dikirim via params, pakai itu
+    const fromParam = Number(originalCountParam);
+    if (!Number.isNaN(fromParam) && fromParam > 0) {
+      setMaxReschedSessions(fromParam);
+      return;
+    }
+
+    // 2) fallback: ambil dari DB
+    const loadOriginal = async () => {
+      if (!bookingId) return;
+      const { data, error } = await supabase
+        .from("bookings")
+        .select("id, sessions")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (!error && data) {
+        const count = Array.isArray(data.sessions) ? data.sessions.length : 1;
+        setMaxReschedSessions(Math.max(1, count));
+      } else {
+        setMaxReschedSessions(1); // fallback aman
+      }
+    };
+    loadOriginal();
+  }, [mode, bookingId, originalCountParam]);
+
   // ==== Ambil booking lain yang bentrok pada selectedDate
   useEffect(() => {
     const fetchBusy = async () => {
@@ -199,16 +231,36 @@ export default function CalendarSessionScreen() {
 
   const addOrEditSession = () => {
     if (!selectedDate) { Alert.alert("Peringatan", "Pilih tanggal terlebih dahulu!"); return; }
-    const pickedHM = hmFromDate(selectedTime);
 
     // validasi slot tersedia & lead time
+    const pickedHM = hmFromDate(selectedTime);
     if (!availableSlots.includes(pickedHM)) {
       Alert.alert("Tidak tersedia", "Jam ini tidak tersedia (di luar ketersediaan, tabrakan, atau kurang dari lead time). Pilih jam lain.");
       return;
     }
 
+    // 🔒 Batas jumlah sesi saat RESCHEDULE
+    if (mode === "reschedule" && maxReschedSessions !== null) {
+      // Kalau lagi edit, tidak menambah total. Kalau tambah baru, cek limit.
+      const isAdding = editingIndex === null;
+      if (isAdding && sessions.length >= maxReschedSessions) {
+        Alert.alert(
+          "Batas sesi tercapai",
+          `Kamu hanya boleh memilih hingga ${maxReschedSessions} sesi sesuai jumlah sesi awal.`
+        );
+        return;
+      }
+    }
+
     const newSession: Session = { date: selectedDate, time: pickedHM };
-    const updated = editingIndex !== null ? Object.assign([...sessions], { [editingIndex]: newSession }) : [...sessions, newSession];
+
+    let updated: Session[];
+    if (editingIndex !== null) {
+      updated = [...sessions];
+      updated[editingIndex] = newSession;
+    } else {
+      updated = [...sessions, newSession];
+    }
     setEditingIndex(null);
     setSessions(updated);
     markDatesFromSessions(updated);
@@ -227,10 +279,12 @@ export default function CalendarSessionScreen() {
   const deleteSession = (i: number) => {
     Alert.alert("Hapus Sesi", "Yakin hapus sesi ini?", [
       { text: "Batal", style: "cancel" },
-      { text: "Hapus", style: "destructive", onPress: () => {
-        const updated = sessions.filter((_, idx) => idx !== i);
-        setSessions(updated); markDatesFromSessions(updated);
-      }},
+      {
+        text: "Hapus", style: "destructive", onPress: () => {
+          const updated = sessions.filter((_, idx) => idx !== i);
+          setSessions(updated); markDatesFromSessions(updated);
+        }
+      },
     ]);
   };
 
@@ -268,6 +322,12 @@ export default function CalendarSessionScreen() {
       </View>
     );
   };
+
+  const reachedLimit =
+    mode === "reschedule" &&
+    maxReschedSessions !== null &&
+    editingIndex === null &&
+    sessions.length >= maxReschedSessions;
 
   // === Render
   return (
@@ -324,25 +384,93 @@ export default function CalendarSessionScreen() {
             <SlotChips />
 
             {/* Picker manual (tetap tervalidasi saat tambah) */}
-            <TouchableOpacity onPress={() => setShowTimePicker(true)} activeOpacity={0.8} className="bg-[#1B1B1B] rounded-2xl border border-[#E7CA66]/30 p-4 flex-row justify-between items-center mt-3">
-              <Text className="text-[#E7CA66] text-lg font-semibold">{hmFromDate(selectedTime)}</Text>
+            <TouchableOpacity
+              onPress={() => setShowTimePicker((v) => !v)}
+              activeOpacity={0.8}
+              className="bg-[#1B1B1B] rounded-2xl border border-[#E7CA66]/30 p-4 flex-row justify-between items-center mt-3"
+            >
+              <Text className="text-[#E7CA66] text-lg font-semibold">
+                {hmFromDate(selectedTime)}
+              </Text>
               <ChevronDownIcon size={20} color="#E7CA66" />
             </TouchableOpacity>
-            {showTimePicker && (
+
+            {/* 2) ANDROID: pakai picker bawaan (modal) dan selalu tutup setelah pilih/dismiss */}
+            {showTimePicker && Platform.OS === "android" && (
               <DateTimePicker
                 value={selectedTime}
                 mode="time"
-                display={Platform.OS === "ios" ? "spinner" : "default"}
+                display="default"
                 is24Hour={false}
-                onChange={(e, time) => { setShowTimePicker(false); if (time) setSelectedTime(time); }}
+                onChange={(e, time) => {
+                  // e.type: 'set' saat pilih, 'dismissed' saat batal
+                  if (e.type === "set" && time) setSelectedTime(time);
+                  setShowTimePicker(false);
+                }}
               />
+            )}
+
+            {/* 3) iOS: bungkus spinner dalam Modal transparan supaya bisa ditutup
+            - tap tombol toggle lagi -> setShowTimePicker(false)
+            - tap di luar panel -> setShowTimePicker(false)
+            - tombol Done juga menutup */}
+            {showTimePicker && Platform.OS === "ios" && (
+              <Modal
+                transparent
+                animationType="fade"
+                visible
+                onRequestClose={() => setShowTimePicker(false)}
+              >
+                <TouchableOpacity
+                  activeOpacity={1}
+                  onPress={() => setShowTimePicker(false)}           // tap backdrop tutup
+                  style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}
+                >
+                  {/* stopPropagation: biar tap di panel gak nutup */}
+                  <View
+                    style={{ backgroundColor: "#1B1B1B", padding: 16, borderTopLeftRadius: 16, borderTopRightRadius: 16 }}
+                    onStartShouldSetResponder={() => true}
+                  >
+                    <DateTimePicker
+                      value={selectedTime}
+                      mode="time"
+                      display="spinner"
+                      is24Hour={false}
+                      onChange={(_, time) => {
+                        if (time) setSelectedTime(time);
+                      }}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowTimePicker(false)}
+                      style={{
+                        marginTop: 12, alignSelf: "center", paddingVertical: 10, paddingHorizontal: 18,
+                        borderRadius: 999, backgroundColor: "#E7CA66"
+                      }}
+                    >
+                      <Text style={{ color: "#000", fontWeight: "600" }}>Done</Text>
+                    </TouchableOpacity>
+                  </View>
+                </TouchableOpacity>
+              </Modal>
             )}
           </View>
 
           {/* Tambah / Edit */}
-          <TouchableOpacity onPress={addOrEditSession} activeOpacity={0.8} className="bg-[#E7CA66] py-3 rounded-full flex-row items-center justify-center gap-2 mt-4">
-            <PlusCircleIcon color="black" size={20} />
-            <Text className="text-black font-bold text-center">{editingIndex !== null ? "Simpan Perubahan" : "Tambah Sesi"}</Text>
+          {mode === "reschedule" && maxReschedSessions !== null && (
+            <Text className="text-neutral-400 text-xs mb-2">
+              Reschedule: {sessions.length}/{maxReschedSessions} sesi terpilih
+            </Text>
+          )}
+          <TouchableOpacity
+            onPress={addOrEditSession}
+            disabled={reachedLimit}
+            activeOpacity={0.8}
+            className={`py-3 rounded-full flex-row items-center justify-center gap-2 mt-4 ${reachedLimit ? "bg-[#555]" : "bg-[#E7CA66]"}`}
+          >
+            <PlusCircleIcon color={reachedLimit ? "#222" : "black"} size={20} />
+            <Text className={`font-bold text-center ${reachedLimit ? "text-[#222]" : "text-black"}`}>
+              {editingIndex !== null ? "Simpan Perubahan" : "Tambah Sesi"}
+            </Text>
           </TouchableOpacity>
 
           {/* Daftar Sesi */}
