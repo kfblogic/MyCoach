@@ -153,11 +153,11 @@ const CustomerChat: React.FC<Props> = () => {
       style={{ flex: 1 }}
     >
       {/* Header Coach */}
-      <View className="flex-row items-center border-b border-[#2A2A2A] pt-12 pb-4 px-4">
+      <View className="flex-row items-center border-b border-[#2A2A2A] pt-20 pb-4 px-4">
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => router.push("/customer/message/CustomerChatList")}
-          className="rounded-full bg-[#2B2B2B] justify-center items-center"
+          className="rounded-full m bg-[#2B2B2B] justify-center items-center"
           style={{
             padding: wp(isTablet ? 1.5 : 2.5),
             marginRight: wp(2),
@@ -168,7 +168,7 @@ const CustomerChat: React.FC<Props> = () => {
 
         <Image
           source={{ uri: avatar }}
-          className="w-12 h-12 rounded-full mr-3"
+          className="w-12 ml-3 h-12 rounded-full mr-3"
         />
 
         <View>

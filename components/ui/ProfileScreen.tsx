@@ -290,6 +290,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         />
                         
                     )}
+                    {role === "trainer" && (
+                        <MenuItem
+                            icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                            label="Bank Trainer"
+                            onPress={() => router.push("/trainer/bankconfig")}
+                            chevron={
+                                <ChevronRightIcon
+                                    color="#d6b25e"
+                                    size={isTablet ? wp(2.2) : wp(4)}
+                                />
+                            }
+                        />
+                        
+                    )}
 
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}

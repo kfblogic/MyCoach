@@ -23,6 +23,7 @@ import {
   MapPinIcon,
   SparklesIcon,
   StarIcon,
+  CheckIcon,
 } from "react-native-heroicons/solid";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
@@ -187,29 +188,44 @@ const MessageBubble: React.FC<{
           }}
         >
           {isMe && showStatus && (
-            <>
-              <Text
-                style={{
-                  color: textColor,
-                  fontSize: 11,
-                  opacity: 0.85,
-                  marginRight: 4,
-                }}
-              >
-                {isRead ? "Dibaca" : ""}
-              </Text>
-              <Text
-                style={{
-                  color: textColor,
-                  fontSize: 13,
-                  opacity: 0.9,
-                  marginRight: 6,
-                }}
-              >
-                {isRead ? "✓✓" : "✓"}
-              </Text>
-            </>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              {/* Text Status */}
+              {isRead && (
+                <Text
+                  style={{
+                    color: "#4da6ff", // biru lembut ala WhatsApp
+                    fontSize: 11,
+                    opacity: 0.9,
+                    marginRight: 4,
+                  }}
+                >
+                  Read
+                </Text>
+              )}
+              <View style={{ position: "relative", width: 18, height: 14, marginRight: 6 }}>
+                {/* Check 1 */}
+                <CheckIcon
+                  size={14}
+                  color={isRead ? "#4da6ff" : "#999999"}
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                  }}
+                />
+                <CheckIcon
+                  size={14}
+                  color={isRead ? "#4da6ff" : "#999999"}
+                  style={{
+                    position: "absolute",
+                    left: 4,
+                    top: 0,
+                  }}
+                />
+              </View>
+            </View>
           )}
+
 
           <Text
             style={{

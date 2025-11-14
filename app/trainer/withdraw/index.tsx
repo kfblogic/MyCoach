@@ -19,6 +19,8 @@ import {
   FunnelIcon,
   CheckCircleIcon,
 } from "react-native-heroicons/outline";
+import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import { router } from "expo-router";
 
 // ========================================================
 // GENERAL UTILITIES
@@ -46,9 +48,8 @@ const PinDots = ({ pin }: { pin: string }) => (
     {[...Array(6)].map((_, i) => (
       <View
         key={i}
-        className={`w-4 h-4 mx-1 rounded-full ${
-          pin.length > i ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
-        }`}
+        className={`w-4 h-4 mx-1 rounded-full ${pin.length > i ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
+          }`}
       />
     ))}
   </View>
@@ -67,7 +68,7 @@ const WheelPicker = ({
   onConfirm: (iso: string) => void;
 }) => {
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
-  const months = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
   const years = Array.from({ length: 60 }, (_, i) => 1980 + i);
 
   const height = 36;
@@ -231,11 +232,11 @@ export default function WithdrawScreen() {
   const proceed = () => {
     const nominal = all ? balance : Number(amount);
     if (!nominal || nominal <= 0) {
-      Alert.alert("Gagal", "Nominal tidak valid.");
+      Alert.alert("Failed", "Invalid amount");
       return;
     }
     if (nominal > balance) {
-      Alert.alert("Gagal", "Saldo tidak cukup.");
+      Alert.alert("Failed", "Insufficient funds.");
       return;
     }
 
@@ -254,7 +255,7 @@ export default function WithdrawScreen() {
 
   const submitPin = async () => {
     if (pin !== "123456") {
-      Alert.alert("PIN salah");
+      Alert.alert("Incorrect PIN");
       setPin("");
       return;
     }
@@ -275,7 +276,7 @@ export default function WithdrawScreen() {
     setAmount("");
     setPinModal(false);
 
-    Alert.alert("Berhasil", "Dana akan cair dalam 2×24 jam.");
+    Alert.alert("Successful“, ”The funds will be disbursed within 2×24 hours.");
   };
 
   return (
@@ -284,10 +285,14 @@ export default function WithdrawScreen() {
       style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}
     >
       {/* TITLE */}
-      <Text className="text-[#E7CA66] text-xl font-bold mb-5">
-        Penarikan Dana
+      <HeaderActions
+        backTo="/trainer"
+        showChatDot={true}
+        onPressChat={() => router.push("/trainer/message/TrainerChatList")}
+      />
+      <Text className="text-[#E7CA66] text-xl font-bold mb-5 text-center pt-6">
+        Fund Withdrawal
       </Text>
-
       {/* SALDO */}
       <View className="bg-[#1B1B1B] rounded-2xl p-5 border border-[#E7CA66]/20 mb-4">
         <Text className="text-gray-400">Total Saldo</Text>
@@ -310,7 +315,7 @@ export default function WithdrawScreen() {
           onPress={() => setWithdrawModal(true)}
           className="bg-[#E7CA66] p-3 rounded-xl items-center mt-5"
         >
-          <Text className="text-black font-bold">Cairkan Dana</Text>
+          <Text className="text-black font-bold">Withdraw Funds</Text>
         </TouchableOpacity>
       </View>
 
@@ -320,7 +325,7 @@ export default function WithdrawScreen() {
         onPress={() => setOpenFilter(!openFilter)}
       >
         <FunnelIcon color="#E7CA66" size={20} />
-        <Text className="text-[#E7CA66] ml-2">Filter Transaksi</Text>
+        <Text className="text-[#E7CA66] ml-2">Transaction Filter</Text>
       </TouchableOpacity>
 
       {openFilter && (
@@ -330,16 +335,14 @@ export default function WithdrawScreen() {
               <TouchableOpacity
                 key={x}
                 onPress={() => setFilter(x)}
-                className={`px-4 py-2 rounded-xl mr-2 ${
-                  filter === x ? "bg-[#E7CA66]" : "bg-[#2b2b2b]"
-                }`}
+                className={`px-4 py-2 rounded-xl mr-2 ${filter === x ? "bg-[#E7CA66]" : "bg-[#2b2b2b]"
+                  }`}
               >
                 <Text
-                  className={`${
-                    filter === x ? "text-black" : "text-gray-300"
-                  } font-semibold`}
+                  className={`${filter === x ? "text-black" : "text-gray-300"
+                    } font-semibold`}
                 >
-                  {x === "all" ? "Semua" : x === "in" ? "Masuk" : "Keluar"}
+                  {x === "all" ? "Semua" : x === "in" ? "Income" : "Expenses"}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -351,7 +354,7 @@ export default function WithdrawScreen() {
             className="bg-black/40 p-3 rounded-xl border border-[#E7CA66]/30 mb-3"
           >
             <Text className="text-gray-200">
-              {startDate ? formatTanggal(startDate) : "Tanggal mulai"}
+              {startDate ? formatTanggal(startDate) : "Start date"}
             </Text>
           </TouchableOpacity>
 
@@ -360,18 +363,18 @@ export default function WithdrawScreen() {
             className="bg-black/40 p-3 rounded-xl border border-[#E7CA66]/30"
           >
             <Text className="text-gray-200">
-              {endDate ? formatTanggal(endDate) : "Tanggal selesai"}
+              {endDate ? formatTanggal(endDate) : "Completion date"}
             </Text>
           </TouchableOpacity>
         </View>
       )}
 
       {/* HISTORY */}
-      <Text className="text-[#E7CA66] mb-2 font-semibold">Riwayat</Text>
+      <Text className="text-[#E7CA66] mb-2 font-semibold">History</Text>
 
       <ScrollView className="flex-1">
         {filtered.length === 0 && (
-          <Text className="text-gray-500 text-center mt-5">Tidak ada transaksi.</Text>
+          <Text className="text-gray-500 text-center mt-5">No transactions.</Text>
         )}
 
         {filtered.map((h) => (
@@ -381,12 +384,11 @@ export default function WithdrawScreen() {
           >
             <View className="flex-row justify-between">
               <Text className="text-gray-300">
-                {h.type === "in" ? "Pendapatan Masuk" : "Penarikan Dana"}
+                {h.type === "in" ? "Income" : "Fund Withdrawal"}
               </Text>
               <Text
-                className={`font-bold ${
-                  h.type === "in" ? "text-green-400" : "text-red-400"
-                }`}
+                className={`font-bold ${h.type === "in" ? "text-green-400" : "text-red-400"
+                  }`}
               >
                 {h.type === "in" ? "+" : "-"} {toRupiah(h.amount)}
               </Text>
@@ -415,9 +417,8 @@ export default function WithdrawScreen() {
               keyboardType="numeric"
               value={amount}
               onChangeText={setAmount}
-              className={`bg-black/30 border border-[#E7CA66]/20 p-3 rounded-xl text-gray-200 ${
-                all && "opacity-40"
-              }`}
+              className={`bg-black/30 border border-[#E7CA66]/20 p-3 rounded-xl text-gray-200 ${all && "opacity-40"
+                }`}
             />
 
             <TouchableOpacity
@@ -434,7 +435,7 @@ export default function WithdrawScreen() {
                 <View className="w-6 h-6 rounded-full border border-[#E7CA66]/40" />
               )}
               <Text className="text-[#E7CA66] ml-3">
-                Cairkan Semua ({toRupiah(balance)})
+                Liquidate All ({toRupiah(balance)})
               </Text>
             </TouchableOpacity>
 
@@ -443,14 +444,14 @@ export default function WithdrawScreen() {
                 onPress={() => setWithdrawModal(false)}
                 className="flex-1 p-3 bg-black rounded-xl border border-[#E7CA66]/40"
               >
-                <Text className="text-center text-[#E7CA66]">Batal</Text>
+                <Text className="text-center text-[#E7CA66]">Cancel</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={proceed}
                 className="flex-1 p-3 bg-[#E7CA66] rounded-xl"
               >
-                <Text className="text-center text-black font-bold">Lanjut</Text>
+                <Text className="text-center text-black font-bold">Next</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -460,47 +461,47 @@ export default function WithdrawScreen() {
       {/* ===================================================== */}
       {/* PIN MODAL */}
       {/* ===================================================== */}
+      {/* ===================================================== */}
       <Modal visible={pinModal} transparent animationType="fade">
         <View className="flex-1 bg-black/70 justify-center items-center px-10">
           <View className="bg-[#1B1B1B] w-full p-8 rounded-2xl border border-[#E7CA66]/30 max-h-[85%]">
+
             <Text className="text-center text-[#E7CA66] text-xl font-bold mb-6">
               Masukkan PIN
             </Text>
 
             <PinDots pin={pin} />
 
-            <View className="mt-4">
+            {/* ============== KEYPAD BARU (COPY SESUAI PERMINTAAN) ================= */}
+            <View className="mt-6">
               {[
                 ["1", "2", "3"],
                 ["4", "5", "6"],
                 ["7", "8", "9"],
-                ["0", "del"],
-              ].map((row) => (
-                <View key={row[0]} className="flex-row justify-center mb-4">
-                  {row.map((x) => (
+                ["del", "0", "ok"],
+              ].map((row, ri) => (
+                <View key={ri} className="flex-row justify-center mb-3">
+                  {row.map((k) => (
                     <TouchableOpacity
-                      key={x}
-                      onPress={() => handlePIN(x)}
-                      className="w-16 h-16 mx-2 rounded-full bg-[#2E2E2E] justify-center items-center"
+                      key={k}
+                      onPress={() => {
+                        if (k === "ok") return submitPin(); // tetap pakai function Anda
+                        handlePIN(k); // tetap pakai function Anda
+                      }}
+                      className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
+                        } justify-center items-center`}
                     >
-                      <Text className="text-[#E7CA66] text-2xl font-bold">
-                        {x === "del" ? "⌫" : x}
+                      <Text
+                        className={`text-2xl ${k === "ok" ? "text-black font-bold" : "text-[#E7CA66]"
+                          }`}
+                      >
+                        {k === "del" ? "⌫" : k === "ok" ? "✓" : k}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
               ))}
             </View>
-
-            <TouchableOpacity
-              onPress={submitPin}
-              className="bg-[#E7CA66] py-3 rounded-xl"
-            >
-              <Text className="text-center text-black font-bold">
-                Konfirmasi
-              </Text>
-            </TouchableOpacity>
-
             <TouchableOpacity
               onPress={() => {
                 setPin("");
@@ -510,9 +511,11 @@ export default function WithdrawScreen() {
             >
               <Text className="text-center text-[#E7CA66]">Batal</Text>
             </TouchableOpacity>
+
           </View>
         </View>
       </Modal>
+
 
       {/* ===================================================== */}
       {/* DATE PICKER */}

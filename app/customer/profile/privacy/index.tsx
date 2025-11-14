@@ -1,4 +1,4 @@
-import React, { useEffect, useState }from "react";
+import React, { useEffect, useState } from "react";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import MenuItem from "@ui/MenuItem";
@@ -7,6 +7,7 @@ import {
   ShieldCheckIcon,
   FingerPrintIcon,
   FaceSmileIcon,
+  TrashIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
@@ -20,8 +21,8 @@ export default function PrivacyCustomer() {
 
   const [bioKind, setBioKind] = useState<"face" | "fingerprint" | "iris" | "unknown">("unknown");
   const bioLabel = kindToLabel(bioKind);
-  const BioIcon = bioKind === "face" ? FaceSmileIcon : FingerPrintIcon; 
-  
+  const BioIcon = bioKind === "face" ? FaceSmileIcon : FingerPrintIcon;
+
   useEffect(() => {
     (async () => {
       const kind = await detectBiometricKind();
@@ -42,10 +43,14 @@ export default function PrivacyCustomer() {
       />
       <MenuItem
         icon={<BioIcon color="#d6b25e" size={iconSize} />}
-        label={bioLabel}                                   
+        label={bioLabel}
         onPress={() => router.push(`${base}/fingerprint`)}
       />
-      <LogoMarkSmall size={isTablet ? wp(5) : wp(8)} />
+      <MenuItem
+        icon={<TrashIcon color="#EF4444" size={iconSize} />}
+        label="Delete Account"
+      // onPress={() => router.push(`${base}/fingerprint`)}
+      />
     </GradientPage>
   );
 }
