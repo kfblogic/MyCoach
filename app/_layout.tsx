@@ -10,8 +10,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { attachRefreshTokenPersistence } from "@lib/auth/persist-refresh-listener";
 import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
+import { useUserPresence } from "@hooks/useUserPresence";
 
 export default function Layout() {
+  useUserPresence();
   const [loaded] = useFonts({ Moul_400Regular });
 
   useEffect(() => {

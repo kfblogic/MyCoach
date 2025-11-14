@@ -1,0 +1,219 @@
+// hooks/useCustomerChatList.ts
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@lib/supabase";
+
+export type CustomerChatPreview = {
+  id: string;             // conversation id atau "new-<trainer_id>"
+  trainerId: string;
+  name: string;
+  avatar: string;
+  lastMessage: string;
+  lastTime: string;
+  isNew: boolean;
+  online: boolean;
+  unread: number; 
+};
+
+type LoadOptions = {
+  showSpinner?: boolean;
+};
+
+export function useCustomerChatList() {
+  const [chats, setChats] = useState<CustomerChatPreview[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+
+  const load = useCallback(
+    async (opts?: LoadOptions) => {
+      const showSpinner = opts?.showSpinner ?? !hasLoadedOnce;
+      try {
+        if (showSpinner) setLoading(true);
+
+        const { data: auth } = await supabase.auth.getUser();
+        const customerId = auth.user?.id;
+        if (!customerId) {
+          setChats([]);
+          return;
+        }
+
+        // 1) bookings milik customer ini, hanya ongoing + upcoming
+        const { data: bRows, error: bErr } = await supabase
+          .from("bookings")
+          .select("trainer_id, status")
+          .eq("customer_id", customerId)
+          .in("status", ["ongoing", "upcoming"]);
+
+        if (bErr) {
+          console.error("load customer bookings for chat error", bErr);
+          setChats([]);
+          return;
+        }
+
+        const trainerIds = Array.from(
+          new Set(
+            (bRows ?? [])
+              .map((b: any) => b.trainer_id)
+              .filter(Boolean)
+          )
+        ) as string[];
+
+        if (!trainerIds.length) {
+          setChats([]);
+          return;
+        }
+
+        // 2) profiles trainer
+        const { data: profiles, error: pErr } = await supabase
+          .from("profiles")
+          .select("id, full_name, avatar_url")
+          .in("id", trainerIds);
+
+        if (pErr) {
+          console.error("load trainer profiles for chat error", pErr);
+        }
+
+        const profileMap = new Map<string, any>();
+        (profiles ?? []).forEach((p: any) => profileMap.set(p.id, p));
+
+        // 3) conversations untuk customer ini
+        const { data: convs, error: cErr } = await supabase
+          .from("conversations")
+          .select("id, trainer_id, customer_id, last_message, last_message_at, unread_for_trainer, unread_for_customer")
+          .eq("customer_id", customerId)
+          .order("last_message_at", { ascending: false });
+
+
+        if (cErr) {
+          console.error("load customer conversations error", cErr);
+        }
+
+        const convMap = new Map<string, any>();
+        (convs ?? []).forEach((c: any) => convMap.set(c.trainer_id, c));
+
+        // 4) user_status → online/offline trainer
+        const { data: statusRows, error: sErr } = await supabase
+          .from("user_status")
+          .select("user_id, last_seen_at, is_online")
+          .in("user_id", trainerIds);
+
+        if (sErr) {
+          console.error("load trainer user_status error", sErr);
+        }
+
+        const now = Date.now();
+        const statusMap = new Map<string, boolean>();
+        (statusRows ?? []).forEach((row: any) => {
+          const last = row.last_seen_at
+            ? new Date(row.last_seen_at).getTime()
+            : 0;
+          const diffMs = now - last;
+          const isOnline =
+            row.is_online === true && diffMs < 5 * 60 * 1000; // 5 menit
+          statusMap.set(row.user_id, isOnline);
+        });
+
+        // 5) gabung jadi list
+        const withTs = trainerIds.map((tid) => {
+          const profile = profileMap.get(tid);
+          const conv = convMap.get(tid);
+
+          const name = profile?.full_name || "Coach";
+          const rawAvatar = profile?.avatar_url;
+          const avatar =
+            rawAvatar ||
+            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+              name
+            )}&background=171717&color=facc15`;
+
+          const lastAt = conv?.last_message_at as string | null;
+          const lastTs = lastAt ? new Date(lastAt).getTime() : 0;
+          const lastTime = lastAt ? new Date(lastAt).toLocaleString() : "";
+
+          const online = statusMap.get(tid) ?? false;
+          const unread = conv?.unread_for_customer ?? 0;
+
+          return {
+            id: conv?.id ?? `new-${tid}`,
+            trainerId: tid,
+            name,
+            avatar,
+            lastMessage: conv?.last_message || "Tap to start chat",
+            lastTime,
+            isNew: !conv,
+            online,
+            unread,
+            lastTs,
+          };
+        });
+
+        withTs.sort((a, b) => {
+          if (a.lastTs !== b.lastTs) return b.lastTs - a.lastTs;
+          return a.name.localeCompare(b.name);
+        });
+
+        const finalList = withTs.map(({ lastTs, ...rest }) => rest);
+
+        setChats(finalList);
+      } finally {
+        if (!hasLoadedOnce) setHasLoadedOnce(true);
+        if (opts?.showSpinner ?? !hasLoadedOnce) {
+          setLoading(false);
+        }
+      }
+    },
+    [hasLoadedOnce]
+  );
+
+  useEffect(() => {
+    // first load
+    load({ showSpinner: true });
+
+    const channel = supabase
+      .channel("customer-chat-list")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "bookings",
+        },
+        () => {
+          load({ showSpinner: false });
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "conversations",
+        },
+        () => {
+          load({ showSpinner: false });
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_status",
+        },
+        () => {
+          load({ showSpinner: false });
+        }
+      )
+      .subscribe();
+
+  const interval = setInterval(() => {
+      load({ showSpinner: false });
+    }, 25_000);
+
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
+
+  return { chats, loading };
+}

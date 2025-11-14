@@ -1,57 +1,201 @@
-import React from "react";
-import ChatScreen from "my-coach/components/ui/ChatScreen";
+// trainer/message/index.tsx
+import React, { useEffect, useState } from "react";
+import ChatScreen from "@components/ui/ChatScreen";
 import { View, Text, Image, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowLeftIcon, CheckBadgeIcon } from "react-native-heroicons/solid";
-import { useRouter } from "expo-router";
-import {
-  widthPercentageToDP as wp,
-} from "react-native-responsive-screen";
-import { useScreenSize } from "my-coach/hooks/useScreenSize";
+import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { widthPercentageToDP as wp } from "react-native-responsive-screen";
+import { useScreenSize } from "@hooks/useScreenSize";
+import { supabase } from "@lib/supabase";
 
-type Props = { title: string; backTo: string };
+type Props = { title?: string; backTo?: string };
+
+const ONLINE_WINDOW_MS = 5 * 60 * 1000; // 5 menit
 
 const TrainerChat: React.FC<Props> = ({ backTo }) => {
   const router = useRouter();
   const { isTablet } = useScreenSize();
+
+  const params = useLocalSearchParams<{
+    otherName?: string;
+    customerId?: string;
+    conversationId?: string;
+    meRole?: string;
+  }>();
+
+  const customerId = params.customerId as string | undefined;
+  const displayName = (params.otherName as string) || "Customer";
+
+  const [avatar, setAvatar] = useState<string>(
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(
+      "Customer"
+    )}&background=2b2b2b&color=facc15`
+  );
+
+  const [isOnline, setIsOnline] = useState<boolean | null>(null);
+  const [statusText, setStatusText] = useState<string>("Checking status...");
+
+  // Avatar customer
+  useEffect(() => {
+    let mounted = true;
+    const cid = customerId;
+
+    (async () => {
+      if (!cid) {
+        if (!mounted) return;
+        setAvatar(
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(
+            displayName
+          )}&background=2b2b2b&color=facc15`
+        );
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("full_name, avatar_url")
+        .eq("id", cid)
+        .maybeSingle();
+
+      if (!mounted) return;
+
+      const name = data?.full_name || displayName;
+      setAvatar(
+        data?.avatar_url ||
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(
+            name
+          )}&background=2b2b2b&color=facc15`
+      );
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, [customerId, displayName]);
+
+  // Status online customer
+  useEffect(() => {
+    let mounted = true;
+    const uid = customerId;
+
+    if (!uid) {
+      setIsOnline(false);
+      setStatusText("Offline");
+      return;
+    }
+
+    const computeFromRow = (row: any | null) => {
+      if (!mounted) return;
+      if (!row) {
+        setIsOnline(false);
+        setStatusText("Offline");
+        return;
+      }
+      const last = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
+      const diff = Date.now() - last;
+      const online = row.is_online === true && diff < ONLINE_WINDOW_MS;
+
+      if (online) {
+        setIsOnline(true);
+        setStatusText("Online");
+      } else {
+        setIsOnline(false);
+        if (row.last_seen_at) {
+          setStatusText(`Last seen ${new Date(row.last_seen_at).toLocaleString()}`);
+        } else {
+          setStatusText("Offline");
+        }
+      }
+    };
+
+    (async () => {
+      const { data, error } = await supabase
+        .from("user_status")
+        .select("user_id, is_online, last_seen_at")
+        .eq("user_id", uid)
+        .maybeSingle();
+
+      if (!mounted) return;
+      if (error) {
+        console.error("load user_status (trainer header) error", error);
+        setIsOnline(false);
+        setStatusText("Offline");
+        return;
+      }
+      computeFromRow(data);
+    })();
+
+    const channel = supabase
+      .channel(`user-status-header-customer-${uid}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_status",
+          filter: `user_id=eq.${uid}`,
+        },
+        (payload) => {
+          computeFromRow(payload.new as any);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      mounted = false;
+      supabase.removeChannel(channel);
+    };
+  }, [customerId]);
 
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       style={{ flex: 1 }}
     >
-      {/* Header Coach */}
-      <View className="flex-row items-center border-b border-[#2A2A2A] pt-12 pb-4">
+      {/* Header Customer */}
+      <View className="flex-row items-center border-b border-[#2A2A2A] pt-20 pb-4 px-4">
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={() => router.push("/trainer/message/TrainerChatList")}
-          className="rounded-full bg-[#2B2B2B] justify-center items-center pl-4"
+          onPress={() =>
+            router.push(backTo || "/trainer/message/TrainerChatList")
+          }
+          className="rounded-full bg-[#2B2B2B] justify-center items-center p-2 border border-[#E7CA66]/20 mr-2"
           style={{
             padding: wp(isTablet ? 1.5 : 2.5),
-            marginRight: wp(2),
           }}
         >
-          <ArrowLeftIcon size={wp(isTablet ? 2.5 : 5)} color="#C8A94F" />
+          <ArrowLeftIcon size={20} color="#E7CA66" />
         </TouchableOpacity>
 
-        <Image
-          source={{ uri: "https://i.pravatar.cc/100?img=12" }}
-          className="w-12 h-12 rounded-full mr-3"
-        />
+        {avatar ? (
+          <Image
+            source={{ uri: avatar }}
+            className="w-12 h-12 rounded-full mr-3"
+          />
+        ) : (
+          <View className="w-12 h-12 rounded-full  bg-[#2B2B2B]" />
+        )}
 
         <View>
           <Text className="text-[#E7CA66] font-bold text-base">
-            Coach Riko
+            {displayName}
           </Text>
-          <View className="flex-row items-center space-x-1">
-            <CheckBadgeIcon size={14} color="#E7CA66" />
-            <Text className="text-[#999] text-xs">Verified Coach</Text>
+          <View className="flex-row items-center mt-1">
+            <View
+              className={`w-2 h-2 rounded-full mr-2 ${
+                isOnline ? "bg-green-500" : "bg-gray-500"
+              }`}
+            />
+            <Text className="text-[#999] text-xs">
+              {statusText}
+            </Text>
           </View>
         </View>
       </View>
 
       {/* Chat reusable */}
-      <ChatScreen meRole="trainer" otherName="Coach Riko" />
+      <ChatScreen meRole="trainer" otherName={displayName} />
     </LinearGradient>
   );
 };

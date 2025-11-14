@@ -3,7 +3,6 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { LogoMark } from "@ui/LogoMark";
 import { AnimatedContainer, usePopIn } from "@ui/Ani";
-import { supabase, isSessionStale24h } from "@lib/supabase";
 
 export default function Splash() {
   const router = useRouter();

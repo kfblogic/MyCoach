@@ -21,12 +21,12 @@ import { supabase } from "@lib/supabase";
 import { useRouter, useFocusEffect } from "expo-router";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 
-type StatusGroup = "completed" | "ongoing" | "upcoming";
+type StatusGroup = "completed" | "ongoing" | "upcoming" | "cancelled";
 
 const CustomerHistory: React.FC = () => {
   // === data dari DB (realtime) ===
   const router = useRouter();
-  const { bookings, completed, ongoing, upcoming, loading } = useBookingsRealtime();
+  const { bookings, completed, ongoing, upcoming, cancelled, loading } = useBookingsRealtime();
   const [reschedDraft, setReschedDraft] = useState<{ date: string; time: string }[] | null>(null);
   const [confirmingReschedule, setConfirmingReschedule] = useState(false);
   const [showRangePicker, setShowRangePicker] = useState(false);
@@ -40,6 +40,8 @@ const CustomerHistory: React.FC = () => {
     return ["All", ...Array.from(new Set(names)).sort((a, b) => a.localeCompare(b))];
   }, [groups]);
 
+
+
   // === UI state ===
   const [selected, setSelected] = useState<EnrichedBooking | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
@@ -49,6 +51,14 @@ const CustomerHistory: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
+
+  const hasExtraFilters = useMemo(() => {
+    return (
+      categoryFilter !== "All" ||
+      search.trim().length > 0 ||
+      (!!dateFrom || !!dateTo)
+    );
+  }, [categoryFilter, search, dateFrom, dateTo]);
 
   // helpers: date
   const parseDate = (s: string) => {
@@ -303,6 +313,11 @@ const CustomerHistory: React.FC = () => {
     });
   }, [bookings, search, categoryFilter, dateFrom, dateTo]);
 
+  const listCompleted = hasExtraFilters ? filtered.filter(b => b.status_group === "completed") : completed;
+  const listOngoing = hasExtraFilters ? filtered.filter(b => b.status_group === "ongoing") : ongoing;
+  const listUpcoming = hasExtraFilters ? filtered.filter(b => b.status_group === "upcoming") : upcoming;
+  const listCancelled = hasExtraFilters ? filtered.filter(b => b.status_group === "cancelled") : cancelled;
+
   const byGroup = (g: StatusGroup) => filtered.filter((b) => b.status_group === g);
 
   const openBooking = (b: EnrichedBooking) => {
@@ -319,8 +334,8 @@ const CustomerHistory: React.FC = () => {
     const statusStyles = {
       completed: {
         gradient: "from-[#1A1A1A] via-[#262626] to-[#0D0D0D]",
-        iconColor: "#E7CA66",
-        bgColor: "bg-[#E7CA66]/15",
+        iconColor: "#22c55e",
+        bgColor: "bg-[#22c55e]/15",
         Icon: CheckBadgeIcon,
       },
       ongoing: {
@@ -334,6 +349,13 @@ const CustomerHistory: React.FC = () => {
         iconColor: "#B8860B",
         bgColor: "bg-[#B8860B]/15",
         Icon: CalendarDaysIcon,
+      },
+      // ⬇️ baru
+      cancelled: {
+        gradient: "from-[#2A0F0F] via-[#1B0A0A] to-[#0D0D0D]",
+        iconColor: "#f87171",
+        bgColor: "bg-[#f87171]/15",
+        Icon: XMarkIcon,
       },
     } as const;
 
@@ -474,6 +496,16 @@ const CustomerHistory: React.FC = () => {
               nestedScrollEnabled
             />
 
+            <Text className="text-[#f87171] text-lg font-semibold mb-2 mt-4">Cancelled</Text>
+            <FlatList
+              data={listCancelled}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => <Card item={item} />}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
+
+
             {loading && (
               <Text className="text-center text-neutral-400 mt-2 text-xs">Loading bookings…</Text>
             )}
@@ -495,7 +527,8 @@ const CustomerHistory: React.FC = () => {
                         ? "Training Summary"
                         : selected?.status_group === "ongoing"
                           ? "Ongoing Training"
-                          : "Upcoming Training"}
+                          : selected?.status_group === "cancelled" ? "Cancelled Training"
+                            : "Upcoming Training"}
                     </Text>
 
                     <View className="mt-2">

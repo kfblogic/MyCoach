@@ -13,7 +13,7 @@ export type BookingRow = {
   created_at: string;
 };
 
-export type HistoryGroup = "completed" | "ongoing" | "upcoming";
+export type HistoryGroup = "completed" | "ongoing" | "upcoming" | "cancelled";
 
 export type EnrichedBooking = {
   id: string;
@@ -66,7 +66,7 @@ const groupFromStatusAndDates = (
   if (hasToday) return "ongoing";
 
   // status failover ke completed bila sudah jelas final
-  if (["cancelled", "expired", "refunded"].includes(status)) return "completed";
+   if (["cancelled", "expired", "refunded"].includes(status)) return "cancelled";
 
   const hasFutureOrToday = sessions.some((s) => s.date >= t);
   if (hasFutureOrToday) return "upcoming";
@@ -189,18 +189,10 @@ export function useBookingsRealtime() {
   }, [load]);
 
   // pengelompokan siap pakai
-  const completed = useMemo(
-    () => bookings.filter((b) => b.status_group === "completed"),
-    [bookings]
-  );
-  const ongoing = useMemo(
-    () => bookings.filter((b) => b.status_group === "ongoing"),
-    [bookings]
-  );
-  const upcoming = useMemo(
-    () => bookings.filter((b) => b.status_group === "upcoming"),
-    [bookings]
-  );
+  const completed = useMemo(() => bookings.filter(b => b.status_group === "completed"), [bookings]);
+  const ongoing   = useMemo(() => bookings.filter(b => b.status_group === "ongoing"),   [bookings]);
+  const upcoming  = useMemo(() => bookings.filter(b => b.status_group === "upcoming"),  [bookings]);
+  const cancelled = useMemo(() => bookings.filter(b => b.status_group === "cancelled"), [bookings]);
 
-  return { bookings, completed, ongoing, upcoming, loading, reload: load };
+  return { bookings, completed, ongoing, upcoming, cancelled, loading, reload: load };
 }

@@ -1,4 +1,4 @@
-import CustomerServiceReusable from "my-coach/components/ui/CustomerService";
+import CustomerServiceReusable from "@components/ui/CustomerService";
 
 export default function CustomerService() {
   return <CustomerServiceReusable role="trainer" />

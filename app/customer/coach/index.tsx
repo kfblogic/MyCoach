@@ -11,7 +11,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, MagnifyingGlassIcon } from "react-native-heroicons/solid";
 import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
-import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import HeaderActions from "@components/ui/BackChatHeader";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
 import { useCustomerLocations } from "@hooks/useCustomerLocations";
 

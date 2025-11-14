@@ -93,6 +93,23 @@ export async function handleLogout() {
     }
     const user = await getCurrentUser();
     if (user) {
+      try {
+        const { error } = await supabase
+          .from("user_status")
+          .update({
+            is_online: false,
+            last_seen_at: new Date().toISOString(),
+          })
+          .eq("user_id", user.id);
+
+        if (error) {
+          console.log("[handleLogout] user_status error:", error.message);
+        } else {
+          console.log("[handleLogout] user_status updated to offline");
+        }
+      } catch (e) {
+        console.log("[handleLogout] user_status fatal:", e);
+      }
       await clearCachedProfile(user.id);
     }
     const s = (useVerifyStore.getState() as any);

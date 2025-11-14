@@ -1,0 +1,140 @@
+// hooks/useUserPresence.ts
+import { useEffect, useRef } from "react";
+import { AppState, AppStateStatus } from "react-native";
+import { supabase } from "@lib/supabase";
+
+export function useUserPresence() {
+  const appState = useRef<AppStateStatus>(AppState.currentState);
+  const userIdRef = useRef<string | null>(null);
+  const heartbeatRef = useRef<NodeJS.Timeout | null>(null);
+
+  const startHeartbeat = (userId: string) => {
+    if (heartbeatRef.current) return;
+
+    heartbeatRef.current = setInterval(() => {
+      (async () => {
+        try {
+          const { error } = await supabase
+            .from("user_status")
+            .update({
+              last_seen_at: new Date().toISOString(),
+              is_online: true,
+            })
+            .eq("user_id", userId);
+
+          if (error) {
+            console.log("[presence] heartbeat error:", error.message);
+          }
+        } catch (e) {
+          console.log("[presence] heartbeat fatal:", e);
+        }
+      })();
+    }, 60_000); // tiap 60 detik
+  };
+
+  const stopHeartbeat = () => {
+    if (heartbeatRef.current) {
+      clearInterval(heartbeatRef.current);
+      heartbeatRef.current = null;
+    }
+  };
+
+  const markOnlineOnce = () => {
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getUser();
+        const user = data.user;
+        if (!user) return;
+
+        userIdRef.current = user.id;
+
+        const { error } = await supabase
+          .from("user_status")
+          .upsert(
+            {
+              user_id: user.id,
+              last_seen_at: new Date().toISOString(),
+              is_online: true,
+            },
+            { onConflict: "user_id" }
+          );
+
+        if (error) {
+          console.log("[presence] upsert error:", error.message);
+        }
+
+        startHeartbeat(user.id);
+      } catch (e) {
+        console.log("[presence] upsert fatal:", e);
+      }
+    })();
+  };
+
+  useEffect(() => {
+    // 1) Saat mount, cek apakah sudah login → mark online (best effort)
+    markOnlineOnce();
+
+    // 2) Listen perubahan auth (SIGNED_IN / SIGNED_OUT) — TIDAK async
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      try {
+        if (event === "SIGNED_IN" && session?.user) {
+          const uid = session.user.id;
+          userIdRef.current = uid;
+
+          // Fire-and-forget, jangan di-await
+          (async () => {
+            try {
+              const { error } = await supabase
+                .from("user_status")
+                .upsert(
+                  {
+                    user_id: uid,
+                    last_seen_at: new Date().toISOString(),
+                    is_online: true,
+                  },
+                  { onConflict: "user_id" }
+                );
+
+              if (error) {
+                console.log(
+                  "[presence] SIGNED_IN upsert error:",
+                  error.message
+                );
+              }
+
+              startHeartbeat(uid);
+            } catch (e) {
+              console.log("[presence] SIGNED_IN fatal:", e);
+            }
+          })();
+        }
+
+        if (event === "SIGNED_OUT") {
+          const uid = userIdRef.current;
+          stopHeartbeat();
+          userIdRef.current = null;
+        }
+      } catch (e) {
+        console.log("[presence] auth state fatal (outer):", e);
+      }
+    });
+
+    // 3) Listen AppState (app ke background / foreground)
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (
+        appState.current.match(/inactive|background/) &&
+        nextState === "active"
+      ) {
+        // balik ke foreground → update last_seen + restart heartbeat
+        markOnlineOnce();
+      }
+      appState.current = nextState;
+    });
+
+    return () => {
+      stopHeartbeat();
+      appStateSub.remove();
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+}

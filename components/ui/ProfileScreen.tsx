@@ -333,10 +333,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
                 </View>
 
-                {/* FOOTER LOGO */}
-                <View className="flex-row justify-center" style={{ marginTop: hp(8)}}>
-                    <LogoMarkSmall size={isTablet ? wp(5) : wp(8)} />
-                </View>
             </View>
         </LinearGradient>
     );

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -15,12 +15,13 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ArrowLeftIcon,
-  ArrowRightIcon,
   MagnifyingGlassIcon,
   PlusIcon,
   ChatBubbleLeftEllipsisIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
+import { useTrainerChatList } from "@hooks/useTrainerChatList";
+import { useCustomerChatList } from "@hooks/useCustomerChatList";
 
 export type Role = "trainer" | "customer";
 
@@ -32,6 +33,9 @@ type ChatPreview = {
   lastTime: string;
   unread?: number;
   online?: boolean;
+  customerId?: string; // dipakai sisi trainer
+  trainerId?: string;  // dipakai sisi customer
+  isNew?: boolean;
 };
 
 const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
@@ -81,107 +85,150 @@ const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
     </View>
 
     {/* Right Section */}
-    {item.unread ? (
+    {item.unread && item.unread > 0 ? (
       <View className="ml-2 bg-[#E7CA66] rounded-full px-2 py-0.5">
         <Text className="text-black text-[11px] font-bold">
           {item.unread}
         </Text>
       </View>
-    ) : (
-      <ArrowRightIcon color="#E7CA66" size={wp(4.5)} />
-    )}
+    ) : null}
+
   </TouchableOpacity>
 );
 
 const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [chats, setChats] = useState<ChatPreview[]>([]);
   const [search, setSearch] = useState("");
 
   const { width } = Dimensions.get("window");
   const isTablet = width >= 768;
 
-  useEffect(() => {
-    setTimeout(() => {
-      setChats([
-        {
-          id: "1",
-          name: role === "customer" ? "Coach Riko" : "Customer Dinda",
-          avatar:
-            role === "customer"
-              ? "https://i.pravatar.cc/100?img=12"
-              : "https://i.pravatar.cc/100?img=28",
-          lastMessage: "Great job on today’s workout! 💪",
-          lastTime: "09:45 AM",
-          unread: 2,
-          online: true,
-        },
-        {
-          id: "2",
-          name: role === "customer" ? "Coach Arman" : "Customer Fajar",
-          avatar:
-            role === "customer"
-              ? "https://i.pravatar.cc/100?img=45"
-              : "https://i.pravatar.cc/100?img=47",
-          lastMessage: "Don’t forget to hydrate 💧",
-          lastTime: "Yesterday",
-        },
-        {
-          id: "3",
-          name: role === "customer" ? "Coach Yuna" : "Customer Bagas",
-          avatar:
-            role === "customer"
-              ? "https://i.pravatar.cc/100?img=21"
-              : "https://i.pravatar.cc/100?img=15",
-          lastMessage: "Let's adjust your next session schedule.",
-          lastTime: "2 days ago",
-          online: true,
-        },
-      ]);
-      setLoading(false);
-    }, 800);
-  }, [role]);
+  const isTrainer = role === "trainer";
+
+  const {
+    chats: trainerChats,
+    loading: trainerLoading,
+  } = useTrainerChatList();
+  const {
+    chats: customerChats,
+    loading: customerLoading,
+  } = useCustomerChatList();
+
+  // pilih sumber data berdasarkan role
+  const baseChats: ChatPreview[] = useMemo(() => {
+    if (isTrainer) {
+      return trainerChats.map((c) => ({
+        id: c.id,
+        name: c.name,
+        avatar: c.avatar,
+        lastMessage: c.lastMessage,
+        lastTime: c.lastTime,
+        customerId: c.customerId,
+        isNew: c.isNew,
+        online: c.online,
+        unread: c.unread,
+      }));
+    }
+    return customerChats.map((c) => ({
+      id: c.id,
+      name: c.name,
+      avatar: c.avatar,
+      lastMessage: c.lastMessage,
+      lastTime: c.lastTime,
+      trainerId: c.trainerId,
+      isNew: c.isNew,
+      online: c.online,
+      unread: c.unread,
+    }));
+  }, [isTrainer, trainerChats, customerChats]);
+
+  const loading = isTrainer ? trainerLoading : customerLoading;
+
+  const filteredChats = useMemo(
+    () =>
+      baseChats.filter((c) =>
+        c.name.toLowerCase().includes(search.toLowerCase())
+      ),
+    [search, baseChats]
+  );
+
+  const hasAnyChats = baseChats.length > 0;
 
   const handlePress = (item: ChatPreview) => {
-    const base = role === "customer" ? "/customer/message" : "/trainer/message";
+    if (isTrainer) {
+      const base = "/trainer/message";
+
+      router.push({
+        pathname: base,
+        params: {
+          otherName: item.name,
+          meRole: "trainer",
+          customerId: item.customerId,
+          trainerId: undefined,
+          conversationId: item.id.startsWith("new-") ? "" : item.id,
+        },
+      });
+      return;
+    }
+
+    const base = "/customer/message";
     router.push({
       pathname: base,
-      params: { otherName: item.name, meRole: role },
+      params: {
+        otherName: item.name,
+        meRole: "customer",
+        trainerId: item.trainerId,
+        conversationId: item.id.startsWith("new-") ? "" : item.id,
+      },
     });
   };
 
   const handleAddChat = () => {
-    const target = role === "customer" ? "Trainer" : "Customer";
-    Alert.alert(
-      "Start New Chat",
-      `Would you like to start a chat with a ${target}?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Yes",
-          onPress: () => {
-            router.push({
-              pathname:
-                role === "customer"
-                  ? "/customer/message"
-                  : "/trainer/message",
-              params: {
-                otherName:
-                  role === "customer" ? "New Trainer" : "New Customer",
-                meRole: role,
-              },
-            });
-          },
-        },
-      ]
-    );
-  };
+    if (isTrainer) {
+      // trainer: hanya bisa add chat dengan customer yang bookings dia dan belum ada conversation (isNew)
+      const target = baseChats.find((c) => c.customerId && c.isNew);
 
-  const filteredChats = useMemo(
-    () => chats.filter((c) => c.name.toLowerCase().includes(search.toLowerCase())),
-    [search, chats]
-  );
+      if (!target) {
+        Alert.alert(
+          "Tidak ada customer baru",
+          "Belum ada customer booking baru yang belum punya chat."
+        );
+        return;
+      }
+
+      router.push({
+        pathname: "/trainer/message",
+        params: {
+          otherName: target.name,
+          meRole: "trainer",
+          customerId: target.customerId,
+          conversationId: "",
+        },
+      });
+      return;
+    }
+
+    // customer: hanya bisa add chat dengan trainer yang dia bookings dan belum ada conversation
+    const target = baseChats.find((c) => c.trainerId && c.isNew);
+
+    if (!target) {
+      Alert.alert(
+        "Tidak ada trainer baru",
+        "Semua trainer yang kamu booking sudah punya chat."
+      );
+      return;
+    }
+
+    router.push({
+      pathname: "/customer/message",
+      params: {
+        otherName: target.name,
+        meRole: "customer",
+        trainerId: target.trainerId,
+        conversationId: "",
+      },
+    });
+  };
 
   if (loading) {
     return (
@@ -199,21 +246,20 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
       >
         {/* Header */}
         <View className="flex-row justify-between items-center mb-3 pt-4 pb-4">
-          <View className="flex-row items-center">
+          <View className="flex-row items-center ml-3">
             <TouchableOpacity
               onPress={() =>
-                router.push(role === "customer" ? "/customer" : "/trainer")
+                router.push(isTrainer ? "/trainer" : "/customer")
               }
               className="bg-[#111111] p-2 rounded-full border border-[#E7CA66]/20 mr-2"
             >
               <ArrowLeftIcon size={20} color="#E7CA66" />
             </TouchableOpacity>
             <Text
-              className={`text-[#E7CA66] font-bold pl-4 ${
-                isTablet ? "text-[26px]" : "text-[22px]"
-              }`}
+              className={`text-[#E7CA66] font-bold pl-4 ${isTablet ? "text-[26px]" : "text-[22px]"
+                }`}
             >
-              {role === "customer" ? "My Trainers" : "My Customers"}
+              {isTrainer ? "My Customers" : "My Trainers"}
             </Text>
           </View>
 
@@ -241,9 +287,13 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
 
         {/* Chat List */}
         {filteredChats.length === 0 ? (
-          <View className="flex-1 justify-center items-center">
-            <Text className="text-gray-400 text-center text-[13px]">
-              No chats found 😔
+          <View className="flex-1 justify-center items-center px-6">
+            <Text className="text-gray-400 text-center text-[13px] leading-5">
+              {hasAnyChats
+                ? "Chat tidak ditemukan untuk kata kunci ini."
+                : isTrainer
+                  ? "Belum ada riwayat chat dengan customer.\nTekan tombol + untuk memulai chat dengan customer yang sudah booking kamu."
+                  : "Belum ada riwayat chat dengan coach.\nTekan tombol + untuk memulai chat dengan trainer yang sudah kamu booking."}
             </Text>
           </View>
         ) : (

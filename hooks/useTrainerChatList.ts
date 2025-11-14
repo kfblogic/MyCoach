@@ -1,0 +1,224 @@
+// hooks/useTrainerChatList.ts
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@lib/supabase";
+
+export type TrainerChatPreview = {
+  id: string;             // conversation id atau "new-<customer_id>"
+  customerId: string;
+  name: string;
+  avatar: string;
+  lastMessage: string;
+  lastTime: string;       // sudah di-format local
+  isNew: boolean;         // true kalau belum ada conversation
+  online: boolean;        // status online
+  unread: number; 
+};
+
+type LoadOptions = {
+  showSpinner?: boolean;  // default true untuk first load, false untuk reload silent
+};
+
+export function useTrainerChatList() {
+  const [chats, setChats] = useState<TrainerChatPreview[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+
+  const load = useCallback(
+    async (opts?: LoadOptions) => {
+      const showSpinner = opts?.showSpinner ?? !hasLoadedOnce;
+      try {
+        if (showSpinner) setLoading(true);
+
+        const { data: auth } = await supabase.auth.getUser();
+        const trainerId = auth.user?.id;
+        if (!trainerId) {
+          setChats([]);
+          return;
+        }
+
+        // 1) bookings milik trainer ini, hanya ongoing + upcoming
+        const { data: bRows, error: bErr } = await supabase
+          .from("bookings")
+          .select("customer_id, status")
+          .eq("trainer_id", trainerId)
+          .in("status", ["ongoing", "upcoming"]);
+
+        if (bErr) {
+          console.error("load bookings for chat error", bErr);
+          setChats([]);
+          return;
+        }
+
+        const customerIds = Array.from(
+          new Set(
+            (bRows ?? [])
+              .map((b: any) => b.customer_id)
+              .filter(Boolean)
+          )
+        ) as string[];
+
+        if (!customerIds.length) {
+          setChats([]);
+          return;
+        }
+
+        // 2) profiles customer
+        const { data: profiles, error: pErr } = await supabase
+          .from("profiles")
+          .select("id, full_name, avatar_url")
+          .in("id", customerIds);
+
+        if (pErr) {
+          console.error("load profiles for chat error", pErr);
+        }
+
+        const profileMap = new Map<string, any>();
+        (profiles ?? []).forEach((p: any) => profileMap.set(p.id, p));
+
+        // 3) conversations per customer
+        const { data: convs, error: cErr } = await supabase
+          .from("conversations")
+          .select("id, customer_id, last_message, last_message_at, unread_for_trainer, unread_for_customer")
+          .eq("trainer_id", trainerId)
+          .order("last_message_at", { ascending: false });
+
+
+        if (cErr) {
+          console.error("load conversations error", cErr);
+        }
+
+        const convMap = new Map<string, any>();
+        (convs ?? []).forEach((c: any) => convMap.set(c.customer_id, c));
+
+        // 4) user_status → online/offline
+        const { data: statusRows, error: sErr } = await supabase
+          .from("user_status")
+          .select("user_id, last_seen_at, is_online")
+          .in("user_id", customerIds);
+
+        if (sErr) {
+          console.error("load user_status error", sErr);
+        }
+
+        const now = Date.now();
+        const statusMap = new Map<string, boolean>();
+        (statusRows ?? []).forEach((row: any) => {
+          const last = row.last_seen_at
+            ? new Date(row.last_seen_at).getTime()
+            : 0;
+          const diffMs = now - last;
+          const isOnline =
+            row.is_online === true && diffMs < 5 * 60 * 1000; // 5 menit
+          statusMap.set(row.user_id, isOnline);
+        });
+
+        // 5) gabung jadi list (pakai lastTs buat sorting)
+        const withTs = customerIds.map((cid) => {
+          const profile = profileMap.get(cid);
+          const conv = convMap.get(cid);
+
+          const name = profile?.full_name || "Customer";
+          const rawAvatar = profile?.avatar_url;
+          const avatar =
+            rawAvatar ||
+            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+              name
+            )}&background=2b2b2b&color=facc15`;
+
+          const lastAt = conv?.last_message_at as string | null;
+          const lastTs = lastAt ? new Date(lastAt).getTime() : 0;
+          const lastTime = lastAt ? new Date(lastAt).toLocaleString() : "";
+
+          const online = statusMap.get(cid) ?? false;
+          const unread = conv?.unread_for_trainer ?? 0;
+
+          return {
+            id: conv?.id ?? `new-${cid}`,
+            customerId: cid,
+            name,
+            avatar,
+            lastMessage: conv?.last_message || "Tap to start chat",
+            lastTime,
+            isNew: !conv,
+            online,
+            unread,
+            lastTs, // internal only
+          };
+        });
+
+        // sort: paling baru di atas
+        withTs.sort((a, b) => {
+          if (a.lastTs !== b.lastTs) return b.lastTs - a.lastTs;
+          return a.name.localeCompare(b.name);
+        });
+
+        const finalList: TrainerChatPreview[] = withTs.map(
+          ({ lastTs, ...rest }) => rest
+        );
+
+        setChats(finalList);
+      } finally {
+        if (!hasLoadedOnce) setHasLoadedOnce(true);
+        if (opts?.showSpinner ?? !hasLoadedOnce) {
+          setLoading(false);
+        }
+      }
+    },
+    [hasLoadedOnce]
+  );
+
+  useEffect(() => {
+    // pertama kali → tampilkan spinner
+    load({ showSpinner: true });
+
+    // Realtime channel: reload tanpa spinner
+    const channel = supabase
+      .channel("trainer-chat-list")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "bookings",
+        },
+        () => {
+          load({ showSpinner: false });
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "conversations",
+        },
+        () => {
+          load({ showSpinner: false });
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "user_status",
+        },
+        () => {
+          load({ showSpinner: false });
+        }
+      )
+      .subscribe();
+
+    // fallback polling tiap 25 detik (tanpa spinner)
+    const interval = setInterval(() => {
+      load({ showSpinner: false });
+    }, 25_000);
+
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
+
+  return { chats, loading };
+}

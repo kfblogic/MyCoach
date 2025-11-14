@@ -1,5 +1,5 @@
-//hooks/useTrainerAvailabilityRealtime.ts
-import { useCallback, useEffect, useMemo, useState } from "react";
+// hooks/useTrainerAvailabilityRealtime.ts
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type AvailabilityRow = {
@@ -13,16 +13,32 @@ export type AvailabilityRow = {
   updated_at?: string;
 };
 
+type UpsertPayload = {
+  id?: string;
+  trainer_id: string;
+  service_category_id?: string | null;
+  days: number[];
+  start_time: string; // "HH:MM:SS"
+  end_time: string;   // "HH:MM:SS"
+};
+
 export function useTrainerAvailabilityRealtime(trainerId?: string) {
   const [items, setItems] = useState<AvailabilityRow[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const normalizeRow = (r: any): AvailabilityRow => ({
+    ...r,
+    days: Array.isArray(r.days) ? r.days.map((d: any) => Number(d)) : [],
+  });
 
   const load = useCallback(async (tid: string) => {
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from("trainer_availability")
-        .select("id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at")
+        .select(
+          "id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at"
+        )
         .eq("trainer_id", tid)
         .order("created_at", { ascending: true });
 
@@ -31,11 +47,8 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
         return;
       }
 
-      const normalized = (data ?? []).map((r: any) => ({
-        ...r,
-        days: Array.isArray(r.days) ? r.days.map((d: any) => Number(d)) : [],
-      }));
-      setItems(normalized as AvailabilityRow[]);
+      const normalized = (data ?? []).map(normalizeRow);
+      setItems(normalized);
     } finally {
       setLoading(false);
     }
@@ -50,20 +63,27 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       .channel(`rt-trainer-availability-${trainerId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "trainer_availability", filter: `trainer_id=eq.${trainerId}` },
+        {
+          event: "*",
+          schema: "public",
+          table: "trainer_availability",
+          filter: `trainer_id=eq.${trainerId}`,
+        },
         (payload) => {
-          const norm = (r: any) => ({
-            ...r,
-            days: Array.isArray(r.days) ? r.days.map((d: any) => Number(d)) : [],
-          });
           if (payload.eventType === "INSERT") {
-            setItems((prev) => [...prev, norm(payload.new) as AvailabilityRow]);
+            setItems((prev) => [...prev, normalizeRow(payload.new)]);
           } else if (payload.eventType === "UPDATE") {
             setItems((prev) =>
-              prev.map((it) => (it.id === (payload.new as AvailabilityRow).id ? (norm(payload.new) as AvailabilityRow) : it))
+              prev.map((it) =>
+                it.id === (payload.new as any).id
+                  ? normalizeRow(payload.new)
+                  : it
+              )
             );
           } else if (payload.eventType === "DELETE") {
-            setItems((prev) => prev.filter((it) => it.id !== (payload.old as AvailabilityRow).id));
+            setItems((prev) =>
+              prev.filter((it) => it.id !== (payload.old as any).id)
+            );
           }
         }
       )
@@ -75,51 +95,51 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
   }, [trainerId, load]);
 
   // CRUD helpers
-  const upsert = useCallback(async (row: {
-    id?: string;
-    trainer_id: string;
-    category: string;
-    days: number[];
-    start_time: string; // "HH:MM:SS"
-    end_time: string;   // "HH:MM:SS"
-  }) => {
+  const upsert = useCallback(async (row: UpsertPayload) => {
     if (row.id) {
       const { data, error } = await supabase
         .from("trainer_availability")
         .update({
           trainer_id: row.trainer_id,
-          category: row.category,
+          service_category_id: row.service_category_id ?? null,
           days: row.days,
           start_time: row.start_time,
           end_time: row.end_time,
           updated_at: new Date().toISOString(),
         })
         .eq("id", row.id)
-        .select()
+        .select(
+          "id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at"
+        )
         .single();
 
       if (error) throw error;
-      return data as AvailabilityRow;
+      return normalizeRow(data);
     } else {
       const { data, error } = await supabase
         .from("trainer_availability")
         .insert({
           trainer_id: row.trainer_id,
-          category: row.category,
+          service_category_id: row.service_category_id ?? null,
           days: row.days,
           start_time: row.start_time,
           end_time: row.end_time,
         })
-        .select()
+        .select(
+          "id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at"
+        )
         .single();
 
       if (error) throw error;
-      return data as AvailabilityRow;
+      return normalizeRow(data);
     }
   }, []);
 
   const remove = useCallback(async (id: string) => {
-    const { error } = await supabase.from("trainer_availability").delete().eq("id", id);
+    const { error } = await supabase
+      .from("trainer_availability")
+      .delete()
+      .eq("id", id);
     if (error) throw error;
   }, []);
 
