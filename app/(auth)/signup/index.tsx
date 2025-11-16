@@ -155,7 +155,6 @@ export default function SignUpCustomer() {
         error: err,
         tag: "signup:handleSignUp"
       })
-      console.error("SignUp Error:", err);
 
       // fallback error umum
       setErrorText(

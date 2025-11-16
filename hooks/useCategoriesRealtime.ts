@@ -31,7 +31,10 @@ export function useCategoriesRealtime() {
         .order("name", { ascending: true });
 
       if (gErr) {
-        console.error("load groups error", gErr);
+        logErrorToServer({
+          error: gErr,
+          tag: "useCategoriesRealtime:load data"
+        })
         return;
       }
 
@@ -41,7 +44,10 @@ export function useCategoriesRealtime() {
         .order("name", { ascending: true });
 
       if (cErr) {
-        console.error("load categories error", cErr);
+        logErrorToServer({
+          error: cErr,
+          tag: "useCategoriesRealtime: load categories"
+        })
         return;
       }
 
@@ -53,7 +59,10 @@ export function useCategoriesRealtime() {
               const signed = await getSignedUrl(c.image_url, CATEGORY_BUCKET);
               return { ...c, image_url: signed };
             } catch (err) {
-              console.error("failed to sign category image", err);
+              logErrorToServer({
+                error: err,
+                tag: "useCategoriesRealtime: sign category"
+              })
               return c; // fallback pakai path asli (walau mungkin 403)
             }
           }

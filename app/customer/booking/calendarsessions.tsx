@@ -259,7 +259,6 @@ export default function CalendarSessionScreen() {
       // naikkan seq agar kalkulasi lama tidak boleh commit
       const mySeq = ++calcSeqRef.current;
       setSlotsLoading(true);
-      // console.log("[slots] start seq", mySeq, { selectedDate, trainerId, availabilityCount: availability.length, serviceCategoryId });
 
       try {
         // 1) Kumpulkan jam bentrok (DB + draft lokal kecuali yg sedang diedit)
@@ -268,7 +267,12 @@ export default function CalendarSessionScreen() {
           .select("id, sessions, status")
           .eq("trainer_id", trainerId)
           .in("status", ["ongoing", "upcoming"]);
-        if (error) console.log(error);
+        if (error) {
+          logErrorToServer({
+            error: error,
+            tag: "CalendarSessionScreen: load data bookings"
+          })
+        }
         const times: string[] = [];
         (data || []).forEach((b: any) => {
           if (bookingId && b.id === bookingId) return;
@@ -296,7 +300,6 @@ export default function CalendarSessionScreen() {
         });
         const windowsCat = windowsRaw.filter((row) => matchWindowByCategory(row));
         const windows = windowsCat.length > 0 ? windowsCat : windowsRaw; // ⬅️ fallback ke umum
-        // console.log("[slots] windows", { raw: windowsRaw.length, cat: windowsCat.length, used: windows.length });
         let all = windows.flatMap((w) =>
           buildSlots(w.start_time, w.end_time, slotMinutesFor(w))
         );
@@ -314,7 +317,6 @@ export default function CalendarSessionScreen() {
 
         // 4) Commit hanya jika belum ada kalkulasi lebih baru
         if (calcSeqRef.current === mySeq) {
-          // console.log("[slots] commit seq", mySeq, "slots", slotsLeadOk.length);
           setAvailableSlots(Array.from(new Set(slotsLeadOk)).sort(compareHM));
         }
       } catch (e) {
@@ -326,7 +328,6 @@ export default function CalendarSessionScreen() {
           setAvailableSlots([]);
         }
       } finally {
-        // console.log("[slots] finish seq", mySeq);
         setSlotsLoading(false);
       }
     };

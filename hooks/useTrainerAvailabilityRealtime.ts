@@ -43,7 +43,10 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
         .order("created_at", { ascending: true });
 
       if (error) {
-        console.error("load trainer_availability error:", error);
+        logErrorToServer({
+          error: error,
+          tag: "useTrainerAvailabilityRealtime: load database"
+        })
         return;
       }
 

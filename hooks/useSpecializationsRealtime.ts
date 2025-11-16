@@ -48,7 +48,10 @@ export function useSpecializationsRealtime(trainerId?: string) {
         .eq("trainer_id", tid);
 
       if (error) {
-        console.error("load trainer_specializations error", error);
+        logErrorToServer({
+          error: error,
+          tag: "useSpecializationsRealtime: load database"
+        })
         return;
       }
 

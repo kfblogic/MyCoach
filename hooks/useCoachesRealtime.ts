@@ -53,15 +53,15 @@ const distanceKm = (
   lat2: number,
   lon2: number
 ): number => {
-  const R = 6371.0088; 
+  const R = 6371.0088;
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) *
+    Math.sin(dLon / 2);
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
@@ -108,7 +108,13 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         .from("trainer")
         .select("id, is_active, rating, experience_years, created_at, locations")
         .eq("is_active", true);
-      if (tErr) { console.log("load trainers error", tErr); return; }
+      if (tErr) {
+        logErrorToServer({
+          error: tErr,
+          tag: "useCoachesRealtime:load trainer"
+        });
+        return;
+      }
 
       const trainerIds = (trainerRows ?? []).map((t) => t.id);
       if (!trainerIds.length) {
@@ -122,7 +128,13 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         .from("profiles")
         .select("id, full_name, avatar_url")
         .in("id", trainerIds);
-      if (pErr) { console.log("load profiles error", pErr); return; }
+      if (pErr) { 
+        logErrorToServer({
+          error: pErr,
+          tag: "useCoachesRealtime:load profiles"
+        });
+        return; 
+      }
 
       // === specializations ===
       const { data: specRows, error: sErr } = await supabase
@@ -138,14 +150,25 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
           )
         `)
         .in("trainer_id", trainerIds);
-      if (sErr) { console.log("load trainer_specializations error", sErr); return; }
+      if (sErr) { 
+        logErrorToServer({
+          error: sErr,
+          tag: "useCoachesRealtime:load trainer_specialization"
+        });
+        return; 
+      }
 
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
         .from("trainer_availability")
         .select("id, trainer_id, service_category_id, days, start_time,  end_time")
         .in("trainer_id", trainerIds);
-      if (aErr) { console.log("load trainer_availability error", aErr); }
+      if (aErr) { 
+        logErrorToServer({
+          error: aErr,
+          tag: "useCoachesRealtime:load trainer_availability"
+        });
+      }
 
       const availMap: Record<string, AvailabilityRow[]> = {};
       (availRows ?? []).forEach((r: any) => {
@@ -190,8 +213,8 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
 
         const locations: CoachLocation[] = Array.isArray(t.locations)
           ? t.locations
-              .filter((l: any) => typeof l.latitude === "number" && typeof l.longitude === "number")
-              .map((l: any) => ({ latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default }))
+            .filter((l: any) => typeof l.latitude === "number" && typeof l.longitude === "number")
+            .map((l: any) => ({ latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default }))
           : [];
 
         return {
@@ -255,7 +278,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
     // === AVAILABLE NOW filter (NEW) ===
     const now = new Date();
     const today = jsDayToIntMon1Sun7(now.getDay()); // 1..7
-    const nowStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`; 
+    const nowStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
     result = result.filter((coach) => {
       const avs = availabilityByTrainer[coach.id] ?? [];
       if (!avs.length) return false; // tidak punya availability -> anggap tidak tersedia

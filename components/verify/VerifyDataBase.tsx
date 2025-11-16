@@ -273,13 +273,6 @@ export default function VerifyDataBase({
         address: form.address.trim(),
       };
 
-      // (opsional, sangat membantu cek di dev)
-      console.log("VERIFY SUBMIT PAYLOAD", {
-        draft: payloadDraft,
-        ktpPath: ktpRes.objectPath,
-        facePath: faceRes.objectPath,
-      });
-
       // 4. Kirim ke parent
       await onSubmit({
         draft: payloadDraft,
@@ -292,7 +285,10 @@ export default function VerifyDataBase({
       Alert.alert("Berhasil", "Data verifikasi terkirim. Status: PENDING.");
       router.replace(afterSubmitReplaceTo);
     } catch (e: any) {
-      console.log("VERIFY SUBMIT ERROR", e);
+      logErrorToServer({
+        error: e,
+        tag: "VerifyDatabase:submitVerification(verifySubmit)"
+      })
       Alert.alert("Gagal", e?.message ?? "Gagal mengirim verifikasi.");
     } finally {
       setSubmitting(false);

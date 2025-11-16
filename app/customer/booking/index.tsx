@@ -504,9 +504,8 @@ const BookingTrainer: React.FC = () => {
             if (midErr || !mid?.redirect_url) {
                 logErrorToServer({
                     error: midErr,
-                    tag: "BookingTrainer"
+                    tag: "BookingTrainer:handleConfirmPayment(midtransError)"
                 })
-                console.error("midtrans error", midErr, mid);
                 Alert.alert(
                     "Error",
                     "Gagal memulai pembayaran. Silakan coba metode lain."
@@ -520,7 +519,10 @@ const BookingTrainer: React.FC = () => {
             setProcessing(false);
             // jangan clear sessions dulu, clear setelah finish
         } catch (e) {
-            console.error(e);
+            logErrorToServer({
+                error: e,
+                tag: "BookingTrainer:handleConfirmPayment"
+            })
             Alert.alert("Error", "Terjadi kesalahan saat membuat pembayaran.");
             setProcessing(false);
         }

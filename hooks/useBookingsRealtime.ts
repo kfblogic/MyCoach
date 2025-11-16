@@ -98,7 +98,10 @@ export function useBookingsRealtime() {
         .order("created_at", { ascending: false });
 
       if (bErr) {
-        console.error("load bookings error", bErr);
+        logErrorToServer({
+          error: bErr,
+          tag: "useBookingsRealtime:loadBookings(error load bookings)"
+        })
         setBookings([]);
         return;
       }
@@ -114,7 +117,11 @@ export function useBookingsRealtime() {
         .from("profiles")
         .select("id, full_name")
         .in("id", trainerIds);
-      if (pErr) console.error("load profiles error", pErr);
+      if (pErr)         
+        logErrorToServer({
+        error: pErr,
+        tag: "useBookingsRealtime:loadProfiles(error load profiles)"
+      })
 
       const catIds = Array.from(
         new Set(
@@ -131,7 +138,10 @@ export function useBookingsRealtime() {
           .select("id, name")
           .in("id", catIds);
         if (cErr) {
-          console.error("load service_categories error", cErr);
+          logErrorToServer({
+            error: cErr,
+            tag: "useBookingsRealtime:loadServiceCategories(error load categories)"
+          })
         } else {
           (cats ?? []).forEach((c: any) => catNameMap.set(c.id, c.name || "Category"));
         }

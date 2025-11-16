@@ -28,7 +28,7 @@ export async function getCurrentUser(): Promise<User | null> {
   return data.user ?? null;
 }
 export async function updateProfile(userId: string, row: Partial<ProfileRow>) {
-  const { role, id, ...safe } = row; 
+  const { role, id, ...safe } = row;
   const { error } = await supabase
     .from("profiles")
     .update(safe)
@@ -103,18 +103,24 @@ export async function handleLogout() {
           .eq("user_id", user.id);
 
         if (error) {
-          console.log("[handleLogout] user_status error:", error.message);
+          logErrorToServer({
+            error: error,
+            tag: "profile:handleLogout(userStatus)"
+          });
         } else {
           console.log("[handleLogout] user_status updated to offline");
         }
       } catch (e) {
-        console.log("[handleLogout] user_status fatal:", e);
+        logErrorToServer({
+          error: e,
+          tag: "profile:handleLogout(userStatus fatal)"
+        });
       }
       await clearCachedProfile(user.id);
     }
     const s = (useVerifyStore.getState() as any);
     await clearVerifyLocalCache({ ktpUri: s?.byUser?.__last?.ktpUri, faceUri: s?.byUser?.__last?.faceUri });
-    await supabase.auth.signOut({ scope: "local" as const }); 
+    await supabase.auth.signOut({ scope: "local" as const });
     router.replace("/login");
   } catch (e: any) {
     Alert.alert("Logout gagal", e?.message ?? "Coba lagi.");
@@ -165,12 +171,10 @@ export async function uploadAvatar(
     if (!data || !data.signedUrl) {
       throw new Error("Gagal membuat signed URL.");
     }
-    console.log(data);
     return data.signedUrl; // ✅ aman dari 'possibly null'
   }
 
   // public URL
   const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-  console.log(data);
   return data.publicUrl;
 }

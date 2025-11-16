@@ -41,7 +41,9 @@ export async function clearVerifyLocalCache(opts?: {
       }
     }
   } catch (e) {
-    // Tidak apa-apa kalau ada yang gagal sebagian—yang penting tidak crash
-    console.log("clearVerifyLocalCache error:", e);
+    logErrorToServer({
+      error: e,
+      tag: "clearVerifyLocalCache:error fatal"
+    })
   }
 }

@@ -23,10 +23,16 @@ export function useUserPresence() {
             .eq("user_id", userId);
 
           if (error) {
-            console.log("[presence] heartbeat error:", error.message);
+            logErrorToServer({
+              error: error,
+              tag: "useUserPresence:startHeartbeat(heartbeatError)"
+            });
           }
         } catch (e) {
-          console.log("[presence] heartbeat fatal:", e);
+          logErrorToServer({
+            error: e,
+            tag: "useUserPresence:startHeartbeat(heartbeatFatal)"
+          });
         }
       })();
     }, 60_000); // tiap 60 detik
@@ -60,12 +66,18 @@ export function useUserPresence() {
           );
 
         if (error) {
-          console.log("[presence] upsert error:", error.message);
+          logErrorToServer({
+            error: error,
+            tag: "useUserPresence:markOnlineOnce(upsertError)"
+          });
         }
 
         startHeartbeat(user.id);
       } catch (e) {
-        console.log("[presence] upsert fatal:", e);
+        logErrorToServer({
+          error: e,
+          tag: "useUserPresence:markOnlineOnce(upsertFatal)"
+        });
       }
     })();
   };
@@ -96,15 +108,18 @@ export function useUserPresence() {
                 );
 
               if (error) {
-                console.log(
-                  "[presence] SIGNED_IN upsert error:",
-                  error.message
-                );
+                logErrorToServer({
+                  error: error,
+                  tag: "useUserPresence:SIGNED_IN(upsertError)"
+                });
               }
 
               startHeartbeat(uid);
             } catch (e) {
-              console.log("[presence] SIGNED_IN fatal:", e);
+              logErrorToServer({
+                error: e,
+                tag: "useUserPresence:SIGNED_IN(upsetFatal)"
+              });
             }
           })();
         }
@@ -115,7 +130,10 @@ export function useUserPresence() {
           userIdRef.current = null;
         }
       } catch (e) {
-        console.log("[presence] auth state fatal (outer):", e);
+        logErrorToServer({
+          error: e,
+          tag: "useUserPresence:auth state(fatal)"
+        });
       }
     });
 

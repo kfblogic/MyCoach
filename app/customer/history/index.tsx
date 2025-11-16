@@ -234,7 +234,10 @@ const CustomerHistory: React.FC = () => {
         .eq("id", selected.id);
 
       if (error) {
-        console.error("confirmReschedule error", error);
+        logErrorToServer({
+          error: error,
+          tag: "CustomerHistory:confirmReschedule(error database)"
+        })
         Alert.alert("Error", "Gagal menyimpan reschedule.");
         return;
       }
@@ -247,7 +250,10 @@ const CustomerHistory: React.FC = () => {
       setMiniInfoVisible(false);
       Alert.alert("Berhasil", "Jadwal berhasil diubah.");
     } catch (e) {
-      console.error(e);
+      logErrorToServer({
+        error: e,
+        tag: "CustomerHistory:confirmReschedule(error update database)"
+      })
       Alert.alert("Error", "Terjadi kesalahan saat reschedule.");
     }
   };
@@ -270,14 +276,20 @@ const CustomerHistory: React.FC = () => {
         .eq("id", b.id);
 
       if (error) {
-        console.error("cancelUpcoming error", error);
+        logErrorToServer({
+          error: error,
+          tag: "CustomerHistory:confirmReschedul(error cancel booking)"
+        })
         Alert.alert("Error", "Gagal membatalkan booking.");
         return;
       }
       setModalVisible(false);
       Alert.alert("Dibatalkan", "Booking berhasil dibatalkan.");
     } catch (e) {
-      console.error(e);
+      logErrorToServer({
+        error: e,
+        tag: "CustomerHistory:confirmReschedul(error cancel booking)"
+      })
       Alert.alert("Error", "Terjadi kesalahan saat membatalkan booking.");
     }
   };

@@ -228,9 +228,8 @@ const TrainerAvailabilityScreen: React.FC = () => {
   const renderWheelItem = (value: number, selected: boolean) => (
     <View style={{ height: itemHeight, justifyContent: "center" }}>
       <Text
-        className={`text-center text-xl ${
-          selected ? "text-[#E7CA66] font-bold" : "text-white/60"
-        }`}
+        className={`text-center text-xl ${selected ? "text-[#E7CA66] font-bold" : "text-white/60"
+          }`}
       >
         {String(value).padStart(2, "0")}
       </Text>
@@ -304,7 +303,10 @@ const TrainerAvailabilityScreen: React.FC = () => {
         `Jadwal ${editingId ? "diperbarui" : "disimpan"}!`
       );
     } catch (e) {
-      console.error(e);
+      logErrorToServer({
+        error: e,
+        tag: "TrainerAvailabilityScreen:handleSave"
+      })
       Alert.alert("Error", "Gagal menyimpan jadwal.");
     }
   };
@@ -336,7 +338,10 @@ const TrainerAvailabilityScreen: React.FC = () => {
           try {
             await remove(id);
           } catch (e) {
-            console.error(e);
+            logErrorToServer({
+              error: e,
+              tag: "TrainerAvailabilityScreen:handleDelete(gagal menghapus jadwal)"
+            })
             Alert.alert("Error", "Gagal menghapus jadwal.");
           }
         },
@@ -370,7 +375,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
       <HeaderActions
         backTo="/trainer"
         showChatDot={true}
-        onPressChat={() => {}}
+        onPressChat={() => { }}
       />
       <Text className="text-center text-[#E7CA66] font-bold text-3xl mb-6 pt-[28px] tracking-wide">
         Trainer Availability
@@ -438,16 +443,14 @@ const TrainerAvailabilityScreen: React.FC = () => {
                 <TouchableOpacity
                   key={day}
                   onPress={() => toggleDay(day)}
-                  className={`px-4 py-2 rounded-full border ${
-                    active
+                  className={`px-4 py-2 rounded-full border ${active
                       ? "bg-[#E7CA66] border-[#E7CA66]"
                       : "bg-[#0D0D0D] border-[#E7CA66]/20"
-                  }`}
+                    }`}
                 >
                   <Text
-                    className={`font-semibold ${
-                      active ? "text-black" : "text-[#E7CA66]"
-                    }`}
+                    className={`font-semibold ${active ? "text-black" : "text-[#E7CA66]"
+                      }`}
                   >
                     {day}
                   </Text>

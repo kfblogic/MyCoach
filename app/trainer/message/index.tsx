@@ -118,7 +118,10 @@ const TrainerChat: React.FC<Props> = ({ backTo }) => {
 
       if (!mounted) return;
       if (error) {
-        console.error("load user_status (trainer header) error", error);
+        logErrorToServer({
+          error: error,
+          tag: "TrainerChat:computeFromRow(load user_status)"
+        })
         setIsOnline(false);
         setStatusText("Offline");
         return;

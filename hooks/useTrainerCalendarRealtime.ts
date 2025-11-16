@@ -64,7 +64,7 @@ export function useTrainerCalendar() {
           .eq("id", b.id)
           .eq("trainer_id", trainerIdRef.current)
       )
-    ).catch((e) => console.error("ensureOngoingIfToday error", e));
+    ).catch((e) => logErrorToServer({error: e,tag: "useTrainerCalendar: ensureOngoingIfToday"}));
   }, []);
 
   const load = useCallback(async () => {
@@ -88,7 +88,10 @@ export function useTrainerCalendar() {
         .order("created_at", { ascending: false });
 
       if (bErr) {
-        console.error("load trainer bookings error", bErr);
+        logErrorToServer({
+          error: bErr,
+          tag: "useTrainerCalendar: load trainer bookings"
+        })
         setRows([]);
         return;
       }
@@ -120,7 +123,6 @@ export function useTrainerCalendar() {
       const nameByCustomer = new Map<string, string>(
         (profiles ?? []).map((p: any) => [p.id, p.full_name || "Customer"])
       );
-      console.log(profiles);
       const catNameMap = new Map<string, string>(
         (cats ?? []).map((c: any) => [c.id, c.name || "Category"])
       );

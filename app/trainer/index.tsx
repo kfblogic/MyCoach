@@ -256,7 +256,10 @@ export default function HomeScreen() {
         if (!isMounted) return;
 
         if (error && error.code !== "PGRST116") {
-          console.log("verification fetch error:", error);
+          logErrorToServer({
+            error: error,
+            tag: "HomeScreen(Trainer): loadInitial"
+          })
           setVerificationStatus("unverified");
         } else if (!data) {
           setVerificationStatus("unverified");
@@ -265,7 +268,10 @@ export default function HomeScreen() {
         }
       } catch (e) {
         if (!isMounted) return;
-        console.log("verification fetch fatal:", e);
+        logErrorToServer({
+          error: e,
+          tag: "HomeScreen(Trainer): verification fetch"
+        })
         setVerificationStatus("unverified");
       } finally {
         if (isMounted) setVerifLoading(false);

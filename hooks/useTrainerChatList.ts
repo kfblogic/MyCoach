@@ -44,7 +44,10 @@ export function useTrainerChatList() {
           .in("status", ["ongoing", "upcoming"]);
 
         if (bErr) {
-          console.error("load bookings for chat error", bErr);
+          logErrorToServer({
+            error: bErr,
+            tag: "useTrainerChatList:loadBookingsChat(error load bookings for chat)"
+          })
           setChats([]);
           return;
         }
@@ -69,7 +72,10 @@ export function useTrainerChatList() {
           .in("id", customerIds);
 
         if (pErr) {
-          console.error("load profiles for chat error", pErr);
+          logErrorToServer({
+            error: pErr,
+            tag: "useTrainerChatList:loadProfilesChat(error load profiles for chat)"
+          })
         }
 
         const profileMap = new Map<string, any>();
@@ -84,7 +90,10 @@ export function useTrainerChatList() {
 
 
         if (cErr) {
-          console.error("load conversations error", cErr);
+          logErrorToServer({
+            error: cErr,
+            tag: "useTrainerChatList:loadConversations(error load conversations)"
+          })
         }
 
         const convMap = new Map<string, any>();
@@ -97,7 +106,10 @@ export function useTrainerChatList() {
           .in("user_id", customerIds);
 
         if (sErr) {
-          console.error("load user_status error", sErr);
+          logErrorToServer({
+            error: sErr,
+            tag: "useTrainerChatList:loadUserStatus(error load user_status)"
+          })
         }
 
         const now = Date.now();

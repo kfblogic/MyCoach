@@ -52,7 +52,10 @@ export function useTrainerLocations() {
           .maybeSingle();
 
         if (error) {
-          console.error("load trainer.locations error", error);
+          logErrorToServer({
+            error: error,
+            tag: "useTrainerLocations:loadTrainerLocations(error trainer locations)"
+          })
           return;
         }
 
@@ -62,7 +65,10 @@ export function useTrainerLocations() {
 
         setAddresses(mapToUi(raw));
       } catch (err) {
-        console.error("load trainer.locations exception", err);
+        logErrorToServer({
+          error: err,
+          tag: "useTrainerLocations:loadTrainerLocations(error trainer locations exception)"
+        })
       } finally {
         setLoading(false);
       }
@@ -81,14 +87,20 @@ export function useTrainerLocations() {
           .eq("id", trainerId);
 
         if (error) {
-          console.error("update trainer.locations error", error);
+          logErrorToServer({
+            error: error,
+            tag: "useTrainerLocations:updaterainerLocations(error update trainer locations)"
+          })
           return false;
         }
 
         setAddresses(mapToUi(next));
         return true;
       } catch (err) {
-        console.error("update trainer.locations exception", err);
+        logErrorToServer({
+          error: err,
+          tag: "useTrainerLocations:updateTrainerLocations(error update trainer locations exception)"
+        })
         return false;
       } finally {
         setUpdating(false);
@@ -109,7 +121,10 @@ export function useTrainerLocations() {
         } = await supabase.auth.getUser();
 
         if (error || !user) {
-          console.error("auth getUser error", error);
+          logErrorToServer({
+            error: error,
+            tag: "useTrainerLocations:authgetUsers(error auth getUser)"
+          })
           setLoading(false);
           return;
         }
@@ -140,7 +155,10 @@ export function useTrainerLocations() {
           )
           .subscribe();
       } catch (err) {
-        console.error("init useTrainerLocations error", err);
+        logErrorToServer({
+          error: err,
+          tag: "useTrainerLocations:initrainerLocations(error init useTrainerLocations )"
+        })
         setLoading(false);
       }
     })();

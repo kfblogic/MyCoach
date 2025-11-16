@@ -59,7 +59,10 @@ export function useCustomerLocations() {
           .maybeSingle();
 
         if (error) {
-          console.error("load customer.locations error", error);
+          logErrorToServer({
+            error: error,
+            tag: "useCustomerLocations: load customer location"
+          })
           return;
         }
 
@@ -69,7 +72,10 @@ export function useCustomerLocations() {
 
         setAddresses(mapToUiSorted(raw));
       } catch (err) {
-        console.error("load customer.locations exception", err);
+        logErrorToServer({
+          error: err,
+          tag: "useCustomerLocations: load customer location exception"
+        })
       } finally {
         setLoading(false);
       }
@@ -88,14 +94,20 @@ export function useCustomerLocations() {
           .eq("id", customerId);
 
         if (error) {
-          console.error("update customer.locations error", error);
+          logErrorToServer({
+            error: error,
+            tag: "useCustomerLocations: load customer location persist"
+          })
           return false;
         }
 
         setAddresses(mapToUiSorted(next));
         return true;
       } catch (err) {
-        console.error("update customer.locations exception", err);
+        logErrorToServer({
+          error: err,
+          tag: "useCustomerLocations: update customer location exception"
+        })
         return false;
       } finally {
         setUpdating(false);
@@ -116,7 +128,10 @@ export function useCustomerLocations() {
         } = await supabase.auth.getUser();
 
         if (error || !user) {
-          console.error("auth getUser error", error);
+          logErrorToServer({
+            error: error,
+            tag: "useCustomerLocations: auth user"
+          })
           setLoading(false);
           return;
         }
@@ -147,7 +162,10 @@ export function useCustomerLocations() {
           )
           .subscribe();
       } catch (err) {
-        console.error("init useCustomerLocations error", err);
+        logErrorToServer({
+          error: err,
+          tag: "useCustomerLocations: init"
+        })
         setLoading(false);
       }
     })();

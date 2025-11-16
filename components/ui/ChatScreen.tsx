@@ -505,7 +505,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           if (!mounted) return;
 
           if (convErr) {
-            console.error("load conversation error", convErr);
+            logErrorToServer({
+              error: convErr,
+              tag: "ChatScreen: initial load"
+            })
             setMessages([]);
             return;
           }
@@ -548,7 +551,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           if (!mounted) return;
 
           if (convErr) {
-            console.error("load conversation by id error", convErr);
+            logErrorToServer({
+              error: convErr,
+              tag: "ChatScreen: initial load by id"
+            })
             setMessages([]);
             return;
           }
@@ -673,7 +679,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
         );
       }
     } catch (e) {
-      console.error("markAsRead error", e);
+      logErrorToServer({
+        error: e,
+        tag: "ChatScreen:markAsRead"
+      })
     }
   }, [conversationId, userId, trainerId, customerId, convMeta]);
 
@@ -750,7 +759,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           .single();
 
         if (convErr || !conv) {
-          console.error("upsert conversation error", convErr);
+          logErrorToServer({
+            error: convErr,
+            tag: "ChatScreen:handleSend(upsert)"
+          })
           Alert.alert("Error", "Failed to start conversation.");
           return;
         }
@@ -771,7 +783,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           .maybeSingle();
 
         if (convErr) {
-          console.error("load conv before update error", convErr);
+          logErrorToServer({
+            error: convErr,
+            tag: "ChatScreen:handleSend(load before update)"
+          })
           Alert.alert("Error", "Failed to send message.");
           return;
         }
@@ -806,7 +821,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           .eq("id", convId);
 
         if (updErr) {
-          console.error("update conv messages error", updErr);
+          logErrorToServer({
+            error: convErr,
+            tag: "ChatScreen:handleSend(update conv)"
+          })
           Alert.alert("Error", "Failed to send message.");
           return;
         }

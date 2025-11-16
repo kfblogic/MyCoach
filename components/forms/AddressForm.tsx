@@ -341,8 +341,10 @@ const AddressForm: React.FC<Props> = ({
           setVillages(vils);
         }
       } catch (e) {
-        console.error("load provinces error", e);
-        Alert.alert("Error", "Gagal memuat data wilayah.");
+        logErrorToServer({
+          error: e,
+          tag: "AddressForm:init(load data wilayah)"
+        })
       } finally {
         setLoadingWilayah(false);
       }
@@ -378,7 +380,10 @@ const AddressForm: React.FC<Props> = ({
         setDeviceRegion(r);
         mapRef.current?.animateToRegion(r, 500);
       } catch (e) {
-        console.log("location error", e);
+        logErrorToServer({
+          error: e,
+          tag: "AddressForm: location error"
+        })
       }
     })();
   }, [hasInitialCoords]);
@@ -415,7 +420,11 @@ const AddressForm: React.FC<Props> = ({
       const regs = await getRegencies(item.code);
       setRegencies(regs);
     } catch (e) {
-      console.error(e);
+
+      logErrorToServer({
+        error: e,
+        tag: "AddressForm:selectProvice(error select provincee)"
+      })
     }
   };
 
@@ -433,7 +442,11 @@ const AddressForm: React.FC<Props> = ({
       const dists = await getDistricts(item.code);
       setDistricts(dists);
     } catch (e) {
-      console.error(e);
+
+      logErrorToServer({
+        error: e,
+        tag: "AddressForm:selectRegency(error select regency)"
+      })
     }
   };
 
@@ -448,7 +461,10 @@ const AddressForm: React.FC<Props> = ({
       const vils = await getVillages(item.code);
       setVillages(vils);
     } catch (e) {
-      console.error(e);
+      logErrorToServer({
+        error: e,
+        tag: "AddressForm:selectDistrict(error select district)"
+      })
     }
   };
 
@@ -534,7 +550,10 @@ const AddressForm: React.FC<Props> = ({
         mapRef.current?.animateToRegion(r, 500);
       }
     } catch (e) {
-      console.log("geocode error", e);
+      logErrorToServer({
+        error: e,
+        tag: "AddressForm: geocode error"
+      })
     }
   };
 
@@ -859,7 +878,10 @@ const AddressForm: React.FC<Props> = ({
         }
 
       } catch (e) {
-        console.log("reverse geocode error", e);
+        logErrorToServer({
+          error: e,
+          tag: "AddressForm: reverse geocode error"
+        })
       }
     },
     [
@@ -935,7 +957,10 @@ const AddressForm: React.FC<Props> = ({
         error: userErr,
       } = await supabase.auth.getUser();
       if (userErr || !user) {
-        console.error(userErr);
+        logErrorToServer({
+          error: userErr,
+          tag: "AddressForm:handleSave(gagal memuat akun)"
+        });
         Alert.alert("Error", "Gagal memuat akun.");
         return;
       }
@@ -1007,7 +1032,10 @@ const AddressForm: React.FC<Props> = ({
         .eq("id", user.id);
 
       if (upErr) {
-        console.error(upErr);
+        logErrorToServer({
+          error: upErr,
+          tag: "AddressForm:handleSave(gagal menyimpan alamat))"
+        });
         Alert.alert("Error", "Gagal menyimpan alamat.");
         return;
       }
@@ -1018,7 +1046,10 @@ const AddressForm: React.FC<Props> = ({
         `Alamat berhasil ${mode === "edit" ? "diperbarui" : "ditambahkan"}.`
       );
     } catch (e) {
-      console.error(e);
+      logErrorToServer({
+        error: e,
+        tag: "AddressForm:handleSave(error simpan)"
+      });
       Alert.alert("Error", "Terjadi kesalahan saat menyimpan.");
     } finally {
       setSaving(false);

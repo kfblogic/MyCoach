@@ -150,7 +150,10 @@ export default function BookingResult() {
         setLastUpdated(Date.now());
       }
     } catch (e) {
-      console.error("booking result load error", e);
+      logErrorToServer({
+          error: e,
+          tag: "BookingResult(bookingcustomer):handleConfirmPayment(midtransError)"
+      })
       if (isMounted.current) {
         // kalau UNAUTH / FORBIDDEN, kita nolkan booking supaya UI menampilkan error
         setBooking(null);

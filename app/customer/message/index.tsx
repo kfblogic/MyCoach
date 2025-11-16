@@ -117,7 +117,10 @@ const CustomerChat: React.FC<Props> = () => {
 
       if (!mounted) return;
       if (error) {
-        console.error("load user_status (customer header) error", error);
+        logErrorToServer({
+          error: error,
+          tag: "CustomerChat:computeFromRow(load user_status)"
+        })
         setIsOnline(false);
         setStatusText("Offline");
         return;

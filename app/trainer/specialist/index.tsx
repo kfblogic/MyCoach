@@ -142,7 +142,10 @@ const SpecializationScreen: React.FC = () => {
         } = await supabase.auth.getUser();
 
         if (error || !user) {
-          console.error(error);
+          logErrorToServer({
+            error: error,
+            tag: "SpecializationScreen:load data"
+          })
           Alert.alert("Error", "Tidak dapat memuat data trainer.");
           return;
         }
@@ -159,7 +162,10 @@ const SpecializationScreen: React.FC = () => {
           .maybeSingle();
 
         if (tErr) {
-          console.error("trainer certificates error", tErr);
+          logErrorToServer({
+            error: tErr,
+            tag: "SpecializationScreen:select certificate"
+          })
         }
 
         const trainerCerts = Array.isArray(trainerRow?.certificates)
@@ -168,7 +174,10 @@ const SpecializationScreen: React.FC = () => {
 
         if (active) setCertificates(trainerCerts);
       } catch (err) {
-        console.error(err);
+        logErrorToServer({
+          error: err,
+          tag: "spesialist:load data 2"
+        })
         if (active) {
           Alert.alert("Error", "Gagal memuat sertifikat trainer.");
         }
@@ -245,7 +254,7 @@ const SpecializationScreen: React.FC = () => {
     const group = groups.find((g) => g.id === s.groupId);
     const cat = group?.categories.find((c) => c.id === s.categoryId);
 
-    const catSigned = cat ? cat.image_url: undefined;
+    const catSigned = cat ? cat.image_url : undefined;
     const fallbackCatSigned =
       group && group.categories[0]
         ? group.categories[0].image_url
@@ -318,7 +327,11 @@ const SpecializationScreen: React.FC = () => {
       setPreviewUrl(signedUrl);
       setPreviewType(type);
     } catch (err) {
-      console.error(err);
+      logErrorToServer({
+        error: err,
+        tag: "spesialist:previewCertificate(error load certificate)"
+      })
+
       setPreviewVisible(false);
       Alert.alert("Error", "Gagal memuat sertifikat.");
     } finally {
@@ -383,7 +396,10 @@ const SpecializationScreen: React.FC = () => {
       });
 
       if (error) {
-        console.error(error);
+        logErrorToServer({
+          error: error,
+          tag: "spesialist:saveService(error save jasa)"
+        })
         Alert.alert("Gagal", "Gagal menyimpan jasa. Coba lagi.");
         return;
       }
@@ -392,7 +408,10 @@ const SpecializationScreen: React.FC = () => {
       setModalVisible(false);
       reloadSpecs(); // hook realtime juga akan sync
     } catch (err) {
-      console.error(err);
+      logErrorToServer({
+        error: err,
+        tag: "spesialist:saveService(error save)"
+      })
       Alert.alert("Error", "Terjadi kesalahan saat menyimpan.");
     } finally {
       setSaving(false);
@@ -411,7 +430,10 @@ const SpecializationScreen: React.FC = () => {
         .eq("id", id);
 
       if (error) {
-        console.error(error);
+        logErrorToServer({
+          error: error,
+          tag: "spesialist:deleteService(error delete)"
+        })
         Alert.alert("Gagal", "Tidak dapat mengajukan hapus jasa.");
         return;
       }
@@ -424,7 +446,10 @@ const SpecializationScreen: React.FC = () => {
         "Jasa pelatihan akan dihapus setelah diverifikasi admin."
       );
     } catch (err) {
-      console.error(err);
+      logErrorToServer({
+        error: err,
+        tag: "spesialist:deleteService(error request delete)"
+      })
       Alert.alert("Error", "Terjadi kesalahan saat mengajukan hapus.");
     }
   };

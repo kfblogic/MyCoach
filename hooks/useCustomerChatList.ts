@@ -11,7 +11,7 @@ export type CustomerChatPreview = {
   lastTime: string;
   isNew: boolean;
   online: boolean;
-  unread: number; 
+  unread: number;
 };
 
 type LoadOptions = {
@@ -44,7 +44,10 @@ export function useCustomerChatList() {
           .in("status", ["ongoing", "upcoming"]);
 
         if (bErr) {
-          console.error("load customer bookings for chat error", bErr);
+          logErrorToServer({
+            error: bErr,
+            tag: "useCustomerChatList: load customer bookings"
+          })
           setChats([]);
           return;
         }
@@ -69,7 +72,10 @@ export function useCustomerChatList() {
           .in("id", trainerIds);
 
         if (pErr) {
-          console.error("load trainer profiles for chat error", pErr);
+          logErrorToServer({
+            error: pErr,
+            tag: "useCustomerChatList: load trainer profiles"
+          });
         }
 
         const profileMap = new Map<string, any>();
@@ -84,7 +90,10 @@ export function useCustomerChatList() {
 
 
         if (cErr) {
-          console.error("load customer conversations error", cErr);
+          logErrorToServer({
+            error: cErr,
+            tag: "useCustomerChatList: load customer converstaion"
+          })
         }
 
         const convMap = new Map<string, any>();
@@ -97,7 +106,10 @@ export function useCustomerChatList() {
           .in("user_id", trainerIds);
 
         if (sErr) {
-          console.error("load trainer user_status error", sErr);
+          logErrorToServer({
+            error: sErr,
+            tag: "useCustomerChatList: load trainer user_status"
+          })
         }
 
         const now = Date.now();
@@ -205,7 +217,7 @@ export function useCustomerChatList() {
       )
       .subscribe();
 
-  const interval = setInterval(() => {
+    const interval = setInterval(() => {
       load({ showSpinner: false });
     }, 25_000);
 

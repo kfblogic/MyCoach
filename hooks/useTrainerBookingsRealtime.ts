@@ -8,7 +8,7 @@ export type TrainerHistoryBooking = {
   id: string;
   status_raw: string;
   status_group: HistoryGroup;
-  
+
   customer_id: string;
   customer_name: string;
   customer_avatar_url: string | null;
@@ -86,7 +86,10 @@ export function useTrainerBookingsRealtime() {
         .order("created_at", { ascending: false });
 
       if (bErr) {
-        console.error("load trainer bookings error", bErr);
+        logErrorToServer({
+          error: bErr,
+          tag: "useTrainerBookingsRealtime: load trainer"
+        })
         setBookings([]);
         return;
       }
@@ -107,7 +110,10 @@ export function useTrainerBookingsRealtime() {
         .in("id", customerIds);
 
       if (pErr) {
-        console.error("load profiles error", pErr);
+        logErrorToServer({
+          error: pErr,
+          tag: "useTrainerBookingsRealtime: load profiles"
+        })
       }
 
       const nameByCustomer = new Map<string, string>();
@@ -135,7 +141,10 @@ export function useTrainerBookingsRealtime() {
           .in("id", catIds);
 
         if (cErr) {
-          console.error("load service_categories error", cErr);
+          logErrorToServer({
+            error: cErr,
+            tag: "useTrainerBookingsRealtime: load service_categories"
+          })
         } else {
           (cats ?? []).forEach((c: any) =>
             catNameMap.set(c.id, c.name || "Training")
@@ -151,7 +160,10 @@ export function useTrainerBookingsRealtime() {
         .in("booking_id", bookingIds);
 
       if (payErr) {
-        console.error("load payments error", payErr);
+        logErrorToServer({
+          error: payErr,
+          tag: "useTrainerBookingsRealtime: load payment"
+        })
       }
 
       const amountByBooking = new Map<string, number>();
