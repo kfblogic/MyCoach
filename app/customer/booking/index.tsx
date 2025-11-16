@@ -146,7 +146,10 @@ const BookingTrainer: React.FC = () => {
                     .maybeSingle();
 
                 if (tErr || !trainer) {
-                    console.error("load trainer in booking error", tErr);
+                    logErrorToServer({
+                        error: tErr,
+                        tag: "BookingTrainer:loadtrainer"
+                    })
                     setCoach(null);
                     return;
                 }
@@ -199,7 +202,10 @@ const BookingTrainer: React.FC = () => {
                     base_price,
                 });
             } catch (e) {
-                console.error("booking load coach exception", e);
+                logErrorToServer({
+                    error: e,
+                    tag: "BookingTrainer:loadbooking"
+                })
             } finally {
                 setLoading(false);
             }
@@ -444,7 +450,10 @@ const BookingTrainer: React.FC = () => {
             } = await supabase.auth.getUser();
 
             if (userErr || !user) {
-                console.error(userErr);
+                logErrorToServer({
+                    error: userErr,
+                    tag:"BookingTrainer:handleConfirmPayment(select user)"
+                })
                 Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
                 setProcessing(false);
                 return;
@@ -463,7 +472,10 @@ const BookingTrainer: React.FC = () => {
                 .single();
 
             if (bErr || !booking) {
-                console.error("insert booking error", bErr);
+                logErrorToServer({
+                    error: bErr,
+                    tag:"BookingTrainer:handleConfirmPayment(insert)"
+                })
                 Alert.alert("Error", "Gagal membuat booking.");
                 setProcessing(false);
                 return;
@@ -490,6 +502,10 @@ const BookingTrainer: React.FC = () => {
             );
 
             if (midErr || !mid?.redirect_url) {
+                logErrorToServer({
+                    error: midErr,
+                    tag: "BookingTrainer"
+                })
                 console.error("midtrans error", midErr, mid);
                 Alert.alert(
                     "Error",

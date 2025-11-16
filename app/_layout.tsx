@@ -1,6 +1,8 @@
 // app/_layout.tsx
 import "../global.css";
 
+import "./globalLogger";
+
 import React, { useEffect } from "react";
 import { Stack } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";

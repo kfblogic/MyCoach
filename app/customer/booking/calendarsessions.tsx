@@ -318,7 +318,10 @@ export default function CalendarSessionScreen() {
           setAvailableSlots(Array.from(new Set(slotsLeadOk)).sort(compareHM));
         }
       } catch (e) {
-        console.error("recompute slots error", e);
+        logErrorToServer({
+          error: e,
+          tag: "calendarsession:getSlot"
+        })
         if (calcSeqRef.current === mySeq) {
           setAvailableSlots([]);
         }

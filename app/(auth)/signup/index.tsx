@@ -122,7 +122,22 @@ export default function SignUpCustomer() {
         },
       });
 
-      if (signUpError) throw signUpError;
+      if (signUpError) {
+        // 🔴 di sini kita deteksi "email sudah terdaftar"
+        const msg = (signUpError.message || "").toLowerCase();
+
+        if (
+          signUpError.code === "user_already_exists" ||
+          msg.includes("already registered") ||
+          msg.includes("already exists")
+        ) {
+          setErrorText("Email sudah terdaftar. Silakan login atau gunakan email lain.");
+          return;
+        }
+
+        // error lain lempar ke catch
+        throw signUpError;
+      }
 
       setSuccessText(
         "Registrasi berhasil. Silakan cek email dan klik link verifikasi untuk mengaktifkan akun."
@@ -136,12 +151,21 @@ export default function SignUpCustomer() {
 
       setTimeout(() => router.replace("/login"), 1400);
     } catch (err: any) {
+      logErrorToServer({
+        error: err,
+        tag: "signup:handleSignUp"
+      })
       console.error("SignUp Error:", err);
-      setErrorText(err?.message ?? "Terjadi kesalahan saat registrasi.");
+
+      // fallback error umum
+      setErrorText(
+        err?.message ?? "Terjadi kesalahan saat registrasi."
+      );
     } finally {
       setLoading(false);
     }
   };
+
 
   return (
     <LinearGradient
