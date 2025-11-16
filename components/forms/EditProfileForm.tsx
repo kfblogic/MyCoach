@@ -119,9 +119,9 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
         <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
             {/* HEADER */}
             <HeaderActions
-                backTo="/trainer"
+                backTo={ role === "trainer" ? "/trainer" : "/customer"}
                 showChatDot={true}
-                onPressChat={() => router.push("/trainer/message/TrainerChatList")}
+                onPressChat={() => {role === "trainer" ? router.push("/trainer/message/TrainerChatList") : router.push("/customer/message/CustomerChatList")}}
             />
 
             {/* TITLE */}
