@@ -1,5 +1,5 @@
 // app/(auth)/login.tsx
-import React, {useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -71,16 +71,16 @@ export default function Login() {
   const f2 = useFadeSlide(140, 18, 420);
   const btn = useFadeSlide(200, 22, 420);
 
-  const [email, setEmail]         = useState("");
-  const [password, setPassword]   = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
-  const [loading, setLoading]     = useState(false);
+  const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [showResend, setShowResend] = useState(false);
 
   // biometrik
   const [bioAvailable, setBioAvailable] = useState(false);
-  const [bioReady, setBioReady]         = useState(false); // true jika refresh_token sudah tersimpan
+  const [bioReady, setBioReady] = useState(false); // true jika refresh_token sudah tersimpan
 
   const [bioKind, setBioKind] = useState<"face" | "fingerprint" | "iris" | "unknown">("unknown");
   const bioLabel = kindToLabel(bioKind);
@@ -461,11 +461,15 @@ export default function Login() {
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity>
-                <Text className="text-right text-[#C79B44]" style={{ fontSize: RFValue(12), width: wp("85%") }}>
+              <TouchableOpacity onPress={() => router.push("/forgotpassword")}>
+                <Text
+                  className="text-right text-[#C79B44]"
+                  style={{ fontSize: RFValue(12), width: wp("85%") }}
+                >
                   Forgot Password?
                 </Text>
               </TouchableOpacity>
+
             </AnimatedContainer>
 
             {/* Button + Fingerprint icon */}

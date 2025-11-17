@@ -190,11 +190,11 @@ export default function SignUpCustomer() {
             <Text className="text-center text-[#C79B44] font-bold" style={{ fontSize: RFValue(20) }}>
               Sign Up {effectiveRole === "trainer" ? "Trainer" : "Customer"}
             </Text>
-            <View className="mt-2 px-3 py-1 rounded-full bg-[#2A2A2A]">
+            {/* <View className="mt-2 px-3 py-1 rounded-full bg-[#2A2A2A]">
               <Text className="text-[#E5C880] text-xs tracking-widest">
                 ROLE: {effectiveRole.toUpperCase()}
               </Text>
-            </View>
+            </View> */}
           </View>
 
           {/* Error / Success */}
@@ -316,9 +316,9 @@ export default function SignUpCustomer() {
           </View>
 
           {/* Logo */}
-          <View className="items-center mb-1 mt-40">
+          {/* <View className="items-center mb-1 mt-40">
             <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
-          </View>
+          </View> */}
         </ScrollView>
       </SafeAreaView>
     </LinearGradient>
