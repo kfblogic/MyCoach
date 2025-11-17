@@ -1,5 +1,5 @@
 // app/(auth)/login.tsx
-import React, {useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -71,16 +71,16 @@ export default function Login() {
   const f2 = useFadeSlide(140, 18, 420);
   const btn = useFadeSlide(200, 22, 420);
 
-  const [email, setEmail]         = useState("");
-  const [password, setPassword]   = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
-  const [loading, setLoading]     = useState(false);
+  const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [showResend, setShowResend] = useState(false);
 
   // biometrik
   const [bioAvailable, setBioAvailable] = useState(false);
-  const [bioReady, setBioReady]         = useState(false); // true jika refresh_token sudah tersimpan
+  const [bioReady, setBioReady] = useState(false); // true jika refresh_token sudah tersimpan
 
   const [bioKind, setBioKind] = useState<"face" | "fingerprint" | "iris" | "unknown">("unknown");
   const bioLabel = kindToLabel(bioKind);
@@ -130,7 +130,13 @@ export default function Login() {
         email: email.trim(),
         options: { emailRedirectTo },
       });
-      if (error) throw error;
+      if (error) {
+        logErrorToServer({
+          error: error,
+          tag: "Login:handleResend"
+        });
+        return;
+      };
       setErrorText("Link verifikasi telah dikirim ulang. Cek email kamu.");
       setShowResend(false);
     } catch (e: any) {
@@ -168,7 +174,13 @@ export default function Login() {
       const profRes = await withTimeout(
         supabase.from("profiles").select("role").eq("id", userId).maybeSingle().then(res => res)
       );
-      if (profRes.error) throw profRes.error;
+      if (profRes.error) {
+        logErrorToServer({
+          error: profRes.error,
+          tag: "Login:routeByRole"
+        });
+        throw profRes.error;
+      };
 
       if (!profRes.data) {
         // fallback metadata
@@ -251,12 +263,17 @@ export default function Login() {
           return;
         }
 
-        // fallback
-        throw error;
+        logErrorToServer({
+          error: error,
+          tag: "Login:handleLogin"
+        });
+        return;
       }
 
       const user = data.user;
-      if (!user) throw new Error("User tidak ditemukan.");
+      if (!user) {
+        throw new Error("User tidak ditemukan.")
+      };
       if (!user.email_confirmed_at) {
         setErrorText("Email belum terverifikasi. Klik tombol di bawah untuk kirim ulang link.");
         setShowResend(true);

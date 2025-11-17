@@ -56,7 +56,13 @@ export default function AuthCallback() {
         if (access_token && refresh_token) {
           // Jika token ada → set session (auto-login)
           const { error: setErr } = await supabase.auth.setSession({ access_token, refresh_token });
-          if (setErr) throw setErr;
+          if (setErr) {
+            logErrorToServer({
+              error: setErr,
+              tag: "AuthCallback:getSession"
+            });
+            return;
+          };
 
           // Cek verified (resmi)
           const { data: userData } = await supabase.auth.getUser();

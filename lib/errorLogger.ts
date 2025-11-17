@@ -90,7 +90,7 @@ export async function logErrorToServer(params: LogErrorParams) {
     };
 
     const { error: upsertErr } = await supabase
-      .from("error-log")
+      .from("error_log")
       .upsert(payload, {
         onConflict: "user_id,device",
       });

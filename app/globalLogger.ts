@@ -10,4 +10,4 @@ declare global {
   var logErrorToServer: typeof _logErrorToServer;
 }
 
-export {};
+export default {};
