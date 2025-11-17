@@ -13,20 +13,23 @@ import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { Navbar } from "@ui/Navbar";
 import {
   AdjustmentsHorizontalIcon,
+  ChevronRightIcon,
+  GiftIcon,
   MagnifyingGlassIcon,
   StarIcon,
+  UserIcon,
 } from "react-native-heroicons/solid";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useProfile } from "@hooks/useProfile";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
-
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 const videos = [
   { id: "1", name: "Hendra K", role: "Fitness Trainer", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
-  { id: "2", name: "Liana", role: "Yoga Instructor", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
+  { id: "2", name: "Wardha", role: "Yoga Instructor", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
   { id: "3", name: "Kevin", role: "Cardio Coach", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
 ];
 
@@ -35,7 +38,7 @@ export default function HomeScreen() {
   const [selectedMainCategory, setSelectedMainCategory] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
-
+  const dummyPoints = 120;
   const filteredVideos = useMemo(() => {
     const q = search.trim().toLowerCase();
     return videos.filter((v) => v.name.toLowerCase().includes(q));
@@ -56,29 +59,19 @@ export default function HomeScreen() {
   const { bestCoachOfWeek } = useCoachesRealtime();
 
 
-  
-  // Set default group saat data kategori selesai
   const activeGroup =
     groups.find((g) => g.id === selectedMainCategory) || groups[0];
-
-
-  // 🔍 Realtime search: saat ketik langsung pindah & filter di /customer/coach
   const handleSearchChange = (text: string) => {
     setSearch(text);
     const trimmed = text; // biarkan apa adanya supaya responsif
-    // ganti halaman ke coach dengan query search
-    // pakai replace biar nggak numpuk history
     if (trimmed.length > 0) {
       router.replace({
         pathname: "/customer/coach",
         params: { search: trimmed },
       });
     } else {
-      // kalau kosong bebas: bisa tetap di halaman ini (no-op)
     }
   };
-
-  // Search di home → langsung buka halaman coach dengan query
   const handleSearchSubmit = () => {
     const q = search.trim();
     router.push({
@@ -108,74 +101,161 @@ export default function HomeScreen() {
       style={{ flex: 1 }}
     >
       <SafeAreaView edges={["top"]} className="flex-1">
-        {/* Header
-        <View className="flex-row items-center justify-between px-4 py-1">
-          <LogoMarkSmall size={isTablet ? 20 : 12} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            className="relative bg-[#2B2518]/80 p-2 rounded-full border border-[#D6B24E]/30"
-          >
-            <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
-            <View className="absolute top-1 right-1 w-2.5 h-2.5 bg-[#D6B24E] rounded-full" />
-          </TouchableOpacity>
-        </View> */}
 
+        <Animated.View
+          entering={FadeInDown.delay(70).duration(500)}
+          className="m-4"
+        >
+          <Text className="text-white font-extrabold text-[25px] leading-tight">
+            WELCOME BACK,
+            {" "}
+            <Text className="text-[#E7CA66]">
+              {firstName.toUpperCase()}
+            </Text>
+          </Text>
+
+          <Text className="text-white/60 text-[16px] mt-3 tracking-wide">
+            Let's continue your progress today.
+          </Text>
+        </Animated.View>
+
+        {/* Customer Profile & Points */}
+
+        {/* Search */}
+        <Animated.View
+          entering={FadeInDown.delay(100).duration(500)}
+          className=" m-4"
+        >
+          <View className="flex-row items-center bg-[#333333] rounded-2xl border border-gray-700">
+            <TextInput
+              placeholder="Search coach or category..."
+              placeholderTextColor="#aaa"
+              className="flex-1 text-white px-5 py-3"
+              value={search}
+              onChangeText={handleSearchChange}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="none"
+              onSubmitEditing={handleSearchSubmit}
+            />
+            <TouchableOpacity
+              onPress={() => setShowCategories(!showCategories)}
+              activeOpacity={0.8}
+              className="px-3"
+            >
+              <AdjustmentsHorizontalIcon
+                size={22}
+                color={showCategories ? "#F8D64E" : "#aaa"}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleSearchSubmit}
+              activeOpacity={0.8}
+              className="px-4"
+            >
+              <MagnifyingGlassIcon size={22} color="#F8D64E" />
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
         <ScrollView
-          className="flex-1 px-4 pt-12"
+          className="flex-1 px-4 pt-2"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 100 }}
         >
-          {/* Greeting */}
-          <Animated.View entering={FadeInDown.delay(50).duration(400)}>
-            <Text className="text-white text-4xl font-bold mt-2">
-              HELLO{" "}
-              <Text className="text-yellow-500">
-                {firstName.toUpperCase()},
-              </Text>
-            </Text>
-            <Text className="text-gray-300 text-lg mt-1 font-light">
-              Ready to train today?
-            </Text>
-          </Animated.View>
-
-          {/* Search */}
           <Animated.View
-            entering={FadeInDown.delay(100).duration(500)}
-            className="mt-8 mb-8"
+            entering={FadeInDown.delay(90).duration(450)}
+            className="mt-0 w-full"
           >
-            <View className="flex-row items-center bg-[#333333] rounded-2xl border border-gray-700">
-              <TextInput
-                placeholder="Search coach or category..."
-                placeholderTextColor="#aaa"
-                className="flex-1 text-white px-5 py-3"
-                value={search}
-                onChangeText={handleSearchChange}
-                returnKeyType="search"
-                autoCorrect={false}
-                autoCapitalize="none"
-                onSubmitEditing={handleSearchSubmit}
-              />
+            <View
+              style={{
+                backgroundColor: "#333333",
+                paddingVertical: hp(2),
+                paddingHorizontal: wp(4),
+                borderRadius: wp(3),
+                borderWidth: 1,
+                borderColor: "#1F1F1F",
+              }}
+            >
+              {/* HEADER SECTION */}
               <TouchableOpacity
-                onPress={() => setShowCategories(!showCategories)}
                 activeOpacity={0.8}
-                className="px-3"
+                onPress={() => router.push("/customer/profile-preview")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                }}
               >
-                <AdjustmentsHorizontalIcon
-                  size={22}
-                  color={showCategories ? "#F8D64E" : "#aaa"}
+                {/* Avatar */}
+                <Image
+                  source={{
+                    uri:
+                      profile?.avatar_url ||
+                      "https://ui-avatars.com/api/?name=" + firstName,
+                  }}
+                  style={{
+                    width: wp(14),
+                    height: wp(14),
+                    borderRadius: wp(14),
+                    backgroundColor: "#333",
+                    marginRight: wp(3.5),
+                  }}
                 />
+
+                {/* Name + Bio */}
+                <View style={{ flex: 1 }}>
+                  <Text className="text-white text-lg font-semibold">
+                    {profile?.full_name || "Unknown User"}
+                  </Text>
+                  <View className="flex-row items-center mt-1">
+                    <UserIcon size={16} color="#E7CA66" />
+                    <Text className="text-gray-300 text-sm ml-1 capitalize">
+                      {profile?.gender || "Not set"}
+                    </Text>
+                  </View>
+                  <Text className="text-gray-400 text-xs mt-1" numberOfLines={2}>
+                    {profile?.bio ||
+                      "No bio added yet. Tap here to complete your profile."}
+                  </Text>
+                </View>
+
+                <ChevronRightIcon size={22} color="#AFAFAF" />
               </TouchableOpacity>
+
+              {/* SUBTLE DIVIDER */}
+              <View
+                style={{
+                  height: 1,
+                  backgroundColor: "#1F1F1F",
+                  marginVertical: hp(2),
+                }}
+              />
+
+              {/* POINTS & INFO ROW */}
               <TouchableOpacity
-                onPress={handleSearchSubmit}
                 activeOpacity={0.8}
-                className="px-4"
+                onPress={() => router.push("/customer/point")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
               >
-                <MagnifyingGlassIcon size={22} color="#F8D64E" />
+                {/* Left Side */}
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <GiftIcon size={22} color="#D6B24E" />
+                  <Text className="text-gray-300 text-sm ml-2">Reward Points</Text>
+                </View>
+
+                {/* Points Value */}
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <Text className="text-white font-semibold mr-2">
+                    {dummyPoints}
+                  </Text>
+                  <ChevronRightIcon size={18} color="#AFAFAF" />
+                </View>
               </TouchableOpacity>
             </View>
           </Animated.View>
-
-          {/* Category Group Filter */}
           {showCategories && (
             <Animated.View
               entering={FadeInDown.delay(120).duration(500)}
@@ -237,11 +317,10 @@ export default function HomeScreen() {
                           }}
                         >
                           <Text
-                            className={`text-sm tracking-wide ${
-                              isActive
-                                ? "text-[#2B2B2B] font-semibold"
-                                : "text-[#E7CA66] font-medium"
-                            }`}
+                            className={`text-sm tracking-wide ${isActive
+                              ? "text-[#2B2B2B] font-semibold"
+                              : "text-[#E7CA66] font-medium"
+                              }`}
                           >
                             {group.name}
                           </Text>
@@ -383,7 +462,7 @@ export default function HomeScreen() {
               </Text>
             )}
           </Animated.View>
-          <Animated.View entering={FadeInDown.delay(250).duration(500)} className="mt-8">
+          <Animated.View entering={FadeInDown.delay(250).duration(500)} className="mt-2">
             <Text className="text-white text-xl font-semibold mb-3">Popular Trainer Video</Text>
             <View className="flex-row flex-wrap justify-between">
               {filteredVideos.map((video) => (

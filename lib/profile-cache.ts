@@ -9,6 +9,8 @@ export type CachedProfile = {
   full_name?: string | null;
   phone?: string | null;
   address?: string | null;
+  weight?: number | null;
+  height?: number | null;
   bio?: string | null;
   gender?: Gender | null;
   email?: string | null;      // simpan juga biar cepat

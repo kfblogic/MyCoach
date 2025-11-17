@@ -344,7 +344,7 @@ export default function HomeScreen() {
       label: "Sessions",
       value: sessionsDisplay,
       icon: ClockIcon,
-      // route: "/trainer/sessions",
+      route: "/trainer/TrainingFinish",
     },
     {
       label: "Customers",

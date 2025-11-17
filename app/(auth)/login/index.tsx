@@ -478,11 +478,15 @@ export default function Login() {
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity>
-                <Text className="text-right text-[#C79B44]" style={{ fontSize: RFValue(12), width: wp("85%") }}>
+              <TouchableOpacity onPress={() => router.push("/forgotpassword")}>
+                <Text
+                  className="text-right text-[#C79B44]"
+                  style={{ fontSize: RFValue(12), width: wp("85%") }}
+                >
                   Forgot Password?
                 </Text>
               </TouchableOpacity>
+
             </AnimatedContainer>
 
             {/* Button + Fingerprint icon */}
