@@ -1,6 +1,13 @@
-import React from "react";
-import { View, TouchableOpacity, Text, useWindowDimensions } from "react-native";
-import { useRouter } from "expo-router";
+//app/(auth)/signup/role.tsx
+import React, { useState } from "react";
+import {
+  View,
+  TouchableOpacity,
+  Text,
+  useWindowDimensions,
+  ActivityIndicator,
+} from "react-native";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { LogoMarkSmall } from "@ui/LogoMarkSmall";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
@@ -10,14 +17,98 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
+import { supabase } from "@lib/supabase";
+import { ensureRoleRecord } from "@lib/profile";
+import { logErrorToServer } from "@lib/errorLogger";
+
+type AppRole = "customer" | "trainer";
 
 export default function RoleSelect() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ from?: string }>();
+  const from = params.from;
+  const isExistingUserFlow = from === "login" || from === "oauth";
+
   const c1 = useFadeSlide(0, 28, 420);
   const c2 = useFadeSlide(80, 28, 420);
   const foot = useFadeSlide(180, 10, 360);
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
+
+  const [submittingRole, setSubmittingRole] = useState<AppRole | null>(null);
+
+  const goSignupFlow = (role: AppRole) => {
+    router.push({ pathname: "/signup", params: { role } });
+  };
+
+  const handleExistingUserRole = async (picked: AppRole) => {
+    try {
+      setSubmittingRole(picked);
+
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) {
+        // Tidak ada user → fallback ke signup biasa
+        console.log("[RoleSelect] no user, fallback to signup");
+        goSignupFlow(picked);
+        return;
+      }
+
+      const user = data.user;
+      const meta: any = user.user_metadata || {};
+      const email =
+        user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
+      const fullName =
+        meta.full_name ??
+        meta.name ??
+        meta.user_name ??
+        meta.given_name ??
+        null;
+
+      const { error: upsertErr } = await supabase.from("profiles").upsert(
+        {
+          id: user.id,
+          email,
+          role: picked,
+          full_name: fullName,
+        },
+        { onConflict: "id" }
+      );
+
+      if (upsertErr) {
+        await logErrorToServer({
+          error: upsertErr,
+          tag: "RoleSelect:profilesUpsert(existingUser)",
+        });
+      }
+
+      try {
+        void ensureRoleRecord(user.id, picked);
+      } catch (e) {
+        console.log("[RoleSelect] ensureRoleRecord err:", e);
+      }
+
+      router.replace(picked === "trainer" ? "/trainer" : "/customer");
+    } catch (e: any) {
+      await logErrorToServer({
+        error: e,
+        tag: "RoleSelect:handleExistingUserRole(catch)",
+      });
+      // kalau ada error besar, balikin ke login
+      router.replace("/login");
+    } finally {
+      setSubmittingRole(null);
+    }
+  };
+
+  const onPickRole = (role: AppRole) => {
+    if (isExistingUserFlow) {
+      void handleExistingUserRole(role);
+    } else {
+      goSignupFlow(role);
+    }
+  };
+
+  const isBusy = (role: AppRole) => submittingRole === role;
 
   return (
     <LinearGradient
@@ -60,10 +151,9 @@ export default function RoleSelect() {
           {/* Customer */}
           <AnimatedContainer style={c1}>
             <TouchableOpacity
-              onPress={() =>
-                router.push({ pathname: "/signup", params: { role: "customer" } })
-              }
+              onPress={() => onPickRole("customer")}
               activeOpacity={0.85}
+              disabled={!!submittingRole}
               className="justify-center items-center"
               style={{
                 backgroundColor: "#7A6430",
@@ -75,28 +165,34 @@ export default function RoleSelect() {
                 shadowOpacity: 0.4,
                 shadowRadius: 6,
                 elevation: 5,
+                opacity: submittingRole && submittingRole !== "customer" ? 0.6 : 1,
               }}
             >
-              <UserIcon size={RFValue(46)} color="#C79B44" />
-              <Text
-                className="text-white text-center font-medium"
-                style={{
-                  fontSize: RFValue(13),
-                  marginTop: hp("1%"),
-                }}
-              >
-                Customer
-              </Text>
+              {isBusy("customer") ? (
+                <ActivityIndicator color="#F3E8C9" />
+              ) : (
+                <>
+                  <UserIcon size={RFValue(46)} color="#C79B44" />
+                  <Text
+                    className="text-white text-center font-medium"
+                    style={{
+                      fontSize: RFValue(13),
+                      marginTop: hp("1%"),
+                    }}
+                  >
+                    Customer
+                  </Text>
+                </>
+              )}
             </TouchableOpacity>
           </AnimatedContainer>
 
           {/* Trainer */}
           <AnimatedContainer style={c2}>
             <TouchableOpacity
-              onPress={() =>
-                router.push({ pathname: "/signup", params: { role: "trainer" } })
-              }
+              onPress={() => onPickRole("trainer")}
               activeOpacity={0.85}
+              disabled={!!submittingRole}
               className="justify-center items-center"
               style={{
                 backgroundColor: "#7A6430",
@@ -108,28 +204,32 @@ export default function RoleSelect() {
                 shadowOpacity: 0.4,
                 shadowRadius: 6,
                 elevation: 5,
+                opacity: submittingRole && submittingRole !== "trainer" ? 0.6 : 1,
               }}
             >
-              <UserGroupIcon size={RFValue(46)} color="#C79B44" />
-              <Text
-                className="text-white text-center font-medium"
-                style={{
-                  fontSize: RFValue(13),
-                  marginTop: hp("1%"),
-                }}
-              >
-                Personal Trainer
-              </Text>
+              {isBusy("trainer") ? (
+                <ActivityIndicator color="#F3E8C9" />
+              ) : (
+                <>
+                  <UserGroupIcon size={RFValue(46)} color="#C79B44" />
+                  <Text
+                    className="text-white text-center font-medium"
+                    style={{
+                      fontSize: RFValue(13),
+                      marginTop: hp("1%"),
+                    }}
+                  >
+                    Personal Trainer
+                  </Text>
+                </>
+              )}
             </TouchableOpacity>
           </AnimatedContainer>
         </View>
 
         {/* Footer */}
         <AnimatedContainer style={foot}>
-          <View
-            className="items-center"
-            style={{ marginBottom: hp("-1%") }}
-          >
+          <View className="items-center" style={{ marginBottom: hp("-1%") }}>
             <LogoMarkSmall size={wp(isTablet ? "5%" : "10%")} />
           </View>
         </AnimatedContainer>

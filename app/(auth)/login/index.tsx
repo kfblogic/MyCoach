@@ -20,6 +20,7 @@ import {
   loadBiometricRefreshToken,
 } from "@lib/auth/biometric";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
+import * as WebBrowser from "expo-web-browser";
 
 import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
 import { ensureRoleRecord } from "@lib/profile";
@@ -85,13 +86,14 @@ export default function Login() {
   const [bioKind, setBioKind] = useState<"face" | "fingerprint" | "iris" | "unknown">("unknown");
   const bioLabel = kindToLabel(bioKind);
 
-  const emailRedirectTo = useMemo(() => (
-    Platform.select({
-      ios: Linking.createURL("/callback"),
-      android: Linking.createURL("/callback"),
-      web: (typeof window !== "undefined" ? window.location.origin : "") + "/callback",
-    })!
-  ), []);
+  const emailRedirectTo = useMemo(() => {
+    if (Platform.OS === "web") {
+      return (typeof window !== "undefined" ? window.location.origin : "") + "/callback";
+    }
+    // Native (Android/iOS)
+    return "my-coach://callback";
+  }, []);
+
 
   useEffect(() => {
     (async () => {
@@ -153,73 +155,157 @@ export default function Login() {
     Promise.resolve().then(() => router.replace(path));
   }
 
-  async function routeByRole(userId: string, fallbackRole: "customer" | "trainer" = "customer") {
-    // Helper timeout agar promise tidak ngegantung
+  async function routeByRole(
+    userId: string,
+    fallbackRole: "customer" | "trainer" = "customer"
+  ): Promise<string> {
     function withTimeout<T>(p: PromiseLike<T>, ms = 6000): Promise<T> {
       return new Promise<T>((resolve, reject) => {
         const t = setTimeout(() => reject(new Error("Timeout role")), ms);
         Promise.resolve(p).then(
-          (v) => { clearTimeout(t); resolve(v); },
-          (e) => { clearTimeout(t); reject(e); }
+          (v) => {
+            clearTimeout(t);
+            resolve(v);
+          },
+          (e) => {
+            clearTimeout(t);
+            reject(e);
+          }
         );
       });
     }
-
 
     let role: "customer" | "trainer" = fallbackRole;
 
     try {
       console.log("[routeByRole] before query");
-      // Coba ambil profile → role utama
       const profRes = await withTimeout(
-        supabase.from("profiles").select("role").eq("id", userId).maybeSingle().then(res => res)
+        supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", userId)
+          .maybeSingle()
+          .then((res) => res)
       );
+
       if (profRes.error) {
         logErrorToServer({
           error: profRes.error,
-          tag: "Login:routeByRole"
+          tag: "Login:routeByRole(profiles)",
         });
         throw profRes.error;
-      };
+      }
 
-      if (!profRes.data) {
-        // fallback metadata
-        const ures = await supabase.auth.getUser();
-        const r = ures.data.user?.user_metadata?.role;
-        const email = ures.data.user?.user_metadata?.email;
-        role = r === "trainer" ? "trainer" : "customer";
-        await supabase.from("profiles").upsert(
-          {
-            id: userId,
-            role,
-            email: email,
-            full_name: ures.data.user?.user_metadata?.full_name ?? null,
-            phone: ures.data.user?.user_metadata?.phone ?? null,
-          },
-          { onConflict: "id" }
-        );
+      // 1) Kalau profiles sudah ada & role valid → pakai itu
+      if (
+        profRes.data &&
+        (profRes.data.role === "trainer" || profRes.data.role === "customer")
+      ) {
+        role = profRes.data.role;
       } else {
-        role = profRes.data.role === "trainer" ? "trainer" : "customer";
+        // 2) Tidak ada profile / tidak ada role → coba baca dari metadata user
+        const ures = await supabase.auth.getUser();
+        const metaRole = ures.data.user?.user_metadata?.role;
+
+        if (metaRole === "trainer" || metaRole === "customer") {
+          role = metaRole;
+          const email = ures.data.user?.email ?? ures.data.user?.user_metadata?.email ?? null;
+          const full_name =
+            ures.data.user?.user_metadata?.full_name ??
+            ures.data.user?.user_metadata?.name ??
+            null;
+
+          await supabase.from("profiles").upsert(
+            {
+              id: userId,
+              role,
+              email,
+              full_name,
+            },
+            { onConflict: "id" }
+          );
+        } else {
+          // 3) Tidak bisa infer role sama sekali → paksa ke pilih role
+          return "/signup/role?from=login";
+        }
       }
     } catch (e) {
-      // Kalau query gagal/timeout: fallback metadata saja
+      // Query error / timeout → fallback metadata user
       const ures = await supabase.auth.getUser();
-      const r = ures.data.user?.user_metadata?.role;
-      role = r === "trainer" ? "trainer" : "customer";
+      const metaRole = ures.data.user?.user_metadata?.role;
+
+      if (metaRole === "trainer" || metaRole === "customer") {
+        role = metaRole;
+      } else {
+        // tetap tidak ketemu role → paksa pilih role
+        return "/signup/role?from=login";
+      }
     }
 
     // Pastikan tabel role spesifik
     try {
-      // const { ensureRoleRecord } = await import("@lib/profile");
       void ensureRoleRecord(userId, role);
     } catch (e) {
       console.log("[routeByRole] ensureRoleRecord err:", e);
     }
 
-    // **PENTING**: lepas loading SEBELUM navigate supaya UI tidak “stuck”
-    // (kamu panggil ini dari handler; kita hanya mengembalikan path)
     return role === "trainer" ? "/trainer" : "/customer";
   }
+
+
+  const handleLoginWithGoogle = async () => {
+    setErrorText(null);
+    setShowResend(false);
+
+    try {
+      setLoading(true);
+      console.log(emailRedirectTo);
+
+      // Mulai flow OAuth Google via Supabase
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: emailRedirectTo,
+          skipBrowserRedirect: true, // penting di React Native / Expo
+          queryParams: {
+            // opsional, tapi umum dipakai utk dapat refresh_token yang stabil
+            access_type: "offline",
+            prompt: "consent",
+          },
+        },
+      });
+
+      if (error) {
+        logErrorToServer({
+          error,
+          tag: "Login:handleLoginWithGoogle(signInWithOAuth)",
+        });
+        setErrorText("Gagal memulai login dengan Google. Coba lagi.");
+        return;
+      }
+
+      if (!data?.url) {
+        setErrorText("Tidak dapat membuka halaman login Google.");
+        return;
+      }
+
+      // Buka browser / chrome tab ke URL OAuth Google
+      await Linking.openURL(data.url);
+
+      // Setelah user selesai login dan redirect ke my-coach://callback,
+      // logic lanjutannya (exchange code & routeByRole) kamu taruh di screen /callback
+      // misal di app/callback.tsx
+    } catch (e: any) {
+      logErrorToServer({
+        error: e,
+        tag: "Login:handleLoginWithGoogle(catch)",
+      });
+      setErrorText(e?.message ?? "Terjadi kesalahan saat login dengan Google.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
 
   const handleLogin = async () => {
     setErrorText(null);
@@ -525,6 +611,75 @@ export default function Login() {
                   <FingerPrintIcon color="#C79B44" size={RFValue(36)} style={{ marginTop: hp("0.5%") }} />
                 </TouchableOpacity>
               </View>
+              {/* Divider OR */}
+              <View
+                style={{
+                  marginTop: hp("3%"),
+                  width: wp("85%"),
+                  flexDirection: "row",
+                  alignItems: "center",
+                  alignSelf: "center",
+                }}
+              >
+                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
+                <Text
+                  style={{
+                    marginHorizontal: 10,
+                    color: "#C79B44",
+                    fontSize: RFValue(12),
+                    letterSpacing: 1,
+                  }}
+                >
+                  OR
+                </Text>
+                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
+              </View>
+
+              {/* Google Login Button */}
+              <View style={{ marginTop: hp("2%"), width: wp("85%"), alignSelf: "center" }}>
+                <TouchableOpacity
+                  activeOpacity={0.9}
+                  onPress={handleLoginWithGoogle}
+                  disabled={loading}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    paddingVertical: hp("1.6%"),
+                    borderRadius: wp("8%"),
+                    borderWidth: 1,
+                    borderColor: "#C79B44",
+                    backgroundColor: "#1C1B1B",
+                    opacity: loading ? 0.7 : 1,
+                  }}
+                >
+                  {/* Bulat kecil sebagai icon placeholder Google (kalau mau nanti ganti logo asli) */}
+                  <View
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: 11,
+                      backgroundColor: "#FFF",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginRight: 8,
+                    }}
+                  >
+                    <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
+                  </View>
+
+                  <Text
+                    style={{
+                      color: "#F3E8C9",
+                      fontSize: RFValue(14),
+                      fontWeight: "600",
+                    }}
+                  >
+                    Continue with Google
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
             </AnimatedContainer>
 
             {/* Footer */}

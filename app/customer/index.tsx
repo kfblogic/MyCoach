@@ -18,27 +18,52 @@ import {
   MagnifyingGlassIcon,
   StarIcon,
   UserIcon,
+  BoltIcon,
 } from "react-native-heroicons/solid";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useProfile } from "@hooks/useProfile";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
-import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import {
+  widthPercentageToDP as wp,
+  heightPercentageToDP as hp,
+} from "react-native-responsive-screen";
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 const videos = [
-  { id: "1", name: "Hendra K", role: "Fitness Trainer", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
-  { id: "2", name: "Wardha", role: "Yoga Instructor", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
-  { id: "3", name: "Kevin", role: "Cardio Coach", image: "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80" },
+  {
+    id: "1",
+    name: "Hendra K",
+    role: "Fitness Trainer",
+    image:
+      "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
+  },
+  {
+    id: "2",
+    name: "Wardha",
+    role: "Yoga Instructor",
+    image:
+      "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
+  },
+  {
+    id: "3",
+    name: "Kevin",
+    role: "Cardio Coach",
+    image:
+      "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
+  },
 ];
 
 export default function HomeScreen() {
   const [search, setSearch] = useState("");
-  const [selectedMainCategory, setSelectedMainCategory] = useState<string | null>(null);
+  const [selectedMainCategory, setSelectedMainCategory] = useState<
+    string | null
+  >(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
   const dummyPoints = 120;
+
   const filteredVideos = useMemo(() => {
     const q = search.trim().toLowerCase();
     return videos.filter((v) => v.name.toLowerCase().includes(q));
@@ -49,36 +74,31 @@ export default function HomeScreen() {
 
   const { user, profile } = useProfile();
   const rawName =
-    profile?.full_name ||
-    user?.user_metadata?.full_name ||
-    user?.email ||
-    "";
+    profile?.full_name || user?.user_metadata?.full_name || user?.email || "";
   const firstName = rawName?.split(" ")[0] || "Friend";
 
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
   const { bestCoachOfWeek } = useCoachesRealtime();
 
-
   const activeGroup =
     groups.find((g) => g.id === selectedMainCategory) || groups[0];
+
   const handleSearchChange = (text: string) => {
     setSearch(text);
-    const trimmed = text; // biarkan apa adanya supaya responsif
+    const trimmed = text;
     if (trimmed.length > 0) {
       router.replace({
         pathname: "/customer/coach",
         params: { search: trimmed },
       });
-    } else {
     }
   };
+
   const handleSearchSubmit = () => {
     const q = search.trim();
     router.push({
       pathname: "/customer/coach",
-      params: q
-        ? { search: q }
-        : {}, // kalau kosong, tampil all coaches di page coach
+      params: q ? { search: q } : {},
     });
   };
 
@@ -101,25 +121,18 @@ export default function HomeScreen() {
       style={{ flex: 1 }}
     >
       <SafeAreaView edges={["top"]} className="flex-1">
-
         <Animated.View
           entering={FadeInDown.delay(70).duration(500)}
           className="m-4"
         >
           <Text className="text-white font-extrabold text-[25px] leading-tight">
-            WELCOME BACK,
-            {" "}
-            <Text className="text-[#E7CA66]">
-              {firstName.toUpperCase()}
-            </Text>
+            WELCOME BACK,{" "}
+            <Text className="text-[#E7CA66]">{firstName.toUpperCase()}</Text>
           </Text>
-
           <Text className="text-white/60 text-[16px] mt-3 tracking-wide">
             Let's continue your progress today.
           </Text>
         </Animated.View>
-
-        {/* Customer Profile & Points */}
 
         {/* Search */}
         <Animated.View
@@ -157,11 +170,13 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         </Animated.View>
+
         <ScrollView
           className="flex-1 px-4 pt-2"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 100 }}
         >
+          {/* Profile Card */}
           <Animated.View
             entering={FadeInDown.delay(90).duration(450)}
             className="mt-0 w-full"
@@ -176,7 +191,7 @@ export default function HomeScreen() {
                 borderColor: "#1F1F1F",
               }}
             >
-              {/* HEADER SECTION */}
+              {/* HEADER */}
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => router.push("/customer/profile-preview")}
@@ -185,7 +200,6 @@ export default function HomeScreen() {
                   alignItems: "center",
                 }}
               >
-                {/* Avatar */}
                 <Image
                   source={{
                     uri:
@@ -201,7 +215,6 @@ export default function HomeScreen() {
                   }}
                 />
 
-                {/* Name + Bio */}
                 <View style={{ flex: 1 }}>
                   <Text className="text-white text-lg font-semibold">
                     {profile?.full_name || "Unknown User"}
@@ -212,7 +225,10 @@ export default function HomeScreen() {
                       {profile?.gender || "Not set"}
                     </Text>
                   </View>
-                  <Text className="text-gray-400 text-xs mt-1" numberOfLines={2}>
+                  <Text
+                    className="text-gray-400 text-xs mt-1"
+                    numberOfLines={2}
+                  >
                     {profile?.bio ||
                       "No bio added yet. Tap here to complete your profile."}
                   </Text>
@@ -221,7 +237,6 @@ export default function HomeScreen() {
                 <ChevronRightIcon size={22} color="#AFAFAF" />
               </TouchableOpacity>
 
-              {/* SUBTLE DIVIDER */}
               <View
                 style={{
                   height: 1,
@@ -230,7 +245,7 @@ export default function HomeScreen() {
                 }}
               />
 
-              {/* POINTS & INFO ROW */}
+              {/* POINTS */}
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => router.push("/customer/point")}
@@ -240,13 +255,13 @@ export default function HomeScreen() {
                   justifyContent: "space-between",
                 }}
               >
-                {/* Left Side */}
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                   <GiftIcon size={22} color="#D6B24E" />
-                  <Text className="text-gray-300 text-sm ml-2">Reward Points</Text>
+                  <Text className="text-gray-300 text-sm ml-2">
+                    Reward Points
+                  </Text>
                 </View>
 
-                {/* Points Value */}
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                   <Text className="text-white font-semibold mr-2">
                     {dummyPoints}
@@ -256,11 +271,56 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
           </Animated.View>
+
+          {/* 🔥 ADDED: PAKET SESI SECTION — MARKETING CARD */}
+          <Animated.View
+            entering={FadeInDown.delay(120).duration(500)}
+            className="mt-5"
+          >
+            <LinearGradient
+              colors={["#E7CA66", "#C89F3C", "#A57C21"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{
+                borderRadius: 24,
+                padding: 18,
+                shadowColor: "#E7CA66",
+                shadowOpacity: 0.3,
+                shadowOffset: { width: 0, height: 6 },
+                shadowRadius: 10,
+              }}
+            >
+              <View className="flex-row items-center">
+                <BoltIcon size={35} color="#000" />
+                <View style={{ marginLeft: 12, flex: 1 }}>
+                  <Text className="text-black font-extrabold text-xl">
+                    Training Packages
+                  </Text>
+                  <Text className="text-black/80 text-sm mt-1">
+                    Save up to 35% with multi-session packages!
+                  </Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => router.push("/customer/package")}
+                className="mt-4 bg-black rounded-2xl py-3"
+              >
+                <Text className="text-[#E7CA66] text-center font-semibold text-base tracking-wider">
+                  View Packages
+                </Text>
+              </TouchableOpacity>
+            </LinearGradient>
+          </Animated.View>
+          {/* END PAKET SESI */}
+
+          {/* CATEGORIES */}
           {showCategories && (
             <Animated.View
-              entering={FadeInDown.delay(120).duration(500)}
+              entering={FadeInDown.delay(140).duration(500)}
               exiting={FadeOutUp.duration(300)}
-              className="mt-2"
+              className="mt-6"
             >
               <Text className="text-[#F5E8C7] text-lg font-semibold mb-4 tracking-wide">
                 Explore by Category Type
@@ -309,18 +369,14 @@ export default function HomeScreen() {
                             paddingHorizontal: 18,
                             paddingVertical: 10,
                             borderRadius: 30,
-                            shadowColor: "#B8860B",
-                            shadowOffset: { width: 0, height: 3 },
-                            shadowOpacity: isActive ? 0.4 : 0.15,
-                            shadowRadius: 6,
-                            elevation: 4,
                           }}
                         >
                           <Text
-                            className={`text-sm tracking-wide ${isActive
-                              ? "text-[#2B2B2B] font-semibold"
-                              : "text-[#E7CA66] font-medium"
-                              }`}
+                            className={`text-sm tracking-wide ${
+                              isActive
+                                ? "text-[#2B2B2B] font-semibold"
+                                : "text-[#E7CA66] font-medium"
+                            }`}
                           >
                             {group.name}
                           </Text>
@@ -332,7 +388,7 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          {/* Categories per Group */}
+          {/* SUB CATEGORIES */}
           {!loadingCategories && activeGroup && (
             <Animated.View
               entering={FadeInDown.delay(200).duration(500)}
@@ -343,7 +399,6 @@ export default function HomeScreen() {
               </Animated.Text>
 
               {activeGroup.categories.length === 0 ? (
-                // 🔹 jika tidak ada service_categories untuk group ini
                 <Text className="text-gray-500 text-sm">
                   Belum ada kategori pada grup ini.
                 </Text>
@@ -371,7 +426,11 @@ export default function HomeScreen() {
                         <View className="items-center">
                           <View className="relative">
                             <Image
-                              source={{ uri: cat.image_url || 'https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80' }}
+                              source={{
+                                uri:
+                                  cat.image_url ||
+                                  "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
+                              }}
                               className="rounded-2xl"
                               style={{
                                 width: SCREEN_WIDTH * 0.24,
@@ -409,8 +468,7 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-
-          {/* Best Coach Of the Week */}
+          {/* BEST COACH */}
           <Animated.View
             entering={FadeInDown.delay(220).duration(500)}
             className="mt-8"
@@ -432,7 +490,9 @@ export default function HomeScreen() {
               >
                 <View className="flex-row items-center p-4">
                   <Image
-                    source={{ uri: bestCoachOfWeek.avatar_url || undefined }}
+                    source={{
+                      uri: bestCoachOfWeek.avatar_url || undefined,
+                    }}
                     className="w-20 h-20 rounded-full mr-4 bg-[#222]"
                   />
                   <View className="flex-1">
@@ -445,12 +505,15 @@ export default function HomeScreen() {
                         {bestCoachOfWeek.rating.toFixed(1)}
                       </Text>
                       <Text className="text-gray-400 ml-2 text-xs">
-                        {bestCoachOfWeek.total_approved_services} verified services
+                        {bestCoachOfWeek.total_approved_services} verified
+                        services
                       </Text>
                     </View>
+
                     {bestCoachOfWeek.min_price && (
                       <Text className="text-gray-300 text-xs mt-1">
-                        Start from Rp {bestCoachOfWeek.min_price.toLocaleString("id-ID")}
+                        Start from Rp{" "}
+                        {bestCoachOfWeek.min_price.toLocaleString("id-ID")}
                       </Text>
                     )}
                   </View>
@@ -462,15 +525,35 @@ export default function HomeScreen() {
               </Text>
             )}
           </Animated.View>
-          <Animated.View entering={FadeInDown.delay(250).duration(500)} className="mt-2">
-            <Text className="text-white text-xl font-semibold mb-3">Popular Trainer Video</Text>
+
+          {/* VIDEOS */}
+          <Animated.View
+            entering={FadeInDown.delay(250).duration(500)}
+            className="mt-2"
+          >
+            <Text className="text-white text-xl font-semibold mb-3">
+              Popular Trainer Video
+            </Text>
+
             <View className="flex-row flex-wrap justify-between">
               {filteredVideos.map((video) => (
-                <View key={video.id} className="bg-[#333333] rounded-3xl mb-5 overflow-hidden shadow-md" style={{ width: CARD_WIDTH }}>
-                  <Image source={{ uri: video.image }} style={{ width: "100%", height: CARD_WIDTH * 0.7 }} resizeMode="cover" />
+                <View
+                  key={video.id}
+                  className="bg-[#333333] rounded-3xl mb-5 overflow-hidden shadow-md"
+                  style={{ width: CARD_WIDTH }}
+                >
+                  <Image
+                    source={{ uri: video.image }}
+                    style={{ width: "100%", height: CARD_WIDTH * 0.7 }}
+                    resizeMode="cover"
+                  />
                   <View className="p-3">
-                    <Text className="text-white font-semibold text-base">{video.name}</Text>
-                    <Text className="text-yellow-500 text-sm">{video.role}</Text>
+                    <Text className="text-white font-semibold text-base">
+                      {video.name}
+                    </Text>
+                    <Text className="text-yellow-500 text-sm">
+                      {video.role}
+                    </Text>
                   </View>
                 </View>
               ))}
@@ -478,7 +561,7 @@ export default function HomeScreen() {
           </Animated.View>
         </ScrollView>
 
-        {/* Navbar */}
+        {/* NAVBAR */}
         <View className="absolute left-0 right-0 bottom-2">
           <Navbar />
         </View>
