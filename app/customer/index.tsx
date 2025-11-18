@@ -1,3 +1,8 @@
+// ==============================
+//  ULTRA PREMIUM UI REDESIGN
+//  HomeScreen – Fresh, Modern, Marketing-driven
+// ==============================
+
 import React, { useState, useMemo } from "react";
 import {
   View,
@@ -9,7 +14,7 @@ import {
   Dimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutUp } from "react-native-reanimated";
 import { Navbar } from "@ui/Navbar";
 import {
   AdjustmentsHorizontalIcon,
@@ -19,6 +24,10 @@ import {
   StarIcon,
   UserIcon,
   BoltIcon,
+  EyeIcon,
+  LockClosedIcon,
+  ClockIcon,
+  UserGroupIcon,
 } from "react-native-heroicons/solid";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -29,6 +38,7 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 const videos = [
@@ -56,10 +66,13 @@ const videos = [
 ];
 
 export default function HomeScreen() {
+  // ======================
+  // STATES – tetap
+  // ======================
   const [search, setSearch] = useState("");
-  const [selectedMainCategory, setSelectedMainCategory] = useState<
-    string | null
-  >(null);
+  const [selectedMainCategory, setSelectedMainCategory] = useState<string | null>(
+    null
+  );
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
   const dummyPoints = 120;
@@ -79,7 +92,7 @@ export default function HomeScreen() {
 
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
   const { bestCoachOfWeek } = useCoachesRealtime();
-
+  const [showComingSoon, setShowComingSoon] = useState(false);
   const activeGroup =
     groups.find((g) => g.id === selectedMainCategory) || groups[0];
 
@@ -113,6 +126,7 @@ export default function HomeScreen() {
     });
   };
 
+
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
@@ -121,84 +135,42 @@ export default function HomeScreen() {
       style={{ flex: 1 }}
     >
       <SafeAreaView edges={["top"]} className="flex-1">
-        <Animated.View
-          entering={FadeInDown.delay(70).duration(500)}
-          className="m-4"
-        >
-          <Text className="text-white font-extrabold text-[25px] leading-tight">
-            WELCOME BACK,{" "}
-            <Text className="text-[#E7CA66]">{firstName.toUpperCase()}</Text>
-          </Text>
-          <Text className="text-white/60 text-[16px] mt-3 tracking-wide">
-            Let's continue your progress today.
-          </Text>
-        </Animated.View>
 
-        {/* Search */}
-        <Animated.View
-          entering={FadeInDown.delay(100).duration(500)}
-          className=" m-4"
-        >
-          <View className="flex-row items-center bg-[#333333] rounded-2xl border border-gray-700">
-            <TextInput
-              placeholder="Search coach or category..."
-              placeholderTextColor="#aaa"
-              className="flex-1 text-white px-5 py-3"
-              value={search}
-              onChangeText={handleSearchChange}
-              returnKeyType="search"
-              autoCorrect={false}
-              autoCapitalize="none"
-              onSubmitEditing={handleSearchSubmit}
-            />
-            <TouchableOpacity
-              onPress={() => setShowCategories(!showCategories)}
-              activeOpacity={0.8}
-              className="px-3"
-            >
-              <AdjustmentsHorizontalIcon
-                size={22}
-                color={showCategories ? "#F8D64E" : "#aaa"}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={handleSearchSubmit}
-              activeOpacity={0.8}
-              className="px-4"
-            >
-              <MagnifyingGlassIcon size={22} color="#F8D64E" />
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
 
-        <ScrollView
-          className="flex-1 px-4 pt-2"
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 100 }}
-        >
-          {/* Profile Card */}
+        {/* ====================== PROFILE HEADER ====================== */}
+        <View className="px-5 pt-1 pb-3">
+
+          {/* ====================== PROFILE CARD ====================== */}
           <Animated.View
-            entering={FadeInDown.delay(90).duration(450)}
-            className="mt-0 w-full"
+            entering={FadeInDown.delay(50).duration(700)}
+            style={{
+              paddingHorizontal: 16,
+              paddingTop: 2,
+              paddingBottom: 12,
+            }}
           >
-            <View
-              style={{
-                backgroundColor: "#333333",
-                paddingVertical: hp(2),
-                paddingHorizontal: wp(4),
-                borderRadius: wp(3),
-                borderWidth: 1,
-                borderColor: "#1F1F1F",
-              }}
-            >
-              {/* HEADER */}
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+
+              {/* LEFT TEXT */}
+              <View style={{ flex: 1 }}>
+                <Text className="text-white font-extrabold text-[17px] tracking-tight">
+                  WELCOME BACK,
+                </Text>
+
+                <Text className="text-[#E7CA66] font-extrabold text-[21px] mt-[-2px]">
+                  {firstName.toUpperCase()}
+                </Text>
+
+                <Text className="text-white/60 text-[12px] mt-0.5">
+                  Unleash your full potential today.
+                </Text>
+              </View>
+
+              {/* AVATAR */}
               <TouchableOpacity
-                activeOpacity={0.8}
                 onPress={() => router.push("/customer/profile-preview")}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                }}
+                activeOpacity={0.8}
+                style={{ position: "relative" }}
               >
                 <Image
                   source={{
@@ -207,97 +179,144 @@ export default function HomeScreen() {
                       "https://ui-avatars.com/api/?name=" + firstName,
                   }}
                   style={{
-                    width: wp(14),
-                    height: wp(14),
-                    borderRadius: wp(14),
+                    width: 80,
+                    height: 80,
+                    borderRadius: 42,
+                    marginLeft: 10,
+                    marginTop: 10,
                     backgroundColor: "#333",
-                    marginRight: wp(3.5),
+                    borderWidth: 1.3,
+                    borderColor: "#E7CA66",           // Gold subtle border
+                    shadowColor: "#E7CA66",
+                    shadowOpacity: 0.35,
+                    shadowRadius: 6,
                   }}
                 />
 
-                <View style={{ flex: 1 }}>
-                  <Text className="text-white text-lg font-semibold">
-                    {profile?.full_name || "Unknown User"}
-                  </Text>
-                  <View className="flex-row items-center mt-1">
-                    <UserIcon size={16} color="#E7CA66" />
-                    <Text className="text-gray-300 text-sm ml-1 capitalize">
-                      {profile?.gender || "Not set"}
-                    </Text>
-                  </View>
-                  <Text
-                    className="text-gray-400 text-xs mt-1"
-                    numberOfLines={2}
-                  >
-                    {profile?.bio ||
-                      "No bio added yet. Tap here to complete your profile."}
-                  </Text>
-                </View>
-
-                <ChevronRightIcon size={22} color="#AFAFAF" />
-              </TouchableOpacity>
-
-              <View
-                style={{
-                  height: 1,
-                  backgroundColor: "#1F1F1F",
-                  marginVertical: hp(2),
-                }}
-              />
-
-              {/* POINTS */}
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => router.push("/customer/point")}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <GiftIcon size={22} color="#D6B24E" />
-                  <Text className="text-gray-300 text-sm ml-2">
-                    Reward Points
-                  </Text>
-                </View>
-
-                <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Text className="text-white font-semibold mr-2">
-                    {dummyPoints}
-                  </Text>
-                  <ChevronRightIcon size={18} color="#AFAFAF" />
+                {/* Small indicator icon */}
+                <View
+                  style={{
+                    position: "absolute",
+                    bottom: -2,
+                    right: 6,
+                    backgroundColor: "rgba(0,0,0,0.7)",
+                    padding: 2,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.2)",
+                  }}
+                >
+                  <EyeIcon size={16} color="#E7CA66" />
                 </View>
               </TouchableOpacity>
             </View>
+
+            {/* MINI POINTS CARD */}
+            <TouchableOpacity
+              onPress={() => router.push("/customer/point")}
+              activeOpacity={0.85}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                marginTop: 1,
+                alignSelf: "flex-start",
+                backgroundColor: "rgba(255,255,255,0.05)",
+                paddingVertical: 5,
+                paddingHorizontal: 12,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.08)",
+              }}
+            >
+              <GiftIcon size={16} color="#E7CA66" />
+              <Text className="text-white ml-2 font-semibold text-[12px]">
+                {dummyPoints} Points
+              </Text>
+              <ChevronRightIcon size={14} color="#aaa" style={{ marginLeft: 4 }} />
+            </TouchableOpacity>
           </Animated.View>
 
-          {/* 🔥 ADDED: PAKET SESI SECTION — MARKETING CARD */}
+          {/* ============ Search Bar ============ */}
           <Animated.View
-            entering={FadeInDown.delay(120).duration(500)}
-            className="mt-5"
+            entering={FadeInDown.delay(200).duration(600)}
+            className="mt-3"
           >
+            <View
+              style={{
+                backgroundColor: "rgba(255,255,255,0.06)",
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.08)",
+                flexDirection: "row",
+                alignItems: "center",
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+              }}
+            >
+              <TextInput
+                className="flex-1 text-white"
+                placeholder="Search coach or category..."
+                placeholderTextColor="#888"
+                value={search}
+                onChangeText={handleSearchChange}
+                onSubmitEditing={handleSearchSubmit}
+                returnKeyType="search"
+                autoCapitalize="none"
+              />
+
+              <TouchableOpacity onPress={() => setShowCategories(!showCategories)}>
+                <AdjustmentsHorizontalIcon
+                  size={20}
+                  color={showCategories ? "#E7CA66" : "#777"}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={handleSearchSubmit} className="ml-3">
+                <MagnifyingGlassIcon size={20} color="#E7CA66" />
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </View>
+
+
+        <ScrollView
+          className="flex-1 px-5 pt-0"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 140 }}
+        >
+
+          {/* ======================================================
+              PROFILE CARD — New Premium Carbon Style
+          ======================================================= */}
+
+
+          {/* ======================================================
+              MARKETING / PACKAGE — Ultra Modern Golden Card
+          ======================================================= */}
+          <Animated.View entering={FadeInDown.delay(180).duration(700)} className="mt-6">
             <LinearGradient
-              colors={["#E7CA66", "#C89F3C", "#A57C21"]}
+              colors={["#E7CA66", "#C89F3C", "#B78729"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={{
-                borderRadius: 24,
-                padding: 18,
+                borderRadius: 30,
+                padding: 22,
                 shadowColor: "#E7CA66",
-                shadowOpacity: 0.3,
-                shadowOffset: { width: 0, height: 6 },
-                shadowRadius: 10,
+                shadowOpacity: 0.35,
+                shadowRadius: 14,
+                shadowOffset: { width: 0, height: 8 },
               }}
             >
               <View className="flex-row items-center">
-                <BoltIcon size={35} color="#000" />
-                <View style={{ marginLeft: 12, flex: 1 }}>
-                  <Text className="text-black font-extrabold text-xl">
+                <BoltIcon size={40} color="#000" />
+
+                <View className="ml-4 flex-1">
+                  <Text className="text-black font-extrabold text-[22px]">
                     Training Packages
                   </Text>
-                  <Text className="text-black/80 text-sm mt-1">
-                    Save up to 35% with multi-session packages!
+
+                  <Text className="text-black/90 text-sm mt-1">
+                    Train smarter. Save more with multi-session deals.
                   </Text>
                 </View>
               </View>
@@ -305,45 +324,54 @@ export default function HomeScreen() {
               <TouchableOpacity
                 activeOpacity={0.9}
                 onPress={() => router.push("/customer/package")}
-                className="mt-4 bg-black rounded-2xl py-3"
+                className="mt-5"
               >
-                <Text className="text-[#E7CA66] text-center font-semibold text-base tracking-wider">
-                  View Packages
-                </Text>
+                <LinearGradient
+                  colors={["#000", "#1A1A1A"]}
+                  style={{
+                    paddingVertical: 12,
+                    borderRadius: 20,
+                  }}
+                >
+                  <Text className="text-[#E7CA66] text-center font-semibold text-base tracking-wide">
+                    Explore Packages
+                  </Text>
+                </LinearGradient>
               </TouchableOpacity>
             </LinearGradient>
           </Animated.View>
-          {/* END PAKET SESI */}
 
-          {/* CATEGORIES */}
+          {/* ======================================================
+              CATEGORY TYPE — Premium Tabs
+          ======================================================= */}
           {showCategories && (
             <Animated.View
-              entering={FadeInDown.delay(140).duration(500)}
+              entering={FadeInDown.delay(200).duration(600)}
               exiting={FadeOutUp.duration(300)}
-              className="mt-6"
+              className="mt-7"
             >
-              <Text className="text-[#F5E8C7] text-lg font-semibold mb-4 tracking-wide">
-                Explore by Category Type
+              <Text className="text-white font-semibold text-lg mb-3">
+                Explore by Training Focus
               </Text>
 
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{
-                  paddingHorizontal: 8,
-                  alignItems: "center",
-                  paddingBottom: 6,
+                  paddingVertical: 6,
+                  paddingHorizontal: 2,
                 }}
               >
                 {loadingCategories && (
                   <Text className="text-gray-400 text-xs">
-                    Loading categories...
+                    Loading categories…
                   </Text>
                 )}
 
                 {!loadingCategories &&
                   groups.map((group) => {
                     const isActive = activeGroup?.id === group.id;
+
                     return (
                       <TouchableOpacity
                         key={group.id}
@@ -353,30 +381,28 @@ export default function HomeScreen() {
                         }}
                         activeOpacity={0.85}
                         className="mr-4"
-                        style={{
-                          transform: [{ scale: isActive ? 1.05 : 1 }],
-                        }}
                       >
                         <LinearGradient
                           colors={
                             isActive
-                              ? ["#E7CA66", "#C79B44", "#B8860B"]
-                              : ["#2D2A26", "#1B1A18"]
+                              ? ["#E7CA66", "#C8982A"]
+                              : ["#222", "#111"]
                           }
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
                           style={{
-                            paddingHorizontal: 18,
+                            paddingHorizontal: 20,
                             paddingVertical: 10,
                             borderRadius: 30,
+                            borderWidth: 1,
+                            borderColor: isActive
+                              ? "#E7CA66"
+                              : "rgba(255,255,255,0.08)",
                           }}
                         >
                           <Text
-                            className={`text-sm tracking-wide ${
-                              isActive
-                                ? "text-[#2B2B2B] font-semibold"
-                                : "text-[#E7CA66] font-medium"
-                            }`}
+                            className={`text-sm ${isActive
+                              ? "text-black font-semibold"
+                              : "text-[#E7CA66] font-medium"
+                              }`}
                           >
                             {group.name}
                           </Text>
@@ -388,15 +414,14 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          {/* SUB CATEGORIES */}
+          {/* ======================================================
+              SUB CATEGORIES — Modern Showcase
+          ======================================================= */}
           {!loadingCategories && activeGroup && (
-            <Animated.View
-              entering={FadeInDown.delay(200).duration(500)}
-              className="mt-6"
-            >
-              <Animated.Text className="text-white text-xl font-semibold mb-3">
+            <Animated.View entering={FadeInDown.delay(250).duration(600)} className="mt-6">
+              <Text className="text-white text-xl font-semibold mb-4">
                 {activeGroup.name}
-              </Animated.Text>
+              </Text>
 
               {activeGroup.categories.length === 0 ? (
                 <Text className="text-gray-500 text-sm">
@@ -406,22 +431,17 @@ export default function HomeScreen() {
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{
-                    paddingRight: 20,
-                    paddingLeft: 4,
-                    alignItems: "center",
-                  }}
+                  contentContainerStyle={{ paddingRight: 20, paddingLeft: 4 }}
                 >
                   {activeGroup.categories.map((cat) => {
                     const isActive = selectedCategory === cat.id;
+
                     return (
                       <TouchableOpacity
                         key={cat.id}
-                        onPress={() =>
-                          handleSelectCategory(cat.id, cat.name)
-                        }
+                        onPress={() => handleSelectCategory(cat.id, cat.name)}
+                        className="mr-4"
                         activeOpacity={0.9}
-                        style={{ marginRight: 16 }}
                       >
                         <View className="items-center">
                           <View className="relative">
@@ -429,7 +449,7 @@ export default function HomeScreen() {
                               source={{
                                 uri:
                                   cat.image_url ||
-                                  "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
+                                  "https://images.unsplash.com/photo-1554284126-aa88f22d8b74",
                               }}
                               className="rounded-2xl"
                               style={{
@@ -437,22 +457,27 @@ export default function HomeScreen() {
                                 height: SCREEN_WIDTH * 0.24,
                                 backgroundColor: "#222",
                               }}
-                              resizeMode="cover"
                             />
+
                             {isActive && (
-                              <View className="absolute inset-0 rounded-2xl border-2 border-yellow-500 bg-black/20" />
+                              <View
+                                className="absolute inset-0 rounded-2xl"
+                                style={{
+                                  borderWidth: 2,
+                                  borderColor: "#E7CA66",
+                                  backgroundColor: "rgba(0,0,0,0.3)",
+                                }}
+                              />
                             )}
                           </View>
 
                           <LinearGradient
-                            colors={["#F8D64E", "#C79A27"]}
-                            start={{ x: 0, y: 0 }}
-                            end={{ x: 1, y: 1 }}
+                            colors={["#F7D35B", "#C79A27"]}
                             style={{
-                              paddingHorizontal: 16,
-                              paddingVertical: 4,
-                              marginTop: 8,
-                              borderRadius: 9999,
+                              marginTop: 10,
+                              paddingHorizontal: 18,
+                              paddingVertical: 5,
+                              borderRadius: 999,
                             }}
                           >
                             <Text className="text-black font-semibold text-sm">
@@ -468,13 +493,12 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          {/* BEST COACH */}
-          <Animated.View
-            entering={FadeInDown.delay(220).duration(500)}
-            className="mt-8"
-          >
-            <Text className="text-white text-xl font-semibold mb-3">
-              Best Coach Of the Week
+          {/* ======================================================
+              BEST COACH — Hero Highlight Card
+          ======================================================= */}
+          <Animated.View entering={FadeInDown.delay(290).duration(650)} className="mt-10">
+            <Text className="text-white text-xl font-semibold mb-4">
+              Best Coach of the Week 🌟
             </Text>
 
             {bestCoachOfWeek ? (
@@ -486,33 +510,42 @@ export default function HomeScreen() {
                     params: { search: bestCoachOfWeek.name },
                   })
                 }
-                className="bg-[#333333] rounded-3xl overflow-hidden mb-6"
+                style={{
+                  backgroundColor: "rgba(255,255,255,0.04)",
+                  borderRadius: 26,
+                  overflow: "hidden",
+                  borderWidth: 1,
+                  borderColor: "rgba(255,255,255,0.06)",
+                }}
               >
-                <View className="flex-row items-center p-4">
+                <View className="flex-row items-center p-5">
                   <Image
                     source={{
                       uri: bestCoachOfWeek.avatar_url || undefined,
                     }}
-                    className="w-20 h-20 rounded-full mr-4 bg-[#222]"
+                    className="w-20 h-20 rounded-full bg-[#222] mr-5"
                   />
+
                   <View className="flex-1">
                     <Text className="text-white font-bold text-lg">
                       {bestCoachOfWeek.name}
                     </Text>
-                    <View className="flex-row items-center mt-1">
+
+                    <View className="flex-row mt-1 items-center">
                       <StarIcon size={18} color="#FFD700" />
                       <Text className="text-yellow-400 ml-1">
                         {bestCoachOfWeek.rating.toFixed(1)}
                       </Text>
-                      <Text className="text-gray-400 ml-2 text-xs">
+
+                      <Text className="text-gray-500 ml-2 text-xs">
                         {bestCoachOfWeek.total_approved_services} verified
                         services
                       </Text>
                     </View>
 
                     {bestCoachOfWeek.min_price && (
-                      <Text className="text-gray-300 text-xs mt-1">
-                        Start from Rp{" "}
+                      <Text className="text-gray-300 text-xs mt-2">
+                        Starting from Rp{" "}
                         {bestCoachOfWeek.min_price.toLocaleString("id-ID")}
                       </Text>
                     )}
@@ -521,48 +554,205 @@ export default function HomeScreen() {
               </TouchableOpacity>
             ) : (
               <Text className="text-gray-500 text-sm">
-                Belum ada coach yang memenuhi kriteria minggu ini.
+                Belum ada coach minggu ini.
               </Text>
             )}
           </Animated.View>
 
-          {/* VIDEOS */}
-          <Animated.View
-            entering={FadeInDown.delay(250).duration(500)}
-            className="mt-2"
-          >
-            <Text className="text-white text-xl font-semibold mb-3">
-              Popular Trainer Video
+          {/* ======================================================
+              POPULAR VIDEO — Fresh Grid Style
+          ======================================================= */}
+          <Animated.View entering={FadeInDown.delay(320).duration(700)} className="mt-8">
+            <Text className="text-white text-xl font-semibold mb-4">
+              Popular Trainer Videos 🎥
             </Text>
 
             <View className="flex-row flex-wrap justify-between">
               {filteredVideos.map((video) => (
-                <View
+                <TouchableOpacity
                   key={video.id}
-                  className="bg-[#333333] rounded-3xl mb-5 overflow-hidden shadow-md"
-                  style={{ width: CARD_WIDTH }}
+                  activeOpacity={0.8}
+                  onPress={() => setShowComingSoon(true)}
+                  className="rounded-3xl mb-5 overflow-hidden"
+                  style={{
+                    width: CARD_WIDTH,
+                    backgroundColor: "rgba(255,255,255,0.05)",
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.08)",
+                  }}
                 >
-                  <Image
-                    source={{ uri: video.image }}
-                    style={{ width: "100%", height: CARD_WIDTH * 0.7 }}
-                    resizeMode="cover"
-                  />
-                  <View className="p-3">
-                    <Text className="text-white font-semibold text-base">
-                      {video.name}
-                    </Text>
-                    <Text className="text-yellow-500 text-sm">
-                      {video.role}
-                    </Text>
+                  <View
+                    key={video.id}
+                    className="rounded-3xl mb-5 overflow-hidden"
+                    style={{
+                      width: CARD_WIDTH,
+                      backgroundColor: "rgba(255,255,255,0.05)",
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.08)",
+                    }}
+                  >
+                    <Image
+                      source={{ uri: video.image }}
+                      style={{ width: "100%", height: CARD_WIDTH * 0.7 }}
+                    />
+
+                    <View className="p-3">
+                      <Text className="text-white font-semibold text-base">
+                        {video.name}
+                      </Text>
+                      <Text className="text-yellow-500 text-sm mt-1">
+                        {video.role}
+                      </Text>
+                    </View>
                   </View>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
           </Animated.View>
         </ScrollView>
+        {showComingSoon && (
+          <Animated.View
+            entering={FadeIn.duration(250)}
+            exiting={FadeOut.duration(200)}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(0,0,0,0.65)",
+              justifyContent: "center",
+              alignItems: "center",
+              paddingHorizontal: 20,
+              zIndex: 99,
+            }}
+          >
+            {/* MODAL CARD */}
+            <Animated.View
+              entering={FadeInDown.duration(350)}
+              style={{
+                width: "92%",
+                maxHeight: "78%",
+                backgroundColor: "#0D0D0D",
+                paddingVertical: 20,
+                paddingHorizontal: 18,
+                borderRadius: 24,
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.08)",
+                shadowColor: "#000",
+                shadowOpacity: 0.4,
+                shadowRadius: 14,
+              }}
+              // className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
+            >
+              {/* HEADER */}
+              <Text className="text-center text-[#E7CA66] font-extrabold text-2xl tracking-wide mb-2">
+                COMING SOON
+              </Text>
+
+              <Text className="text-center text-gray-300 text-sm mb-4">
+                Exclusive premium video training is on the way.
+              </Text>
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                style={{ marginTop: 10 }}
+                contentContainerStyle={{
+                  paddingBottom: 20,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  {filteredVideos.map((v) => (
+                    <View
+                      key={v.id}
+                      style={{
+                        width: "48%",
+                        backgroundColor: "rgba(255,255,255,0.06)",
+                        marginBottom: 14,
+                        borderRadius: 16,
+                        overflow: "hidden",
+                        borderWidth: 1,
+                        borderColor: "rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      {/* THUMBNAIL + LOCK */}
+                      <View style={{ position: "relative" }}>
+                        <Image
+                          source={{ uri: v.image }}
+                          style={{
+                            width: "100%",
+                            height: 120,
+                            opacity: 0.5,
+                          }}
+                        />
+
+                        {/* LOCK ICON */}
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 0,
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            justifyContent: "center",
+                            alignItems: "center",
+                          }}
+                        >
+                          <LockClosedIcon size={32} color="white" />
+                        </View>
+                      </View>
+
+                      {/* CONTENT */}
+                      <View style={{ padding: 10 }}>
+                        <Text className="text-white font-semibold text-[13px]" numberOfLines={2}>
+                          {v.name}
+                        </Text>
+
+                        <View className="flex-column items-center mt-2 space-x-2">
+                          <View className="flex-row items-center mb-2">
+                            <ClockIcon size={14} color="#E7CA66" />
+                            <Text className="text-gray-300 text-[11px] ml-1">
+                              {"45 Minutes"}
+                            </Text>
+                          </View>
+
+                          <View className="flex-row items-center">
+                            <UserGroupIcon size={14} color="#E7CA66" />
+                            <Text className="text-gray-300 text-[11px] ml-1">
+                              {"5 Exercises"}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
+
+              {/* CLOSE BUTTON */}
+              <TouchableOpacity
+                onPress={() => setShowComingSoon(false)}
+                activeOpacity={0.8}
+                style={{
+                  marginTop: 10,
+                  backgroundColor: "rgba(255,255,255,0.08)",
+                  paddingVertical: 10,
+                  borderRadius: 14,
+                }}
+              >
+                <Text className="text-center text-white font-semibold">Close</Text>
+              </TouchableOpacity>
+            </Animated.View>
+          </Animated.View>
+        )}
 
         {/* NAVBAR */}
-        <View className="absolute left-0 right-0 bottom-2">
+        <View className="absolute bottom-2 left-0 right-0">
           <Navbar />
         </View>
       </SafeAreaView>

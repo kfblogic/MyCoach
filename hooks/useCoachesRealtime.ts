@@ -13,6 +13,7 @@ export interface CoachLocation {
 }
 
 export interface Coach {
+  max_people: number;
   id: string;
   name: string;
   avatar_url: string | null;
@@ -24,7 +25,8 @@ export interface Coach {
   total_approved_services: number;
   created_at: string;
   locations: CoachLocation[];
-  distanceKm?: number | null; // diisi kalau pakai filter radius
+  distanceKm?: number | null;
+ // ← WAJIB // diisi kalau pakai filter radius
 }
 
 export interface UseCoachesOptions {
@@ -230,6 +232,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
           created_at: t.created_at,
           locations,
           distanceKm: null,
+          max_people: t.max_people ?? 1,
         };
       });
 

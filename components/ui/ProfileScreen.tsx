@@ -46,15 +46,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
         </Text>
     );
 
-    //   const EmailText = (
-    //     <Text
-    //       className="text-gray-400"
-    //       style={{ fontSize: isTablet ? wp(1.3) : wp(3.6) }}
-    //     >
-    //       {loading ? " " : email}
-    //     </Text>
-    //   );
-
     return (
         <LinearGradient
             colors={["#000000", "#1A1A1A", "#0D0D0D"]}
@@ -223,7 +214,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     />
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                        label="Terms of Service"
+                        label="Language"
+                        onPress={() =>
+                            router.push(
+                                role === "customer"
+                                    ? "/customer/laungage"
+                                    : "/trainer/laungage"
+                            )
+                        }
                         chevron={
                             <ChevronRightIcon
                                 color="#d6b25e"

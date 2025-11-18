@@ -133,7 +133,9 @@ const TrainerAvailabilityScreen: React.FC = () => {
       }),
     [availabilityItems, categoryLabelMap]
   );
+  const [selectedBookings, setSelectedBookings] = useState<string[]>([]);
 
+  const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
   // ====== Form states ======
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     null
@@ -252,6 +254,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
     setStartTime(s);
     setEndTime(e);
     setEditingId(null);
+    setSelectedBookings([]);
   };
 
   const handleSave = async () => {
@@ -431,6 +434,39 @@ const TrainerAvailabilityScreen: React.FC = () => {
               )}
             </View>
           )}
+          {/* BOOKING TYPES */}
+          <Text className="text-[#E7CA66] mt-6 mb-2 font-semibold text-lg">
+            Tipe Booking yang Dibuka
+          </Text>
+
+          <View className="flex-row flex-wrap gap-2">
+            {bookingTypes.map((type) => {
+              const active = selectedBookings.includes(type);
+              return (
+                <TouchableOpacity
+                  key={type}
+                  onPress={() =>
+                    setSelectedBookings((prev) =>
+                      prev.includes(type)
+                        ? prev.filter((t) => t !== type)
+                        : [...prev, type]
+                    )
+                  }
+                  className={`px-4 py-2 rounded-full border ${active
+                    ? "bg-[#E7CA66] border-[#E7CA66]"
+                    : "bg-[#0D0D0D] border-[#E7CA66]/20"
+                    }`}
+                >
+                  <Text
+                    className={`font-semibold ${active ? "text-black" : "text-[#E7CA66]"
+                      }`}
+                  >
+                    {type}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
           {/* DAYS MULTI SELECT */}
           <Text className="text-[#E7CA66] mt-4 mb-2 font-semibold text-lg">
@@ -444,8 +480,8 @@ const TrainerAvailabilityScreen: React.FC = () => {
                   key={day}
                   onPress={() => toggleDay(day)}
                   className={`px-4 py-2 rounded-full border ${active
-                      ? "bg-[#E7CA66] border-[#E7CA66]"
-                      : "bg-[#0D0D0D] border-[#E7CA66]/20"
+                    ? "bg-[#E7CA66] border-[#E7CA66]"
+                    : "bg-[#0D0D0D] border-[#E7CA66]/20"
                     }`}
                 >
                   <Text

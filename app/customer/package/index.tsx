@@ -125,7 +125,9 @@ const TRAINING_CATEGORIES: TrainingCategoryMap = {
     { name: "Mobility Therapy", price: 280000, icon: GiftIcon },
   ],
 };
-
+interface ModalWrapperProps {
+  children: React.ReactNode;
+}
 // ======================================================================
 // MAIN COMPONENT
 // ======================================================================
@@ -154,21 +156,40 @@ export default function PackagePage(): JSX.Element {
     (selectedTraining?.price ?? 0) * (selectedPackage?.sessionCount ?? 0);
 
   const finalTotalPrice = (selectedPackage?.price ?? 0) + totalCategoryPrice;
-
-  // ======================================================================
-  // UI
-  // ======================================================================
-  const modalContainerStyle = {
-    backgroundColor: "#1E1E1E",
-    paddingVertical: 20,
-    paddingHorizontal: 18,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderWidth: 1,
-    borderColor: "#2F2F2F",
-  };
+  const ModalWrapper: React.FC<ModalWrapperProps> = ({ children }) => (
+    <View className="flex-1 bg-black/60 justify-center items-center px-6">
+      <LinearGradient
+        colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          width: "94%",
+          padding: 2,
+          borderRadius: 28,
+        }}
+      >
+        <View
+          style={{
+            // backgroundColor: "rgba(20,20,20,0.92)",
+            paddingVertical: 24,
+            paddingHorizontal: 20,
+            shadowColor: "#E7CA66",
+            shadowOpacity: 0.15,
+            shadowRadius: 12,
+          }}
+          className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
+        >
+          {children}
+        </View>
+      </LinearGradient>
+    </View>
+  );
   return (
-    <LinearGradient colors={["#000000", "#141414"]} style={{ flex: 1 }}>
+    <LinearGradient
+      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{ flex: 1 }}>
       <BackHeader title="Session Pack" backTo="/customer" />
 
       {/* ========================== HEADER =============================== */}
@@ -259,258 +280,170 @@ export default function PackagePage(): JSX.Element {
         </View>
       </ScrollView>
 
-      <Modal visible={modalCategoryType} transparent animationType="slide">
-        <View className="flex-1 bg-black/70 justify-end">
-          <View
-            style={{
-              ...modalContainerStyle,
-              height: hp(36),
-            }}
+      <Modal visible={modalCategoryType} transparent animationType="fade">
+        <ModalWrapper>
+          {/* TITLE */}
+          <Text
+            className="text-[#E7CA66] font-bold text-center mb-1"
+            style={{ fontSize: wp(5) }}
           >
-            <Text
-              className="text-[#E7CA66] font-bold text-center mb-4"
-              style={{ fontSize: wp(5) }}
-            >
-              Pilih Jenis Category
-            </Text>
+            Pilih Jenis Category
+          </Text>
 
-            <FlatList
-              horizontal
-              data={CATEGORY_TYPES}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 4 }}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  onPress={() => {
-                    setSelectedType(item.name);
-                    setModalCategoryType(false);
-                    setModalTrainingCategory(true);
-                  }}
-                  style={{
-                    width: SCREEN_WIDTH * 0.38,
-                    marginRight: 12,
-                    backgroundColor: "#242424",
-                    padding: 12,
-                    borderRadius: 14,
-                    borderWidth: 1,
-                    borderColor: "#303030",
-                  }}
-                >
-                  <LinearGradient
-                    colors={["#323232", "#262626"]}
-                    style={{
-                      paddingVertical: 16,
-                      borderRadius: 12,
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text
-                      className="text-white font-semibold"
-                      style={{ fontSize: wp(3.9) }}
-                    >
-                      {item.name}
-                    </Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              )}
-            />
-
-            <TouchableOpacity
-              onPress={() => setModalCategoryType(false)}
-              className="mt-5"
-            >
-              <Text className="text-gray-400 text-center">Batal</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ================================================================== */}
-      {/* ========================== MODAL 2 =============================== */}
-      {/* ================= PILIH CATEGORY PELATIHAN ======================= */}
-      {/* ================================================================== */}
-
-      <Modal visible={modalTrainingCategory} transparent animationType="slide">
-        <View className="flex-1 bg-black/70 justify-end">
-          <View
-            style={{
-              ...modalContainerStyle,
-              height: hp(40),
-            }}
-          >
-            <Text
-              className="text-[#E7CA66] font-bold text-center mb-4"
-              style={{ fontSize: wp(5) }}
-            >
-              Pilih Category Pelatihan
-            </Text>
-
-            <FlatList
-              horizontal
-              data={selectedType ? TRAINING_CATEGORIES[selectedType] : []}
-              contentContainerStyle={{ paddingHorizontal: 4 }}
-              showsHorizontalScrollIndicator={false}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  onPress={() => {
-                    setSelectedTraining(item);
-                    setModalTrainingCategory(false);
-                    setModalSummary(true);
-                  }}
-                  style={{
-                    width: SCREEN_WIDTH * 0.42,
-                    marginRight: 12,
-                    backgroundColor: "#242424",
-                    padding: 12,
-                    borderRadius: 14,
-                    borderWidth: 1,
-                    borderColor: "#303030",
-                  }}
-                >
-                  <LinearGradient
-                    colors={["#323232", "#242424"]}
-                    style={{
-                      paddingVertical: 16,
-                      borderRadius: 12,
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text
-                      className="text-white font-semibold text-center"
-                      style={{ fontSize: wp(3.9) }}
-                    >
-                      {item.name}
-                    </Text>
-                  </LinearGradient>
-
-                  <Text
-                    className="text-[#E7CA66] text-center mt-3 font-semibold"
-                    style={{ fontSize: wp(3.4) }}
-                  >
-                    Rp {item.price.toLocaleString("id-ID")} / sesi
-                  </Text>
-                </TouchableOpacity>
-              )}
-            />
-
-            <TouchableOpacity
-              onPress={() => setModalTrainingCategory(false)}
-              className="mt-5"
-            >
-              <Text className="text-gray-400 text-center">Batal</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ================================================================== */}
-      {/* ========================== MODAL 3 =============================== */}
-      {/* ======================== RINGKASAN =============================== */}
-      {/* ================================================================== */}
-
-      <Modal visible={modalSummary} transparent animationType="fade">
-        <View className="flex-1 bg-black/70 justify-center items-center px-6">
-          <View
-            className="bg-[#1E1E1E] p-6 rounded-2xl w-full"
-            style={{
-              borderWidth: 1,
-              borderColor: "#303030",
-            }}
-          >
-            <Text
-              className="text-[#E7CA66] font-bold text-center mb-4"
-              style={{ fontSize: wp(5) }}
-            >
-              Ringkasan Pembelian
-            </Text>
-
-            <View className="space-y-2">
-              <Text className="text-gray-300">
-                Paket:{" "}
-                <Text className="text-white font-bold">
-                  {selectedPackage?.title ?? "-"}
-                </Text>
-              </Text>
-
-              <Text className="text-gray-300">
-                Jenis Category:{" "}
-                <Text className="text-white font-bold">
-                  {selectedType ?? "-"}
-                </Text>
-              </Text>
-
-              <Text className="text-gray-300">
-                Category Pelatihan:{" "}
-                <Text className="text-white font-bold">
-                  {selectedTraining?.name ?? "-"}
-                </Text>
-              </Text>
-
-              <Text className="text-gray-300">
-                Harga per sesi:{" "}
-                <Text className="text-[#E7CA66] font-bold">
-                  Rp {(selectedTraining?.price ?? 0).toLocaleString("id-ID")}
-                </Text>
-              </Text>
-
-              <Text className="text-gray-300">
-                Jumlah sesi:{" "}
-                <Text className="text-[#E7CA66] font-bold">
-                  {selectedPackage?.sessionCount ?? 0} sesi
-                </Text>
-              </Text>
-
-              <Text className="text-gray-300">
-                Subtotal:{" "}
-                <Text className="text-white font-bold">
-                  Rp {totalCategoryPrice.toLocaleString("id-ID")}
-                </Text>
-              </Text>
-
-              <Text className="text-gray-300">
-                Harga Paket:{" "}
-                <Text className="text-white font-bold">
-                  Rp {selectedPackage?.price.toLocaleString("id-ID")}
-                </Text>
-              </Text>
-            </View>
-
-            <Text
-              className="text-[#E7CA66] font-bold mt-6 text-center"
-              style={{ fontSize: wp(6) }}
-            >
-              Total: Rp {finalTotalPrice.toLocaleString("id-ID")}
-            </Text>
-
-            <TouchableOpacity
-              onPress={() => {
-                router.push("/customer/booking");
-                setModalSummary(false);
-              }}
-              style={{
-                marginTop: 22,
-                backgroundColor: "#E7CA66",
-                paddingVertical: 12,
-                borderRadius: 12,
-              }}
-            >
-              <Text
-                className="text-black text-center font-bold"
-                style={{ fontSize: wp(4) }}
+          {/* LIST */}
+          <FlatList
+            horizontal
+            data={CATEGORY_TYPES}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingVertical: 10 }}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedType(item.name);
+                  setModalCategoryType(false);
+                  setModalTrainingCategory(true);
+                }}
+                style={{
+                  width: SCREEN_WIDTH * 0.32,
+                  marginRight: 14,
+                  backgroundColor: "rgba(255, 255, 255, 0.03)",
+                  paddingVertical: 14,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: "rgba(231,202,102,0.25)",
+                  shadowColor: "#E7CA66",
+                  shadowOpacity: 0.12,
+                  shadowRadius: 8,
+                  alignItems: "center",
+                }}
               >
-                Lanjut Booking
-              </Text>
-            </TouchableOpacity>
+                <Text className="text-white font-semibold text-center" style={{ fontSize: wp(3.6) }}>
+                  {item.name}
+                </Text>
+              </TouchableOpacity>
+            )}
+          />
 
-            <TouchableOpacity
-              onPress={() => setModalSummary(false)}
-              style={{ marginTop: 12 }}
-            >
-              <Text className="text-gray-400 text-center">Batal</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+          {/* CANCEL */}
+          <TouchableOpacity onPress={() => setModalCategoryType(false)} className="mt-4">
+            <Text className="text-gray-400 text-center">Batal</Text>
+          </TouchableOpacity>
+        </ModalWrapper>
       </Modal>
+
+      <Modal visible={modalTrainingCategory} transparent animationType="fade">
+        <ModalWrapper>
+          <Text
+            className="text-[#E7CA66] font-bold text-center mb-1"
+            style={{ fontSize: wp(5) }}
+          >
+            Pilih Category Pelatihan
+          </Text>
+
+          <FlatList
+            horizontal
+            data={selectedType ? TRAINING_CATEGORIES[selectedType] : []}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingVertical: 10 }}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedTraining(item);
+                  setModalTrainingCategory(false);
+                  setModalSummary(true);
+                }}
+                style={{
+                  width: SCREEN_WIDTH * 0.38,
+                  marginRight: 14,
+                  backgroundColor: "rgba(255, 255, 255, 0.04)",
+                  padding: 16,
+                  borderRadius: 20,
+                  borderWidth: 1,
+                  borderColor: "rgba(231,202,102,0.25)",
+                  shadowColor: "#E7CA66",
+                  shadowOpacity: 0.12,
+                  shadowRadius: 10,
+                }}
+              >
+                <Text
+                  className="text-white font-semibold text-center"
+                  style={{ fontSize: wp(3.7) }}
+                >
+                  {item.name}
+                </Text>
+
+                <Text
+                  className="text-[#E7CA66] text-center mt-3 font-semibold"
+                  style={{ fontSize: wp(3.3) }}
+                >
+                  Rp {item.price.toLocaleString("id-ID")} / sesi
+                </Text>
+              </TouchableOpacity>
+            )}
+          />
+
+
+          <TouchableOpacity onPress={() => setModalTrainingCategory(false)} className="mt-4">
+            <Text className="text-gray-400 text-center">Batal</Text>
+          </TouchableOpacity>
+        </ModalWrapper>
+      </Modal>
+      <Modal visible={modalSummary} transparent animationType="fade">
+        <ModalWrapper>
+          <Text
+            className="text-[#E7CA66] font-bold text-center mb-1"
+            style={{ fontSize: wp(5) }}
+          >
+            Ringkasan Pembelian
+          </Text>
+
+          <View className="space-y-3 mt-2">
+            {[
+              ["Paket", selectedPackage?.title],
+              ["Jenis Category", selectedType],
+              ["Category Pelatihan", selectedTraining?.name],
+              ["Harga per sesi", `Rp ${(selectedTraining?.price ?? 0).toLocaleString("id-ID")}`],
+              ["Jumlah sesi", `${selectedPackage?.sessionCount ?? 0} sesi`],
+              ["Subtotal", `Rp ${totalCategoryPrice.toLocaleString("id-ID")}`],
+              ["Harga Paket", `Rp ${selectedPackage?.price.toLocaleString("id-ID")}`],
+            ].map(([label, value], idx) => (
+              <View key={idx} className="flex-row justify-between">
+                <Text className="text-gray-300">{label}</Text>
+                <Text className="text-white font-semibold">{value}</Text>
+              </View>
+            ))}
+          </View>
+
+          <Text
+            className="text-[#E7CA66] font-bold mt-6 text-center"
+            style={{ fontSize: wp(6) }}
+          >
+            Total: Rp {finalTotalPrice.toLocaleString("id-ID")}
+          </Text>
+
+          <TouchableOpacity
+            onPress={() => {
+              router.push("/customer/booking");
+              setModalSummary(false);
+            }}
+            style={{
+              marginTop: 22,
+              backgroundColor: "#E7CA66",
+              paddingVertical: 12,
+              borderRadius: 12,
+            }}
+          >
+            <Text className="text-black text-center font-bold" style={{ fontSize: wp(4) }}>
+              Lanjut Booking
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => setModalSummary(false)} style={{ marginTop: 12 }}>
+            <Text className="text-gray-400 text-center">Batal</Text>
+          </TouchableOpacity>
+        </ModalWrapper>
+      </Modal>
+
     </LinearGradient>
   );
 }

@@ -424,9 +424,9 @@ export default function HomeScreen() {
           })}
         </View>
 
-        {/* PROFILE OVERVIEW (seperti sebelumnya) */}
-        <TouchableOpacity onPress={() => router.push("/trainer/profile/edit")}>
-          <View className="bg-[#111111] mx-6 p-5 rounded-3xl shadow-lg shadow-black/40 mb-6">
+        <View className="bg-[#111111] mx-6 p-5 rounded-3xl shadow-lg shadow-black/40 mb-6">
+          <TouchableOpacity onPress={() => router.push("/trainer/profile/edit")}>
+            {/* PROFILE OVERVIEW (seperti sebelumnya) */}
             {/* Header Profile Section */}
             <View className="flex-row items-center mb-5">
               <Image
@@ -446,87 +446,96 @@ export default function HomeScreen() {
                 </View>
               </View>
             </View>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push("/trainer/profile-preview")}
+            activeOpacity={0.8}
+            className="mt-5 bg-[#d6b25e] py-3 rounded-2xl items-center shadow shadow-black/40"
+          >
+            <Text className="text-black font-extrabold tracking-wide text-base">
+              Preview Profile
+            </Text>
+          </TouchableOpacity>
+          <View className="border-t border-[#2a2a2a] mb-4" />
 
-            <View className="border-t border-[#2a2a2a] mb-4" />
+          <View className="space-y-3">
+            <View className="flex-row items-center">
+              <EnvelopeIcon color="#d6b25e" size={18} />
+              <Text className="text-gray-300 text-sm ml-2">
+                <Text className="text-[#d6b25e] font-semibold">Email: </Text>
+                {email}
+              </Text>
+            </View>
 
-            <View className="space-y-3">
-              <View className="flex-row items-center">
-                <EnvelopeIcon color="#d6b25e" size={18} />
-                <Text className="text-gray-300 text-sm ml-2">
-                  <Text className="text-[#d6b25e] font-semibold">Email: </Text>
-                  {email}
+            <View className="flex-row items-center">
+              <PhoneIcon color="#d6b25e" size={18} />
+              <Text className="text-gray-300 text-sm ml-2">
+                <Text className="text-[#d6b25e] font-semibold">Phone: </Text>
+                {phone}
+              </Text>
+            </View>
+
+            <View className="flex-row items-start">
+              <MapPinIcon color="#d6b25e" size={18} />
+              <Text className="text-gray-300 text-sm ml-2 flex-1">
+                <Text className="text-[#d6b25e] font-semibold">
+                  Address:{" "}
                 </Text>
-              </View>
+                {address}
+              </Text>
+            </View>
 
-              <View className="flex-row items-center">
-                <PhoneIcon color="#d6b25e" size={18} />
-                <Text className="text-gray-300 text-sm ml-2">
-                  <Text className="text-[#d6b25e] font-semibold">Phone: </Text>
-                  {phone}
-                </Text>
-              </View>
+            <View className="flex-row items-center">
+              <UserCircleIcon color="#d6b25e" size={18} />
+              <Text className="text-gray-300 text-sm ml-2">
+                <Text className="text-[#d6b25e] font-semibold">Gender: </Text>
+                {gender}
+              </Text>
+            </View>
 
-              <View className="flex-row items-start">
-                <MapPinIcon color="#d6b25e" size={18} />
-                <Text className="text-gray-300 text-sm ml-2 flex-1">
-                  <Text className="text-[#d6b25e] font-semibold">
-                    Address:{" "}
+            <View className="flex-row items-start">
+              <DocumentTextIcon color="#d6b25e" size={18} />
+              <Text className="text-gray-300 text-sm ml-2 flex-1 leading-5">
+                <Text className="text-[#d6b25e] font-semibold">Bio: </Text>
+                {bio}
+              </Text>
+            </View>
+
+            {/* VERIFICATION BADGE (REALTIME) */}
+            <View className="flex-row items-center mt-2 space-x-2">
+              {verifLoading ? (
+                <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-[#444]/40">
+                  <ClockIcon color="#d6b25e" size={16} />
+                  <Text className="text-gray-300 ml-2 text-xs">
+                    Checking verification...
                   </Text>
-                  {address}
-                </Text>
-              </View>
-
-              <View className="flex-row items-center">
-                <UserCircleIcon color="#d6b25e" size={18} />
-                <Text className="text-gray-300 text-sm ml-2">
-                  <Text className="text-[#d6b25e] font-semibold">Gender: </Text>
-                  {gender}
-                </Text>
-              </View>
-
-              <View className="flex-row items-start">
-                <DocumentTextIcon color="#d6b25e" size={18} />
-                <Text className="text-gray-300 text-sm ml-2 flex-1 leading-5">
-                  <Text className="text-[#d6b25e] font-semibold">Bio: </Text>
-                  {bio}
-                </Text>
-              </View>
-
-              {/* VERIFICATION BADGE (REALTIME) */}
-              <View className="flex-row items-center mt-2 space-x-2">
-                {verifLoading ? (
-                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-[#444]/40">
-                    <ClockIcon color="#d6b25e" size={16} />
-                    <Text className="text-gray-300 ml-2 text-xs">
-                      Checking verification...
-                    </Text>
-                  </View>
-                ) : verificationStatus === "approved" ? (
-                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-[#22c55e]/60">
-                    <CheckBadgeIcon color="#22c55e" size={18} />
-                    <Text className="text-green-400 ml-2 font-semibold text-sm">
-                      Verified
-                    </Text>
-                  </View>
-                ) : verificationStatus === "pending" ? (
-                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-yellow-500/60">
-                    <ExclamationTriangleIcon color="#facc15" size={18} />
-                    <Text className="text-yellow-400 ml-2 font-semibold text-sm">
-                      Pending Verification
-                    </Text>
-                  </View>
-                ) : (
-                  <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-red-500/60">
-                    <ExclamationTriangleIcon color="#f87171" size={18} />
-                    <Text className="text-red-400 ml-2 font-semibold text-sm">
-                      Unverified
-                    </Text>
-                  </View>
-                )}
-              </View>
+                </View>
+              ) : verificationStatus === "approved" ? (
+                <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-[#22c55e]/60">
+                  <CheckBadgeIcon color="#22c55e" size={18} />
+                  <Text className="text-green-400 ml-2 font-semibold text-sm">
+                    Verified
+                  </Text>
+                </View>
+              ) : verificationStatus === "pending" ? (
+                <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-yellow-500/60">
+                  <ExclamationTriangleIcon color="#facc15" size={18} />
+                  <Text className="text-yellow-400 ml-2 font-semibold text-sm">
+                    Pending Verification
+                  </Text>
+                </View>
+              ) : (
+                <View className="flex-row items-center bg-[#1b1b1b]/70 px-3 py-1.5 rounded-full border border-red-500/60">
+                  <ExclamationTriangleIcon color="#f87171" size={18} />
+                  <Text className="text-red-400 ml-2 font-semibold text-sm">
+                    Unverified
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
-        </TouchableOpacity>
+        </View>
+
 
         {/* MENU GRID */}
         <View className="mx-6 mb-8">
