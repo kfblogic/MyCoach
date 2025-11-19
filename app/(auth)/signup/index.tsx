@@ -12,17 +12,17 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as Linking from "expo-linking";
 import { useLocalSearchParams, router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
+import { ensureRoleRecord } from "@lib/profile";
 import { RFValue } from "react-native-responsive-fontsize";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import Svg, { Path } from "react-native-svg";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-
-import { LogoMarkSmall } from "@ui/LogoMarkSmall";
+import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 
@@ -39,6 +39,7 @@ const EyeIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: stri
     <Path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill={color} />
   </Svg>
 );
+
 
 const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -59,14 +60,26 @@ const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: s
   </Svg>
 );
 
+type AppRole = "customer" | "trainer";
+
 export default function SignUpCustomer() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
-  const { role } = useLocalSearchParams<{ role?: string }>();
+  const { role: roleParam } = useLocalSearchParams<{ role?: string }>();
+  const selectedRole: AppRole =
+    roleParam === "trainer" ? "trainer" : "customer";
+  const [loadingGoogle, setLoadingGoogle] = useState(false);
+
+  const emailRedirectTo = useMemo(() => {
+    if (Platform.OS === "web") {
+      return (typeof window !== "undefined" ? window.location.origin : "") + "/callback";
+    }
+    return "my-coach://callback";
+  }, []);
 
   const effectiveRole = useMemo<"customer" | "trainer">(
-    () => (role === "trainer" ? "trainer" : "customer"),
-    [role]
+    () => (roleParam === "trainer" ? "trainer" : "customer"),
+    [roleParam]
   );
 
   const [fullName, setFullName] = useState("");
@@ -79,14 +92,6 @@ export default function SignUpCustomer() {
 
   const [errorText, setErrorText] = useState<string | null>(null);
   const [successText, setSuccessText] = useState<string | null>(null);
-
-  const emailRedirectTo = useMemo(() => {
-    if (Platform.OS === "web") {
-      return (typeof window !== "undefined" ? window.location.origin : "") + "/callback";
-    }
-    // Native (Android/iOS)
-    return "my-coach://callback";
-  }, []);
 
   const validate = () => {
     if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
@@ -168,19 +173,16 @@ export default function SignUpCustomer() {
 
   const handleGoogleSignUp = async () => {
     setErrorText(null);
-    setSuccessText(null);
-
     try {
-      setLoading(true);
+      setLoadingGoogle(true);
 
-      // Simpan role yang dipilih user (customer/trainer) untuk dibaca di /callback
-      await AsyncStorage.setItem("pending_oauth_role", effectiveRole);
+      const redirectTo = emailRedirectTo;
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: emailRedirectTo,
-          skipBrowserRedirect: true, // penting di React Native
+          redirectTo,
+          skipBrowserRedirect: Platform.OS !== "web",
           queryParams: {
             access_type: "offline",
             prompt: "consent",
@@ -191,9 +193,19 @@ export default function SignUpCustomer() {
       if (error) {
         await logErrorToServer({
           error,
-          tag: "signup:handleGoogleSignUp(signInWithOAuth)",
+          tag: "Signup:handleGoogleSignUp(signInWithOAuth)",
         });
-        setErrorText("Gagal memulai sign up dengan Google. Coba lagi.");
+        setErrorText("Gagal memulai sign up dengan Google.");
+        return;
+      }
+
+      // Web: biarkan browser redirect biasa
+      if (Platform.OS === "web") {
+        if (data?.url) {
+          window.location.href = data.url;
+        } else {
+          setErrorText("Tidak dapat membuka halaman Google.");
+        }
         return;
       }
 
@@ -202,22 +214,125 @@ export default function SignUpCustomer() {
         return;
       }
 
-      // Buka browser/Chrome Custom Tab ke URL OAuth
-      await Linking.openURL(data.url);
-      // Setelah user selesai login, Google → Supabase → my-coach://callback#...
-      // Di /callback, kita akan baca pending_oauth_role + raw_user_meta_data
-    } catch (err: any) {
-      await logErrorToServer({
-        error: err,
-        tag: "signup:handleGoogleSignUp(catch)",
-      });
-      setErrorText(
-        err?.message ?? "Terjadi kesalahan saat sign up dengan Google."
+      const result = await WebBrowser.openAuthSessionAsync(
+        data.url,
+        redirectTo
       );
+
+      if (result.type !== "success" || !result.url) {
+        if (result.type === "dismiss") {
+          setErrorText("Sign up dengan Google dibatalkan.");
+        } else {
+          setErrorText("Sign up dengan Google tidak selesai.");
+        }
+        return;
+      }
+
+      const parsed = parseSupabaseAuthUrl(result.url);
+      if (parsed.error) {
+        setErrorText(parsed.error_description || parsed.error);
+        return;
+      }
+
+      let { access_token, refresh_token, code } = parsed;
+
+      if (!access_token && !refresh_token && code) {
+        const { data: exData, error: exErr } =
+          await supabase.auth.exchangeCodeForSession(code);
+        if (exErr) {
+          await logErrorToServer({
+            error: exErr,
+            tag: "Signup:Google:exchangeCodeForSession",
+          });
+          setErrorText("Gagal menukarkan code sign up Google.");
+          return;
+        }
+        access_token = exData.session?.access_token ?? undefined;
+        refresh_token = exData.session?.refresh_token ?? undefined;
+      }
+
+      if (!access_token || !refresh_token) {
+        setErrorText("Callback Google tidak mengandung token login.");
+        return;
+      }
+
+      const { error: setErr } = await supabase.auth.setSession({
+        access_token,
+        refresh_token,
+      });
+      if (setErr) {
+        await logErrorToServer({
+          error: setErr,
+          tag: "Signup:Google:setSession",
+        });
+        setErrorText("Gagal mengatur sesi Google.");
+        return;
+      }
+
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userData.user) {
+        await logErrorToServer({
+          error: userErr ?? new Error("User kosong setelah Google setSession"),
+          tag: "Signup:Google:getUser",
+        });
+        setErrorText("Gagal mendapatkan data user.");
+        return;
+      }
+
+      const user = userData.user;
+      const meta: any = user.user_metadata || {};
+
+      const email =
+        user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
+      const full_name =
+        meta.full_name ??
+        meta.name ??
+        meta.user_name ??
+        meta.given_name ??
+        null;
+      const avatar_url =
+        meta.avatar_url ??
+        meta.picture ??
+        null;
+
+      // Buat / update profiles dengan role dari params
+      const { error: upsertErr } = await supabase.from("profiles").upsert(
+        {
+          id: user.id,
+          email,
+          full_name,
+          avatar_url,
+          role: selectedRole,
+        },
+        { onConflict: "id" }
+      );
+
+      if (upsertErr) {
+        await logErrorToServer({
+          error: upsertErr,
+          tag: "Signup:Google:profilesUpsert",
+        });
+      }
+
+      await keepOnlyActiveUserSlice();
+      try {
+        void ensureRoleRecord(user.id, selectedRole);
+      } catch (e) {
+        console.log("[Signup:Google] ensureRoleRecord err:", e);
+      }
+
+      router.replace(selectedRole === "trainer" ? "/trainer" : "/customer");
+    } catch (e: any) {
+      await logErrorToServer({
+        error: e,
+        tag: "Signup:handleGoogleSignUp(catch)",
+      });
+      setErrorText(e?.message ?? "Terjadi kesalahan saat sign up dengan Google.");
     } finally {
-      setLoading(false);
+      setLoadingGoogle(false);
     }
   };
+
 
   return (
     <LinearGradient

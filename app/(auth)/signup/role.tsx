@@ -63,6 +63,10 @@ export default function RoleSelect() {
         meta.user_name ??
         meta.given_name ??
         null;
+      const avatar_url =
+        meta.avatar_url ??
+        meta.picture ??
+        null;
 
       const { error: upsertErr } = await supabase.from("profiles").upsert(
         {
@@ -70,6 +74,7 @@ export default function RoleSelect() {
           email,
           role: picked,
           full_name: fullName,
+          avatar_url,
         },
         { onConflict: "id" }
       );
@@ -219,7 +224,7 @@ export default function RoleSelect() {
                       marginTop: hp("1%"),
                     }}
                   >
-                    Personal Trainer
+                    Coach
                   </Text>
                 </>
               )}

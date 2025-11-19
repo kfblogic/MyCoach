@@ -1,3 +1,4 @@
+// trainer/specialist/index.tsx
 import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
@@ -84,7 +85,17 @@ const formatRupiahInput = (text: string) => {
   return `Rp ${withDots}`;
 };
 
-const CATEGORY_BUCKET = "service-category-images";
+const findCategoryById = (
+  groups: CategoryGroup[],
+  categoryId: string | null
+) => {
+  if (!categoryId) return undefined;
+  for (const g of groups) {
+    const found = g.categories.find((c) => c.id === categoryId);
+    if (found) return found;
+  }
+  return undefined;
+};
 
 /* ==========================
    Component
@@ -267,6 +278,12 @@ const SpecializationScreen: React.FC = () => {
     );
   };
 
+  const chosenCategory = useMemo(
+    () => findCategoryById(groups, chosenCategoryId),
+    [groups, chosenCategoryId]
+  );
+
+
 
   const renderStatusBadge = (status: ServiceStatus) => {
     if (status === "Verified") {
@@ -382,6 +399,23 @@ const SpecializationScreen: React.FC = () => {
       return;
     }
 
+    // 🔥 VALIDASI: tidak boleh lebih dari price_per_session category
+    const category = findCategoryById(groups, chosenCategoryId);
+    if (
+      category &&
+      typeof category.price_per_session === "number" &&
+      category.price_per_session > 0 &&
+      price > category.price_per_session
+    ) {
+      Alert.alert(
+        "Harga terlalu tinggi",
+        `Maksimal harga per sesi untuk kategori ini adalah ${formatRupiah(
+          category.price_per_session
+        )}.`
+      );
+      return;
+    }
+
     try {
       setSaving(true);
 
@@ -398,25 +432,26 @@ const SpecializationScreen: React.FC = () => {
       if (error) {
         logErrorToServer({
           error: error,
-          tag: "spesialist:saveService(error save jasa)"
-        })
+          tag: "spesialist:saveService(error save jasa)",
+        });
         Alert.alert("Gagal", "Gagal menyimpan jasa. Coba lagi.");
         return;
       }
 
       internalResetModal();
       setModalVisible(false);
-      reloadSpecs(); // hook realtime juga akan sync
+      reloadSpecs();
     } catch (err) {
       logErrorToServer({
         error: err,
-        tag: "spesialist:saveService(error save)"
-      })
+        tag: "spesialist:saveService(error save)",
+      });
       Alert.alert("Error", "Terjadi kesalahan saat menyimpan.");
     } finally {
       setSaving(false);
     }
   };
+
 
   /* ==========================
      Ajukan Hapus -> status pending_delete
@@ -619,7 +654,7 @@ const SpecializationScreen: React.FC = () => {
                             className="text-[11px] text-zinc-400"
                             numberOfLines={1}
                           >
-                            {s.groupName} • {s.category}
+                            {s.groupName}
                           </Text>
                           {s.price != null && (
                             <Text className="text-[11px] text-[#E7CA66] mt-1">
@@ -1011,6 +1046,14 @@ const SpecializationScreen: React.FC = () => {
                       fontSize: 12,
                     }}
                   />
+                  {chosenCategory?.price_per_session && (
+                    <Text className="text-[9px] text-zinc-500 mt-1">
+                      Maksimal harga per sesi untuk kategori ini:{" "}
+                      <Text className="text-[#E7CA66] font-semibold">
+                        {formatRupiah(chosenCategory.price_per_session)}
+                      </Text>
+                    </Text>
+                  )}
                 </View>
 
                 {/* Review */}

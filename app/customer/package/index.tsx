@@ -1,11 +1,5 @@
-// ================================================================
-//  PREMIUM REDESIGN PACKAGE PAGE
-//  Horizontal Category Selector + Horizontal Training Selector
-//  Minimalist Marketing-Ready UI
-//  Price Calculation: (Harga Category × Jumlah Sesi Package) + Harga Paket
-// ================================================================
-
-import React, { JSX, useState } from "react";
+// customer/package/index.tsx
+import React, { JSX, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,6 +8,7 @@ import {
   ScrollView,
   Modal,
   FlatList,
+  ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
 import {
@@ -21,9 +16,6 @@ import {
   SparklesIcon,
   FireIcon,
   StarIcon,
-  BoltIcon,
-  CheckCircleIcon,
-  ChevronRightIcon,
 } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -31,113 +23,126 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import BackHeader from "my-coach/components/ui/BackHeader";
-
-// ======================================================================
-// TYPES
-// ======================================================================
-
-type PackageType = {
-  id: number;
-  title: string;
-  session: string;
-  sessionCount: number;
-  price: number;
-  icon: any;
-  gradient: readonly [string, string] | readonly string[];
-};
-
-type TrainingItem = {
-  name: string;
-  price: number;
-  icon: any;
-};
-
-type TrainingCategoryMap = {
-  [key: string]: TrainingItem[];
-};
-
-// ======================================================================
-// CONSTANTS
-// ======================================================================
+import { supabase } from "@lib/supabase";
+import { useProfile } from "@hooks/useProfile";
+import { MidtransWebviewModal } from "my-coach/components/modal/MidtransWebviewModal";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
-const PACKAGES: PackageType[] = [
-  {
-    id: 1,
-    title: "Basic Session",
-    session: "5 Sesi",
-    sessionCount: 5,
-    price: 150000,
-    icon: GiftIcon,
-    gradient: ["#FFE259", "#FFA751"] as const,
-  },
-  {
-    id: 2,
-    title: "Standard Session",
-    session: "10 Sesi",
-    sessionCount: 10,
-    price: 290000,
-    icon: SparklesIcon,
-    gradient: ["#E3C770", "#C59B2A"] as const,
-  },
-  {
-    id: 3,
-    title: "Pro Session",
-    session: "20 Sesi",
-    sessionCount: 20,
-    price: 550000,
-    icon: FireIcon,
-    gradient: ["#FFD194", "#D1913C"] as const,
-  },
-  {
-    id: 4,
-    title: "Ultimate Session",
-    session: "40 Sesi",
-    sessionCount: 40,
-    price: 1000000,
-    icon: StarIcon,
-    gradient: ["#FCEABB", "#F8B500"] as const,
-  },
-];
-
-const CATEGORY_TYPES = [
-  {
-    name: "Fitness",
-    icon: BoltIcon,
-    colors: ["#4ECDC4", "#556270"],
-  },
-  {
-    name: "Kesehatan",
-    icon: CheckCircleIcon,
-    colors: ["#C6FFDD", "#FBD786"],
-  },
-] as const;
-
-const TRAINING_CATEGORIES: TrainingCategoryMap = {
-  Fitness: [
-    { name: "Bodyweight Training", price: 200000, icon: BoltIcon },
-    { name: "Cardio HIIT", price: 300000, icon: FireIcon },
-    { name: "Weightlifting", price: 250000, icon: SparklesIcon },
-  ],
-  Kesehatan: [
-    { name: "Rehabilitasi Cedera", price: 350000, icon: CheckCircleIcon },
-    { name: "Mobility Therapy", price: 280000, icon: GiftIcon },
-  ],
+// ===================== TYPES ======================
+type DbPackage = {
+  id: string;
+  name: string;
+  description: string | null;
+  session_count: number;
+  icon_key: string | null;
+  gradient_start: string | null;
+  gradient_end: string | null;
 };
+
+type PackageUI = {
+  id: string;
+  title: string;
+  sessionLabel: string;
+  sessionCount: number;
+  icon: any;
+  gradient: [string, string];
+};
+
+type DbGroup = {
+  id: string;
+  name: string;
+};
+
+type DbCategory = {
+  id: string;
+  name: string;
+  group_id: string;
+  price_per_session: number | null;
+};
+
 interface ModalWrapperProps {
   children: React.ReactNode;
 }
+
+// ===================== MODAL WRAPPER ======================
+const ModalWrapper: React.FC<ModalWrapperProps> = ({ children }) => (
+  <View className="flex-1 bg-black/60 justify-center items-center px-6">
+    <LinearGradient
+      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{
+        width: "94%",
+        padding: 2,
+        borderRadius: 28,
+      }}
+    >
+      <View
+        style={{
+          paddingVertical: 24,
+          paddingHorizontal: 20,
+          shadowColor: "#E7CA66",
+          shadowOpacity: 0.15,
+          shadowRadius: 12,
+        }}
+        className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
+      >
+        {children}
+      </View>
+    </LinearGradient>
+  </View>
+);
+
+// ===================== HELPER MAPPING ======================
+
+function mapIcon(key?: string | null) {
+  switch (key) {
+    case "gift":
+      return GiftIcon;
+    case "sparkles":
+      return SparklesIcon;
+    case "fire":
+      return FireIcon;
+    case "star":
+      return StarIcon;
+    default:
+      return GiftIcon;
+  }
+}
+
+function mapPackageRow(row: DbPackage): PackageUI {
+  const IconComp = mapIcon(row.icon_key);
+  const g1 = row.gradient_start || "#FFE259";
+  const g2 = row.gradient_end || "#FFA751";
+
+  return {
+    id: row.id,
+    title: row.name,
+    sessionLabel: `${row.session_count} Sesi`,
+    sessionCount: row.session_count,
+    icon: IconComp,
+    gradient: [g1, g2],
+  };
+}
+
 // ======================================================================
 // MAIN COMPONENT
 // ======================================================================
 
 export default function PackagePage(): JSX.Element {
-  const [selectedPackage, setSelectedPackage] = useState<PackageType | null>(
+  const { user, profile } = useProfile();
+
+  const [packages, setPackages] = useState<PackageUI[]>([]);
+  const [groups, setGroups] = useState<DbGroup[]>([]);
+  const [categories, setCategories] = useState<DbCategory[]>([]);
+  const [loadingInit, setLoadingInit] = useState(true);
+
+  const [selectedPackage, setSelectedPackage] = useState<PackageUI | null>(
     null
   );
-  const [selectedType, setSelectedType] = useState<string | null>(null);
-  const [selectedTraining, setSelectedTraining] = useState<TrainingItem | null>(
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<DbCategory | null>(
     null
   );
 
@@ -145,54 +150,198 @@ export default function PackagePage(): JSX.Element {
   const [modalTrainingCategory, setModalTrainingCategory] = useState(false);
   const [modalSummary, setModalSummary] = useState(false);
 
-  const openPurchaseFlow = (pkg: PackageType) => {
+  // midtrans state
+  const [midtransVisible, setMidtransVisible] = useState(false);
+  const [midtransRedirectUrl, setMidtransRedirectUrl] = useState<string | null>(
+    null
+  );
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // ===================== LOAD DATA FROM DB ======================
+  useEffect(() => {
+    const load = async () => {
+      try {
+        setLoadingInit(true);
+
+        const [pkgRes, grpRes, catRes] = await Promise.all([
+          supabase
+            .from("packages")
+            .select(
+              "id, name, description, session_count, icon_key, gradient_start, gradient_end"
+            )
+            .eq("is_active", true)
+            .order("session_count", { ascending: true }),
+          supabase
+            .from("service_category_groups")
+            .select("id, name")
+            .order("created_at", { ascending: true }),
+          supabase
+            .from("service_categories")
+            .select("id, name, group_id, price_per_session")
+            .order("created_at", { ascending: true }),
+        ]);
+
+        if (pkgRes.error)
+          logErrorToServer({
+            error: pkgRes.error,
+            tag: "PackagePage:load packages",
+          });
+        if (grpRes.error)
+          logErrorToServer({
+            error: grpRes.error,
+            tag: "PackagePage:load groups",
+          });
+        if (catRes.error)
+          logErrorToServer({
+            error: catRes.error,
+            tag: "PackagePage:load categories",
+          });
+
+        setPackages((pkgRes.data || []).map(mapPackageRow));
+        setGroups(grpRes.data || []);
+        setCategories(catRes.data || []);
+      } catch (err) {
+        logErrorToServer({
+          error: err,
+          tag: "PackagePage:loadData unexpected",
+        });
+      } finally {
+        setLoadingInit(false);
+      }
+    };
+
+    load();
+  }, []);
+
+  const selectedGroup = useMemo(
+    () => groups.find((g) => g.id === selectedGroupId) || null,
+    [groups, selectedGroupId]
+  );
+
+  const trainingForSelectedGroup = useMemo(
+    () =>
+      selectedGroupId
+        ? categories.filter((c) => c.group_id === selectedGroupId)
+        : [],
+    [categories, selectedGroupId]
+  );
+
+  const trainingPricePerSession = selectedCategory?.price_per_session ?? 0;
+  const trainingSubtotal =
+    trainingPricePerSession * (selectedPackage?.sessionCount ?? 0);
+  const finalTotalPrice = trainingSubtotal;
+
+  const openPurchaseFlow = (pkg: PackageUI) => {
     setSelectedPackage(pkg);
-    setSelectedType(null);
-    setSelectedTraining(null);
+    setSelectedGroupId(null);
+    setSelectedCategory(null);
     setModalCategoryType(true);
   };
 
-  const totalCategoryPrice =
-    (selectedTraining?.price ?? 0) * (selectedPackage?.sessionCount ?? 0);
+  // ===================== HANDLE BAYAR ======================
+  const handleLanjutBayar = async () => {
+    if (!user?.id || !selectedPackage || !selectedGroup || !selectedCategory) {
+      return;
+    }
 
-  const finalTotalPrice = (selectedPackage?.price ?? 0) + totalCategoryPrice;
-  const ModalWrapper: React.FC<ModalWrapperProps> = ({ children }) => (
-    <View className="flex-1 bg-black/60 justify-center items-center px-6">
-      <LinearGradient
-        colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{
-          width: "94%",
-          padding: 2,
-          borderRadius: 28,
-        }}
-      >
-        <View
-          style={{
-            // backgroundColor: "rgba(20,20,20,0.92)",
-            paddingVertical: 24,
-            paddingHorizontal: 20,
-            shadowColor: "#E7CA66",
-            shadowOpacity: 0.15,
-            shadowRadius: 12,
-          }}
-          className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
-        >
-          {children}
-        </View>
-      </LinearGradient>
-    </View>
-  );
+    try {
+      setSubmitting(true);
+
+      const sessions = selectedPackage.sessionCount;
+      const subtotal = finalTotalPrice; // training + base package
+      const tax = 0;
+      const service_fee = 0;
+      const total = subtotal + tax + service_fee;
+
+      // 1) Insert package_orders
+      const { data: order, error: orderErr } = await supabase
+        .from("package_orders")
+        .insert({
+          customer_id: user.id,
+          package_id: selectedPackage.id,
+          service_category_group_id: selectedGroup.id,
+          service_category_id: selectedCategory.id,
+          session_count: sessions,
+          training_price_per_session: trainingPricePerSession,
+          training_subtotal: trainingSubtotal,
+          subtotal_amount: subtotal,
+          tax_amount: tax,
+          service_fee,
+          total_amount: total,
+          status: "pending_payment",
+        })
+        .select("*")
+        .single();
+
+      if (orderErr || !order) {
+        logErrorToServer({
+          error: orderErr,
+          tag: "PackagePage:create package_order",
+        });
+        return;
+      }
+
+      setActiveOrderId(order.id);
+
+      // 2) Panggil edge function create-midtrans-package-transaction
+      const customerPayload = {
+        name:
+          profile?.full_name ||
+          user.user_metadata?.full_name ||
+          user.email?.split("@")[0] ||
+          "Customer",
+        email: profile?.email || user.email,
+        phone: profile?.phone || null,
+      };
+
+      const { data: mid, error: midErr } = await supabase.functions.invoke(
+        "create-midtrans-package-transaction",
+        {
+          body: {
+            package_order_id: order.id,
+            amount: total,
+            subtotal,
+            tax,
+            service_fee,
+            total,
+            customer: customerPayload,
+          },
+        }
+      );
+      console.log(mid);
+
+      if (midErr || !mid?.redirect_url) {
+        logErrorToServer({
+          error: midErr,
+          tag: "PackagePage:create-midtrans-package-transaction",
+        });
+        return;
+      }
+
+      setMidtransRedirectUrl(mid.redirect_url);
+      setMidtransVisible(true);
+      setModalSummary(false);
+    } catch (err) {
+      logErrorToServer({
+        error: err,
+        tag: "PackagePage:handleLanjutBayar",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={{ flex: 1 }}>
+      style={{ flex: 1 }}
+    >
       <BackHeader title="Session Pack" backTo="/customer" />
 
-      {/* ========================== HEADER =============================== */}
+      {/* HEADER */}
       <View className="px-5 mt-1 mb-4">
         <Text className="text-white font-bold" style={{ fontSize: wp(6) }}>
           Paket Pembelian Sesi
@@ -202,7 +351,7 @@ export default function PackagePage(): JSX.Element {
         </Text>
       </View>
 
-      {/* ========================= INFO BOX ============================== */}
+      {/* INFO BOX */}
       <View className="px-5 mb-6">
         <View className="bg-[#1F1E1E] rounded-2xl p-4 border border-[#E7CA66]/30">
           <Text
@@ -218,71 +367,82 @@ export default function PackagePage(): JSX.Element {
         </View>
       </View>
 
-      {/* ===================== PACKAGE LIST (GRID) ======================= */}
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <View className="flex-row flex-wrap justify-between px-4 pb-8">
-          {PACKAGES.map((item) => {
-            const IconComponent = item.icon;
-            return (
-              <LinearGradient
-                key={item.id}
-                colors={item.gradient as any}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={{
-                  width: SCREEN_WIDTH * 0.44,
-                  borderRadius: 18,
-                  padding: 12,
-                  marginBottom: hp(2.5),
-                  elevation: 5,
-                }}
-              >
-                {/* Icon */}
-                <View style={{ alignItems: "center", marginBottom: hp(1) }}>
-                  <IconComponent color="white" size={wp(10)} />
-                </View>
-
-                {/* Title */}
-                <Text
-                  className="text-white text-center font-bold"
-                  style={{ fontSize: wp(4) }}
-                >
-                  {item.title}
-                </Text>
-
-                <Text
-                  className="text-white text-center opacity-90"
-                  style={{ fontSize: wp(3.2), marginTop: 6 }}
-                >
-                  {item.session}
-                </Text>
-
-                {/* BUTTON */}
-                <TouchableOpacity
-                  onPress={() => openPurchaseFlow(item)}
+      {/* LIST PAKET */}
+      {loadingInit ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color="#E7CA66" />
+          <Text className="text-[#E7CA66] mt-2 text-xs">
+            Memuat paket sesi...
+          </Text>
+        </View>
+      ) : (
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <View className="flex-row flex-wrap justify-between px-4 pb-8">
+            {packages.map((item) => {
+              const IconComponent = item.icon;
+              return (
+                <LinearGradient
+                  key={item.id}
+                  colors={item.gradient as any}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
                   style={{
-                    marginTop: 12,
-                    backgroundColor: "rgba(0,0,0,0.6)",
-                    paddingVertical: 10,
-                    borderRadius: 999,
+                    width: SCREEN_WIDTH * 0.44,
+                    borderRadius: 18,
+                    padding: 12,
+                    marginBottom: hp(2.5),
+                    elevation: 5,
                   }}
                 >
-                  <Text
-                    className="text-white text-center font-semibold"
-                    style={{ fontSize: wp(3.5) }}
+                  {/* Icon */}
+                  <View
+                    style={{ alignItems: "center", marginBottom: hp(1) }}
                   >
-                    Beli Sekarang
-                  </Text>
-                </TouchableOpacity>
-              </LinearGradient>
-            );
-          })}
-        </View>
-      </ScrollView>
+                    <IconComponent color="white" size={wp(10)} />
+                  </View>
 
+                  {/* Title */}
+                  <Text
+                    className="text-white text-center font-bold"
+                    style={{ fontSize: wp(4) }}
+                  >
+                    {item.title}
+                  </Text>
+
+                  <Text
+                    className="text-white text-center opacity-90"
+                    style={{ fontSize: wp(3.2), marginTop: 6 }}
+                  >
+                    {item.sessionLabel}
+                  </Text>
+
+                  {/* BUTTON */}
+                  <TouchableOpacity
+                    onPress={() => openPurchaseFlow(item)}
+                    style={{
+                      marginTop: 12,
+                      backgroundColor: "rgba(0,0,0,0.6)",
+                      paddingVertical: 10,
+                      borderRadius: 999,
+                    }}
+                  >
+                    <Text
+                      className="text-white text-center font-semibold"
+                      style={{ fontSize: wp(3.5) }}
+                    >
+                      Beli Sekarang
+                    </Text>
+                  </TouchableOpacity>
+                </LinearGradient>
+              );
+            })}
+          </View>
+        </ScrollView>
+      )}
+
+      {/* MODAL CATEGORY TYPE (service_category_groups) */}
       <Modal visible={modalCategoryType} transparent animationType="fade">
         <ModalWrapper>
-          {/* TITLE */}
           <Text
             className="text-[#E7CA66] font-bold text-center mb-1"
             style={{ fontSize: wp(5) }}
@@ -290,47 +450,50 @@ export default function PackagePage(): JSX.Element {
             Pilih Jenis Category
           </Text>
 
-          {/* LIST */}
           <FlatList
             horizontal
-            data={CATEGORY_TYPES}
+            data={groups}
+            keyExtractor={(item) => item.id}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingVertical: 10 }}
             renderItem={({ item }) => (
               <TouchableOpacity
                 onPress={() => {
-                  setSelectedType(item.name);
+                  setSelectedGroupId(item.id);
                   setModalCategoryType(false);
                   setModalTrainingCategory(true);
                 }}
                 style={{
-                  width: SCREEN_WIDTH * 0.32,
+                  width: SCREEN_WIDTH * 0.38,
                   marginRight: 14,
                   backgroundColor: "rgba(255, 255, 255, 0.03)",
                   paddingVertical: 14,
                   borderRadius: 18,
                   borderWidth: 1,
                   borderColor: "rgba(231,202,102,0.25)",
-                  shadowColor: "#E7CA66",
-                  shadowOpacity: 0.12,
-                  shadowRadius: 8,
                   alignItems: "center",
                 }}
               >
-                <Text className="text-white font-semibold text-center" style={{ fontSize: wp(3.6) }}>
+                <Text
+                  className="text-white font-semibold text-center"
+                  style={{ fontSize: wp(3.6) }}
+                >
                   {item.name}
                 </Text>
               </TouchableOpacity>
             )}
           />
 
-          {/* CANCEL */}
-          <TouchableOpacity onPress={() => setModalCategoryType(false)} className="mt-4">
+          <TouchableOpacity
+            onPress={() => setModalCategoryType(false)}
+            className="mt-4"
+          >
             <Text className="text-gray-400 text-center">Batal</Text>
           </TouchableOpacity>
         </ModalWrapper>
       </Modal>
 
+      {/* MODAL TRAINING CATEGORY (service_categories by group) */}
       <Modal visible={modalTrainingCategory} transparent animationType="fade">
         <ModalWrapper>
           <Text
@@ -342,27 +505,25 @@ export default function PackagePage(): JSX.Element {
 
           <FlatList
             horizontal
-            data={selectedType ? TRAINING_CATEGORIES[selectedType] : []}
+            data={trainingForSelectedGroup}
+            keyExtractor={(item) => item.id}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingVertical: 10 }}
             renderItem={({ item }) => (
               <TouchableOpacity
                 onPress={() => {
-                  setSelectedTraining(item);
+                  setSelectedCategory(item);
                   setModalTrainingCategory(false);
                   setModalSummary(true);
                 }}
                 style={{
-                  width: SCREEN_WIDTH * 0.38,
+                  width: SCREEN_WIDTH * 0.5,
                   marginRight: 14,
                   backgroundColor: "rgba(255, 255, 255, 0.04)",
                   padding: 16,
                   borderRadius: 20,
                   borderWidth: 1,
                   borderColor: "rgba(231,202,102,0.25)",
-                  shadowColor: "#E7CA66",
-                  shadowOpacity: 0.12,
-                  shadowRadius: 10,
                 }}
               >
                 <Text
@@ -376,18 +537,22 @@ export default function PackagePage(): JSX.Element {
                   className="text-[#E7CA66] text-center mt-3 font-semibold"
                   style={{ fontSize: wp(3.3) }}
                 >
-                  Rp {item.price.toLocaleString("id-ID")} / sesi
+                  Rp {(item.price_per_session ?? 0).toLocaleString("id-ID")} / sesi
                 </Text>
               </TouchableOpacity>
             )}
           />
 
-
-          <TouchableOpacity onPress={() => setModalTrainingCategory(false)} className="mt-4">
+          <TouchableOpacity
+            onPress={() => setModalTrainingCategory(false)}
+            className="mt-4"
+          >
             <Text className="text-gray-400 text-center">Batal</Text>
           </TouchableOpacity>
         </ModalWrapper>
       </Modal>
+
+      {/* MODAL SUMMARY */}
       <Modal visible={modalSummary} transparent animationType="fade">
         <ModalWrapper>
           <Text
@@ -398,20 +563,21 @@ export default function PackagePage(): JSX.Element {
           </Text>
 
           <View className="space-y-3 mt-2">
-            {[
-              ["Paket", selectedPackage?.title],
-              ["Jenis Category", selectedType],
-              ["Category Pelatihan", selectedTraining?.name],
-              ["Harga per sesi", `Rp ${(selectedTraining?.price ?? 0).toLocaleString("id-ID")}`],
-              ["Jumlah sesi", `${selectedPackage?.sessionCount ?? 0} sesi`],
-              ["Subtotal", `Rp ${totalCategoryPrice.toLocaleString("id-ID")}`],
-              ["Harga Paket", `Rp ${selectedPackage?.price.toLocaleString("id-ID")}`],
-            ].map(([label, value], idx) => (
-              <View key={idx} className="flex-row justify-between">
-                <Text className="text-gray-300">{label}</Text>
-                <Text className="text-white font-semibold">{value}</Text>
-              </View>
-            ))}
+            <Row label="Paket" value={selectedPackage?.title} />
+            <Row label="Jenis Category" value={selectedGroup?.name} />
+            <Row label="Category Pelatihan" value={selectedCategory?.name} />
+            <Row
+              label="Harga per sesi"
+              value={`Rp ${trainingPricePerSession.toLocaleString("id-ID")}`}
+            />
+            <Row
+              label="Jumlah sesi"
+              value={`${selectedPackage?.sessionCount ?? 0} sesi`}
+            />
+            <Row
+              label="Subtotal Pelatihan"
+              value={`Rp ${trainingSubtotal.toLocaleString("id-ID")}`}
+            />
           </View>
 
           <Text
@@ -422,28 +588,52 @@ export default function PackagePage(): JSX.Element {
           </Text>
 
           <TouchableOpacity
-            onPress={() => {
-              router.push("/customer/booking");
-              setModalSummary(false);
-            }}
+            onPress={handleLanjutBayar}
+            disabled={submitting}
             style={{
               marginTop: 22,
-              backgroundColor: "#E7CA66",
+              backgroundColor: submitting ? "#8f7a47" : "#E7CA66",
               paddingVertical: 12,
               borderRadius: 12,
             }}
           >
-            <Text className="text-black text-center font-bold" style={{ fontSize: wp(4) }}>
-              Lanjut Booking
+            <Text
+              className="text-black text-center font-bold"
+              style={{ fontSize: wp(4) }}
+            >
+              {submitting ? "Memproses..." : "Lanjut Bayar"}
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => setModalSummary(false)} style={{ marginTop: 12 }}>
+          <TouchableOpacity
+            onPress={() => setModalSummary(false)}
+            style={{ marginTop: 12 }}
+          >
             <Text className="text-gray-400 text-center">Batal</Text>
           </TouchableOpacity>
         </ModalWrapper>
       </Modal>
 
+      {/* MIDTRANS WEBVIEW MODAL */}
+      <MidtransWebviewModal
+        visible={midtransVisible}
+        redirectUrl={midtransRedirectUrl}
+        bookingId={activeOrderId || ""} // kita pakai sebagai "orderId" di callback
+        onFinish={() => {
+          setMidtransVisible(false);
+          // Navigasi final akan di-handle oleh deep link "my-coach://midtrans/finish"
+        }}
+        onClose={() => setMidtransVisible(false)}
+      />
     </LinearGradient>
   );
 }
+
+const Row = ({ label, value }: { label: string; value: any }) => (
+  <View className="flex-row justify-between mb-1">
+    <Text className="text-gray-300">{label}</Text>
+    <Text className="text-white font-semibold">
+      {value === undefined || value === null ? "-" : String(value)}
+    </Text>
+  </View>
+);

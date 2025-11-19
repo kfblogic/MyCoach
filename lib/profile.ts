@@ -7,12 +7,13 @@ import { setBiometricRefreshTokenSilentlyIfEnabled } from "@lib/auth/biometric";
 import { clearCachedProfile } from "@lib/profile-cache";
 import { clearVerifyLocalCache } from "@lib/verify/verify-clean";
 import { useVerifyStore } from "@lib/verify/verify-store";
-
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type AppRole = "customer" | "trainer";
 export type Gender = "male" | "female";
 export type ProfileRow = {
   id: string;
+  email: string;
   full_name: string | null;
   phone: string | null;
   address?: string | null;
@@ -41,44 +42,66 @@ export async function updateProfile(userId: string, row: Partial<ProfileRow>) {
 export async function getProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, address, weight, height, gender, bio, role, avatar_url")
+    .select("id, full_name, phone, address, weight, height, gender, bio, role, email, avatar_url")
     .eq("id", userId)
     .maybeSingle<ProfileRow>();
   if (error) throw error;
   return data ?? null;
 }
 
-export async function ensureRoleRecord(userId: string, role: AppRole) {
+export async function ensureRoleRecord(
+  userId: string,
+  role: "customer" | "trainer"
+) {
   if (!userId) return;
 
   if (role === "customer") {
-    const { data, error } = await supabase
+    // Pastikan baris di tabel customer ada, tapi jangan error kalau sudah ada
+    const { error } = await supabase
       .from("customer")
-      .select("id")
-      .eq("id", userId)
-      .maybeSingle();
+      .upsert(
+        {
+          id: userId,
+          // kolom lain bisa kamu isi default kalau mau, misalnya:
+          // is_active: true,
+        },
+        {
+          onConflict: "id",
+        }
+      );
 
-    if (!data) {
-      const ins = await supabase.from("customer").insert({ id: userId });
-      if (ins.error) throw ins.error;
+    if (error) {
+      logErrorToServer?.({
+        error,
+        tag: "ensureRoleRecord:customer",
+      });
     }
     return;
   }
 
   if (role === "trainer") {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("trainer")
-      .select("id")
-      .eq("id", userId)
-      .maybeSingle();
+      .upsert(
+        {
+          id: userId,
+          // kolom default trainer kalau ada
+        },
+        {
+          onConflict: "id",
+        }
+      );
 
-    if (!data) {
-      const ins = await supabase.from("trainer").insert({ id: userId });
-      if (ins.error) throw ins.error;
+    if (error) {
+      logErrorToServer?.({
+        error,
+        tag: "ensureRoleRecord:trainer",
+      });
     }
     return;
   }
 }
+
 
 export async function upsertProfile(row: Partial<ProfileRow> & { id: string }) {
   const { error } = await supabase.from("profiles").upsert(row, { onConflict: "id" });
@@ -123,6 +146,12 @@ export async function handleLogout() {
     const s = (useVerifyStore.getState() as any);
     await clearVerifyLocalCache({ ktpUri: s?.byUser?.__last?.ktpUri, faceUri: s?.byUser?.__last?.faceUri });
     await supabase.auth.signOut({ scope: "local" as const });
+    try {
+      await AsyncStorage.clear();
+      console.log("[handleLogout] AsyncStorage cleared");
+    } catch (e) {
+      console.log("[handleLogout] Failed to clear AsyncStorage", e);
+    }
     router.replace("/login");
   } catch (e: any) {
     Alert.alert("Logout gagal", e?.message ?? "Coba lagi.");

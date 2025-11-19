@@ -9,7 +9,6 @@ import { FingerPrintIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
 import { supabase } from "@lib/supabase";
-import * as Linking from "expo-linking";
 import { useFocusEffect } from "expo-router";
 import {
   isBiometricAvailable,
@@ -21,7 +20,7 @@ import {
 } from "@lib/auth/biometric";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 import * as WebBrowser from "expo-web-browser";
-
+import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
 import { ensureRoleRecord } from "@lib/profile";
 import * as SecureStore from "expo-secure-store";
@@ -63,8 +62,6 @@ const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: s
     />
   </Svg>
 );
-
-
 
 export default function Login() {
   const h = useFadeSlide(0, 10, 380);
@@ -157,7 +154,8 @@ export default function Login() {
 
   async function routeByRole(
     userId: string,
-    fallbackRole: "customer" | "trainer" = "customer"
+    fallbackRole: "customer" | "trainer" = "customer",
+    from: "login" | "oauth" = "login"
   ): Promise<string> {
     function withTimeout<T>(p: PromiseLike<T>, ms = 6000): Promise<T> {
       return new Promise<T>((resolve, reject) => {
@@ -177,12 +175,29 @@ export default function Login() {
 
     let role: "customer" | "trainer" = fallbackRole;
 
+    // ==========================
+    // 0. Ambil user + metadata sekali
+    // ==========================
+    const { data: ures, error: uErr } = await supabase.auth.getUser();
+    if (uErr || !ures.user) {
+      console.log("[routeByRole] getUser error/empty:", uErr);
+      // fallback paling aman: balik ke login
+      return "/login";
+    }
+
+    const user = ures.user;
+    const meta: any = user.user_metadata || {};
+    const metaRole: "customer" | "trainer" | null =
+      meta.role === "customer" || meta.role === "trainer"
+        ? meta.role
+        : null;
+
     try {
-      console.log("[routeByRole] before query");
+      console.log("[routeByRole] before query profiles");
       const profRes = await withTimeout(
         supabase
           .from("profiles")
-          .select("role")
+          .select("id, role, email, full_name, avatar_url")
           .eq("id", userId)
           .maybeSingle()
           .then((res) => res)
@@ -196,53 +211,144 @@ export default function Login() {
         throw profRes.error;
       }
 
-      // 1) Kalau profiles sudah ada & role valid → pakai itu
-      if (
-        profRes.data &&
-        (profRes.data.role === "trainer" || profRes.data.role === "customer")
-      ) {
-        role = profRes.data.role;
-      } else {
-        // 2) Tidak ada profile / tidak ada role → coba baca dari metadata user
-        const ures = await supabase.auth.getUser();
-        const metaRole = ures.data.user?.user_metadata?.role;
+      const profileRow = profRes.data as
+        | {
+          id: string;
+          role: string | null;
+          email?: string | null;
+          full_name?: string | null;
+          avatar_url?: string | null;
+        }
+        | null;
 
-        if (metaRole === "trainer" || metaRole === "customer") {
+      // 1) TIDAK ADA ROW DI PROFILES
+      if (!profileRow) {
+        console.log("[routeByRole] no profile row");
+
+        // Tidak ada row profile & tidak ada metaRole → benar-benar user baru → pilih role
+        if (!metaRole) {
+          return `/signup/role?from=${from}`;
+        }
+
+        // Ada metaRole → pakai metaRole & buat row profiles baru
+        role = metaRole;
+
+        const email =
+          user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
+        const full_name =
+          meta.full_name ??
+          meta.name ??
+          meta.user_name ??
+          meta.given_name ??
+          null;
+        const avatar_url =
+          meta.avatar_url ??
+          meta.picture ??
+          null;
+
+        console.log("[routeByRole] insert profile row dari metaRole:", role);
+
+        await supabase.from("profiles").insert({
+          id: userId,
+          role,
+          email,
+          full_name,
+          avatar_url,
+        });
+      } else {
+        // 2) SUDAH ADA ROW PROFILES
+        const profileRole = profileRow.role as "customer" | "trainer" | null;
+        const hasProfileRole =
+          profileRole === "trainer" || profileRole === "customer";
+
+        if (hasProfileRole) {
+          // ✅ Sudah punya role jelas di profiles → PAKAI INI (ini case kamu)
+          role = profileRole!;
+          console.log("[routeByRole] pakai role dari profiles:", role);
+        } else if (metaRole) {
+          // Profile ada tapi role null, metadata punya role → sinkronkan
           role = metaRole;
-          const email = ures.data.user?.email ?? ures.data.user?.user_metadata?.email ?? null;
+
+          const email =
+            profileRow.email ??
+            user.email ??
+            meta.email ??
+            meta.user_email ??
+            meta.mail ??
+            null;
           const full_name =
-            ures.data.user?.user_metadata?.full_name ??
-            ures.data.user?.user_metadata?.name ??
+            profileRow.full_name ??
+            meta.full_name ??
+            meta.name ??
+            meta.user_name ??
+            meta.given_name ??
+            null;
+          const avatar_url =
+            profileRow.avatar_url ??
+            meta.avatar_url ??
+            meta.picture ??
             null;
 
-          await supabase.from("profiles").upsert(
-            {
-              id: userId,
+          console.log("[routeByRole] update profile row dengan metaRole:", role);
+
+          await supabase
+            .from("profiles")
+            .update({
               role,
               email,
               full_name,
-            },
-            { onConflict: "id" }
-          );
+              avatar_url,
+            })
+            .eq("id", userId);
         } else {
-          // 3) Tidak bisa infer role sama sekali → paksa ke pilih role
-          return "/signup/role?from=login";
+          // Profile ada tapi tanpa role & metadata juga tidak punya → user belum pilih role
+          console.log(
+            "[routeByRole] profile ada tapi role kosong & meta kosong → /signup/role"
+          );
+          return `/signup/role?from=${from}`;
         }
       }
     } catch (e) {
-      // Query error / timeout → fallback metadata user
-      const ures = await supabase.auth.getUser();
-      const metaRole = ures.data.user?.user_metadata?.role;
+      console.log("[routeByRole] catch:", e);
 
-      if (metaRole === "trainer" || metaRole === "customer") {
-        role = metaRole;
-      } else {
-        // tetap tidak ketemu role → paksa pilih role
-        return "/signup/role?from=login";
+      // Kalau tetap gagal baca profiles:
+      // - jika tidak ada role di metadata → paksa pilih role
+      if (!metaRole) {
+        return `/signup/role?from=${from}`;
+      }
+
+      // - kalau metadata punya role → pakai metaRole & coba sync profiles (best effort)
+      role = metaRole;
+      const email =
+        user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
+      const full_name =
+        meta.full_name ??
+        meta.name ??
+        meta.user_name ??
+        meta.given_name ??
+        null;
+      const avatar_url =
+        meta.avatar_url ??
+        meta.picture ??
+        null;
+
+      try {
+        await supabase.from("profiles").upsert(
+          {
+            id: userId,
+            role,
+            email,
+            full_name,
+            avatar_url,
+          },
+          { onConflict: "id" }
+        );
+      } catch (e2) {
+        console.log("[routeByRole] upsert profiles in catch error:", e2);
       }
     }
 
-    // Pastikan tabel role spesifik
+    // Pastikan tabel role spesifik (trainer / customer) ready
     try {
       void ensureRoleRecord(userId, role);
     } catch (e) {
@@ -253,22 +359,23 @@ export default function Login() {
   }
 
 
+
   const handleLoginWithGoogle = async () => {
     setErrorText(null);
     setShowResend(false);
 
     try {
       setLoading(true);
-      console.log(emailRedirectTo);
+
+      const redirectTo = emailRedirectTo; // "my-coach://callback" di native
 
       // Mulai flow OAuth Google via Supabase
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: emailRedirectTo,
-          skipBrowserRedirect: true, // penting di React Native / Expo
+          redirectTo,
+          skipBrowserRedirect: Platform.OS !== "web", // web biarkan normal
           queryParams: {
-            // opsional, tapi umum dipakai utk dapat refresh_token yang stabil
             access_type: "offline",
             prompt: "consent",
           },
@@ -284,19 +391,107 @@ export default function Login() {
         return;
       }
 
+      // ==== Web: pakai redirect biasa ====
+      if (Platform.OS === "web") {
+        if (data?.url) {
+          // biarkan browser handle redirect
+          window.location.href = data.url;
+        } else {
+          setErrorText("Tidak dapat membuka halaman login Google.");
+        }
+        return;
+      }
+
+      // ==== Native (Android/iOS): pakai WebBrowser ====
       if (!data?.url) {
         setErrorText("Tidak dapat membuka halaman login Google.");
         return;
       }
 
-      // Buka browser / chrome tab ke URL OAuth Google
-      await Linking.openURL(data.url);
+      const result = await WebBrowser.openAuthSessionAsync(
+        data.url,
+        redirectTo
+      );
 
-      // Setelah user selesai login dan redirect ke my-coach://callback,
-      // logic lanjutannya (exchange code & routeByRole) kamu taruh di screen /callback
-      // misal di app/callback.tsx
+      if (result.type !== "success" || !result.url) {
+        if (result.type === "dismiss") {
+          setErrorText("Login dengan Google dibatalkan.");
+        } else {
+          setErrorText("Login dengan Google tidak selesai.");
+        }
+        return;
+      }
+
+      console.log("[Google OAuth] final URL:", result.url);
+
+      // Parse URL callback dari Supabase
+      const parsed = parseSupabaseAuthUrl(result.url);
+
+      if (parsed.error) {
+        setErrorText(parsed.error_description || parsed.error);
+        return;
+      }
+
+      let { access_token, refresh_token, code } = parsed;
+
+      // Flow: ?code=... → exchangeCodeForSession (kalau Supabase kirim code saja)
+      if (!access_token && !refresh_token && code) {
+        console.log("[Google OAuth] exchangeCodeForSession with code:", code);
+        const { data: exData, error: exErr } =
+          await supabase.auth.exchangeCodeForSession(code);
+        if (exErr) {
+          await logErrorToServer({
+            error: exErr,
+            tag: "Login:Google:exchangeCodeForSession",
+          });
+          setErrorText("Gagal menukarkan code login Google.");
+          return;
+        }
+        access_token = exData.session?.access_token ?? undefined;
+        refresh_token = exData.session?.refresh_token ?? undefined;
+      }
+
+      if (!access_token || !refresh_token) {
+        setErrorText("Callback Google tidak mengandung token login.");
+        return;
+      }
+
+      // Set session Supabase
+      const { error: setErr } = await supabase.auth.setSession({
+        access_token,
+        refresh_token,
+      });
+
+      if (setErr) {
+        await logErrorToServer({
+          error: setErr,
+          tag: "Login:Google:setSession",
+        });
+        setErrorText("Gagal mengatur sesi login Google.");
+        return;
+      }
+
+      // Ambil user & route by role
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userData.user) {
+        await logErrorToServer({
+          error: userErr ?? new Error("User kosong setelah Google setSession"),
+          tag: "Login:Google:getUser",
+        });
+        setErrorText("Gagal mendapatkan data user.");
+        return;
+      }
+
+      const user = userData.user;
+      console.log("[Google OAuth] signed in user:", user.id);
+
+      await keepOnlyActiveUserSlice();
+
+      // ⚠️ Di sini source='oauth' → kalau belum ada role, diarahkan ke /signup/role?from=oauth
+      const path = await routeByRole(user.id, "customer", "oauth");
+      safeNavigate(path);
     } catch (e: any) {
-      logErrorToServer({
+      await logErrorToServer({
         error: e,
         tag: "Login:handleLoginWithGoogle(catch)",
       });
@@ -305,6 +500,7 @@ export default function Login() {
       setLoading(false);
     }
   };
+
 
 
   const handleLogin = async () => {

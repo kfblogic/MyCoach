@@ -20,9 +20,9 @@ export async function logErrorToServer(params: LogErrorParams) {
   try {
     const { error, tag, extra } = params;
 
-    // 1) ambil user_id (kalau belum login boleh null)
+    // 1) ambil user_id (boleh null kalau belum login)
     const { data: auth } = await supabase.auth.getUser();
-    const userId = auth.user?.id ?? null;
+    const userId: string | null = auth?.user?.id ?? null;
 
     // 2) info device (singkat saja)
     const deviceInfo = `${Device.manufacturer ?? ""} ${Device.modelName ?? ""} (${Device.osName} ${Device.osVersion})`.trim();
@@ -53,15 +53,22 @@ export async function logErrorToServer(params: LogErrorParams) {
     };
 
     // 4) ambil row existing untuk user + device
-    const { data: existing, error: fetchErr } = await supabase
+    let query = supabase
       .from("error_log")
       .select("id, errors")
-      .eq("user_id", userId)
-      .eq("device", deviceInfo)
-      .maybeSingle();
+      .eq("device", deviceInfo);
+
+    if (userId) {
+      // user login → filter uuid biasa
+      query = query.eq("user_id", userId);
+    } else {
+      // user belum login → cari row dengan user_id IS NULL
+      query = query.is("user_id", null);
+    }
+
+    const { data: existing, error: fetchErr } = await query.maybeSingle();
 
     if (fetchErr) {
-      // Jangan lempar error; cukup log ke console saat dev
       if (__DEV__) {
         console.error("Failed to fetch error-log:", fetchErr);
       }
@@ -83,7 +90,7 @@ export async function logErrorToServer(params: LogErrorParams) {
 
     // 5) upsert row
     const payload = {
-      user_id: userId,
+      user_id: userId,          // boleh null
       device: deviceInfo,
       errors: errorsArray,
       updated_at: new Date().toISOString(),
@@ -99,9 +106,9 @@ export async function logErrorToServer(params: LogErrorParams) {
       console.error("Failed to upsert error-log:", upsertErr);
     }
   } catch (fatal) {
-    // Jangan sampai logger bikin app crash
     if (__DEV__) {
       console.error("logErrorToServer fatal:", fatal);
     }
   }
 }
+

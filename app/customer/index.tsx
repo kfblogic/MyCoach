@@ -1,9 +1,5 @@
-// ==============================
-//  ULTRA PREMIUM UI REDESIGN
-//  HomeScreen – Fresh, Modern, Marketing-driven
-// ==============================
-
-import React, { useState, useMemo } from "react";
+// customer/index.tsx
+import React, { useState, useMemo, useEffect } from "react";
 import {
   View,
   Text,
@@ -22,7 +18,6 @@ import {
   GiftIcon,
   MagnifyingGlassIcon,
   StarIcon,
-  UserIcon,
   BoltIcon,
   EyeIcon,
   LockClosedIcon,
@@ -31,13 +26,10 @@ import {
 } from "react-native-heroicons/solid";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from "react-native-responsive-screen";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -75,7 +67,8 @@ export default function HomeScreen() {
   );
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
-  const dummyPoints = 120;
+  const [points, setPoints] = useState<number>(0);
+  const [loadingPoints, setLoadingPoints] = useState<boolean>(true);
 
   const filteredVideos = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -89,6 +82,9 @@ export default function HomeScreen() {
   const rawName =
     profile?.full_name || user?.user_metadata?.full_name || user?.email || "";
   const firstName = rawName?.split(" ")[0] || "Friend";
+
+  const [customerCode, setCustomerCode] = useState<string | null>(null);
+  const [loadingCustomerCode, setLoadingCustomerCode] = useState(false);
 
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
   const { bestCoachOfWeek } = useCoachesRealtime();
@@ -125,6 +121,110 @@ export default function HomeScreen() {
       },
     });
   };
+
+  useEffect(() => {
+    const ensureCustomerId = async () => {
+      if (!user?.id) return;
+
+      try {
+        setLoadingCustomerCode(true);
+
+        // 1. cek apakah customer_id sudah ada
+        const { data, error } = await supabase
+          .from("customer")
+          .select("customer_id")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (error) {
+          console.error("Error fetching customer_id:", error);
+          return;
+        }
+
+        if (data?.customer_id) {
+          setCustomerCode(String(data.customer_id));
+          return;
+        }
+
+        // 2. generate 4 digit unik (1000–9999)
+        const generateCode = () =>
+          String(Math.floor(1000 + Math.random() * 9000));
+
+        let newCode: string | null = null;
+
+        for (let i = 0; i < 10; i++) {
+          const candidate = generateCode();
+
+          const { data: exists, error: checkErr } = await supabase
+            .from("customer")
+            .select("id")
+            .eq("customer_id", candidate)
+            .limit(1);
+
+          if (checkErr) {
+            console.error("Error checking customer_id uniqueness:", checkErr);
+            break;
+          }
+
+          if (!exists || exists.length === 0) {
+            newCode = candidate;
+            break;
+          }
+        }
+
+        if (!newCode) {
+          console.warn("Failed to generate unique customer_id");
+          return;
+        }
+
+        // 3. simpan ke DB
+        const { error: updateErr } = await supabase
+          .from("customer")
+          .update({ customer_id: newCode })
+          .eq("id", user.id);
+
+        if (updateErr) {
+          console.error("Error updating customer_id:", updateErr);
+          return;
+        }
+
+        setCustomerCode(newCode);
+      } finally {
+        setLoadingCustomerCode(false);
+      }
+    };
+
+    ensureCustomerId();
+  }, [user?.id]);
+
+
+  useEffect(() => {
+    const fetchCustomerPoints = async () => {
+      if (!user?.id) return;
+      try {
+        setLoadingPoints(true);
+        const { data, error } = await supabase
+          .from("customer")
+          .select("points")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (error) {
+          console.error("Error fetching customer points:", error);
+          return;
+        }
+
+        setPoints(data?.points ?? 0);
+      } catch (err) {
+        console.error("Unexpected error fetching points:", err);
+      } finally {
+        setLoadingPoints(false);
+      }
+    };
+
+    fetchCustomerPoints();
+  }, [user?.id]);
+
 
 
   return (
@@ -230,10 +330,16 @@ export default function HomeScreen() {
             >
               <GiftIcon size={16} color="#E7CA66" />
               <Text className="text-white ml-2 font-semibold text-[12px]">
-                {dummyPoints} Points
+                {loadingPoints ? "Loading..." : `${points} Points`}
               </Text>
               <ChevronRightIcon size={14} color="#aaa" style={{ marginLeft: 4 }} />
             </TouchableOpacity>
+            {customerCode && (
+              <Text className="text-white/60 text-[11px] mt-1">
+                Your Customer ID: <Text className="text-[#E7CA66] font-semibold">{customerCode}</Text>
+              </Text>
+            )}
+
           </Animated.View>
 
           {/* ============ Search Bar ============ */}
@@ -643,7 +749,7 @@ export default function HomeScreen() {
                 shadowOpacity: 0.4,
                 shadowRadius: 14,
               }}
-              // className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
+            // className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
             >
               {/* HEADER */}
               <Text className="text-center text-[#E7CA66] font-extrabold text-2xl tracking-wide mb-2">

@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+// customer/booking/invite-member.tsx
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -17,11 +18,12 @@ import {
   UserPlusIcon,
   UserCircleIcon,
 } from "react-native-heroicons/solid";
-
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { supabase } from "@lib/supabase";
 
 const BOOKING_TYPE = {
   couple: { title: "Couple", min: 1, max: 2 },
@@ -34,16 +36,59 @@ const BOOKING_TYPE = {
   Mock Fetch User Info by ID (replace later)
   ──────────────────────────────────────────
 */
-async function fetchUserInfo(userId: string) {
-  return new Promise((resolve) =>
-    setTimeout(() => {
-      resolve({
-        id: userId,
-        name: "User " + userId,
-        avatar: "https://i.pravatar.cc/150?u=" + userId,
-      });
-    }, 300)
-  );
+
+function getInitials(name: string) {
+  if (!name) return "User";
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0][0].toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+async function fetchUserByCustomerCode(customerCode: string) {
+  // 1. cari di tabel customer
+  const { data: customer, error } = await supabase
+    .from("customer")
+    .select("id, customer_id")
+    .eq("customer_id", customerCode)
+    .maybeSingle();
+  console.log(customerCode);
+  console.log(customer);
+
+  if (error) {
+    console.error("Error fetch customer by customer_id:", error);
+    throw new Error("Gagal mengambil data customer");
+  }
+
+  if (!customer) {
+    throw new Error("Customer tidak ditemukan");
+  }
+
+  const userId = String(customer.id);
+
+  // 2. ambil profile berdasarkan id (uuid)
+  const { data: profile, error: pErr } = await supabase
+    .from("profiles")
+    .select("full_name, avatar_url")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (pErr) {
+    console.error("Error fetch profile:", pErr);
+    throw new Error("Gagal mengambil profil customer");
+  }
+
+  const name = profile?.full_name || `Customer ${customerCode}`;
+  const initials = getInitials(name);
+  const avatar =
+    profile?.avatar_url ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}`;
+
+  return {
+    id: userId,            // ← ini yang nanti masuk ke bookings.members.member_ids
+    customerCode,
+    name,
+    avatar,
+  };
 }
 
 export default function InviteMembers() {
@@ -55,12 +100,37 @@ export default function InviteMembers() {
   const modeInfo = BOOKING_TYPE[mode];
   const [typedId, setTypedId] = useState("");
   const [members, setMembers] = useState<
-    { id: string; name: string; avatar: string }[]
+    { id: string; customerCode: string; name: string; avatar: string }[]
   >([]);
+  const [ownerCode, setOwnerCode] = useState<string | null>(null);
 
   const totalMembers = members.length + 1; // Owner + invited
 
   const scaleAnim = new Animated.Value(1);
+
+  useEffect(() => {
+    const loadOwnerCode = async () => {
+      try {
+        const { data: { user }, error } = await supabase.auth.getUser();
+        if (error || !user) return;
+
+        const { data, error: cErr } = await supabase
+          .from("customer")
+          .select("customer_id")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (!cErr && data?.customer_id) {
+          setOwnerCode(String(data.customer_id));
+        }
+      } catch (e) {
+        console.log("Error loading owner customer_id", e);
+      }
+    };
+
+    loadOwnerCode();
+  }, []);
+
 
   const playBounce = () => {
     Animated.sequence([
@@ -78,10 +148,19 @@ export default function InviteMembers() {
   };
 
   const handleAdd = async () => {
-    if (!typedId.trim()) return;
+    const code = typedId.trim();
 
-    if (members.find((m) => m.id === typedId.trim())) {
-      Alert.alert("Sudah ditambahkan");
+    if (!code) return;
+
+    // validasi: 4 digit angka
+    if (!/^\d{4}$/.test(code)) {
+      Alert.alert("Format salah", "ID Customer harus 4 digit angka.");
+      return;
+    }
+
+    // sudah ada di list?
+    if (members.find((m) => m.customerCode === code)) {
+      Alert.alert("Sudah ditambahkan", "Customer dengan ID ini sudah ada di daftar.");
       return;
     }
 
@@ -95,17 +174,26 @@ export default function InviteMembers() {
 
     playBounce();
 
-    const info = await fetchUserInfo(typedId.trim());
+    try {
+      const info = await fetchUserByCustomerCode(code);
 
-    setMembers((prev) => [...prev, info as any]);
-    setTypedId("");
+      setMembers((prev) => [...prev, info]);
+      setTypedId("");
+    } catch (e: any) {
+      console.log(e);
+      Alert.alert(
+        "Tidak ditemukan",
+        e?.message || "Customer dengan ID tersebut tidak ditemukan."
+      );
+    }
   };
+
 
   const handleRemove = (id: string) => {
     setMembers(members.filter((m) => m.id !== id));
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (totalMembers < modeInfo.min) {
       Alert.alert(
         "Jumlah Tidak Cukup",
@@ -114,15 +202,27 @@ export default function InviteMembers() {
       return;
     }
 
+    // Simpan ke AsyncStorage (supaya tetap ada walau param ilang)
+    const payload = {
+      mode,
+      memberIds: members.map((m) => m.customerCode),
+    };
+
+    try {
+      await AsyncStorage.setItem("booking_members", JSON.stringify(payload));
+    } catch (e) {
+      console.log("Failed save booking_members", e);
+    }
+
     router.push({
       pathname: "/customer/booking",
       params: {
         coachId,
         mode,
-        members: JSON.stringify(members.map((m) => m.id)),
       },
     });
   };
+
 
   return (
     <LinearGradient
@@ -231,7 +331,10 @@ export default function InviteMembers() {
               >
                 Kamu (Owner)
               </Text>
-              <Text style={{ color: "#888", fontSize: wp(3) }}>ID Otomatis</Text>
+              <Text style={{ color: "#888", fontSize: wp(3) }}>
+                ID: {ownerCode ?? "Otomatis"}
+              </Text>
+
             </View>
           </View>
 
@@ -265,7 +368,10 @@ export default function InviteMembers() {
                 >
                   {m.name}
                 </Text>
-                <Text style={{ color: "#BBB", fontSize: wp(3) }}>ID: {m.id}</Text>
+                <Text style={{ color: "#BBB", fontSize: wp(3) }}>
+                  ID: {m.customerCode}
+                </Text>
+
               </View>
 
               <TouchableOpacity onPress={() => handleRemove(m.id)}>

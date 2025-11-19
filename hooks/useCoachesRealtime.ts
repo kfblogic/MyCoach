@@ -1,3 +1,4 @@
+//hooks/useoachesRealtime.ts
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@lib/supabase";
 
@@ -26,7 +27,7 @@ export interface Coach {
   created_at: string;
   locations: CoachLocation[];
   distanceKm?: number | null;
- // ← WAJIB // diisi kalau pakai filter radius
+  booking_types?: string[]
 }
 
 export interface UseCoachesOptions {
@@ -44,6 +45,7 @@ type AvailabilityRow = {
   days: number[] | null;       // 1..7 (Senin=1)
   start_time: string;          // "HH:mm:ss"
   end_time: string;            // "HH:mm:ss"
+  booking_types?: string[] | null
 };
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -130,12 +132,12 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         .from("profiles")
         .select("id, full_name, avatar_url")
         .in("id", trainerIds);
-      if (pErr) { 
+      if (pErr) {
         logErrorToServer({
           error: pErr,
           tag: "useCoachesRealtime:load profiles"
         });
-        return; 
+        return;
       }
 
       // === specializations ===
@@ -152,20 +154,20 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
           )
         `)
         .in("trainer_id", trainerIds);
-      if (sErr) { 
+      if (sErr) {
         logErrorToServer({
           error: sErr,
           tag: "useCoachesRealtime:load trainer_specialization"
         });
-        return; 
+        return;
       }
 
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
         .from("trainer_availability")
-        .select("id, trainer_id, service_category_id, days, start_time,  end_time")
+        .select("id, trainer_id, service_category_id, days, start_time, booking_types, end_time")
         .in("trainer_id", trainerIds);
-      if (aErr) { 
+      if (aErr) {
         logErrorToServer({
           error: aErr,
           tag: "useCoachesRealtime:load trainer_availability"
@@ -182,10 +184,25 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
           days: Array.isArray(r.days) ? r.days : null,
           start_time: String(r.start_time),
           end_time: String(r.end_time),
+          booking_types: Array.isArray(r.booking_types) ? r.booking_types : null,
         });
         availMap[r.trainer_id] = list;
       });
       setAvailabilityByTrainer(availMap);
+
+      const bookingTypesByTrainer: Record<string, string[]> = {};
+      Object.entries(availMap).forEach(([trainerId, avs]) => {
+        const set = new Set<string>();
+        avs.forEach((row) => {
+          if (Array.isArray(row.booking_types)) {
+            row.booking_types.forEach((bt) => {
+              if (!bt) return;
+              set.add(String(bt).toLowerCase()); // "Single" -> "single"
+            });
+          }
+        });
+        bookingTypesByTrainer[trainerId] = Array.from(set);
+      });
 
       // === mapping coach objects ===
       const profilesById = new Map((profileRows ?? []).map((p) => [p.id, p]));
@@ -233,6 +250,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
           locations,
           distanceKm: null,
           max_people: t.max_people ?? 1,
+          booking_types: bookingTypesByTrainer[t.id] ?? [],
         };
       });
 

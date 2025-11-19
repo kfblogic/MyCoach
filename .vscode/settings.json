@@ -19,7 +19,7 @@
     "net"
   ],
   "[typescript]": {
-    "editor.defaultFormatter": "ms-vsliveshare.vsliveshare"
+    "editor.defaultFormatter": "vscode.typescript-language-features"
   },
   "deno.enable": true
 }

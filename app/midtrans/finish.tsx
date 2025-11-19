@@ -8,21 +8,43 @@ export default function MidtransFinishBridge() {
   const { order_id } = useLocalSearchParams<{ order_id?: string }>();
 
   useEffect(() => {
-    // order_id berbentuk "BOOK-<booking_uuid>"
-    const bookingId = (order_id || "").replace(/^BOOK-/, "");
-    if (bookingId) {
+    const raw = order_id || "";
+    if (!raw) {
+      router.replace("/customer");
+      return;
+    }
+
+    if (raw.startsWith("BOOK-")) {
+      const bookingId = raw.replace(/^BOOK-/, "");
       router.replace({
         pathname: "/customer/booking/result",
         params: { bookingId },
       });
-    } else {
-      // fallback aman
-      router.replace("/customer");
+      return;
     }
+
+    if (raw.startsWith("PACK-")) {
+      const packageOrderId = raw.replace(/^PACK-/, "");
+      router.replace({
+        pathname: "/customer/package/result",
+        params: { packageOrderId },
+      });
+      return;
+    }
+
+    // fallback aman
+    router.replace("/customer");
   }, [order_id]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#000", alignItems: "center", justifyContent: "center" }}>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: "#000",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
       <ActivityIndicator color="#E7CA66" />
       <Text style={{ color: "#E7CA66", marginTop: 8, fontSize: 12 }}>
         Menyelesaikan pembayaran…

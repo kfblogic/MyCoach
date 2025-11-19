@@ -21,7 +21,9 @@ import HeaderActions from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useCustomerLocations } from "@hooks/useCustomerLocations";
-import { MidtransWebviewModal } from "components/modal/MidtransWebviewModal";
+import { MidtransWebviewModal } from "@components/modal/MidtransWebviewModal";
+
+type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
 type Session = {
     date: string;
@@ -36,6 +38,19 @@ type CoachSummary = {
     rating: number;
     base_price: number | null;
 };
+
+type MemberPreview = {
+    customerCode: string;
+    name: string;
+    avatar: string;
+};
+
+function getInitials(name: string) {
+    if (!name) return "User";
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0][0].toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+}
 
 const pricePerSessionFallback = 175000;
 const taxRate = 0.037;
@@ -54,6 +69,7 @@ const BookingTrainer: React.FC = () => {
         serviceCategoryId?: string;
         serviceCategoryName?: string;
         serviceDuration?: string;
+        mode?: BookingModeKey;
     }>();
 
     const {
@@ -69,6 +85,15 @@ const BookingTrainer: React.FC = () => {
     const [processing, setProcessing] = useState(false);
     const [selectedServiceDuration, setSelectedServiceDuration] = useState<number | null>(null);
 
+    const [bookingMode, setBookingMode] = useState<BookingModeKey>("single");
+    const [memberIds, setMemberIds] = useState<string[]>([]);
+
+    const [memberDetails, setMemberDetails] = useState<MemberPreview[]>([]);
+    const [loadingMembers, setLoadingMembers] = useState(false);
+
+    const [ownerCustomerCode, setOwnerCustomerCode] = useState<string | null>(null);
+    const [loadingOwnerCode, setLoadingOwnerCode] = useState(false);
+
     // Midtrans modal state
     const [midtransUrl, setMidtransUrl] = useState<string | null>(null);
     const [midtransVisible, setMidtransVisible] = useState(false);
@@ -76,6 +101,147 @@ const BookingTrainer: React.FC = () => {
     const [currentBookingId, setCurrentBookingId] = useState<string | null>(null);
 
     const { defaultAddress } = useCustomerLocations();
+
+    const loadMemberDetails = async (codes: string[]) => {
+        if (!codes || !codes.length) {
+            setMemberDetails([]);
+            return;
+        }
+
+        try {
+            setLoadingMembers(true);
+            const results: MemberPreview[] = [];
+
+            for (const code of codes) {
+                try {
+                    // 1. cari customer by customer_id
+                    const { data: customer, error: cErr } = await supabase
+                        .from("customer")
+                        .select("id, customer_id")
+                        .eq("customer_id", code)
+                        .maybeSingle();
+
+                    if (cErr) {
+                        console.log("loadMemberDetails: error customer", cErr);
+                        continue;
+                    }
+                    if (!customer) continue;
+
+                    const userId = String(customer.id);
+
+                    // 2. ambil profil
+                    const { data: profile, error: pErr } = await supabase
+                        .from("profiles")
+                        .select("full_name, avatar_url")
+                        .eq("id", userId)
+                        .maybeSingle();
+
+                    if (pErr) {
+                        console.log("loadMemberDetails: error profile", pErr);
+                    }
+
+                    const name = profile?.full_name || `Customer ${code}`;
+                    const initials = getInitials(name);
+                    const avatar =
+                        profile?.avatar_url ||
+                        `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}`;
+
+                    results.push({
+                        customerCode: code,
+                        name,
+                        avatar,
+                    });
+                } catch (inner) {
+                    console.log("loadMemberDetails inner error", inner);
+                }
+            }
+
+            setMemberDetails(results);
+        } catch (e) {
+            console.log("loadMemberDetails fatal", e);
+            setMemberDetails([]);
+        } finally {
+            setLoadingMembers(false);
+        }
+    };
+
+
+    useEffect(() => {
+        const initMembers = async () => {
+            // mode dari param
+            const modeParam = params.mode as BookingModeKey | undefined;
+            if (
+                modeParam &&
+                ["single", "couple", "group", "corporate"].includes(modeParam)
+            ) {
+                setBookingMode(modeParam);
+            }
+
+            // fallback: baca dari AsyncStorage
+            try {
+                const raw = await AsyncStorage.getItem("booking_members");
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (
+                        parsed.mode &&
+                        ["single", "couple", "group", "corporate"].includes(parsed.mode)
+                    ) {
+                        setBookingMode(parsed.mode);
+                    }
+                    if (Array.isArray(parsed.memberIds)) {
+                        const codes = parsed.memberIds.map((x: any) => String(x));
+                        setMemberIds(codes);
+                        // 🔥 load detail member berdasarkan customerCode
+                        await loadMemberDetails(codes);
+                    } else {
+                        setMemberDetails([]);
+                    }
+                } else {
+                    setMemberDetails([]);
+                }
+            } catch (e) {
+                console.log("Failed load booking_members", e);
+                setMemberDetails([]);
+            }
+        };
+
+        initMembers();
+    }, [params.mode]);
+
+    useEffect(() => {
+        const loadOwnerCustomerCode = async () => {
+            try {
+                setLoadingOwnerCode(true);
+
+                const { data: { user }, error } = await supabase.auth.getUser();
+                if (error || !user) {
+                    console.log("loadOwnerCustomerCode: no user / error", error);
+                    return;
+                }
+
+                const { data, error: cErr } = await supabase
+                    .from("customer")
+                    .select("customer_id")
+                    .eq("id", user.id)
+                    .maybeSingle();
+
+                if (cErr) {
+                    console.log("loadOwnerCustomerCode: error fetch customer", cErr);
+                    return;
+                }
+
+                if (data?.customer_id) {
+                    setOwnerCustomerCode(String(data.customer_id));
+                }
+            } catch (e) {
+                console.log("loadOwnerCustomerCode fatal", e);
+            } finally {
+                setLoadingOwnerCode(false);
+            }
+        };
+
+        loadOwnerCustomerCode();
+    }, []);
 
 
     useEffect(() => {
@@ -107,20 +273,20 @@ const BookingTrainer: React.FC = () => {
         if (isFar === "true") setShowDistanceModal(true);
     }, [isFar]);
 
+    const participantCount =
+        bookingMode === "single" ? 1 : 1 + memberIds.length;
+
     // Load sessions dari AsyncStorage
     const loadSessions = async () => {
         const data = await AsyncStorage.getItem("booking_sessions");
         if (data) {
             const parsed: Session[] = JSON.parse(data);
             setSessions(parsed);
-            setSubtotal(
-                parsed.length * (coach?.base_price || pricePerSessionFallback)
-            );
         } else {
             setSessions([]);
-            setSubtotal(0);
         }
     };
+
 
     useFocusEffect(
         React.useCallback(() => {
@@ -216,12 +382,23 @@ const BookingTrainer: React.FC = () => {
     useEffect(() => {
         if (!sessions.length) {
             setSubtotal(0);
-        } else {
-            setSubtotal(
-                sessions.length * (coach?.base_price || pricePerSessionFallback)
-            );
+            return;
         }
-    }, [sessions, coach?.base_price]);
+        const pricePerSession = coach?.base_price || pricePerSessionFallback;
+        setSubtotal(sessions.length * pricePerSession * participantCount);
+    }, [sessions, coach?.base_price, participantCount]);
+
+
+    const labelMode = (mode: BookingModeKey) => {
+        switch (mode) {
+            case "single": return "Single";
+            case "couple": return "Couple";
+            case "group": return "Group";
+            case "corporate": return "Corporate";
+            default: return mode;
+        }
+    };
+
 
     const tax = Math.round(subtotal * taxRate);
     const total = subtotal + tax + serviceFee;
@@ -452,12 +629,24 @@ const BookingTrainer: React.FC = () => {
             if (userErr || !user) {
                 logErrorToServer({
                     error: userErr,
-                    tag:"BookingTrainer:handleConfirmPayment(select user)"
+                    tag: "BookingTrainer:handleConfirmPayment(select user)"
                 })
                 Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
                 setProcessing(false);
                 return;
             }
+
+            const membersPayload =
+                bookingMode === "single"
+                    ? null
+                    : {
+                        mode: bookingMode,
+                        owner_id: user.id,
+                        member_ids: memberIds,
+                        total_participants: participantCount,
+                    };
+
+
             const { data: booking, error: bErr } = await supabase
                 .from("bookings")
                 .insert({
@@ -467,6 +656,8 @@ const BookingTrainer: React.FC = () => {
                     service_category_id: serviceCategoryId || null,
                     sessions,
                     address: bookingAddress,
+                    booking_type: bookingMode,
+                    members: membersPayload,
                 })
                 .select()
                 .single();
@@ -474,7 +665,7 @@ const BookingTrainer: React.FC = () => {
             if (bErr || !booking) {
                 logErrorToServer({
                     error: bErr,
-                    tag:"BookingTrainer:handleConfirmPayment(insert)"
+                    tag: "BookingTrainer:handleConfirmPayment(insert)"
                 })
                 Alert.alert("Error", "Gagal membuat booking.");
                 setProcessing(false);
@@ -614,6 +805,7 @@ const BookingTrainer: React.FC = () => {
                                 ) : null}
                             </View>
                         )}
+
                         <View className="flex-row items-center mt-1">
                             <Ionicons name="star" size={14} color="#E7CA66" />
                             <Text className="text-[#E7CA66] text-sm ml-1">
@@ -645,6 +837,80 @@ const BookingTrainer: React.FC = () => {
                     <Text className="text-gray-300 text-sm mb-1">
                         Pesanan: Jasa Coach
                     </Text>
+
+                    <Text className="text-gray-300 text-sm mb-2">
+                        Tipe Booking: {labelMode(bookingMode)} ({participantCount} orang)
+                    </Text>
+
+                    {bookingMode !== "single" && (
+                        <View className="bg-[#151515] rounded-xl p-3 mb-3 border border-[#E7CA66]/20">
+                            <View className="flex-row justify-between items-center mb-2">
+                                <View>
+                                    <Text className="text-gray-200 text-xs font-semibold">
+                                        Peserta Booking
+                                    </Text>
+                                    <Text className="text-gray-400 text-[11px]">
+                                        Termasuk kamu sebagai owner
+                                    </Text>
+                                </View>
+                                <View className="px-2 py-1 rounded-full bg-[#2A2A2A] border border-[#444]">
+                                    <Text className="text-gray-200 text-[10px]">
+                                        {participantCount} orang
+                                    </Text>
+                                </View>
+                            </View>
+
+                            {/* Owner */}
+                            <View className="flex-row items-center py-2 px-2 rounded-lg bg-[#1F1F1F] mb-2 border border-[#2A2A2A]">
+                                <View className="w-8 h-8 rounded-full bg-[#E7CA66]/20 items-center justify-center mr-3">
+                                    <Ionicons name="person" size={16} color="#E7CA66" />
+                                </View>
+                                <View className="flex-1">
+                                    <Text className="text-white text-xs font-semibold">
+                                        Kamu (Owner)
+                                    </Text>
+                                    <Text className="text-gray-400 text-[11px]">
+                                        {loadingOwnerCode
+                                            ? "ID Customer: ..."
+                                            : `ID Customer: ${ownerCustomerCode ?? "-"}`}
+                                    </Text>
+                                </View>
+                            </View>
+
+
+                            {/* Members tambahan */}
+                            {loadingMembers ? (
+                                <Text className="text-gray-400 text-[11px] mt-1">
+                                    Memuat data peserta...
+                                </Text>
+                            ) : memberDetails.length > 0 ? (
+                                memberDetails.map((m) => (
+                                    <View
+                                        key={m.customerCode}
+                                        className="flex-row items-center py-2 px-2 rounded-lg bg-[#1F1F1F] mb-2 border border-[#2A2A2A]"
+                                    >
+                                        <Image
+                                            source={{ uri: m.avatar }}
+                                            className="w-8 h-8 rounded-full mr-3 bg-[#333]"
+                                        />
+                                        <View className="flex-1">
+                                            <Text className="text-white text-xs font-semibold">
+                                                {m.name}
+                                            </Text>
+                                            <Text className="text-[#E7CA66] text-[11px]">
+                                                ID Customer: {m.customerCode}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                ))
+                            ) : (
+                                <Text className="text-gray-400 text-[11px] mt-1">
+                                    Belum ada anggota tambahan.
+                                </Text>
+                            )}
+                        </View>
+                    )}
+
 
                     {sessions.length > 0 ? (
                         <>
@@ -769,11 +1035,12 @@ const BookingTrainer: React.FC = () => {
                     visible={midtransVisible}
                     redirectUrl={midtransUrl}
                     bookingId={currentBookingId}
-                    onFinish={(bookingId) => {
+                    onFinish={async (bookingId) => {
                         setMidtransVisible(false);
                         setMidtransUrl(null);
                         // hapus sesi lokal
-                        AsyncStorage.removeItem("booking_sessions");
+                        await AsyncStorage.removeItem("booking_sessions");
+                        await AsyncStorage.removeItem("booking_members");
                         // ke halaman result, status dibaca dari DB (yang diupdate webhook)
                         router.replace({
                             pathname: "/customer/booking/result",

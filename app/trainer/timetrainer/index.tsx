@@ -1,3 +1,4 @@
+// app/trainer/timetrainer/index.tsx
 import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
   View,
@@ -56,6 +57,7 @@ type OpenWork = {
   days: string[];
   start: string;
   end: string;
+  bookingTypes: string[];
 };
 
 const TrainerAvailabilityScreen: React.FC = () => {
@@ -129,10 +131,14 @@ const TrainerAvailabilityScreen: React.FC = () => {
           days: (row.days || []).map(dayIntToLabel),
           start: String(row.start_time).slice(0, 5),
           end: String(row.end_time).slice(0, 5),
+          bookingTypes: Array.isArray(row.booking_types)
+            ? row.booking_types
+            : [],                                // <-- BARU
         };
       }),
     [availabilityItems, categoryLabelMap]
   );
+
   const [selectedBookings, setSelectedBookings] = useState<string[]>([]);
 
   const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
@@ -271,6 +277,14 @@ const TrainerAvailabilityScreen: React.FC = () => {
       return;
     }
 
+    console.log(selectedBookings);
+
+    if (selectedBookings.length === 0) {
+      Alert.alert("Peringatan", "Pilih minimal 1 tipe booking.");
+      return;
+    }
+
+
     const start = toHHMM(startTime) + ":00";
     const end = toHHMM(endTime) + ":00";
 
@@ -298,6 +312,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
         days: selectedDays.map(dayLabelToInt),
         start_time: start,
         end_time: end,
+        booking_types: selectedBookings,
       });
 
       resetForm();
@@ -329,6 +344,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
     setEndTime(e);
     setActiveTarget("start");
     setEditingId(item.id);
+    setSelectedBookings(item.bookingTypes || []);
   };
 
   const handleDelete = (id: string) => {
@@ -705,6 +721,10 @@ const TrainerAvailabilityScreen: React.FC = () => {
                   </Text>
                   <Text className="text-gray-300 text-sm mt-1">
                     Jam: {item.start} - {item.end}
+                  </Text>
+                  <Text className="text-gray-300 text-sm mt-1">
+                    Tipe Booking:{" "}
+                    {item.bookingTypes?.length ? item.bookingTypes.join(", ") : "-"}
                   </Text>
                 </View>
                 <View className="flex-row gap-5">

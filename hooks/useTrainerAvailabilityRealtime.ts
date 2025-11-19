@@ -9,6 +9,7 @@ export type AvailabilityRow = {
   days: number[];            // 1..7 (Senin=1 ... Minggu=7)
   start_time: string;        // "HH:MM:SS"
   end_time: string;          // "HH:MM:SS"
+  booking_types?: string[] | null;   // <-- BARU
   created_at?: string;
   updated_at?: string;
 };
@@ -20,7 +21,9 @@ type UpsertPayload = {
   days: number[];
   start_time: string; // "HH:MM:SS"
   end_time: string;   // "HH:MM:SS"
+  booking_types?: string[];  // <-- BARU
 };
+
 
 export function useTrainerAvailabilityRealtime(trainerId?: string) {
   const [items, setItems] = useState<AvailabilityRow[]>([]);
@@ -29,6 +32,9 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
   const normalizeRow = (r: any): AvailabilityRow => ({
     ...r,
     days: Array.isArray(r.days) ? r.days.map((d: any) => Number(d)) : [],
+    booking_types: Array.isArray(r.booking_types)
+      ? r.booking_types.map((t: any) => String(t))
+      : [],
   });
 
   const load = useCallback(async (tid: string) => {
@@ -37,7 +43,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       const { data, error } = await supabase
         .from("trainer_availability")
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, created_at, updated_at"
         )
         .eq("trainer_id", tid)
         .order("created_at", { ascending: true });
@@ -108,11 +114,12 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
           days: row.days,
           start_time: row.start_time,
           end_time: row.end_time,
+          booking_types: row.booking_types ?? [],      // <-- BARU
           updated_at: new Date().toISOString(),
         })
         .eq("id", row.id)
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, created_at, updated_at"
         )
         .single();
 
@@ -127,9 +134,10 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
           days: row.days,
           start_time: row.start_time,
           end_time: row.end_time,
+          booking_types: row.booking_types ?? [],      // <-- BARU
         })
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, created_at, updated_at"
         )
         .single();
 
@@ -137,6 +145,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       return normalizeRow(data);
     }
   }, []);
+
 
   const remove = useCallback(async (id: string) => {
     const { error } = await supabase

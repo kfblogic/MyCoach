@@ -461,7 +461,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                 }}
               >
                 <TouchableOpacity
-                  onPress={() => router.push("/support/chat")}
+                  onPress={() => router.push("/customer/FAQ/customerservice")}
                   activeOpacity={0.9}
                   className="bg-[#111111] rounded-full flex-row items-center justify-center py-4 border border-[#E7CA66]/30"
                 >

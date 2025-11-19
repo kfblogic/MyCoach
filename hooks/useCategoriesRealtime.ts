@@ -1,3 +1,4 @@
+// hooks/useCategoriesRealtime.ts
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getSignedUrl";
@@ -13,9 +14,10 @@ export interface Category {
   name: string;
   image_url: string | null; // sudah berupa signed url kalau ada
   group_id: string;
+  price_per_session: number | null; // 👈 TAMBAHAN
 }
 
-const CATEGORY_BUCKET = "service-category-images"; // sesuaikan dengan nama bucket kamu
+const CATEGORY_BUCKET = "service-category-images";
 
 export function useCategoriesRealtime() {
   const [groups, setGroups] = useState<CategoryGroup[]>([]);
@@ -33,25 +35,24 @@ export function useCategoriesRealtime() {
       if (gErr) {
         logErrorToServer({
           error: gErr,
-          tag: "useCategoriesRealtime:load data"
-        })
+          tag: "useCategoriesRealtime:load data",
+        });
         return;
       }
 
       const { data: catRows, error: cErr } = await supabase
         .from("service_categories")
-        .select("id, name, image_url, group_id")
+        .select("id, name, image_url, group_id, price_per_session") // 👈 ambil juga price_per_session
         .order("name", { ascending: true });
 
       if (cErr) {
         logErrorToServer({
           error: cErr,
-          tag: "useCategoriesRealtime: load categories"
-        })
+          tag: "useCategoriesRealtime: load categories",
+        });
         return;
       }
 
-      // generate signed URL untuk setiap category yang punya path
       const categoriesWithSigned = await Promise.all(
         (catRows ?? []).map(async (c) => {
           if (c.image_url) {
@@ -61,9 +62,9 @@ export function useCategoriesRealtime() {
             } catch (err) {
               logErrorToServer({
                 error: err,
-                tag: "useCategoriesRealtime: sign category"
-              })
-              return c; // fallback pakai path asli (walau mungkin 403)
+                tag: "useCategoriesRealtime: sign category",
+              });
+              return c;
             }
           }
           return c;

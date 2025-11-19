@@ -108,29 +108,17 @@ export default function AuthCallback() {
   const [message, setMessage] = useState("Memproses autentikasi…");
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
+
+  const url = Linking.useURL();
   // supaya URL hanya diproses sekali
-  const handledRef = useRef(false);
 
   useEffect(() => {
-    const processUrl = async (url: string | null, source: "initial" | "event") => {
-      if (!url) {
-        return;
-      }
-      if (handledRef.current) {
-        console.log("[AuthCallback] URL already handled, skip:", url);
-        return;
-      }
-
-      console.log(`[AuthCallback] processUrl(${source}):`, url);
-
-      if (isDevClientUrl(url)) {
-        console.log("[AuthCallback] Ignore dev-client URL in processUrl:", url);
-        return;
-      }
-
-      handledRef.current = true;
-
+    (async () => {
       try {
+        if (!url) {
+          return
+        }
+        console.log("URL : ", url);
         const hashParams = getHashParams(url);
         const queryParams = getQueryParams(url);
 
@@ -345,25 +333,8 @@ export default function AuthCallback() {
         setMessage("Terjadi kesalahan saat memproses autentikasi.");
         setErrorDetail(e?.message ?? String(e));
       }
-    };
-
-    // 1. Coba initialURL (kalau app dibuka langsung dari deep link)
-    (async () => {
-      const initial = await Linking.getInitialURL();
-      console.log("[AuthCallback] getInitialURL:", initial);
-      await processUrl(initial, "initial");
     })();
-
-    // 2. Dengarkan event URL (kalau app sudah kebuka duluan)
-    const sub = Linking.addEventListener("url", (event) => {
-      console.log("[AuthCallback] url event:", event.url);
-      void processUrl(event.url, "event");
-    });
-
-    return () => {
-      sub.remove();
-    };
-  }, []);
+  }, [url]);
 
   return (
     <LinearGradient

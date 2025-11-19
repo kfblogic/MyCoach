@@ -1,3 +1,4 @@
+//customer/coach/index.tsx
 import React, { useState } from "react";
 import {
   View,
@@ -22,29 +23,6 @@ const BOOKING_MODES = [
   { key: "corporate", title: "Corporate", min: 5, max: 10 },
 ];
 
-/** ▼▼  EXTRA DEMO TRAINERS ▼▼ */
-const DEMO_GROUP_COACHES = [
-  {
-    id: "demo1",
-    name: "Coach Emily",
-    role: "Yoga Corporate",
-    max_people: 10,
-    rating: 4.9,
-    avatar_url: "https://i.imgur.com/4ZQZ4Zp.jpeg",
-    min_price: 300000,
-    categories: [{ name: "Yoga" }, { name: "Corporate" }],
-  },
-  {
-    id: "demo2",
-    name: "Coach Andi",
-    role: "HIIT Group",
-    max_people: 5,
-    rating: 4.7,
-    avatar_url: "https://i.imgur.com/vy1JdFd.jpeg",
-    min_price: 200000,
-    categories: [{ name: "HIIT" }, { name: "Group Training" }],
-  },
-];
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
 export default function ListCoach() {
@@ -81,16 +59,46 @@ export default function ListCoach() {
       search: text || undefined,
     });
   };
-  const filteredCoaches = coaches.filter((c) => {
-    if (bookingMode === "single") return true;
-    return c.max_people && c.max_people > 1;
-  });
+  const filteredCoaches = React.useMemo(() => {
+    const modeKey = bookingMode; // "single" | "couple" | ...
+
+    let list = coaches.filter((c) => {
+      const types = (c.booking_types ?? []).map((t) => t.toLowerCase());
+
+      if (modeKey === "single") {
+        // kalau coach belum set booking_types di availability,
+        // kita anggap default bisa Single
+        if (!types.length) return true;
+        return types.includes("single");
+      }
+
+      // mode selain single: wajib ada di booking_types
+      return types.includes(modeKey);
+    });
+
+    // sort dari harga termurah (min_price) ke mahal
+    list = [...list].sort((a, b) => {
+      const aP = a.min_price ?? Number.MAX_SAFE_INTEGER;
+      const bP = b.min_price ?? Number.MAX_SAFE_INTEGER;
+      return aP - bP;
+    });
+
+    return list;
+  }, [coaches, bookingMode]);
+
 
   /** ▼▼ Tambahkan Demo Coach Jika Mode ≠ Single ▼▼ */
-  const finalCoaches =
+  const finalCoachesBase =
     bookingMode === "single"
       ? filteredCoaches
-      : [...DEMO_GROUP_COACHES, ...filteredCoaches];
+      : [...filteredCoaches];
+
+  const finalCoaches = [...finalCoachesBase].sort((a, b) => {
+    const aP = a.min_price ?? Number.MAX_SAFE_INTEGER;
+    const bP = b.min_price ?? Number.MAX_SAFE_INTEGER;
+    return aP - bP;
+  });
+
 
   const handleSelectCoach = (coachId: string) => {
     if (bookingMode === "single") {
