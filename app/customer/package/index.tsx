@@ -1,5 +1,5 @@
 // customer/package/index.tsx
-import React, { JSX, useEffect, useMemo, useState } from "react";
+import React, { act, JSX, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -619,11 +619,27 @@ export default function PackagePage(): JSX.Element {
         visible={midtransVisible}
         redirectUrl={midtransRedirectUrl}
         bookingId={activeOrderId || ""} // kita pakai sebagai "orderId" di callback
-        onFinish={() => {
+        onFinish={(packageOrderId) => {
           setMidtransVisible(false);
+          router.replace({
+            pathname: "/customer/package/result",
+            params: { packageOrderId },
+          });
           // Navigasi final akan di-handle oleh deep link "my-coach://midtrans/finish"
         }}
-        onClose={() => setMidtransVisible(false)}
+        onClose={() => {
+          if (activeOrderId) {
+            setMidtransVisible(false);
+            setMidtransRedirectUrl(null);
+            router.replace({
+              pathname: "/customer/package/result",
+              params: { packageOrderId: activeOrderId },
+            });
+          } else {
+            setMidtransVisible(false);
+            setMidtransRedirectUrl(null);
+          }
+        }}
       />
     </LinearGradient>
   );

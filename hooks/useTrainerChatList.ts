@@ -1,21 +1,40 @@
-// hooks/useTrainerChatList.ts
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type TrainerChatPreview = {
-  id: string;             // conversation id atau "new-<customer_id>"
+  id: string; // conversation id atau "new-<customer_id>"
   customerId: string;
   name: string;
   avatar: string;
   lastMessage: string;
-  lastTime: string;       // sudah di-format local
-  isNew: boolean;         // true kalau belum ada conversation
-  online: boolean;        // status online
-  unread: number; 
+  lastTime: string; // sudah di-format local
+  isNew: boolean; // true kalau belum ada conversation
+  online: boolean; // status online
+  unread: number;
 };
 
 type LoadOptions = {
-  showSpinner?: boolean;  // default true untuk first load, false untuk reload silent
+  showSpinner?: boolean; // default true untuk first load, false untuk reload silent
+};
+
+const todayStr = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const hasActiveChatSessions = (sessions: any[]): boolean => {
+  if (!Array.isArray(sessions) || !sessions.length) return false;
+  const t = todayStr();
+  return sessions.some((s) => {
+    const date = s?.date as string | undefined;
+    const st = (s?.status ?? "upcoming").toLowerCase();
+    if (!date) return false;
+    if (date < t) return false;
+    return st === "ongoing" || st === "upcoming";
+  });
 };
 
 export function useTrainerChatList() {
@@ -36,25 +55,28 @@ export function useTrainerChatList() {
           return;
         }
 
-        // 1) bookings milik trainer ini, hanya ongoing + upcoming
+        // 1) bookings milik trainer ini, filter di sisi client berdasarkan sessions[].status
         const { data: bRows, error: bErr } = await supabase
           .from("bookings")
-          .select("customer_id, status")
-          .eq("trainer_id", trainerId)
-          .in("status", ["ongoing", "upcoming"]);
+          .select("customer_id, sessions")
+          .eq("trainer_id", trainerId);
 
         if (bErr) {
           logErrorToServer({
             error: bErr,
-            tag: "useTrainerChatList:loadBookingsChat(error load bookings for chat)"
-          })
+            tag: "useTrainerChatList:loadBookingsChat(error load bookings for chat)",
+          });
           setChats([]);
           return;
         }
 
+        const t = todayStr();
         const customerIds = Array.from(
           new Set(
             (bRows ?? [])
+              .filter((b: any) =>
+                hasActiveChatSessions(Array.isArray(b.sessions) ? b.sessions : [])
+              )
               .map((b: any) => b.customer_id)
               .filter(Boolean)
           )
@@ -74,8 +96,8 @@ export function useTrainerChatList() {
         if (pErr) {
           logErrorToServer({
             error: pErr,
-            tag: "useTrainerChatList:loadProfilesChat(error load profiles for chat)"
-          })
+            tag: "useTrainerChatList:loadProfilesChat(error load profiles for chat)",
+          });
         }
 
         const profileMap = new Map<string, any>();
@@ -84,16 +106,17 @@ export function useTrainerChatList() {
         // 3) conversations per customer
         const { data: convs, error: cErr } = await supabase
           .from("conversations")
-          .select("id, customer_id, last_message, last_message_at, unread_for_trainer, unread_for_customer")
+          .select(
+            "id, customer_id, last_message, last_message_at, unread_for_trainer, unread_for_customer"
+          )
           .eq("trainer_id", trainerId)
           .order("last_message_at", { ascending: false });
-
 
         if (cErr) {
           logErrorToServer({
             error: cErr,
-            tag: "useTrainerChatList:loadConversations(error load conversations)"
-          })
+            tag: "useTrainerChatList:loadConversations(error load conversations)",
+          });
         }
 
         const convMap = new Map<string, any>();
@@ -108,8 +131,8 @@ export function useTrainerChatList() {
         if (sErr) {
           logErrorToServer({
             error: sErr,
-            tag: "useTrainerChatList:loadUserStatus(error load user_status)"
-          })
+            tag: "useTrainerChatList:loadUserStatus(error load user_status)",
+          });
         }
 
         const now = Date.now();

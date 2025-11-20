@@ -6,14 +6,13 @@ export type BookingRow = {
   id: string;
   customer_id: string;
   trainer_id: string;
-  status: string; // paid | pending_payment | cancelled | expired | refunded | cod_pending | ...
   sessions: { date: string; time: string }[]; // kamu simpan begini di app
   address: { name?: string; phone?: string; address?: string } | null;
   notes?: string | null;
   created_at: string;
 };
 
-export type HistoryGroup = "completed" | "ongoing" | "upcoming" | "cancelled";
+export type HistoryGroup = "upcoming" | "ongoing" | "completed" | "cancelled";
 
 export type EnrichedBooking = {
   id: string;
@@ -23,7 +22,7 @@ export type EnrichedBooking = {
   coach_id: string;
   category_id: string | null   // diambil dari service_categories (approved)
   category_names: string[];
-  sessions: { date: string; time: string }[];
+  sessions: { date: string; time: string, status: string }[];
   first_date: string | null;  // YYYY-MM-DD (sesi terawal)
   address: { name?: string; phone?: string; address?: string } | null;
   notes?: string | null;
@@ -52,27 +51,40 @@ const minSessionDate = (sessions: { date: string }[]) => {
   return sorted[0] ?? null;
 };
 
-const groupFromStatusAndDates = (
-  status: string,
-  sessions: { date: string }[]
-): HistoryGroup => {
-  // Aturan sederhana:
-  // - ongoing: ada sesi di HARI INI
-  // - upcoming: ada sesi >= HARI INI (dan tidak ada sesi hari ini)
-  // - completed: semua sesi < HARI INI atau status cancelled/expired/refunded
-  const t = todayStr();
+function groupFromSessions(sessions: any[]): HistoryGroup {
+  const today = todayStr();
 
-  const hasToday = sessions.some((s) => s.date === t);
-  if (hasToday) return "ongoing";
+  const normalized = (sessions ?? []).map((s) => ({
+    date: s?.date as string,
+    status: (s?.status as string) ?? "",
+  }));
 
-  // status failover ke completed bila sudah jelas final
-   if (["cancelled", "expired", "refunded"].includes(status)) return "cancelled";
+  const isCancelled = (st: string) =>
+    st === "cancelled" || st === "cancel_pending";
 
-  const hasFutureOrToday = sessions.some((s) => s.date >= t);
-  if (hasFutureOrToday) return "upcoming";
+  const hasTodayActive = normalized.some(
+    (s) => s.date === today && !isCancelled(s.status)
+  );
+  if (hasTodayActive) return "ongoing";
 
+  const hasFutureActive = normalized.some(
+    (s) => s.date > today && !isCancelled(s.status)
+  );
+  if (hasFutureActive) return "upcoming";
+
+  const allCompleted =
+    normalized.length > 0 &&
+    normalized.every((s) => s.status === "completed");
+  if (allCompleted) return "completed";
+
+  const hasAnyCancelled = normalized.some((s) => isCancelled(s.status));
+  if (hasAnyCancelled) return "cancelled";
+
+  // fallback: kalau sudah lewat semua dan tidak ada info status → completed
   return "completed";
-};
+}
+
+
 
 export function useBookingsRealtime() {
   const [bookings, setBookings] = useState<EnrichedBooking[]>([]);
@@ -93,7 +105,7 @@ export function useBookingsRealtime() {
       // ambil bookings milik customer saat ini
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
-        .select("id, customer_id, trainer_id, service_category_id, status, sessions, address, notes, created_at")
+        .select("id, customer_id, trainer_id, service_category_id, sessions, address, notes, created_at")
         .eq("customer_id", userId)
         .order("created_at", { ascending: false });
 
@@ -153,13 +165,13 @@ export function useBookingsRealtime() {
 
       const mapped: EnrichedBooking[] = (bRows ?? []).map((b: any) => {
         const first = minSessionDate(b.sessions ?? []);
-        const statusGroup = groupFromStatusAndDates(b.status, b.sessions ?? []);
+        const statusGroup = groupFromSessions(b.sessions ?? []);
         const catId: string | null = b.service_category_id ?? null;
         const catName = catId ? catNameMap.get(catId) : undefined;
 
         return {
           id: b.id,
-          status_raw: b.status,
+          status_raw: statusGroup,
           status_group: statusGroup,
           coach_name: nameByTrainer.get(b.trainer_id) || "Coach",
           coach_id: b.trainer_id,

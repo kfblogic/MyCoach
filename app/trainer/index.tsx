@@ -1,3 +1,4 @@
+// trainer/withdraw/index.tsx
 import React, { useMemo } from "react";
 import {
   View,
@@ -81,8 +82,33 @@ function isWithinLastNDays(dateStr: string, n: number) {
   return diff >= 0 && diff < n;
 }
 
+type TrainerPointHistory = {
+  id: string;
+  points: number;
+  amount: number;
+  status: "in" | "out";
+  type: "session_income" | "withdraw" | "adjustment";
+  note: string | null;
+  created_at: string;
+};
+
+function isSessionActive(s: any) {
+  const st = (s?.status ?? "upcoming").toString();
+  // aktif = bukan completed / cancelled / cancel_pending
+  if (st === "completed" || st === "cancelled" || st === "cancel_pending") {
+    return false;
+  }
+  return true;
+}
+
+
 export default function HomeScreen() {
   const router = useRouter();
+  const [trainerPoints, setTrainerPoints] = React.useState<number | null>(null);
+  const [trainerIncome, setTrainerIncome] = React.useState<number | null>(null);
+  const [pointsHistory, setPointsHistory] = React.useState<TrainerPointHistory[]>([]);
+  const [pointsLoading, setPointsLoading] = React.useState<boolean>(true);
+
   const { loading, user, profile } = useProfile();
 
   const [verificationStatus, setVerificationStatus] =
@@ -95,13 +121,14 @@ export default function HomeScreen() {
   const today = todayStr();
 
   // total income semua booking trainer ini
+  // total income dari bookings tetap boleh untuk chart
   const totalIncome = useMemo(
     () => bookings.reduce((sum, b) => sum + (b.total_amount || 0), 0),
     [bookings]
   );
 
-  // points = totalIncome / 1000 (dibulatkan ke bawah)
-  const points = useMemo(() => Math.floor(totalIncome / 1000), [totalIncome]);
+  const points = trainerPoints ?? 0;
+
 
   // sessions hari ini: semua sesi yang date === today
   // dari booking yang status_group-nya ongoing / upcoming
@@ -111,11 +138,15 @@ export default function HomeScreen() {
         .filter((b) => ["ongoing", "upcoming"].includes(b.status_group))
         .reduce(
           (count, b) =>
-            count + b.sessions.filter((s) => s.date === today).length,
+            count +
+            b.sessions.filter(
+              (s) => s.date === today && isSessionActive(s)
+            ).length,
           0
         ),
     [bookings, today]
   );
+
 
   // jumlah customer unik
   const customersCount = useMemo(() => {
@@ -136,8 +167,9 @@ export default function HomeScreen() {
     const entries: Entry[] = [];
 
     bookings.forEach((b) => {
+      // hanya sesi hari ini yang masih aktif
       b.sessions
-        .filter((s) => s.date === today)
+        .filter((s) => s.date === today && isSessionActive(s))
         .forEach((s) => {
           entries.push({
             booking: b,
@@ -159,6 +191,7 @@ export default function HomeScreen() {
     const upcoming = entries.find((e) => toDateTime(e.date, e.time) >= now);
     return upcoming || entries[0];
   }, [bookings, today]);
+
 
   // New customers: 3 customer terbaru berdasarkan booking terbaru
   const newCustomers = useMemo(() => {
@@ -234,6 +267,61 @@ export default function HomeScreen() {
       datasets: [{ data }],
     };
   }, [bookings]);
+
+  React.useEffect(() => {
+    if (!user?.id) return;
+
+    let cancelled = false;
+
+    const loadTrainerPoints = async () => {
+      try {
+        // ambil saldo total_points & total_income dari trainer
+        const { data: trainerRow, error: trainerErr } = await supabase
+          .from("trainer")
+          .select("total_points, total_income")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (trainerErr) {
+          console.log("load trainer points error", trainerErr);
+        }
+
+        if (!cancelled && trainerRow) {
+          setTrainerPoints(trainerRow.total_points ?? 0);
+          setTrainerIncome(trainerRow.total_income ?? 0);
+        }
+
+        // ambil history poin
+        const { data: historyRows, error: histErr } = await supabase
+          .from("trainer_points_history")
+          .select(
+            "id, points, amount, status, type, note, created_at"
+          )
+          .eq("trainer_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(20);
+
+        if (histErr) {
+          console.log("load trainer_points_history error", histErr);
+        }
+
+        if (!cancelled && historyRows) {
+          setPointsHistory(historyRows as TrainerPointHistory[]);
+        }
+      } catch (e) {
+        if (!cancelled) console.log("loadTrainerPoints exception", e);
+      } finally {
+        if (!cancelled) setPointsLoading(false);
+      }
+    };
+
+    loadTrainerPoints();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
 
   // ==== FETCH + REALTIME VERIFICATION STATUS (sama seperti sebelumnya) ====
   React.useEffect(() => {
@@ -330,7 +418,7 @@ export default function HomeScreen() {
   const gender = profile?.gender || "-";
   const bio = profile?.bio || "Belum ada bio.";
 
-  const pointsDisplay = bookingsLoading ? "..." : String(points);
+  const pointsDisplay = pointsLoading ? "..." : String(points);
   const sessionsDisplay = bookingsLoading ? "..." : String(sessionsToday);
   const customersDisplay = bookingsLoading ? "..." : String(customersCount);
   const items = [

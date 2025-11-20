@@ -36,15 +36,19 @@ export default function CalendarSessionScreen() {
   const {
     mode, trainerId, bookingId, originalCount: originalCountParam,
     serviceCategoryId, serviceCategoryName, serviceDuration,
+    maxSessions: maxSessionsParam
   } = useLocalSearchParams<{
     mode?: string; trainerId?: string; bookingId?: string; originalCount?: string;
     serviceCategoryId?: string; serviceCategoryName?: string; serviceDuration?: string;
+    maxSessions?: string;
   }>();
   const serviceStep = useMemo(
     () => (serviceDuration ? Math.max(1, parseInt(String(serviceDuration), 10)) : 60),
     [serviceDuration]
   );
   const [maxReschedSessions, setMaxReschedSessions] = useState<number | null>(null);
+  const [maxNewSessions, setMaxNewSessions] = useState<number | null>(null);
+
 
   const STORAGE_KEY = mode === "reschedule" ? RESCHEDULE_SESSIONS_KEY : BOOKING_SESSIONS_KEY;
 
@@ -217,36 +221,42 @@ export default function CalendarSessionScreen() {
   }, [trainerId, availability, serviceCategoryId]);
 
   useEffect(() => {
-    if (mode !== "reschedule") {
-      setMaxReschedSessions(null); // tidak dibatasi untuk booking baru
-      return;
-    }
-
-    // 1) kalau sudah dikirim via params, pakai itu
-    const fromParam = Number(originalCountParam);
-    if (!Number.isNaN(fromParam) && fromParam > 0) {
-      setMaxReschedSessions(fromParam);
-      return;
-    }
-
-    // 2) fallback: ambil dari DB
-    const loadOriginal = async () => {
-      if (!bookingId) return;
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("id, sessions")
-        .eq("id", bookingId)
-        .maybeSingle();
-
-      if (!error && data) {
-        const count = Array.isArray(data.sessions) ? data.sessions.length : 1;
-        setMaxReschedSessions(Math.max(1, count));
-      } else {
-        setMaxReschedSessions(1); // fallback aman
+    if (mode === "reschedule") {
+      // existing logic reschedule
+      const fromParam = Number(originalCountParam);
+      if (!Number.isNaN(fromParam) && fromParam > 0) {
+        setMaxReschedSessions(fromParam);
+        return;
       }
-    };
-    loadOriginal();
-  }, [mode, bookingId, originalCountParam]);
+      const loadOriginal = async () => {
+        if (!bookingId) return;
+        const { data, error } = await supabase
+          .from("bookings")
+          .select("id, sessions")
+          .eq("id", bookingId)
+          .maybeSingle();
+
+        if (!error && data) {
+          const count = Array.isArray(data.sessions) ? data.sessions.length : 1;
+          setMaxReschedSessions(Math.max(1, count));
+        } else {
+          setMaxReschedSessions(1);
+        }
+      };
+      loadOriginal();
+      setMaxNewSessions(null);
+    } else {
+      // booking baru → pakai maxSessionsParam (misal 3 atau session_count paket)
+      const fromParam = Number(maxSessionsParam);
+      if (!Number.isNaN(fromParam) && fromParam > 0) {
+        setMaxNewSessions(fromParam);
+      } else {
+        setMaxNewSessions(null); // artinya tidak dibatasi di sini
+      }
+      setMaxReschedSessions(null);
+    }
+  }, [mode, bookingId, originalCountParam, maxSessionsParam]);
+
 
   useEffect(() => {
     const run = async () => {
@@ -358,9 +368,8 @@ export default function CalendarSessionScreen() {
       return;
     }
 
-    // 🔒 Batas jumlah sesi saat RESCHEDULE
+    // 🔒 Batas jumlah sesi
     if (mode === "reschedule" && maxReschedSessions !== null) {
-      // Kalau lagi edit, tidak menambah total. Kalau tambah baru, cek limit.
       const isAdding = editingIndex === null;
       if (isAdding && sessions.length >= maxReschedSessions) {
         Alert.alert(
@@ -370,6 +379,18 @@ export default function CalendarSessionScreen() {
         return;
       }
     }
+
+    if (mode !== "reschedule" && maxNewSessions !== null) {
+      const isAdding = editingIndex === null;
+      if (isAdding && sessions.length >= maxNewSessions) {
+        Alert.alert(
+          "Batas sesi tercapai",
+          `Kamu hanya boleh memilih hingga ${maxNewSessions} sesi untuk booking ini.`
+        );
+        return;
+      }
+    }
+
 
     const newSession: Session = { date: selectedDate, time: pickedHM };
 
@@ -445,10 +466,12 @@ export default function CalendarSessionScreen() {
   };
 
   const reachedLimit =
-    mode === "reschedule" &&
-    maxReschedSessions !== null &&
-    editingIndex === null &&
-    sessions.length >= maxReschedSessions;
+    (
+      mode === "reschedule"
+        ? maxReschedSessions !== null && sessions.length >= maxReschedSessions && editingIndex === null
+        : maxNewSessions !== null && sessions.length >= maxNewSessions && editingIndex === null
+    );
+
 
   // === Render
   return (

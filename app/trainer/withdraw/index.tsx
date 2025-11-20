@@ -8,11 +8,8 @@ import {
   Modal,
   Alert,
   Animated,
-  Dimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-
 import {
   EyeIcon,
   EyeSlashIcon,
@@ -21,13 +18,11 @@ import {
 } from "react-native-heroicons/outline";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import { router } from "expo-router";
+import { supabase } from "@lib/supabase";
 
 // ========================================================
 // GENERAL UTILITIES
 // ========================================================
-const toRupiah = (n: number) =>
-  "Rp " + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-
 const formatTanggal = (d: string | Date) => {
   const date = new Date(d);
   if (isNaN(date.getTime())) return "-";
@@ -40,6 +35,16 @@ const formatTanggal = (d: string | Date) => {
   });
 };
 
+type HistoryRow = {
+  id: string;
+  type: string;
+  status: "in" | "out" | string;
+  points: number | null;
+  amount?: number | null;
+  note?: string | null;
+  created_at: string;
+};
+
 // ========================================================
 // PIN DOT VISUAL
 // ========================================================
@@ -48,15 +53,16 @@ const PinDots = ({ pin }: { pin: string }) => (
     {[...Array(6)].map((_, i) => (
       <View
         key={i}
-        className={`w-4 h-4 mx-1 rounded-full ${pin.length > i ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
-          }`}
+        className={`w-4 h-4 mx-1 rounded-full ${
+          pin.length > i ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
+        }`}
       />
     ))}
   </View>
 );
 
 // ========================================================
-// WHEEL DATE PICKER - Compact Version (MUAT 1 LAYAR)
+// WHEEL DATE PICKER - Compact Version
 // ========================================================
 const WheelPicker = ({
   visible,
@@ -68,7 +74,20 @@ const WheelPicker = ({
   onConfirm: (iso: string) => void;
 }) => {
   const days = Array.from({ length: 31 }, (_, i) => i + 1);
-  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+  ];
   const years = Array.from({ length: 60 }, (_, i) => 1980 + i);
 
   const height = 36;
@@ -81,7 +100,11 @@ const WheelPicker = ({
   const scrollMonth = new Animated.Value(0);
   const scrollYear = new Animated.Value(0);
 
-  const sync = (value: Animated.Value, arr: any[], setter: (v: any) => void) => {
+  const sync = (
+    value: Animated.Value,
+    arr: any[],
+    setter: (v: any) => void
+  ) => {
     value.addListener(({ value }) => {
       const idx = Math.round(value / height);
       if (idx >= 0 && idx < arr.length) setter(arr[idx]);
@@ -185,11 +208,12 @@ const WheelPicker = ({
 // MAIN SCREEN
 // ========================================================
 export default function WithdrawScreen() {
-  const [balance, setBalance] = useState(1500000);
+  // balance = total_points trainer
+  const [balance, setBalance] = useState(0);
   const [showBalance, setShowBalance] = useState(true);
 
-  const [history, setHistory] = useState<any[]>([]);
-  const [filter, setFilter] = useState("all");
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [filter, setFilter] = useState<"all" | "in" | "out">("all");
   const [openFilter, setOpenFilter] = useState(false);
 
   const [startDate, setStartDate] = useState("");
@@ -197,28 +221,93 @@ export default function WithdrawScreen() {
 
   const [dateSelect, setDateSelect] = useState<null | "start" | "end">(null);
 
-  // ================== Load History ==================
+  const [loading, setLoading] = useState(false);
+
+  // ================== Load from Supabase ==================
   const load = async () => {
-    const saved = await AsyncStorage.getItem("trainer_history");
-    if (saved) setHistory(JSON.parse(saved));
-    else {
-      const dummy = [
-        { id: 1, type: "in", amount: 200000, time: new Date().toISOString() },
-      ];
-      setHistory(dummy);
-      await AsyncStorage.setItem("trainer_history", JSON.stringify(dummy));
+    try {
+      setLoading(true);
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        setBalance(0);
+        setHistory([]);
+        return;
+      }
+
+      const trainerId = user.id;
+
+      // total_points dari tabel trainer
+      const { data: trainerRow } = await supabase
+        .from("trainer")
+        .select("total_points")
+        .eq("id", trainerId)
+        .maybeSingle();
+
+      setBalance(trainerRow?.total_points ?? 0);
+
+      // history dari trainer_points_history
+      const { data: histRows, error: histErr } = await supabase
+        .from("trainer_points_history")
+        .select(
+          "id, type, status, points, amount, note, created_at"
+        )
+        .eq("trainer_id", trainerId)
+        .order("created_at", { ascending: false });
+
+      if (histErr) {
+        console.log("load history error", histErr);
+        setHistory([]);
+      } else {
+        setHistory((histRows ?? []) as HistoryRow[]);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     load();
+
+    // realtime trainer_points_history untuk trainer ini
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    (async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+      const trainerId = user.id;
+
+      channel = supabase
+        .channel("realtime-trainer-points-history")
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "trainer_points_history",
+            filter: `trainer_id=eq.${trainerId}`,
+          },
+          () => {
+            // reload setiap ada perubahan
+            load();
+          }
+        )
+        .subscribe();
+    })();
+
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
   }, []);
 
   const filtered = history.filter((h) => {
-    if (filter !== "all" && h.type !== filter) return false;
+    if (filter !== "all" && h.status !== filter) return false;
 
     if (startDate && endDate) {
-      const t = new Date(h.time);
+      const t = new Date(h.created_at);
       if (t < new Date(startDate) || t > new Date(endDate)) return false;
     }
     return true;
@@ -232,11 +321,11 @@ export default function WithdrawScreen() {
   const proceed = () => {
     const nominal = all ? balance : Number(amount);
     if (!nominal || nominal <= 0) {
-      Alert.alert("Failed", "Invalid amount");
+      Alert.alert("Gagal", "Nominal tidak valid.");
       return;
     }
     if (nominal > balance) {
-      Alert.alert("Failed", "Insufficient funds.");
+      Alert.alert("Gagal", "Poin tidak mencukupi.");
       return;
     }
 
@@ -254,29 +343,66 @@ export default function WithdrawScreen() {
   };
 
   const submitPin = async () => {
+    // TODO: ganti ke PIN beneran dari server
     if (pin !== "123456") {
-      Alert.alert("Incorrect PIN");
+      Alert.alert("PIN salah");
       setPin("");
       return;
     }
 
-    const nominal = all ? balance : Number(amount);
+    try {
+      setLoading(true);
+      const nominal = all ? balance : Number(amount);
 
-    const newH = [
-      ...history,
-      { id: Date.now(), type: "out", amount: nominal, time: new Date().toISOString() },
-    ];
+      const {
+        data: { user },
+        error: userErr,
+      } = await supabase.auth.getUser();
 
-    setHistory(newH);
-    await AsyncStorage.setItem("trainer_history", JSON.stringify(newH));
+      if (userErr || !user) {
+        console.log("auth getUser error", userErr);
+        Alert.alert("Error", "Tidak dapat menemukan data trainer.");
+        return;
+      }
 
-    setBalance(balance - nominal);
-    setPin("");
-    setAll(false);
-    setAmount("");
-    setPinModal(false);
+      const trainerId = user.id;
 
-    Alert.alert("Successful“, ”The funds will be disbursed within 2×24 hours.");
+      // catat permintaan pencairan ke trainer_points_history
+      const { error: insertErr } = await supabase
+        .from("trainer_points_history")
+        .insert({
+          trainer_id: trainerId,
+          points: nominal,
+          amount: nominal * 100, // opsional; bisa diabaikan di sisi UI
+          status: "out",
+          type: "withdraw_request",
+          note: `Permintaan pencairan ${nominal} poin`,
+        });
+
+      if (insertErr) {
+        console.log("insert withdraw_request error", insertErr);
+        Alert.alert(
+          "Gagal",
+          insertErr.message || "Gagal mengirim permintaan pencairan."
+        );
+        return;
+      }
+
+      setPin("");
+      setAll(false);
+      setAmount("");
+      setPinModal(false);
+
+      Alert.alert(
+        "Berhasil",
+        `Permintaan pencairan ${nominal} poin telah dikirim ke admin.\nSilakan menunggu persetujuan.`,
+      );
+    } catch (e: any) {
+      console.log("submitPin withdraw error", e);
+      Alert.alert("Error", "Terjadi kesalahan saat mengirim permintaan.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -291,15 +417,16 @@ export default function WithdrawScreen() {
         onPressChat={() => router.push("/trainer/message/TrainerChatList")}
       />
       <Text className="text-[#E7CA66] text-xl font-bold mb-5 text-center pt-6">
-        Fund Withdrawal
+        Penarikan Poin
       </Text>
-      {/* SALDO */}
+
+      {/* SALDO / TOTAL POINTS */}
       <View className="bg-[#1B1B1B] rounded-2xl p-5 border border-[#E7CA66]/20 mb-4">
-        <Text className="text-gray-400">Total Saldo</Text>
+        <Text className="text-gray-400">Total Poin</Text>
 
         <View className="flex-row justify-between items-center mt-1">
           <Text className="text-[#E7CA66] text-3xl font-bold">
-            {showBalance ? toRupiah(balance) : "•••••••"}
+            {showBalance ? `${balance.toLocaleString("id-ID")} poin` : "•••••••"}
           </Text>
 
           <TouchableOpacity onPress={() => setShowBalance(!showBalance)}>
@@ -314,9 +441,18 @@ export default function WithdrawScreen() {
         <TouchableOpacity
           onPress={() => setWithdrawModal(true)}
           className="bg-[#E7CA66] p-3 rounded-xl items-center mt-5"
+          disabled={loading}
         >
-          <Text className="text-black font-bold">Withdraw Funds</Text>
+          <Text className="text-black font-bold">
+            Ajukan Pencairan Poin
+          </Text>
         </TouchableOpacity>
+
+        {loading && (
+          <Text className="text-xs text-gray-400 mt-2">
+            Memuat / mengirim data...
+          </Text>
+        )}
       </View>
 
       {/* FILTER */}
@@ -325,24 +461,30 @@ export default function WithdrawScreen() {
         onPress={() => setOpenFilter(!openFilter)}
       >
         <FunnelIcon color="#E7CA66" size={20} />
-        <Text className="text-[#E7CA66] ml-2">Transaction Filter</Text>
+        <Text className="text-[#E7CA66] ml-2">Filter Riwayat</Text>
       </TouchableOpacity>
 
       {openFilter && (
         <View className="bg-[#1B1B1B] p-4 rounded-xl border border-[#E7CA66]/20 mb-4">
           <View className="flex-row mb-4">
-            {["all", "in", "out"].map((x) => (
+            {(["all", "in", "out"] as const).map((x) => (
               <TouchableOpacity
                 key={x}
                 onPress={() => setFilter(x)}
-                className={`px-4 py-2 rounded-xl mr-2 ${filter === x ? "bg-[#E7CA66]" : "bg-[#2b2b2b]"
-                  }`}
+                className={`px-4 py-2 rounded-xl mr-2 ${
+                  filter === x ? "bg-[#E7CA66]" : "bg-[#2b2b2b]"
+                }`}
               >
                 <Text
-                  className={`${filter === x ? "text-black" : "text-gray-300"
-                    } font-semibold`}
+                  className={`${
+                    filter === x ? "text-black" : "text-gray-300"
+                  } font-semibold`}
                 >
-                  {x === "all" ? "Semua" : x === "in" ? "Income" : "Expenses"}
+                  {x === "all"
+                    ? "Semua"
+                    : x === "in"
+                    ? "Masuk"
+                    : "Keluar"}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -354,7 +496,7 @@ export default function WithdrawScreen() {
             className="bg-black/40 p-3 rounded-xl border border-[#E7CA66]/30 mb-3"
           >
             <Text className="text-gray-200">
-              {startDate ? formatTanggal(startDate) : "Start date"}
+              {startDate ? formatTanggal(startDate) : "Tanggal mulai"}
             </Text>
           </TouchableOpacity>
 
@@ -363,41 +505,61 @@ export default function WithdrawScreen() {
             className="bg-black/40 p-3 rounded-xl border border-[#E7CA66]/30"
           >
             <Text className="text-gray-200">
-              {endDate ? formatTanggal(endDate) : "Completion date"}
+              {endDate ? formatTanggal(endDate) : "Tanggal selesai"}
             </Text>
           </TouchableOpacity>
         </View>
       )}
 
       {/* HISTORY */}
-      <Text className="text-[#E7CA66] mb-2 font-semibold">History</Text>
+      <Text className="text-[#E7CA66] mb-2 font-semibold">Riwayat Poin</Text>
 
       <ScrollView className="flex-1">
-        {filtered.length === 0 && (
-          <Text className="text-gray-500 text-center mt-5">No transactions.</Text>
+        {filtered.length === 0 && !loading && (
+          <Text className="text-gray-500 text-center mt-5">
+            Belum ada riwayat.
+          </Text>
         )}
 
-        {filtered.map((h) => (
-          <View
-            key={h.id}
-            className="bg-[#1B1B1B] p-4 rounded-xl border border-[#E7CA66]/20 mb-3"
-          >
-            <View className="flex-row justify-between">
-              <Text className="text-gray-300">
-                {h.type === "in" ? "Income" : "Fund Withdrawal"}
-              </Text>
-              <Text
-                className={`font-bold ${h.type === "in" ? "text-green-400" : "text-red-400"
+        {filtered.map((h) => {
+          const isIn = h.status === "in";
+          const label =
+            h.type === "session_income"
+              ? "Income Sesi"
+              : h.type === "withdraw_request"
+              ? "Permintaan Penarikan"
+              : isIn
+              ? "Poin Masuk"
+              : "Poin Keluar";
+
+          const pts = h.points ?? 0;
+
+          return (
+            <View
+              key={h.id}
+              className="bg-[#1B1B1B] p-4 rounded-xl border border-[#E7CA66]/20 mb-3"
+            >
+              <View className="flex-row justify-between">
+                <Text className="text-gray-300">{label}</Text>
+                <Text
+                  className={`font-bold ${
+                    isIn ? "text-green-400" : "text-red-400"
                   }`}
-              >
-                {h.type === "in" ? "+" : "-"} {toRupiah(h.amount)}
+                >
+                  {isIn ? "+" : "-"} {pts.toLocaleString("id-ID")} poin
+                </Text>
+              </View>
+              {h.note ? (
+                <Text className="text-gray-400 text-xs mt-1">
+                  {h.note}
+                </Text>
+              ) : null}
+              <Text className="text-gray-500 text-xs mt-1">
+                {formatTanggal(h.created_at)}
               </Text>
             </View>
-            <Text className="text-gray-500 text-xs mt-1">
-              {formatTanggal(h.time)}
-            </Text>
-          </View>
-        ))}
+          );
+        })}
       </ScrollView>
 
       {/* ===================================================== */}
@@ -407,18 +569,19 @@ export default function WithdrawScreen() {
         <View className="flex-1 bg-black/70 justify-center items-center px-6">
           <View className="bg-[#1B1B1B] w-full p-6 rounded-2xl border border-[#E7CA66]/30 max-h-[80%]">
             <Text className="text-center text-[#E7CA66] text-xl font-bold mb-6">
-              Cairkan Dana
+              Ajukan Pencairan Poin
             </Text>
 
             <TextInput
-              placeholder="Nominal"
+              placeholder="Jumlah poin"
               placeholderTextColor="#777"
               editable={!all}
               keyboardType="numeric"
               value={amount}
               onChangeText={setAmount}
-              className={`bg-black/30 border border-[#E7CA66]/20 p-3 rounded-xl text-gray-200 ${all && "opacity-40"
-                }`}
+              className={`bg:black/30 border border-[#E7CA66]/20 p-3 rounded-xl text-gray-200 ${
+                all && "opacity-40"
+              }`}
             />
 
             <TouchableOpacity
@@ -435,7 +598,7 @@ export default function WithdrawScreen() {
                 <View className="w-6 h-6 rounded-full border border-[#E7CA66]/40" />
               )}
               <Text className="text-[#E7CA66] ml-3">
-                Liquidate All ({toRupiah(balance)})
+                Cairkan semua ({balance.toLocaleString("id-ID")} poin)
               </Text>
             </TouchableOpacity>
 
@@ -444,14 +607,14 @@ export default function WithdrawScreen() {
                 onPress={() => setWithdrawModal(false)}
                 className="flex-1 p-3 bg-black rounded-xl border border-[#E7CA66]/40"
               >
-                <Text className="text-center text-[#E7CA66]">Cancel</Text>
+                <Text className="text-center text-[#E7CA66]">Batal</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={proceed}
                 className="flex-1 p-3 bg-[#E7CA66] rounded-xl"
               >
-                <Text className="text-center text-black font-bold">Next</Text>
+                <Text className="text-center text-black font-bold">Lanjut</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -461,18 +624,16 @@ export default function WithdrawScreen() {
       {/* ===================================================== */}
       {/* PIN MODAL */}
       {/* ===================================================== */}
-      {/* ===================================================== */}
       <Modal visible={pinModal} transparent animationType="fade">
         <View className="flex-1 bg-black/70 justify-center items-center px-10">
           <View className="bg-[#1B1B1B] w-full p-8 rounded-2xl border border-[#E7CA66]/30 max-h-[85%]">
-
             <Text className="text-center text-[#E7CA66] text-xl font-bold mb-6">
               Masukkan PIN
             </Text>
 
             <PinDots pin={pin} />
 
-            {/* ============== KEYPAD BARU (COPY SESUAI PERMINTAAN) ================= */}
+            {/* KEYPAD */}
             <View className="mt-6">
               {[
                 ["1", "2", "3"],
@@ -485,15 +646,19 @@ export default function WithdrawScreen() {
                     <TouchableOpacity
                       key={k}
                       onPress={() => {
-                        if (k === "ok") return submitPin(); // tetap pakai function Anda
-                        handlePIN(k); // tetap pakai function Anda
+                        if (k === "ok") return submitPin();
+                        handlePIN(k);
                       }}
-                      className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
-                        } justify-center items-center`}
+                      className={`w-16 h-16 mx-2 rounded-full ${
+                        k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
+                      } justify-center items-center`}
                     >
                       <Text
-                        className={`text-2xl ${k === "ok" ? "text-black font-bold" : "text-[#E7CA66]"
-                          }`}
+                        className={`text-2xl ${
+                          k === "ok"
+                            ? "text-black font-bold"
+                            : "text-[#E7CA66]"
+                        }`}
                       >
                         {k === "del" ? "⌫" : k === "ok" ? "✓" : k}
                       </Text>
@@ -502,6 +667,7 @@ export default function WithdrawScreen() {
                 </View>
               ))}
             </View>
+
             <TouchableOpacity
               onPress={() => {
                 setPin("");
@@ -511,11 +677,9 @@ export default function WithdrawScreen() {
             >
               <Text className="text-center text-[#E7CA66]">Batal</Text>
             </TouchableOpacity>
-
           </View>
         </View>
       </Modal>
-
 
       {/* ===================================================== */}
       {/* DATE PICKER */}

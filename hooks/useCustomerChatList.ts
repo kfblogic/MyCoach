@@ -1,9 +1,8 @@
-// hooks/useCustomerChatList.ts
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type CustomerChatPreview = {
-  id: string;             // conversation id atau "new-<trainer_id>"
+  id: string; // conversation id atau "new-<trainer_id>"
   trainerId: string;
   name: string;
   avatar: string;
@@ -16,6 +15,26 @@ export type CustomerChatPreview = {
 
 type LoadOptions = {
   showSpinner?: boolean;
+};
+
+const todayStr = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const hasActiveChatSessions = (sessions: any[]): boolean => {
+  if (!Array.isArray(sessions) || !sessions.length) return false;
+  const t = todayStr();
+  return sessions.some((s) => {
+    const date = s?.date as string | undefined;
+    const st = (s?.status ?? "upcoming").toLowerCase();
+    if (!date) return false;
+    if (date < t) return false;
+    return st === "ongoing" || st === "upcoming";
+  });
 };
 
 export function useCustomerChatList() {
@@ -36,18 +55,17 @@ export function useCustomerChatList() {
           return;
         }
 
-        // 1) bookings milik customer ini, hanya ongoing + upcoming
+        // 1) bookings milik customer ini → filter aktif dari sessions
         const { data: bRows, error: bErr } = await supabase
           .from("bookings")
-          .select("trainer_id, status")
-          .eq("customer_id", customerId)
-          .in("status", ["ongoing", "upcoming"]);
+          .select("trainer_id, sessions")
+          .eq("customer_id", customerId);
 
         if (bErr) {
           logErrorToServer({
             error: bErr,
-            tag: "useCustomerChatList: load customer bookings"
-          })
+            tag: "useCustomerChatList: load customer bookings",
+          });
           setChats([]);
           return;
         }
@@ -55,6 +73,9 @@ export function useCustomerChatList() {
         const trainerIds = Array.from(
           new Set(
             (bRows ?? [])
+              .filter((b: any) =>
+                hasActiveChatSessions(Array.isArray(b.sessions) ? b.sessions : [])
+              )
               .map((b: any) => b.trainer_id)
               .filter(Boolean)
           )
@@ -74,7 +95,7 @@ export function useCustomerChatList() {
         if (pErr) {
           logErrorToServer({
             error: pErr,
-            tag: "useCustomerChatList: load trainer profiles"
+            tag: "useCustomerChatList: load trainer profiles",
           });
         }
 
@@ -84,16 +105,17 @@ export function useCustomerChatList() {
         // 3) conversations untuk customer ini
         const { data: convs, error: cErr } = await supabase
           .from("conversations")
-          .select("id, trainer_id, customer_id, last_message, last_message_at, unread_for_trainer, unread_for_customer")
+          .select(
+            "id, trainer_id, customer_id, last_message, last_message_at, unread_for_trainer, unread_for_customer"
+          )
           .eq("customer_id", customerId)
           .order("last_message_at", { ascending: false });
-
 
         if (cErr) {
           logErrorToServer({
             error: cErr,
-            tag: "useCustomerChatList: load customer converstaion"
-          })
+            tag: "useCustomerChatList: load customer converstaion",
+          });
         }
 
         const convMap = new Map<string, any>();
@@ -108,8 +130,8 @@ export function useCustomerChatList() {
         if (sErr) {
           logErrorToServer({
             error: sErr,
-            tag: "useCustomerChatList: load trainer user_status"
-          })
+            tag: "useCustomerChatList: load trainer user_status",
+          });
         }
 
         const now = Date.now();
@@ -229,3 +251,4 @@ export function useCustomerChatList() {
 
   return { chats, loading };
 }
+

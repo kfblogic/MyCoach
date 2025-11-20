@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@lib/supabase";
 import HeaderActions from "@ui/BackChatHeader";
 import { CheckCircleIcon, XCircleIcon, ClockIcon } from "react-native-heroicons/solid";
+import { logErrorToServer } from "@lib/errorLogger";
 
 type PackageOrder = {
   id: string;
@@ -28,7 +29,13 @@ type PackagePayment = {
   method: string | null;
   provider_status: string | null;
   order_id: string | null;
+  provider: string | null;
+  bank: string | null;
+  va_number: string | null;
+  bill_key: string | null;
+  biller_code: string | null;
   created_at: string;
+  updated_at: string;
 };
 
 const statusLabel = (status?: string) => {
@@ -48,6 +55,13 @@ const statusLabel = (status?: string) => {
       return { label: status || "Status Tidak Dikenal", color: "#e5e5e5", kind: "unknown" as const };
   }
 };
+
+const isPackagePayment = (v: any): v is PackagePayment =>
+  v &&
+  typeof v === "object" &&
+  "id" in v &&
+  "status" in v &&
+  "total_amount" in v;
 
 export default function PackageResult() {
   const router = useRouter();
@@ -72,10 +86,12 @@ export default function PackageResult() {
       const userId = auth?.user?.id;
       if (!userId) throw new Error("UNAUTHENTICATED");
 
-      // Ambil order & cek kepemilikan
+      // 1) Ambil order dan cek kepemilikan
       const { data: oData, error: oErr } = await supabase
         .from("package_orders")
-        .select("id, customer_id, session_count, subtotal_amount, tax_amount, service_fee, total_amount, status, created_at")
+        .select(
+          "id, customer_id, session_count, subtotal_amount, tax_amount, service_fee, total_amount, status, created_at"
+        )
         .eq("id", packageOrderId)
         .maybeSingle();
 
@@ -83,10 +99,18 @@ export default function PackageResult() {
       if (!oData) throw new Error("NOT_FOUND");
       if (oData.customer_id !== userId) throw new Error("FORBIDDEN");
 
-      // Ambil payment terbaru
+      // 2) Ambil payment terbaru untuk order ini
       const { data: pData, error: pErr } = await supabase
         .from("package_payments")
-        .select("id, status, subtotal_amount, tax_amount, service_fee, total_amount, method, provider_status, order_id, created_at")
+        .select(
+          `
+          id, status,
+          subtotal_amount, tax_amount, service_fee, total_amount,
+          method, provider_status, order_id,
+          provider, bank, va_number, bill_key, biller_code,
+          created_at, updated_at
+        `
+        )
         .eq("package_order_id", packageOrderId)
         .order("created_at", { ascending: false })
         .limit(1)
@@ -116,14 +140,46 @@ export default function PackageResult() {
     isMounted.current = true;
     loadData();
 
-    if (!packageOrderId) return () => { isMounted.current = false; };
+    if (!packageOrderId) {
+      return () => {
+        isMounted.current = false;
+      };
+    }
 
+    // Realtime updates, mirip booking/result.tsx (tapi untuk package_payments)
     const ch = supabase
-      .channel(`package_payments:${packageOrderId}`)
+      .channel(`package_payments:order:${packageOrderId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "package_payments", filter: `package_order_id=eq.${packageOrderId}` },
-        () => loadData()
+        {
+          event: "*",
+          schema: "public",
+          table: "package_payments",
+          filter: `package_order_id=eq.${packageOrderId}`,
+        },
+        async () => {
+          // setiap ada perubahan, ambil payment terbaru
+          const { data: pLatest } = await supabase
+            .from("package_payments")
+            .select(
+              `
+              id, status,
+              subtotal_amount, tax_amount, service_fee, total_amount,
+              method, provider_status, order_id,
+              provider, bank, va_number, bill_key, biller_code,
+              created_at, updated_at
+            `
+            )
+            .eq("package_order_id", packageOrderId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (isMounted.current) {
+            setPayment(isPackagePayment(pLatest) ? pLatest : null);
+            setLastUpdated(Date.now());
+          }
+        }
       )
       .subscribe();
 
@@ -138,7 +194,10 @@ export default function PackageResult() {
 
   if (loading) {
     return (
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+      <LinearGradient
+        colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+        style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
+      >
         <ActivityIndicator color="#E7CA66" />
         <Text className="text-[#E7CA66] mt-3 text-sm">Memuat detail paket...</Text>
       </LinearGradient>
@@ -148,11 +207,16 @@ export default function PackageResult() {
   if (!order) {
     return (
       <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => {}} />
+        <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => { }} />
         <View className="flex-1 items-center justify-center px-6">
           <XCircleIcon color="#f87171" size={40} />
-          <Text className="text-white mt-3 text-base font-semibold">Order paket tidak ditemukan</Text>
-          <TouchableOpacity onPress={goHome} className="mt-4 px-5 py-2 rounded-full bg-[#E7CA66]">
+          <Text className="text-white mt-3 text-base font-semibold">
+            Order paket tidak ditemukan
+          </Text>
+          <TouchableOpacity
+            onPress={goHome}
+            className="mt-4 px-5 py-2 rounded-full bg-[#E7CA66]"
+          >
             <Text className="text-black font-semibold">Kembali ke Beranda</Text>
           </TouchableOpacity>
         </View>
@@ -170,7 +234,7 @@ export default function PackageResult() {
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-      <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => {}} />
+      <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => { }} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 120, paddingBottom: 40 }}
@@ -189,9 +253,18 @@ export default function PackageResult() {
             {pStat.label}
           </Text>
 
-          <Text className="text-neutral-400 text-xs mt-2 text-center">ID Order: {order.id}</Text>
+          <Text className="text-neutral-400 text-xs mt-2 text-center">
+            ID Order: {order.id}
+          </Text>
           {payment?.order_id && (
-            <Text className="text-neutral-500 text-[10px] mt-1">Order ID: {payment.order_id}</Text>
+            <Text className="text-neutral-500 text-[10px] mt-1">
+              Payment Order ID: {payment.order_id}
+            </Text>
+          )}
+          {payment?.provider_status && (
+            <Text className="text-neutral-500 text-[10px] mt-1">
+              Provider Status: {payment.provider_status}
+            </Text>
           )}
 
           <Text className="text-neutral-500 text-[10px] mt-3">
@@ -202,7 +275,9 @@ export default function PackageResult() {
 
         {/* Ringkasan Pembayaran */}
         <View className="bg-[#111111] rounded-3xl px-5 py-4 border border-[#272727] mb-4">
-          <Text className="text-[#E7CA66] font-semibold text-sm mb-2">Ringkasan Pembayaran</Text>
+          <Text className="text-[#E7CA66] font-semibold text-sm mb-2">
+            Ringkasan Pembayaran
+          </Text>
           <Row label="Metode" value={payment?.method || "-"} />
           <Row label="Subtotal" value={subtotal} money />
           <Row label="Tax" value={tax} money />
@@ -213,18 +288,42 @@ export default function PackageResult() {
               Rp {Number(total ?? 0).toLocaleString("id-ID")}
             </Text>
           </View>
+
+          {/* Info VA / Bill (jika ada) */}
+          {(payment?.va_number || payment?.bill_key) && (
+            <View className="mt-3">
+              {payment?.va_number && (
+                <Row
+                  label="VA Number"
+                  value={`${payment.bank?.toUpperCase() ?? ""} ${payment.va_number}`}
+                />
+              )}
+              {payment?.bill_key && (
+                <Row
+                  label="Bill Key"
+                  value={`${payment.bill_key} (${payment.biller_code ?? "-"})`}
+                />
+              )}
+            </View>
+          )}
         </View>
 
-        {/* Info sesi */}
+        {/* Info sesi paket */}
         <View className="bg-[#111111] rounded-3xl px-5 py-4 border border-[#272727] mb-6">
           <Text className="text-[#E7CA66] font-semibold text-sm mb-2">Detail Paket</Text>
           <Row label="Jumlah Sesi" value={`${order.session_count} sesi`} />
-          <Row label="Dibuat" value={new Date(order.created_at).toLocaleString("id-ID")} />
+          <Row
+            label="Dibuat"
+            value={new Date(order.created_at).toLocaleString("id-ID")}
+          />
         </View>
 
         {/* Actions */}
         <View className="flex-row justify-between gap-3">
-          <TouchableOpacity onPress={goHome} className="flex-1 py-3 rounded-full bg-[#E7CA66] items-center">
+          <TouchableOpacity
+            onPress={goHome}
+            className="flex-1 py-3 rounded-full bg-[#E7CA66] items-center"
+          >
             <Text className="text-black text-xs font-semibold">Kembali ke Beranda</Text>
           </TouchableOpacity>
         </View>
@@ -237,7 +336,9 @@ const Row = ({ label, value, money }: { label: string; value: any; money?: boole
   <View className="flex-row justify-between mb-1">
     <Text className="text-neutral-400 text-xs">{label}</Text>
     <Text className="text-white text-xs">
-      {typeof value === "number" && money ? `Rp ${value.toLocaleString("id-ID")}` : String(value ?? "-")}
+      {typeof value === "number" && money
+        ? `Rp ${value.toLocaleString("id-ID")}`
+        : String(value ?? "-")}
     </Text>
   </View>
 );

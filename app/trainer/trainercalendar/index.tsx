@@ -65,6 +65,17 @@ function dayNameFromYMD(ymd: string) {
 }
 const timeText = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
+// setelah INDO_DAYS / sebelum WheelPicker, tambahkan:
+function isSessionActive(s: any) {
+  const st = (s?.status ?? "upcoming").toString();
+  // yang dianggap tidak aktif
+  if (st === "completed" || st === "cancelled" || st === "cancel_pending") {
+    return false;
+  }
+  return true;
+}
+
+
 // ============== WheelPicker (snap + center line, tanpa flicker) ==============
 import { ScrollView as RNScrollView } from "react-native";
 
@@ -204,12 +215,28 @@ const TrainerCalendar = () => {
     };
   }, [markedDates, selectedDate]);
 
-  const statusGroupForView = (r: any): "ongoing" | "upcoming" => {
-    const t = todayStr();
-    const hasToday = (r.sessions || []).some((s: any) => s.date === t);
-    if (hasToday) return "ongoing";
-    return "upcoming";
+  const statusGroupForView = (
+    r: any,
+    baseDate?: string | null
+  ): "ongoing" | "upcoming" => {
+    const today = todayStr();
+    const target = baseDate || today;
+    const sessions = (r.sessions || []) as any[];
+
+    // Kalau user pilih tanggal selain hari ini → label selalu UPCOMING
+    if (target !== today) {
+      return "upcoming";
+    }
+
+    // Hari ini: ongoing hanya kalau ADA sesi hari ini yang masih aktif
+    const hasActiveToday = sessions.some(
+      (s) => s.date === today && isSessionActive(s)
+    );
+
+    return hasActiveToday ? "ongoing" : "upcoming";
   };
+
+
 
   const inTimeRange = (hm: string, start: Date, end: Date) => {
     const [h, m] = normalizeHM(hm).split(":").map((n) => parseInt(n, 10));
@@ -219,18 +246,46 @@ const TrainerCalendar = () => {
     return v >= s && v <= e;
   };
 
-  const nextSessionOf = (r: any) => {
+  const nextSessionOf = (r: any, baseDate?: string | null) => {
+    const sessions = (r.sessions || []) as Array<{ date: string; time: string; status?: string }>;
+
+    // Hanya sesi yang masih aktif (bukan completed/cancelled/cancel_pending)
+    const activeSessions = sessions.filter(isSessionActive);
+
+    // Kalau user pilih tanggal di kalender: ambil sesi aktif di tanggal itu
+    if (baseDate) {
+      const onSelectedDate = activeSessions
+        .filter((s) => s.date === baseDate)
+        .sort(
+          (a, b) =>
+            toDateTime(a.date, a.time).getTime() -
+            toDateTime(b.date, b.time).getTime()
+        );
+
+      if (onSelectedDate[0]) return onSelectedDate[0];
+    }
+
+    // Fallback: next active session dari sekarang / hari ini
     const now = new Date();
     const today = todayStr();
-    const futureOrToday = (r.sessions || [])
-      .filter((s: any) => toDateTime(s.date, s.time) >= now || s.date >= today)
-      .sort((a: any, b: any) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime());
+    const futureOrToday = activeSessions
+      .filter((s) => toDateTime(s.date, s.time) >= now || s.date >= today)
+      .sort(
+        (a, b) =>
+          toDateTime(a.date, a.time).getTime() -
+          toDateTime(b.date, b.time).getTime()
+      );
     if (futureOrToday[0]) return futureOrToday[0];
-    const all = [...(r.sessions || [])].sort(
-      (a: any, b: any) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime()
+
+    const all = [...activeSessions].sort(
+      (a, b) =>
+        toDateTime(a.date, a.time).getTime() -
+        toDateTime(b.date, b.time).getTime()
     );
     return all[0] || null;
   };
+
+
 
   // ================== Filtering ==================
   const filtered = useMemo(() => {
@@ -239,8 +294,13 @@ const TrainerCalendar = () => {
     let list = rows.filter((r: any) => ["ongoing", "upcoming"].includes(r.status_group));
 
     if (selectedDate) {
-      list = list.filter((r: any) => (r.sessions || []).some((s: any) => s.date === selectedDate));
+      list = list.filter((r: any) =>
+        (r.sessions || []).some(
+          (s: any) => s.date === selectedDate && isSessionActive(s)
+        )
+      );
     }
+
 
     if (selectedTraining) {
       list = list.filter((r: any) => (r.category_name || "").toLowerCase() === selectedTraining.toLowerCase());
@@ -267,13 +327,17 @@ const TrainerCalendar = () => {
     }
 
     list = [...list].sort((a: any, b: any) => {
-      const na = nextSessionOf(a);
-      const nb = nextSessionOf(b);
+      const na = nextSessionOf(a, selectedDate);
+      const nb = nextSessionOf(b, selectedDate);
       if (!na && !nb) return 0;
       if (!na) return 1;
       if (!nb) return -1;
-      return toDateTime(na.date, na.time).getTime() - toDateTime(nb.date, nb.time).getTime();
+      return (
+        toDateTime(na.date, na.time).getTime() -
+        toDateTime(nb.date, nb.time).getTime()
+      );
     });
+
 
     return list;
   }, [rows, selectedDate, selectedTraining, selectedDays, startFilterTime, endFilterTime, search]);
@@ -382,8 +446,8 @@ const TrainerCalendar = () => {
 
           {filtered.length > 0 ? (
             filtered.map((r: any) => {
-              const viewStatus = statusGroupForView(r);
-              const next = nextSessionOf(r);
+              const viewStatus = statusGroupForView(r, selectedDate);
+              const next = nextSessionOf(r, selectedDate);
               return (
                 <TouchableOpacity
                   key={r.id}
@@ -406,12 +470,14 @@ const TrainerCalendar = () => {
 
                     {/* Badge status */}
                     <View
-                      className={`px-3 py-1 rounded-full ${
-                        viewStatus === "ongoing" ? "bg-[#22c55e]/15 border border-[#22c55e]/40" : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
-                      }`}
+                      className={`px-3 py-1 rounded-full ${viewStatus === "ongoing"
+                        ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
+                        : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
+                        }`}
                     >
                       <Text
-                        className={`${viewStatus === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"} text-[11px] font-bold`}
+                        className={`${viewStatus === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"
+                          } text-[11px] font-bold`}
                       >
                         {viewStatus.toUpperCase()}
                       </Text>
@@ -423,6 +489,7 @@ const TrainerCalendar = () => {
           ) : (
             <Text className="text-gray-400 italic">Tidak ada jadwal.</Text>
           )}
+
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -548,11 +615,10 @@ const TrainerCalendar = () => {
                   <TouchableOpacity
                     key={day}
                     onPress={() => toggleDay(day)}
-                    className={`px-4 py-2 rounded-xl border ${
-                      selectedDays.includes(day)
-                        ? "bg-[#E7CA66] border-[#E7CA66]"
-                        : "bg-[#0D0D0D] border-[#E7CA66]/30"
-                    }`}
+                    className={`px-4 py-2 rounded-xl border ${selectedDays.includes(day)
+                      ? "bg-[#E7CA66] border-[#E7CA66]"
+                      : "bg-[#0D0D0D] border-[#E7CA66]/30"
+                      }`}
                   >
                     <Text className={`text-sm ${selectedDays.includes(day) ? "text-black" : "text-white"}`}>{day}</Text>
                   </TouchableOpacity>
@@ -615,22 +681,27 @@ const TrainerCalendar = () => {
                 </View>
 
                 {(() => {
-                  const vs = statusGroupForView(selected);
+                  const vs = statusGroupForView(selected, selectedDate);
                   return (
                     <View
-                      className={`self-start mt-3 px-3 py-1 rounded-full ${
-                        vs === "ongoing" ? "bg-[#22c55e]/15 border border-[#22c55e]/40" : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
-                      }`}
+                      className={`self-start mt-3 px-3 py-1 rounded-full ${vs === "ongoing"
+                        ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
+                        : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
+                        }`}
                     >
-                      <Text className={`${vs === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"} text-[11px] font-bold`}>
+                      <Text
+                        className={`${vs === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"
+                          } text-[11px] font-bold`}
+                      >
                         {vs.toUpperCase()}
                       </Text>
                     </View>
                   );
                 })()}
 
+
                 <View className="mt-5 gap-3">
-                  {statusGroupForView(selected) === "upcoming" && (
+                  {statusGroupForView(selected, selectedDate) === "upcoming" && (
                     <TouchableOpacity
                       onPress={async () => {
                         const ok = await new Promise<boolean>((resolve) => {
@@ -655,9 +726,42 @@ const TrainerCalendar = () => {
                     </TouchableOpacity>
                   )}
 
-                  {statusGroupForView(selected) === "ongoing" && (
+                  {statusGroupForView(selected, selectedDate) === "ongoing" && (
                     <TouchableOpacity
                       onPress={() => {
+                        const baseDate = selectedDate || todayStr();
+
+                        const sessionsForDay = (selected.sessions || [])
+                          .filter((s: any) => s.date === baseDate && isSessionActive(s))
+                          .sort(
+                            (a: any, b: any) =>
+                              toDateTime(a.date, a.time).getTime() -
+                              toDateTime(b.date, b.time).getTime()
+                          );
+
+                        // fallback: cari sesi aktif pertama di seluruh booking
+                        const targetSession =
+                          sessionsForDay[0] ||
+                          (selected.sessions || []).find((s: any) => isSessionActive(s));
+
+
+                        const startHM = targetSession
+                          ? normalizeHM(targetSession.time)
+                          : "00:00";
+
+                        const sessionMinutes: number =
+                          selected.service_category_session_minutes ?? 60;
+
+                        let endHM = startHM;
+                        if (targetSession) {
+                          const dt = toDateTime(targetSession.date, targetSession.time);
+                          dt.setMinutes(dt.getMinutes() + sessionMinutes);
+                          endHM = timeText(dt);
+                        }
+
+                        const finalDate = targetSession?.date || baseDate;
+                        const day = dayNameFromYMD(finalDate);
+
                         closeDetail();
                         setTimeout(() => {
                           router.push({
@@ -666,15 +770,27 @@ const TrainerCalendar = () => {
                               bookingId: selected.id,
                               customerName: selected.customer_name,
                               category: selected.category_name ?? "Personal Coaching",
+                              date: finalDate,
+                              startHour: startHM,
+                              endHour: endHM,
+                              day,
+                              session: targetSession
+                                ? `Sesi ${(selected.sessions || []).indexOf(targetSession) + 1
+                                }`
+                                : undefined,
                             },
                           });
                         }, 200);
                       }}
                       className="py-3 rounded-xl bg-[#E7CA66]"
                     >
-                      <Text className="text-black font-bold text-center">Selesaikan Pelatihan</Text>
+                      <Text className="text-black font-bold text-center">
+                        Selesaikan Pelatihan
+                      </Text>
                     </TouchableOpacity>
                   )}
+
+
                 </View>
               </>
             ) : (

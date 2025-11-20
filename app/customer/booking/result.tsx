@@ -19,7 +19,6 @@ import {
 
 type Booking = {
   id: string;
-  status: string;
   sessions: { date: string; time: string }[];
   address: { name?: string; phone?: string; address?: string };
   notes?: string | null;
@@ -49,6 +48,13 @@ type Payment = {
   created_at: string;
   updated_at: string;
 };
+
+type PackageUsageInfo = {
+  sessions_used: number;
+  service_category_name: string | null;
+  used_at: string | null;
+};
+
 
 // ganti statusLabel agar fokus ke payments.status
 const paymentStatusLabel = (status?: string) => {
@@ -86,6 +92,7 @@ export default function BookingResult() {
 
   const [booking, setBooking] = useState<Booking | null>(null);
   const [payment, setPayment] = useState<Payment | null>(null);
+  const [packageUsage, setPackageUsage] = useState<PackageUsageInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const isMounted = useRef(true);
@@ -100,7 +107,7 @@ export default function BookingResult() {
       const userId = auth?.user?.id;
       if (!userId) { throw new Error("UNAUTHENTICATED"); }
 
-      // 1) Ambil booking untuk ambil sessions/address & cek kepemilikan
+      // 1) Ambil booking
       const { data: bData, error: bErr } = await supabase
         .from("bookings")
         .select("id, customer_id, sessions, address, notes, created_at, trainer_id")
@@ -109,11 +116,11 @@ export default function BookingResult() {
 
       if (bErr) throw bErr;
       if (!bData) throw new Error("BOOKING_NOT_FOUND");
-      if (bData.customer_id !== userId) { // SECURITY: hanya pemilik yang boleh lihat
+      if (bData.customer_id !== userId) {
         throw new Error("FORBIDDEN");
       }
 
-      // 2) Ambil payment terbaru untuk booking ini
+      // 2) Ambil payment terbaru
       const { data: pData, error: pErr } = await supabase
         .from("payments")
         .select(`
@@ -130,16 +137,34 @@ export default function BookingResult() {
 
       if (pErr) throw pErr;
 
-      // 3) (Tambahan keamanan) pastikan payment — kalau ada — benar-benar milik booking ini
+      // 2a) Kalau metode pembayaran = paket sesi, ambil info dari view usage history
+      let pkgUsage: PackageUsageInfo | null = null;
+      if (pData && pData.method === "package_sessions") {
+        const { data: uRow, error: uErr } = await supabase
+          .from("v_customer_package_usage_history")
+          .select("sessions_used, service_category_name, used_at")
+          .eq("booking_id", bookingId)
+          .order("used_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        if (!uErr && uRow) {
+          pkgUsage = {
+            sessions_used: uRow.sessions_used ?? 0,
+            service_category_name: uRow.service_category_name ?? null,
+            used_at: uRow.used_at ?? null,
+          };
+        }
+      }
+
+      // 3) Safety check
       if (pData && pData.booking_id !== bData.id) {
-        // anomali data -> jangan tampilkan payment
         console.warn("Payment-Booking mismatch; hiding payment");
       }
 
       if (isMounted.current) {
         setBooking({
           id: bData.id,
-          status: "ignored", // kita tidak pakai lagi
           sessions: bData.sessions ?? [],
           address: bData.address ?? {},
           notes: bData.notes ?? null,
@@ -147,21 +172,22 @@ export default function BookingResult() {
         });
 
         setPayment(pData && pData.booking_id === bData.id ? pData : null);
+        setPackageUsage(pkgUsage);
         setLastUpdated(Date.now());
       }
     } catch (e) {
       logErrorToServer({
-          error: e,
-          tag: "BookingResult(bookingcustomer):handleConfirmPayment(midtransError)"
-      })
+        error: e,
+        tag: "BookingResult(bookingcustomer):handleConfirmPayment(midtransError)",
+      });
       if (isMounted.current) {
-        // kalau UNAUTH / FORBIDDEN, kita nolkan booking supaya UI menampilkan error
         setBooking(null);
       }
     } finally {
       if (isMounted.current) setLoading(false);
     }
   }, [bookingId]);
+
 
 
   useEffect(() => {
@@ -238,6 +264,11 @@ export default function BookingResult() {
 
   // UTAMA: status dari payments (fallback: unknown kalau belum ada payment record)
   const pStat = paymentStatusLabel(payment?.status || payment?.provider_status || "");
+  const isPackagePayment = payment?.method === "package_sessions";
+  const isLoyaltyPayment = payment?.method === "loyalty_points";
+  const isZeroInternal =
+    payment?.provider === "internal" && (payment?.total_amount ?? 0) === 0;
+
   const isSuccess = pStat.kind === "success";
   const isPending = pStat.kind === "pending";
 
@@ -246,6 +277,7 @@ export default function BookingResult() {
   const tax = payment?.tax_amount ?? 0;
   const fee = payment?.service_fee ?? 0;
   const total = payment?.total_amount ?? (subtotal + tax + fee);
+
 
 
   return (
@@ -291,31 +323,87 @@ export default function BookingResult() {
 
 
         {/* Ringkasan Pembayaran */}
+        {/* Ringkasan Pembayaran */}
         <View className="bg-[#111111] rounded-3xl px-5 py-4 border border-[#272727] mb-4">
-          <Text className="text-[#E7CA66] font-semibold text-sm mb-2">Ringkasan Pembayaran</Text>
-          <Row label="Metode" value={payment?.method || "-"} />
-          <Row label="Subtotal" value={subtotal} money />
-          <Row label="Tax" value={tax} money />
-          <Row label="Service Fee" value={fee} money />
-          <View className="flex-row justify-between mt-2 pt-2 border-t border-[#272727]">
-            <Text className="text-[#E7CA66] font-semibold text-sm">Total</Text>
-            <Text className="text-[#E7CA66] font-semibold text-sm">
-              Rp {Number(total ?? 0).toLocaleString("id-ID")}
-            </Text>
-          </View>
+          <Text className="text-[#E7CA66] font-semibold text-sm mb-2">
+            Ringkasan Pembayaran
+          </Text>
 
-          {/* Info VA / Bill (jika ada) */}
-          {(payment?.va_number || payment?.bill_key) && (
-            <View className="mt-3">
-              {payment?.va_number && (
-                <Row label="VA Number" value={`${payment.bank?.toUpperCase() ?? ""} ${payment.va_number}`} />
+          {/* MODE: Paket Sesi (dibayar full pakai poin paket) */}
+          {isPackagePayment || isZeroInternal ? (
+            <>
+              <Row
+                label="Metode"
+                value="Paket Sesi (dipotong dari saldo sesi paket)"
+              />
+
+              {packageUsage && (
+                <>
+                  <Row
+                    label="Kategori Paket"
+                    value={packageUsage.service_category_name || "-"}
+                  />
+                  <Row
+                    label="Sesi Terpakai"
+                    value={`${packageUsage.sessions_used} sesi`}
+                  />
+                </>
               )}
-              {payment?.bill_key && (
-                <Row label="Bill Key" value={`${payment.bill_key} (${payment.biller_code ?? "-"})`} />
+
+              <View className="mt-3">
+                <Text className="text-neutral-300 text-xs">
+                  Booking ini dibayar penuh menggunakan poin dari paket sesi yang
+                  sudah kamu beli. Tidak ada pembayaran tunai / transfer untuk
+                  booking ini.
+                </Text>
+                <Text className="text-neutral-500 text-[10px] mt-2">
+                  Total yang dibayar: Rp 0 (seluruhnya diambil dari saldo paket sesi).
+                </Text>
+              </View>
+            </>
+          ) : (
+            <>
+              {/* MODE: Midtrans / pembayaran biasa */}
+              <Row label="Metode" value={payment?.method || "-"} />
+              <Row label="Subtotal" value={subtotal} money />
+              <Row label="Tax" value={tax} money />
+              <Row label="Service Fee" value={fee} money />
+              <View className="flex-row justify-between mt-2 pt-2 border-t border-[#272727]">
+                <Text className="text-[#E7CA66] font-semibold text-sm">Total</Text>
+                <Text className="text-[#E7CA66] font-semibold text-sm">
+                  Rp {Number(total ?? 0).toLocaleString("id-ID")}
+                </Text>
+              </View>
+
+              {/* Info VA / Bill (jika ada) */}
+              {(payment?.va_number || payment?.bill_key) && (
+                <View className="mt-3">
+                  {payment?.va_number && (
+                    <Row
+                      label="VA Number"
+                      value={`${payment.bank?.toUpperCase() ?? ""} ${payment.va_number
+                        }`}
+                    />
+                  )}
+                  {payment?.bill_key && (
+                    <Row
+                      label="Bill Key"
+                      value={`${payment.bill_key} (${payment.biller_code ?? "-"})`}
+                    />
+                  )}
+                </View>
               )}
-            </View>
+
+              {/* (opsional) kalau nanti aktifkan loyalty full-pay */}
+              {isLoyaltyPayment && (
+                <Text className="text-neutral-500 text-[10px] mt-2">
+                  Booking ini dibayar penuh menggunakan poin loyalty kamu.
+                </Text>
+              )}
+            </>
           )}
         </View>
+
 
         {/* Detail Alamat */}
         <View className="bg-[#111111] rounded-3xl px-5 py-4 border border-[#272727] mb-4">

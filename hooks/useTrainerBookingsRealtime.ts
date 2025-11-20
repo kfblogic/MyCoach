@@ -1,4 +1,3 @@
-// hooks/useTrainerBookingsRealtime.ts
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@lib/supabase";
 
@@ -16,7 +15,7 @@ export type TrainerHistoryBooking = {
   category_id: string | null;
   category_name: string | null;
 
-  sessions: { date: string; time: string }[];
+  sessions: { date: string; time: string; status?: string }[];
   first_date: string | null; // YYYY-MM-DD
 
   total_amount: number;
@@ -37,24 +36,51 @@ const minSessionDate = (sessions: { date: string }[]) => {
   const sorted = [...sessions]
     .map((s) => s.date)
     .filter(Boolean)
-    .sort(); // YYYY-MM-DD aman secara lexicographical
+    .sort(); // YYYY-MM-DD aman
   return sorted[0] ?? null;
 };
 
-const groupFromStatusAndDates = (
-  status: string,
-  sessions: { date: string }[]
+const groupFromSessions = (
+  sessions: { date: string; status?: string }[]
 ): HistoryGroup => {
   const t = todayStr();
+  if (!Array.isArray(sessions) || !sessions.length) return "completed";
 
-  const hasToday = sessions.some((s) => s.date === t);
-  if (hasToday) return "ongoing";
+  const norm = sessions.map((s) => ({
+    date: s.date,
+    status: (s.status ?? "").toLowerCase(),
+  }));
 
-  // Status final → kita treat sebagai cancelled
-  if (["cancelled", "expired", "refunded"].includes(status)) return "cancelled";
+  const hasOngoing = norm.some((s) => s.status === "ongoing");
+  if (hasOngoing) return "ongoing";
 
-  const hasFutureOrToday = sessions.some((s) => s.date >= t);
-  if (hasFutureOrToday) return "upcoming";
+  const hasTodayActive = norm.some(
+    (s) =>
+      s.date === t &&
+      s.status !== "cancelled" &&
+      s.status !== "cancel_pending" &&
+      s.status !== "completed"
+  );
+  if (hasTodayActive) return "ongoing";
+
+  const hasFutureActive = norm.some(
+    (s) =>
+      s.date > t &&
+      s.status !== "cancelled" &&
+      s.status !== "cancel_pending" &&
+      s.status !== "completed"
+  );
+  if (hasFutureActive) return "upcoming";
+
+  const allCancelled = norm.every(
+    (s) => s.status === "cancelled" || s.status === "cancel_pending"
+  );
+  if (allCancelled) return "cancelled";
+
+  const anyCancelled = norm.some(
+    (s) => s.status === "cancelled" || s.status === "cancel_pending"
+  );
+  if (anyCancelled) return "cancelled";
 
   return "completed";
 };
@@ -80,7 +106,7 @@ export function useTrainerBookingsRealtime() {
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
         .select(
-          "id, customer_id, trainer_id, service_category_id, status, sessions, created_at"
+          "id, customer_id, trainer_id, service_category_id, sessions, created_at"
         )
         .eq("trainer_id", userId)
         .order("created_at", { ascending: false });
@@ -88,8 +114,8 @@ export function useTrainerBookingsRealtime() {
       if (bErr) {
         logErrorToServer({
           error: bErr,
-          tag: "useTrainerBookingsRealtime: load trainer"
-        })
+          tag: "useTrainerBookingsRealtime: load trainer",
+        });
         setBookings([]);
         return;
       }
@@ -101,9 +127,7 @@ export function useTrainerBookingsRealtime() {
       }
 
       // Ambil profile customer
-      const customerIds = Array.from(
-        new Set(rows.map((b: any) => b.customer_id))
-      );
+      const customerIds = Array.from(new Set(rows.map((b: any) => b.customer_id)));
       const { data: profiles, error: pErr } = await supabase
         .from("profiles")
         .select("id, full_name, avatar_url")
@@ -112,8 +136,8 @@ export function useTrainerBookingsRealtime() {
       if (pErr) {
         logErrorToServer({
           error: pErr,
-          tag: "useTrainerBookingsRealtime: load profiles"
-        })
+          tag: "useTrainerBookingsRealtime: load profiles",
+        });
       }
 
       const nameByCustomer = new Map<string, string>();
@@ -143,8 +167,8 @@ export function useTrainerBookingsRealtime() {
         if (cErr) {
           logErrorToServer({
             error: cErr,
-            tag: "useTrainerBookingsRealtime: load service_categories"
-          })
+            tag: "useTrainerBookingsRealtime: load service_categories",
+          });
         } else {
           (cats ?? []).forEach((c: any) =>
             catNameMap.set(c.id, c.name || "Training")
@@ -162,8 +186,8 @@ export function useTrainerBookingsRealtime() {
       if (payErr) {
         logErrorToServer({
           error: payErr,
-          tag: "useTrainerBookingsRealtime: load payment"
-        })
+          tag: "useTrainerBookingsRealtime: load payment",
+        });
       }
 
       const amountByBooking = new Map<string, number>();
@@ -173,18 +197,20 @@ export function useTrainerBookingsRealtime() {
 
       // mapping akhir
       const mapped: TrainerHistoryBooking[] = rows.map((b: any) => {
-        const first = minSessionDate(b.sessions ?? []);
-        const statusGroup = groupFromStatusAndDates(
-          b.status,
-          b.sessions ?? []
-        );
+        const sessions = (b.sessions ?? []) as {
+          date: string;
+          time: string;
+          status?: string;
+        }[];
+        const first = minSessionDate(sessions);
+        const statusGroup = groupFromSessions(sessions);
         const catId: string | null = b.service_category_id ?? null;
         const catName = catId ? catNameMap.get(catId) ?? null : null;
         const total = amountByBooking.get(b.id) ?? 0;
 
         return {
           id: b.id,
-          status_raw: b.status,
+          status_raw: statusGroup,
           status_group: statusGroup,
 
           customer_id: b.customer_id,
@@ -194,7 +220,7 @@ export function useTrainerBookingsRealtime() {
           category_id: catId,
           category_name: catName,
 
-          sessions: b.sessions ?? [],
+          sessions,
           first_date: first,
           total_amount: total,
           created_at: b.created_at,
@@ -218,7 +244,8 @@ export function useTrainerBookingsRealtime() {
           event: "*",
           schema: "public",
           table: "bookings",
-          filter: `trainer_id=eq.${userId}`,
+          // NB: filter pakai trainer_id di server, userId di luar bisa aja undefined,
+          // kalau mau aman, bisa diisi setelah getUser juga.
         },
         () => load()
       )

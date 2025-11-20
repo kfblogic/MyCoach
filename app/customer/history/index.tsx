@@ -220,11 +220,14 @@ const CustomerHistory: React.FC = () => {
     try {
       // opsional: tambahkan catatan otomatis
       const notesAppend = (selected?.notes ? selected.notes + "\n" : "") + `Rescheduled ${new Date().toLocaleString()}`;
-
+      const newSessions = (reschedDraft ?? []).map((s) => ({
+        ...s,
+        status: "upcoming",
+      }));
       const { error } = await supabase
         .from("bookings")
         .update({
-          sessions: reschedDraft,
+          sessions: newSessions,
           notes: notesAppend,
           updated_at: new Date().toISOString()
           // status TIDAK diubah:
@@ -266,10 +269,14 @@ const CustomerHistory: React.FC = () => {
       return;
     }
     try {
+      const newSessions = (b.sessions ?? []).map((s) => ({
+        ...s,
+        status: "cancelled",
+      }));
       const { error } = await supabase
         .from("bookings")
         .update({
-          status: "cancelled",
+          sessions: newSessions,
           updated_at: new Date().toISOString(),
           notes: (b.notes ? b.notes + "\n" : "") + `Cancelled by customer at ${new Date().toLocaleString()}`
         })

@@ -1,3 +1,4 @@
+// trainer/TrainingFinish/index.tsx
 import React, { useState } from "react";
 import {
   View,
@@ -31,17 +32,72 @@ import {
   ExclamationCircleIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { GradientButton } from "my-coach/components/ui/GradientButton";
+import { GradientButton } from "@ui/GradientButton";
+
+import { supabase } from "@lib/supabase";
+
+const TRAINING_REPORT_BUCKET = "training-session-photos"; // ganti sesuai bucket kamu
+
+async function uploadTrainingPhotos(
+  uris: string[],
+  trainerId: string,
+  bookingId: string
+): Promise<string[]> {
+  const paths: string[] = [];
+
+  for (const uri of uris) {
+    const resp = await fetch(uri);
+    const bytes = await resp.arrayBuffer();
+
+    const ext = "jpg";
+    const filePath = `trainer-${trainerId}/${bookingId}-${Date.now()}-${Math
+      .random()
+      .toString(36)
+      .slice(2)}.${ext}`;
+
+    const { error } = await supabase.storage
+      .from(TRAINING_REPORT_BUCKET)
+      .upload(filePath, bytes, {
+        contentType: "image/jpeg",
+        upsert: false,
+      });
+
+    if (error) throw error;
+    paths.push(filePath);
+  }
+
+  return paths;
+}
+
 
 export default function TrainingFinishScreen() {
   const router = useRouter();
-  const { customerName, date, startHour, endHour, category, session } = useLocalSearchParams();
+  const {
+    bookingId,
+    customerName,
+    date,
+    startHour,
+    endHour,
+    category,
+    session,
+    day,
+  } = useLocalSearchParams<{
+    bookingId?: string;
+    customerName?: string;
+    date?: string;
+    startHour?: string;
+    endHour?: string;
+    category?: string;
+    session?: string;
+    day?: string;
+  }>();
+
 
   // field states
   const [feedback, setFeedback] = useState("");
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
-  const [areaBody, setAreaBody] = useState("");
   const [duration, setDuration] = useState("");
   const [calorie, setCalorie] = useState("");
 
@@ -67,10 +123,17 @@ export default function TrainingFinishScreen() {
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
       quality: 0.8,
     });
-    if (!result.canceled) setPhoto(result.assets[0].uri);
+
+    if (!result.canceled) {
+      setPhotos((prev) => [
+        ...prev,
+        ...result.assets.map((a) => a.uri),
+      ]);
+    }
   };
 
   const takePhoto = async () => {
@@ -80,32 +143,180 @@ export default function TrainingFinishScreen() {
       return;
     }
     const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
-    if (!result.canceled) setPhoto(result.assets[0].uri);
+    if (!result.canceled) {
+      setPhotos((prev) => [...prev, result.assets[0].uri]);
+    }
   };
 
-  const submit = () => {
-    if (!areaBody || !duration || !calorie || !photo || !feedback.trim()) {
+
+  const submit = async () => {
+    if (!duration || !calorie || photos.length === 0 || !feedback.trim()) {
       Alert.alert("Lengkapi Data", "Semua form wajib diisi.");
       return;
     }
+
     if (trainingList.length === 0) {
-      Alert.alert("Daftar Latihan Kosong", "Mohon isi daftar latihan yang dilakukan.");
+      Alert.alert(
+        "Daftar Latihan Kosong",
+        "Mohon isi daftar latihan yang dilakukan."
+      );
+      return;
+    }
+    if (!bookingId || !date || !startHour) {
+      Alert.alert(
+        "Data kurang",
+        "Booking / jadwal sesi tidak lengkap. Mohon kembali dan pilih dari calendar."
+      );
       return;
     }
 
-    setLoading(true);
-    setTimeout(() => {
+    // parsing angka
+    const durationInt = parseInt(duration, 10);
+    const calorieInt = parseInt(calorie, 10);
+    if (isNaN(durationInt) || isNaN(calorieInt)) {
+      Alert.alert(
+        "Format angka salah",
+        "Durasi dan kalori harus berupa angka."
+      );
+      return;
+    }
+
+    // parsing index sesi kalau mau disimpan
+    let sessionIndex: number | null = null;
+    if (session) {
+      const m = String(session).match(/\d+/);
+      if (m) {
+        sessionIndex = parseInt(m[0], 10);
+      }
+    }
+
+    try {
+      setLoading(true);
+
+      // 1) Ambil user (trainer)
+      const {
+        data: { user },
+        error: userErr,
+      } = await supabase.auth.getUser();
+      if (userErr || !user) {
+        logErrorToServer({
+          error: userErr,
+          tag: "TrainingFinish:auth getUser"
+        })
+        Alert.alert("Error", "Tidak dapat menemukan data trainer.");
+        return;
+      }
+      const trainerId = user.id;
+
+      // 2) Ambil customer_id dari bookings
+      const { data: bookingRow, error: bookingErr } = await supabase
+        .from("bookings")
+        .select("customer_id")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (bookingErr || !bookingRow) {
+        logErrorToServer({
+          error: bookingErr,
+          tag: "TrainingFinish:fetch booking error"
+        })
+        Alert.alert("Error", "Data booking tidak ditemukan.");
+        return;
+      }
+      const customerId = bookingRow.customer_id as string;
+
+      // 2b) Ambil avatar_url dari profiles
+      const { data: profile, error: profileErr } = await supabase
+        .from("profiles")
+        .select("avatar_url")
+        .eq("id", customerId)
+        .maybeSingle();
+
+      if (!profileErr && profile?.avatar_url) {
+        setAvatarUrl(profile.avatar_url);
+      }
+
+
+      // 3) Upload semua foto ke storage
+      const photoPaths = await uploadTrainingPhotos(photos, trainerId, bookingId);
+
+      // normalisasi waktu jadi "HH:MM"
+      const normalizedStart = String(startHour).slice(0, 5);
+
+      // 4) Insert ke training_session_reports
+      const { error: reportErr } = await supabase
+        .from("training_session_reports")
+        .insert({
+          booking_id: bookingId,
+          trainer_id: trainerId,
+          customer_id: customerId,
+          session_date: date,          // "YYYY-MM-DD"
+          session_time: normalizedStart,
+          session_index: sessionIndex,
+          duration_minutes: durationInt,
+          calories_burned: calorieInt,
+          trainings: trainingList,
+          needs: needsList,
+          feedback: feedback.trim(),
+          photo_path: photoPaths,      // << array string JSONB
+        });
+
+
+      if (reportErr) {
+        logErrorToServer({
+          error: reportErr,
+          tag: "TrainingFinish:insert training_session_reports"
+        })
+        Alert.alert(
+          "Gagal",
+          reportErr.message || "Gagal menyimpan laporan sesi."
+        );
+        return;
+      }
+
+      // 5) Panggil RPC untuk tandai sesi selesai + income/point trainer
+      const { data, error } = await supabase.rpc("complete_booking_session", {
+        p_trainer_id: trainerId, // bisa juga null kalau di RPC pakai auth.uid()
+        p_booking_id: bookingId,
+        p_session_date: date,
+        p_session_time: normalizedStart,
+      });
+
+      if (error) {
+        logErrorToServer({
+          error: error,
+          tag: "TrainingFinish:complete_booking_session"
+        })
+        Alert.alert(
+          "Gagal",
+          error.message || "Tidak bisa menyelesaikan sesi."
+        );
+        return;
+      }
+
+      const pointsAdded = data?.points_added ?? 0;
+
+      Alert.alert(
+        "Sukses",
+        `Laporan berhasil dikirim, sesi ditandai selesai.\nPoin yang didapat: ${pointsAdded}`,
+        [{ text: "Tutup", onPress: () => router.push("/trainer") }]
+      );
+    } catch (e: any) {
+      logErrorToServer({
+        error: e,
+        tag: "TrainingFinish:TrainingFinish submit"
+      })
+      Alert.alert("Error", "Terjadi kesalahan saat mengirim laporan.");
+    } finally {
       setLoading(false);
-      Alert.alert("Sukses", "Laporan berhasil dikirim!", [
-        { text: "Tutup", onPress: () => router.push("/trainer") },
-      ]);
-    }, 1200);
+    }
   };
+
 
   return (
     <LinearGradient
       colors={["#000000", "#0D0D0D", "#1A1A1A"]}
-      style={{ flex: 1 }}
+      style={{ flex: 1, position: "relative" }}
     >
       <SafeAreaView className="flex-1">
 
@@ -137,7 +348,16 @@ export default function TrainingFinishScreen() {
             {/* CUSTOMER CARD */}
             <View className="bg-[#121212] rounded-3xl border border-[#E7CA66]/25 p-5 mb-7 shadow-xl shadow-black/40">
               <View className="flex-row items-center mb-4">
-                <UserIcon size={wp(7)} color="#E7CA66" />
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    className="w-12 h-12 rounded-full border border-[#E7CA66]/60"
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <UserIcon size={wp(7)} color="#E7CA66" />
+                )}
+
                 <View className="ml-3">
                   <Text
                     className="text-[#E7CA66] font-semibold"
@@ -146,15 +366,15 @@ export default function TrainingFinishScreen() {
                     {customerName}
                   </Text>
                   <Text className="text-gray-400" style={{ fontSize: wp(3.1) }}>
-                    {date} • {startHour}:00 - {endHour}:00
+                    {/* day optional */}
+                    {day ? `${day}, ` : ""}
+                    {date} • {startHour} {endHour ? `- ${endHour}` : ""}
                   </Text>
                 </View>
               </View>
 
+
               <View className="mt-2 space-y-1">
-                <Text className="text-gray-400" style={{ fontSize: wp(3.3) }}>
-                  Sesi: <Text className="text-[#E7CA66]">{session}</Text>
-                </Text>
                 <Text className="text-gray-400" style={{ fontSize: wp(3.3) }}>
                   Kategori: <Text className="text-[#E7CA66]">{category}</Text>
                 </Text>
@@ -347,7 +567,7 @@ export default function TrainingFinishScreen() {
 
               <View className="bg-[#111] p-5 border border-[#E7CA66]/20 rounded-3xl">
 
-                {!photo ? (
+                {photos.length === 0 ? (
                   <View className="flex-row gap-3">
 
                     <TouchableOpacity
@@ -373,36 +593,94 @@ export default function TrainingFinishScreen() {
                   </View>
                 ) : (
                   <>
-                    <Image
-                      source={{ uri: photo }}
-                      className="w-full rounded-3xl mb-3"
-                      style={{ height: hp(28), borderColor: "#E7CA66", borderWidth: 1 }}
-                      resizeMode="cover"
-                    />
-
-                    <TouchableOpacity
-                      onPress={() => setPhoto(null)}
-                      className="bg-[#E60404] py-3 rounded-xl"
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      className="mb-3"
                     >
-                      <Text className="text-white font-semibold text-center" style={{ fontSize: wp(3.5) }}>
-                        Hapus Foto
-                      </Text>
-                    </TouchableOpacity>
+                      {photos.map((uri, idx) => (
+                        <View key={idx} className="mr-3">
+                          <Image
+                            source={{ uri }}
+                            className="rounded-2xl"
+                            style={{
+                              width: wp(40),
+                              height: hp(22),
+                              borderColor: "#E7CA66",
+                              borderWidth: 1,
+                            }}
+                            resizeMode="cover"
+                          />
+                          <TouchableOpacity
+                            onPress={() =>
+                              setPhotos((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="mt-2 bg-[#E60404] py-1.5 rounded-xl"
+                          >
+                            <Text
+                              className="text-white text-center text-xs font-semibold"
+                            >
+                              Hapus
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </ScrollView>
+
+                    <View className="flex-row gap-3">
+                      <TouchableOpacity
+                        onPress={takePhoto}
+                        className="flex-1 bg-[#0D0D0D] border border-[#E7CA66]/30 rounded-3xl py-4 items-center"
+                      >
+                        <CameraIcon size={wp(6)} color="#E7CA66" />
+                        <Text
+                          className="text-gray-400 mt-1"
+                          style={{ fontSize: wp(3.1) }}
+                        >
+                          Tambah Foto Kamera
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        onPress={pickImage}
+                        className="flex-1 bg-[#0D0D0D] border border-[#E7CA66]/30 rounded-3xl py-4 items-center"
+                      >
+                        <PhotoIcon size={wp(6)} color="#E7CA66" />
+                        <Text
+                          className="text-gray-400 mt-1"
+                          style={{ fontSize: wp(3.1) }}
+                        >
+                          Tambah dari Galeri
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </>
                 )}
               </View>
             </View>
 
             {/* SUBMIT BUTTON */}
+            {/* SUBMIT BUTTON */}
             <GradientButton
-              title="Kirim"
-              onPress={submit}
+              title={loading ? "Mengirim..." : "Kirim"}
+              onPress={loading ? undefined : submit}
+              disabled={loading}
             />
+
 
             <View style={{ height: hp(8) }} />
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+      {loading && (
+        <View className="absolute inset-0 bg-black/50 justify-center items-center">
+          <ActivityIndicator size="large" color="#E7CA66" />
+          <Text className="text-[#E7CA66] mt-3 font-semibold">
+            Mengirim laporan...
+          </Text>
+        </View>
+      )}
+
     </LinearGradient>
   );
 }

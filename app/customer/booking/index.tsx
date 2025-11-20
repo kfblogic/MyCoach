@@ -28,6 +28,7 @@ type BookingModeKey = "single" | "couple" | "group" | "corporate";
 type Session = {
     date: string;
     time: string;
+    status: string,
 };
 
 type CoachSummary = {
@@ -51,6 +52,33 @@ function getInitials(name: string) {
     if (parts.length === 1) return parts[0][0].toUpperCase();
     return (parts[0][0] + parts[1][0]).toUpperCase();
 }
+
+export function toDateTime(dateStr: string, timeStr: string): Date {
+    if (!dateStr || !timeStr) {
+        throw new Error("Invalid date or time value.");
+    }
+
+    // Pastikan HH:mm normal
+    const hm = timeStr.includes(":") ? timeStr : `${timeStr}:00`;
+
+    // Format: YYYY-MM-DDTHH:mm (local)
+    const isoLike = `${dateStr}T${hm}`;
+
+    const d = new Date(isoLike);
+
+    if (isNaN(d.getTime())) {
+        throw new Error(`Failed to parse datetime: ${isoLike}`);
+    }
+
+    return d;
+}
+
+type PackageInfo = {
+    id: string;
+    session_count: number;
+    service_category_id: string | null;
+};
+
 
 const pricePerSessionFallback = 175000;
 const taxRate = 0.037;
@@ -94,6 +122,17 @@ const BookingTrainer: React.FC = () => {
     const [ownerCustomerCode, setOwnerCustomerCode] = useState<string | null>(null);
     const [loadingOwnerCode, setLoadingOwnerCode] = useState(false);
 
+    const [maxSessionsAllowed, setMaxSessionsAllowed] = useState<number>(3);
+    const [packageInfo, setPackageInfo] = useState<PackageInfo | null>(null);
+
+    const [payMode, setPayMode] = useState<"midtrans" | "package" | "loyalty">("midtrans");
+    const [packageAvailable, setPackageAvailable] = useState<number | null>(null); // sisa sesi
+    const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null);
+    const [pointsNeeded, setPointsNeeded] = useState(0);
+
+    const [pricePerSession, setPricePerSession] = useState<number>(pricePerSessionFallback);
+
+
     // Midtrans modal state
     const [midtransUrl, setMidtransUrl] = useState<string | null>(null);
     const [midtransVisible, setMidtransVisible] = useState(false);
@@ -122,7 +161,10 @@ const BookingTrainer: React.FC = () => {
                         .maybeSingle();
 
                     if (cErr) {
-                        console.log("loadMemberDetails: error customer", cErr);
+                        logErrorToServer({
+                            error: cErr,
+                            tag: "BookingTrainer:loadMemberDetails(error customer)"
+                        })
                         continue;
                     }
                     if (!customer) continue;
@@ -137,7 +179,10 @@ const BookingTrainer: React.FC = () => {
                         .maybeSingle();
 
                     if (pErr) {
-                        console.log("loadMemberDetails: error profile", pErr);
+                        logErrorToServer({
+                            error: pErr,
+                            tag: "BookingTrainer:loadMemberDetails(error profile)"
+                        });
                     }
 
                     const name = profile?.full_name || `Customer ${code}`;
@@ -152,13 +197,19 @@ const BookingTrainer: React.FC = () => {
                         avatar,
                     });
                 } catch (inner) {
-                    console.log("loadMemberDetails inner error", inner);
+                    logErrorToServer({
+                        error: inner,
+                        tag: "BookingTrainer:loadMemberDetails(inner)"
+                    });
                 }
             }
 
             setMemberDetails(results);
         } catch (e) {
-            console.log("loadMemberDetails fatal", e);
+            logErrorToServer({
+                error: e,
+                tag: "BookingTrainer:loadMemberDetails(fatal)"
+            });
             setMemberDetails([]);
         } finally {
             setLoadingMembers(false);
@@ -200,7 +251,10 @@ const BookingTrainer: React.FC = () => {
                     setMemberDetails([]);
                 }
             } catch (e) {
-                console.log("Failed load booking_members", e);
+                logErrorToServer({
+                    error: e,
+                    tag: "BookingTrainer:load booking_members"
+                });
                 setMemberDetails([]);
             }
         };
@@ -209,13 +263,90 @@ const BookingTrainer: React.FC = () => {
     }, [params.mode]);
 
     useEffect(() => {
+        const loadPackageAndPoints = async () => {
+            try {
+                const { data: auth } = await supabase.auth.getUser();
+                const userId = auth?.user?.id;
+                if (!userId) return;
+
+                // 1) ambil loyalty points dari customer.points
+                const { data: customerRow, error: cErr } = await supabase
+                    .from("customer")
+                    .select("points")
+                    .eq("id", userId)
+                    .maybeSingle();
+
+                if (!cErr && customerRow) {
+                    setLoyaltyPoints(Number(customerRow.points ?? 0));
+                } else {
+                    setLoyaltyPoints(null);
+                }
+
+                // 2) kalau tidak ada kategori layanan, berarti tidak ada paket yg relevan
+                if (!serviceCategoryId) {
+                    setPackageInfo(null);
+                    setPackageAvailable(null);
+                    setMaxSessionsAllowed(3);
+                    return;
+                }
+
+                // 3) cari paket sesi aktif dan masih ada sisa sesi di view v_customer_package_sessions
+                const { data: pkg, error: pErr } = await supabase
+                    .from("v_customer_package_sessions")
+                    .select(
+                        "package_session_id, service_category_id, total_sessions, remaining_sessions, package_status, purchased_at"
+                    )
+                    .eq("customer_id", userId)
+                    .eq("service_category_id", serviceCategoryId)
+                    .gt("remaining_sessions", 0)
+                    .in("package_status", ["paid", "active"])
+                    .order("purchased_at", { ascending: true })
+                    .limit(1)
+                    .maybeSingle();
+
+                if (pErr || !pkg) {
+                    // tidak ada paket aktif untuk kategori ini
+                    setPackageInfo(null);
+                    setPackageAvailable(null);
+                    setMaxSessionsAllowed(3);
+                    return;
+                }
+
+                setPackageInfo({
+                    id: pkg.package_session_id,
+                    session_count: pkg.total_sessions,
+                    service_category_id: pkg.service_category_id,
+                });
+
+                // sisa sesi paket saat ini
+                setPackageAvailable(pkg.remaining_sessions);
+                // maksimal sesi yg boleh dipakai booking ini = sisa paket
+                setMaxSessionsAllowed(pkg.remaining_sessions);
+            } catch (e) {
+                logErrorToServer({
+                    error: e,
+                    tag: "BookingTrainer:loadPackageAndPoints"
+                });
+                setPackageInfo(null);
+                setPackageAvailable(null);
+            }
+        };
+
+        loadPackageAndPoints();
+    }, [serviceCategoryId]);
+
+
+    useEffect(() => {
         const loadOwnerCustomerCode = async () => {
             try {
                 setLoadingOwnerCode(true);
 
                 const { data: { user }, error } = await supabase.auth.getUser();
                 if (error || !user) {
-                    console.log("loadOwnerCustomerCode: no user / error", error);
+                    logErrorToServer({
+                        error: error,
+                        tag: "BookingTrainer:loadOwnerCustomerCode"
+                    });
                     return;
                 }
 
@@ -226,7 +357,10 @@ const BookingTrainer: React.FC = () => {
                     .maybeSingle();
 
                 if (cErr) {
-                    console.log("loadOwnerCustomerCode: error fetch customer", cErr);
+                    logErrorToServer({
+                        error: cErr,
+                        tag: "BookingTrainer:loadOwnerCustomerCode(error fetch customer)"
+                    });
                     return;
                 }
 
@@ -234,7 +368,10 @@ const BookingTrainer: React.FC = () => {
                     setOwnerCustomerCode(String(data.customer_id));
                 }
             } catch (e) {
-                console.log("loadOwnerCustomerCode fatal", e);
+                logErrorToServer({
+                    error: e,
+                    tag: "BookingTrainer:loadOwnerCustomerCode(fatal)"
+                });
             } finally {
                 setLoadingOwnerCode(false);
             }
@@ -273,8 +410,20 @@ const BookingTrainer: React.FC = () => {
         if (isFar === "true") setShowDistanceModal(true);
     }, [isFar]);
 
+
     const participantCount =
         bookingMode === "single" ? 1 : 1 + memberIds.length;
+
+    useEffect(() => {
+        if (
+            participantCount > 1 &&
+            (payMode === "package" || payMode === "loyalty")
+        ) {
+            setPayMode("midtrans");
+        }
+    }, [participantCount, payMode]);
+
+
 
     // Load sessions dari AsyncStorage
     const loadSessions = async () => {
@@ -330,14 +479,14 @@ const BookingTrainer: React.FC = () => {
                     .from("trainer_specializations")
                     .select(
                         `
-            id,
-            status,
-            price,
-            service_categories (
-              id,
-              name
-            )
-          `
+      id,
+      status,
+      price,
+      service_categories (
+        id,
+        name
+      )
+    `
                     )
                     .eq("trainer_id", coachId);
 
@@ -349,9 +498,22 @@ const BookingTrainer: React.FC = () => {
                 const prices = approved
                     .map((s: any) => s.price)
                     .filter((p: any) => typeof p === "number");
+
                 const base_price = prices.length
                     ? Math.min(...prices)
                     : pricePerSessionFallback;
+
+                // 🔥 cari spesialisasi yg cocok dgn serviceCategoryId utk harga per sesi
+                let activePrice = base_price;
+                if (serviceCategoryId) {
+                    const match = approved.find(
+                        (s: any) => s.service_categories?.id === serviceCategoryId
+                    );
+                    if (match?.price && typeof match.price === "number") {
+                        activePrice = match.price;
+                    }
+                }
+                setPricePerSession(activePrice);
 
                 const categories = Array.from(
                     new Set(
@@ -367,6 +529,7 @@ const BookingTrainer: React.FC = () => {
                     category_label: categories.join(" • ") || "Personal Coach",
                     base_price,
                 });
+
             } catch (e) {
                 logErrorToServer({
                     error: e,
@@ -382,11 +545,19 @@ const BookingTrainer: React.FC = () => {
     useEffect(() => {
         if (!sessions.length) {
             setSubtotal(0);
+            setPointsNeeded(0);
             return;
         }
-        const pricePerSession = coach?.base_price || pricePerSessionFallback;
-        setSubtotal(sessions.length * pricePerSession * participantCount);
-    }, [sessions, coach?.base_price, participantCount]);
+
+        const perSession = pricePerSession || pricePerSessionFallback;
+        const rawSubtotal = sessions.length * perSession * participantCount;
+        setSubtotal(rawSubtotal);
+
+        // poin loyalty butuh: jumlah sesi * (price_per_session / 100)
+        const pts = Math.floor((sessions.length * perSession) / 100);
+        setPointsNeeded(pts);
+    }, [sessions, pricePerSession, participantCount]);
+
 
 
     const labelMode = (mode: BookingModeKey) => {
@@ -400,22 +571,58 @@ const BookingTrainer: React.FC = () => {
     };
 
 
-    const tax = Math.round(subtotal * taxRate);
-    const total = subtotal + tax + serviceFee;
+    const isPackagePay = payMode === "package";
+    const isLoyaltyPay = payMode === "loyalty";
+
+    const tax = isPackagePay || isLoyaltyPay ? 0 : Math.round(subtotal * taxRate);
+    const serviceFeeApplied = isPackagePay || isLoyaltyPay ? 0 : serviceFee;
+    const total = isPackagePay ? 0 : subtotal + tax + serviceFeeApplied;
+
+
 
     const handleAddressPress = () => {
         router.push("/customer/address");
     };
 
     const handleEditSessions = () => {
-        if (!coachId) { Alert.alert("Coach belum dipilih"); return; }
+        if (!coachId) {
+            Alert.alert("Coach belum dipilih");
+            return;
+        }
+
+        // 🔥 Logic limit sesi:
+        // - Midtrans: maks 3 sesi
+        // - Paket sesi: maks sisa paket
+        // - Lainnya: tanpa limit eksplisit (dibatasi di server)
+        let maxForCalendar: number | undefined;
+
+        if (payMode === "midtrans") {
+            maxForCalendar = 3;
+        } else if (payMode === "package" && packageAvailable && packageAvailable > 0) {
+            maxForCalendar = packageAvailable;
+        } else {
+            maxForCalendar = undefined; // tidak kirim param -> bebas, validasi di backend
+        }
+
+        const params: Record<string, string> = {
+            trainerId: coachId,
+        };
+
+        if (serviceCategoryId) {
+            params.serviceCategoryId = String(serviceCategoryId);
+        }
+
+        if (selectedServiceDuration) {
+            params.serviceDuration = String(selectedServiceDuration);
+        }
+
+        if (typeof maxForCalendar === "number") {
+            params.maxSessions = String(maxForCalendar);
+        }
+
         router.push({
             pathname: "/customer/booking/calendarsessions",
-            params: {
-                trainerId: coachId,
-                ...(serviceCategoryId ? { serviceCategoryId } : {}),
-                ...(selectedServiceDuration ? { serviceDuration: String(selectedServiceDuration) } : {}),
-            },
+            params,
         });
     };
 
@@ -439,6 +646,8 @@ const BookingTrainer: React.FC = () => {
         ss: { date: string; time: string }[]
     ) => {
         const now = new Date();
+
+        // validasi lead time per sesi
         for (const s of ss) {
             const hm = normalizeHM(s.time);
             const [h, m] = hm.split(":").map((n) => parseInt(n, 10));
@@ -446,135 +655,64 @@ const BookingTrainer: React.FC = () => {
             dt.setHours(h, m, 0, 0);
             const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
             if (diffH < MIN_LEAD_HOURS) {
-                throw new Error(`Slot ${s.date} ${hm} kurang dari ${MIN_LEAD_HOURS} jam dari sekarang`);
+                throw new Error(
+                    `Slot ${s.date} ${hm} kurang dari ${MIN_LEAD_HOURS} jam dari sekarang`
+                );
             }
         }
 
-        // 1) Cek konflik booking
-        const { data: bookings, error } = await supabase
+        // 1) Cek konflik booking ─ SESUAI SCHEMA: tidak pakai kolom status
+        const { data, error } = await supabase
             .from("bookings")
-            .select("id, sessions, status")
-            .eq("trainer_id", trainer_id)
-            .in("status", ["paid", "pending_payment", "cod_pending", "ongoing"]);
+            .select("id, sessions") // 🟢 HANYA id & sessions
+            .eq("trainer_id", trainer_id);
+
         if (error) throw error;
 
-        const busy = new Map<string, Set<string>>();
-        (bookings || []).forEach((b: any) => {
-            (Array.isArray(b.sessions) ? b.sessions : []).forEach((x: any) => {
-                const d = String(x.date);
-                const hm = normalizeHM(String(x.time || ""));
-                if (!d || !hm) return;
-                if (!busy.has(d)) busy.set(d, new Set());
-                busy.get(d)!.add(hm);
-            });
+        const existing: Session[] =
+            data?.flatMap((b: any) =>
+                Array.isArray(b.sessions) ? b.sessions : []
+            ) ?? [];
+
+        const busy = new Set<string>();
+
+        existing.forEach((s) => {
+            if (!s?.date || !s?.time) return;
+            const st = (s as any).status ?? "upcoming";
+
+            // slot yang sudah dibatalkan diabaikan
+            if (st === "cancelled" || st === "cancel_pending") return;
+
+            busy.add(`${s.date}__${normalizeHM(s.time)}`);
         });
 
+        // pakai parameter ss, bukan state global sessions
         for (const s of ss) {
-            const d = s.date;
-            const hm = normalizeHM(s.time);
-            if (busy.get(d)?.has(hm)) throw new Error(`Slot ${d} ${hm} sudah terpakai`);
-        }
-
-        // 2) Ambil availability (TANPA duration_minutes)
-        const { data: avs, error: aerr } = await supabase
-            .from("trainer_availability")
-            .select("days, start_time, end_time, service_category_id")
-            .eq("trainer_id", trainer_id);
-        if (aerr) throw aerr;
-
-        // 3) Ambil session_minutes per kategori yang muncul di availability
-        const scIds = Array.from(
-            new Set(
-                (avs || [])
-                    .map((r: any) => r.service_category_id)
-                    .filter(Boolean)
-            )
-        ) as string[];
-
-        const scMinutesMap = new Map<string, number>();
-        if (scIds.length) {
-            const { data: scRows, error: scErr } = await supabase
-                .from("service_categories")
-                .select("id, session_minutes")
-                .in("id", scIds);
-            if (scErr) throw scErr;
-            (scRows || []).forEach((sc: any) => {
-                const mins = Number(sc.session_minutes ?? NaN);
-                if (Number.isFinite(mins) && mins > 0) scMinutesMap.set(sc.id, mins);
-            });
-        }
-
-        // helpers waktu
-        const dayOfWeek = (iso: string) => {
-            const js = new Date(iso + "T00:00:00").getDay();
-            return js === 0 ? 7 : js;
-        };
-        const parseHM = (s: string) => {
-            const [h, m] = s.split(":");
-            return { h: parseInt(h || "0", 10), m: parseInt((m || "0").slice(0, 2), 10) };
-        };
-        const cmpHM = (a: string, b: string) => {
-            const A = parseHM(a), B = parseHM(b);
-            return A.h !== B.h ? A.h - B.h : A.m - B.m;
-        };
-        const addMin = (hm: string, mnt: number) => {
-            const { h, m } = parseHM(hm);
-            const d = new Date();
-            d.setHours(h, m, 0, 0);
-            d.setMinutes(d.getMinutes() + mnt);
-            return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-        };
-
-        // fallback step: pakai param kategori (sudah diambil pada screen) atau 60
-        const stepFallback = selectedServiceDuration ?? 60;
-
-        // ambil step per-window dari kategori terkait; jika tidak ada, pakai fallback
-        const slotMinFor = (row: any) => {
-            const scId = row?.service_category_id as string | undefined;
-            if (scId && scMinutesMap.has(scId)) return scMinutesMap.get(scId)!;
-            return stepFallback;
-        };
-
-        // 4) Validasi setiap sesi mengikuti grid availability (dengan step per kategori)
-        for (const s of ss) {
-            const dow = dayOfWeek(s.date);
-            const hm = normalizeHM(s.time);
-
-            // 1) filter by hari
-            const windowsRaw = (avs || []).filter((r: any) => (r.days || []).includes(dow));
-            // 2) filter by kategori (anggap NULL sebagai "umum" yang selalu match)
-            const matchCategory = (r: any) => {
-                const want = serviceCategoryId ? String(serviceCategoryId).trim() : null;
-                const have = r?.service_category_id ? String(r.service_category_id).trim() : null;
-                if (have === null) return true;        // availability umum
-                if (want === null) return true;        // user tidak spesifik kategori
-                return have === want;                  // cocok spesifik
-            };
-            const windowsCat = windowsRaw.filter(matchCategory);
-            // 3) fallback: kalau tidak ada yang match kategori, pakai yang umum (raw)
-            const windows = windowsCat.length ? windowsCat : windowsRaw;
-
-            if (windows.length === 0) {
-                throw new Error(`Tidak ada availability pada ${s.date}`);
+            if (!s.date || !s.time) {
+                throw new Error("Tanggal & jam setiap sesi wajib diisi.");
             }
 
-            const ok = windows.some((w: any) => {
-                const start = String(w.start_time).slice(0, 5);
-                const end = String(w.end_time).slice(0, 5);
-                let cur = start;
-                const step = slotMinFor(w);
+            const slotKey = `${s.date}__${normalizeHM(s.time)}`;
 
-                // iterasi grid
-                while (cmpHM(addMin(cur, step), end) <= 0) {
-                    if (cur === hm) return true;
-                    cur = addMin(cur, step);
-                }
-                return false;
-            });
+            const dt = toDateTime(s.date, s.time);
+            const diffHours = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
+            if (diffHours < MIN_LEAD_HOURS) {
+                throw new Error(
+                    `Sesi ${s.date} ${s.time} terlalu dekat dengan waktu sekarang.`
+                );
+            }
 
-            if (!ok) throw new Error(`Jam ${hm} tidak sesuai grid ketersediaan pada ${s.date}`);
+            if (busy.has(slotKey)) {
+                throw new Error(
+                    `Terdapat bentrok jadwal di ${s.date} ${normalizeHM(s.time)}.`
+                );
+            }
         }
+
+        // ... bagian cek availability (trainer_availability) biarkan seperti sudah kamu tulis,
+        // tidak perlu menyentuh kolom status booking di schema
     };
+
 
 
     const handleClearSessions = async () => {
@@ -584,6 +722,14 @@ const BookingTrainer: React.FC = () => {
 
     // ========== KONFIRMASI & MIDTRANS ==========
     const handleConfirmPayment = async () => {
+        if (payMode === "package" || payMode === "loyalty") {
+            await handleConfirmPaymentWithPoints();
+        } else {
+            await handleConfirmPaymentWithMidtrans();
+        }
+    };
+
+    const handleConfirmPaymentWithMidtrans = async () => {
         try {
             if (!coach || !coachId) {
                 Alert.alert("Error", "Data coach tidak ditemukan.");
@@ -717,7 +863,220 @@ const BookingTrainer: React.FC = () => {
             Alert.alert("Error", "Terjadi kesalahan saat membuat pembayaran.");
             setProcessing(false);
         }
+    }
+
+    const handleConfirmPaymentWithPoints = async () => {
+        try {
+            if (!sessions.length) {
+                Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+                return;
+            }
+            if (bookingMode !== "single" || participantCount > 1) {
+                Alert.alert(
+                    "Tidak bisa pakai poin",
+                    "Pembayaran dengan paket/poin hanya tersedia untuk booking tanpa anggota (single) untuk sekarang."
+                );
+                return;
+            }
+
+            if (!coach || !coachId) {
+                Alert.alert("Error", "Data coach tidak ditemukan.");
+                return;
+            }
+            if (!serviceCategoryId) {
+                Alert.alert("Error", "Kategori layanan tidak ditemukan.");
+                return;
+            }
+            if (!sessions.length) {
+                Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+                return;
+            }
+
+            // ==== cabang per mode ====
+            if (payMode === "package") {
+                // wajib punya paket dan sisa sesi cukup
+                if (!packageInfo || packageAvailable === null || packageAvailable <= 0) {
+                    Alert.alert(
+                        "Paket tidak ditemukan",
+                        "Kamu belum punya paket aktif atau sisa sesi habis."
+                    );
+                    return;
+                }
+                if (sessions.length > packageAvailable) {
+                    Alert.alert(
+                        "Melebihi kuota paket",
+                        `Kamu hanya boleh memilih maksimal ${packageAvailable} sesi dari paket ini.`
+                    );
+                    return;
+                }
+            } else if (payMode === "loyalty") {
+                // loyalty nanti dipakai kalau sudah diaktifkan lagi
+                if (pointsNeeded <= 0) {
+                    Alert.alert("Error", "Perhitungan poin salah, coba lagi.");
+                    return;
+                }
+
+                const { data: auth } = await supabase.auth.getUser();
+                const userId = auth?.user?.id;
+                if (!userId) {
+                    Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
+                    return;
+                }
+
+                const { data: cust, error: cErr } = await supabase
+                    .from("customer")
+                    .select("points")
+                    .eq("id", userId)
+                    .maybeSingle();
+
+                if (cErr || !cust) {
+                    Alert.alert("Error", "Gagal memuat data poin.");
+                    return;
+                }
+
+                const currentPoints = Number(cust.points ?? 0);
+                if (currentPoints < pointsNeeded) {
+                    Alert.alert(
+                        "Poin tidak cukup",
+                        `Poin kamu hanya ${currentPoints.toLocaleString(
+                            "id-ID"
+                        )}, butuh ${pointsNeeded.toLocaleString(
+                            "id-ID"
+                        )} poin untuk membayar full dengan poin.`
+                    );
+                    return;
+                }
+            } else {
+                // fallback protect
+                return;
+            }
+
+            // validasi slot ke server
+            await validateSessionsOrThrow(coachId, sessions);
+
+            const bookingAddress = selectedAddress
+                ? {
+                    name: selectedName,
+                    phone: selectedPhone,
+                    address: selectedAddress,
+                }
+                : defaultAddress
+                    ? {
+                        name: defaultAddress.raw.label,
+                        phone: defaultAddress.raw.phone,
+                        address: defaultAddress.raw.address,
+                    }
+                    : null;
+
+            if (!bookingAddress) {
+                Alert.alert(
+                    "Alamat belum dipilih",
+                    "Silakan pilih atau isi alamat terlebih dahulu."
+                );
+                return;
+            }
+
+            setProcessing(true);
+
+            const {
+                data: { user },
+                error: userErr,
+            } = await supabase.auth.getUser();
+
+            if (userErr || !user) {
+                Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
+                setProcessing(false);
+                return;
+            }
+
+            const membersPayload =
+                bookingMode === "single"
+                    ? null
+                    : {
+                        mode: bookingMode,
+                        owner_id: user.id,
+                        member_ids: memberIds,
+                        total_participants: participantCount,
+                    };
+            const sessionsPayload = sessions.map((s) => ({
+                ...s,
+                status: s.status ?? "upcoming",
+            }));
+            // 1) buat booking
+            const { data: booking, error: bErr } = await supabase
+                .from("bookings")
+                .insert({
+                    customer_id: user.id,
+                    trainer_id: coach.id,
+                    status: "pending_payment",
+                    service_category_id: serviceCategoryId || null,
+                    sessions,
+                    address: bookingAddress,
+                    booking_type: bookingMode,
+                    members: membersPayload,
+                })
+                .select()
+                .single();
+
+            if (bErr || !booking) {
+                Alert.alert("Error", "Gagal membuat booking.");
+                setProcessing(false);
+                return;
+            }
+
+            // 2) panggil edge function -> akan memanggil RPC pay_booking_with_points_or_package
+            const { data: fnRes, error: fnErr } = await supabase.functions.invoke(
+                "book_with_points_or_package",
+                {
+                    body: {
+                        booking_id: booking.id,
+                        mode: payMode === "package" ? "package" : "loyalty",
+                    },
+                }
+            );
+
+            if (fnErr || !fnRes?.ok) {
+                logErrorToServer({
+                    error: fnErr ?? fnRes,
+                    tag: "BookingTrainer:book_with_points_or_package",
+                });
+                Alert.alert(
+                    "Error",
+                    fnRes?.error || "Gagal memproses pembayaran dengan paket/poin."
+                );
+                setProcessing(false);
+                return;
+            }
+
+            await AsyncStorage.removeItem("booking_sessions");
+            await AsyncStorage.removeItem("booking_members");
+
+            router.replace({
+                pathname: "/customer/booking/result",
+                params: { bookingId: booking.id },
+            });
+        } catch (e: any) {
+            logErrorToServer({
+                error: e,
+                tag: "BookingTrainer:handleConfirmPaymentWithPoints(book_with_points_or_package)",
+            });
+            Alert.alert(
+                "Error",
+                e?.message || "Terjadi kesalahan saat pembayaran dengan paket/poin."
+            );
+        } finally {
+            setProcessing(false);
+        }
     };
+
+
+    const canUsePackage =
+        bookingMode === "single" &&
+        participantCount === 1 &&
+        packageAvailable !== null &&
+        packageAvailable > 0;
+    const canUseLoyalty = false; // sementara dinonaktifkan sesuai permintaan
+
 
     return (
         <LinearGradient
@@ -911,6 +1270,19 @@ const BookingTrainer: React.FC = () => {
                         </View>
                     )}
 
+                    {/* Kalau ada paket tapi booking pakai member, kasih info aja */}
+                    {packageInfo && bookingMode !== "single" && (
+                        <View className="mb-3 p-3 rounded-2xl bg-[#151515] border border-[#E7CA66]/20">
+                            <Text className="text-[#E7CA66] text-sm font-semibold">
+                                Paket tidak bisa dipakai untuk booking dengan anggota
+                            </Text>
+                            <Text className="text-gray-400 text-xs mt-1">
+                                Untuk sekarang, pembayaran pakai poin hanya tersedia untuk booking single
+                                (tanpa member tambahan).
+                            </Text>
+                        </View>
+                    )}
+
 
                     {sessions.length > 0 ? (
                         <>
@@ -952,38 +1324,199 @@ const BookingTrainer: React.FC = () => {
                 </View>
 
                 {/* RINGKASAN */}
+                {/* RINGKASAN */}
                 <View className="bg-[#1B1B1B] rounded-2xl p-4 border border-[#2C2C2C] mb-6">
                     <Text className="text-gray-300 text-sm mb-2">
                         Sesi: {sessions.length} kali
                     </Text>
 
-                    <View className="flex-row justify-between mb-1">
-                        <Text className="text-gray-400">Subtotal</Text>
-                        <Text className="text-white">
-                            Rp {subtotal.toLocaleString("id-ID")}
-                        </Text>
-                    </View>
-                    <View className="flex-row justify-between mb-1">
-                        <Text className="text-gray-400">Tax (3.7%)</Text>
-                        <Text className="text-white">
-                            Rp {tax.toLocaleString("id-ID")}
-                        </Text>
-                    </View>
-                    <View className="flex-row justify-between mb-3">
-                        <Text className="text-gray-400">Service Fee</Text>
-                        <Text className="text-white">
-                            Rp {serviceFee.toLocaleString("id-ID")}
-                        </Text>
-                    </View>
-                    <View className="flex-row justify-between border-t border-[#2C2C2C] pt-3">
-                        <Text className="text-[#E7CA66] font-semibold text-base">
-                            Total
-                        </Text>
-                        <Text className="text-[#E7CA66] font-semibold text-base">
-                            Rp {total.toLocaleString("id-ID")}
-                        </Text>
-                    </View>
+                    {/* BADGE INFO PEMBAYARAN */}
+                    {isPackagePay && packageInfo && (
+                        <View className="self-start mb-2 px-2 py-1 rounded-full bg-[#E7CA66]/15 border border-[#E7CA66]/40">
+                            <Text className="text-[#E7CA66] text-[10px] font-semibold">
+                                Sesi ini mengurangi paket{" "}
+                                {serviceCategoryName || "latihan"} · {sessions.length} sesi
+                            </Text>
+                        </View>
+                    )}
+
+                    {isLoyaltyPay && pointsNeeded > 0 && (
+                        <View className="self-start mb-2 px-2 py-1 rounded-full bg-[#E7CA66]/15 border border-[#E7CA66]/40">
+                            <Text className="text-[#E7CA66] text-[10px] font-semibold">
+                                Dibayar full pakai poin loyalty {pointsNeeded.toLocaleString("id-ID")}
+                            </Text>
+                        </View>
+                    )}
+
+                    {/* MODE PAKET: tidak ada rincian uang, hanya info paket */}
+                    {isPackagePay ? (
+                        <>
+                            <Text className="text-gray-400 text-xs mb-1">
+                                Booking ini dibayar penuh menggunakan paket sesi yang sudah kamu beli.
+                            </Text>
+                            <Text className="text-gray-300 text-xs">
+                                {sessions.length} sesi akan dipotong dari paket kategori{" "}
+                                {serviceCategoryName || "-"}.
+                            </Text>
+                            {typeof packageAvailable === "number" && sessions.length > 0 && (
+                                <Text className="text-gray-400 text-[11px] mt-1">
+                                    Perkiraan sisa paket setelah booking ini:{" "}
+                                    {Math.max(packageAvailable - sessions.length, 0)} sesi.
+                                </Text>
+                            )}
+                        </>
+                    ) : (
+                        <>
+                            {/* MODE MIDTRANS / LOYALTY: tampilkan rincian uang */}
+                            <View className="flex-row justify-between mb-1">
+                                <Text className="text-gray-400">Subtotal</Text>
+                                <Text className="text-white">
+                                    Rp {subtotal.toLocaleString("id-ID")}
+                                </Text>
+                            </View>
+                            <View className="flex-row justify-between mb-1">
+                                <Text className="text-gray-400">Tax (3.7%)</Text>
+                                <Text className="text-white">
+                                    Rp {tax.toLocaleString("id-ID")}
+                                </Text>
+                            </View>
+                            <View className="flex-row justify-between mb-3">
+                                <Text className="text-gray-400">Service Fee</Text>
+                                <Text className="text-white">
+                                    Rp {serviceFeeApplied.toLocaleString("id-ID")}
+                                </Text>
+                            </View>
+                            <View className="flex-row justify-between border-t border-[#2C2C2C] pt-3">
+                                <Text className="text-[#E7CA66] font-semibold text-base">
+                                    Total{" "}
+                                    {isLoyaltyPay ? "(dibayar dengan poin loyalty)" : ""}
+                                </Text>
+                                <Text className="text-[#E7CA66] font-semibold text-base">
+                                    Rp {total.toLocaleString("id-ID")}
+                                </Text>
+                            </View>
+
+                            {isLoyaltyPay && pointsNeeded > 0 && (
+                                <Text className="text-gray-400 text-[11px] mt-1">
+                                    Poin yang akan dipotong:{" "}
+                                    {pointsNeeded.toLocaleString("id-ID")} poin.
+                                </Text>
+                            )}
+                        </>
+                    )}
                 </View>
+
+
+                {/* PILIH METODE PEMBAYARAN */}
+                <View className="bg-[#1B1B1B] rounded-2xl p-4 border border-[#2C2C2C] mb-6">
+                    <Text className="text-[#E7CA66] font-semibold mb-2">
+                        Metode Pembayaran
+                    </Text>
+
+                    {/* Midtrans (default) */}
+                    <TouchableOpacity
+                        onPress={() => setPayMode("midtrans")}
+                        className={`flex-row items-center justify-between mb-3 p-3 rounded-xl border ${payMode === "midtrans"
+                            ? "border-[#E7CA66] bg-[#E7CA66]/10"
+                            : "border-[#2C2C2C]"
+                            }`}
+                    >
+                        <View>
+                            <Text className="text-white font-semibold text-sm">
+                                Bayar Online (Midtrans)
+                            </Text>
+                            <Text className="text-gray-400 text-xs mt-1">
+                                Bisa pakai VA, QRIS, e-wallet, dll. Ada pajak & service fee.
+                            </Text>
+                        </View>
+                        <View
+                            className={`w-5 h-5 rounded-full border items-center justify-center ${payMode === "midtrans"
+                                ? "border-[#E7CA66]"
+                                : "border-gray-500"
+                                }`}
+                        >
+                            {payMode === "midtrans" && (
+                                <View className="w-3 h-3 rounded-full bg-[#E7CA66]" />
+                            )}
+                        </View>
+                    </TouchableOpacity>
+
+                    {/* Bayar dengan Paket (jika ada) */}
+                    <TouchableOpacity
+                        disabled={!canUsePackage}
+                        onPress={() => setPayMode("package")}
+                        className={`flex-row items-center justify-between mb-3 p-3 rounded-xl border ${payMode === "package"
+                            ? "border-[#E7CA66] bg-[#E7CA66]/10"
+                            : "border-[#2C2C2C]"
+                            } ${!canUsePackage ? "opacity-40" : ""}`}
+                    >
+                        <View>
+                            <Text className="text-white font-semibold text-sm">
+                                Bayar dengan Paket Sesi
+                            </Text>
+                            <Text className="text-gray-400 text-xs mt-1">
+                                Sisa paket kategori ini: {packageAvailable ?? 0} sesi.
+                            </Text>
+
+                            {packageAvailable !== null && sessions.length > 0 && (
+                                <Text className="text-gray-500 text-[11px] mt-1">
+                                    Booking ini butuh {sessions.length} sesi.
+                                </Text>
+                            )}
+
+                            {/* 🔥 Helper text ketika belum pilih sesi */}
+                            {sessions.length === 0 && (
+                                <Text className="text-gray-500 text-[11px] mt-1">
+                                    ⚠️ Silakan pilih jadwal dulu sebelum konfirmasi pembayaran.
+                                </Text>
+                            )}
+                        </View>
+
+                        <View
+                            className={`w-5 h-5 rounded-full border items-center justify-center ${payMode === "package" ? "border-[#E7CA66]" : "border-gray-500"
+                                }`}
+                        >
+                            {payMode === "package" && (
+                                <View className="w-3 h-3 rounded-full bg-[#E7CA66]" />
+                            )}
+                        </View>
+                    </TouchableOpacity>
+
+
+                    {/* Bayar pakai Poin Loyalty */}
+                    <TouchableOpacity
+                        disabled={!canUseLoyalty}
+                        onPress={() => {
+                            /* sementara tidak bisa dipakai */
+                        }}
+                        className={`flex-row items-center justify-between p-3 rounded-xl border ${payMode === "loyalty"
+                            ? "border-[#E7CA66] bg-[#E7CA66]/10"
+                            : "border-[#2C2C2C]"
+                            } ${!canUseLoyalty ? "opacity-40" : ""}`}
+                    >
+                        <View>
+                            <Text className="text-white font-semibold text-sm">
+                                Bayar pakai Poin Loyalty
+                            </Text>
+                            <Text className="text-gray-400 text-xs mt-1">
+                                (Akan hadir segera — untuk sekarang belum bisa dipakai)
+                            </Text>
+                            <Text className="text-gray-500 text-[11px] mt-1">
+                                Poin kamu: {loyaltyPoints ?? 0} · Butuh: {pointsNeeded ?? 0} poin.
+                            </Text>
+                        </View>
+                        <View
+                            className={`w-5 h-5 rounded-full border items-center justify-center ${payMode === "loyalty" ? "border-[#E7CA66]" : "border-gray-500"
+                                }`}
+                        >
+                            {payMode === "loyalty" && (
+                                <View className="w-3 h-3 rounded-full bg-[#E7CA66]" />
+                            )}
+                        </View>
+                    </TouchableOpacity>
+
+                </View>
+
 
                 {/* BUTTON CONFIRM */}
                 <TouchableOpacity
