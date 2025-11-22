@@ -19,6 +19,9 @@ import {
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import { router } from "expo-router";
 import { supabase } from "@lib/supabase";
+import { useTrainerBankConfigRealtime } from "@hooks/useTrainerBankConfigRealtime";
+import { useTrainerPinStatus } from "@hooks/useTrainerPinStatus";
+
 
 // ========================================================
 // GENERAL UTILITIES
@@ -53,9 +56,8 @@ const PinDots = ({ pin }: { pin: string }) => (
     {[...Array(6)].map((_, i) => (
       <View
         key={i}
-        className={`w-4 h-4 mx-1 rounded-full ${
-          pin.length > i ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
-        }`}
+        className={`w-4 h-4 mx-1 rounded-full ${pin.length > i ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
+          }`}
       />
     ))}
   </View>
@@ -223,6 +225,9 @@ export default function WithdrawScreen() {
 
   const [loading, setLoading] = useState(false);
 
+  const { config: bankConfig, loading: bankLoading } = useTrainerBankConfigRealtime();
+  const { hasPin, loading: pinStatusLoading } = useTrainerPinStatus();
+
   // ================== Load from Supabase ==================
   const load = async () => {
     try {
@@ -343,10 +348,29 @@ export default function WithdrawScreen() {
   };
 
   const submitPin = async () => {
-    // TODO: ganti ke PIN beneran dari server
-    if (pin !== "123456") {
-      Alert.alert("PIN salah");
+    // 1) verifikasi PIN
+    const { data: ok, error: pinErr } = await supabase.rpc("trainer_verify_pin", {
+      p_pin: pin,
+    });
+
+    if (pinErr) {
+      console.log("trainer_verify_pin error", pinErr);
+      Alert.alert("Error", "Gagal memverifikasi PIN.");
+      return;
+    }
+
+    if (!ok) {
+      Alert.alert("PIN salah", "PIN yang kamu masukkan tidak sesuai.");
       setPin("");
+      return;
+    }
+
+    // 2) pastikan sudah ada config bank (double-check)
+    if (!bankConfig) {
+      Alert.alert(
+        "Belum ada rekening",
+        "Silakan atur rekening bank terlebih dahulu di menu Bank Configuration."
+      );
       return;
     }
 
@@ -354,48 +378,46 @@ export default function WithdrawScreen() {
       setLoading(true);
       const nominal = all ? balance : Number(amount);
 
-      const {
-        data: { user },
-        error: userErr,
-      } = await supabase.auth.getUser();
-
-      if (userErr || !user) {
-        console.log("auth getUser error", userErr);
-        Alert.alert("Error", "Tidak dapat menemukan data trainer.");
+      if (!nominal || nominal <= 0) {
+        Alert.alert("Gagal", "Nominal tidak valid.");
+        return;
+      }
+      if (nominal > balance) {
+        Alert.alert("Gagal", "Poin tidak mencukupi.");
         return;
       }
 
-      const trainerId = user.id;
+      // 3) panggil RPC di database (otomatis:
+      //    - kurangi trainer.total_points
+      //    - insert trainer_points_history
+      //    - insert trainer_withdraw_requests)
+      const { error: rpcErr } = await supabase.rpc("trainer_submit_withdraw", {
+        p_points: nominal,
+      });
 
-      // catat permintaan pencairan ke trainer_points_history
-      const { error: insertErr } = await supabase
-        .from("trainer_points_history")
-        .insert({
-          trainer_id: trainerId,
-          points: nominal,
-          amount: nominal * 100, // opsional; bisa diabaikan di sisi UI
-          status: "out",
-          type: "withdraw_request",
-          note: `Permintaan pencairan ${nominal} poin`,
-        });
-
-      if (insertErr) {
-        console.log("insert withdraw_request error", insertErr);
+      if (rpcErr) {
+        console.log("trainer_submit_withdraw error", rpcErr);
         Alert.alert(
           "Gagal",
-          insertErr.message || "Gagal mengirim permintaan pencairan."
+          rpcErr.message || "Gagal mengirim permintaan pencairan."
         );
         return;
       }
 
+      // 4) reset state & tutup modal
       setPin("");
       setAll(false);
       setAmount("");
       setPinModal(false);
 
+      // 5) force reload supaya langsung kelihatan tanpa pindah halaman
+      await load();
+
       Alert.alert(
         "Berhasil",
-        `Permintaan pencairan ${nominal} poin telah dikirim ke admin.\nSilakan menunggu persetujuan.`,
+        `Permintaan pencairan ${nominal.toLocaleString(
+          "id-ID"
+        )} poin telah dikirim ke admin.\nSilakan menunggu persetujuan.`
       );
     } catch (e: any) {
       console.log("submitPin withdraw error", e);
@@ -403,6 +425,33 @@ export default function WithdrawScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+
+
+  const openWithdraw = () => {
+    if (bankLoading || pinStatusLoading) {
+      Alert.alert("Mohon tunggu", "Sedang memuat data keamanan.");
+      return;
+    }
+
+    if (!bankConfig) {
+      Alert.alert(
+        "Belum ada rekening",
+        "Silakan atur rekening bank terlebih dahulu di menu Bank Configuration."
+      );
+      return;
+    }
+
+    if (!hasPin) {
+      Alert.alert(
+        "Belum ada PIN",
+        "Silakan buat PIN keamanan di menu Privacy > PIN sebelum melakukan penarikan."
+      );
+      return;
+    }
+
+    setWithdrawModal(true);
   };
 
   return (
@@ -439,7 +488,7 @@ export default function WithdrawScreen() {
         </View>
 
         <TouchableOpacity
-          onPress={() => setWithdrawModal(true)}
+          onPress={openWithdraw}
           className="bg-[#E7CA66] p-3 rounded-xl items-center mt-5"
           disabled={loading}
         >
@@ -471,20 +520,18 @@ export default function WithdrawScreen() {
               <TouchableOpacity
                 key={x}
                 onPress={() => setFilter(x)}
-                className={`px-4 py-2 rounded-xl mr-2 ${
-                  filter === x ? "bg-[#E7CA66]" : "bg-[#2b2b2b]"
-                }`}
+                className={`px-4 py-2 rounded-xl mr-2 ${filter === x ? "bg-[#E7CA66]" : "bg-[#2b2b2b]"
+                  }`}
               >
                 <Text
-                  className={`${
-                    filter === x ? "text-black" : "text-gray-300"
-                  } font-semibold`}
+                  className={`${filter === x ? "text-black" : "text-gray-300"
+                    } font-semibold`}
                 >
                   {x === "all"
                     ? "Semua"
                     : x === "in"
-                    ? "Masuk"
-                    : "Keluar"}
+                      ? "Masuk"
+                      : "Keluar"}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -527,10 +574,10 @@ export default function WithdrawScreen() {
             h.type === "session_income"
               ? "Income Sesi"
               : h.type === "withdraw_request"
-              ? "Permintaan Penarikan"
-              : isIn
-              ? "Poin Masuk"
-              : "Poin Keluar";
+                ? "Permintaan Penarikan"
+                : isIn
+                  ? "Poin Masuk"
+                  : "Poin Keluar";
 
           const pts = h.points ?? 0;
 
@@ -542,9 +589,8 @@ export default function WithdrawScreen() {
               <View className="flex-row justify-between">
                 <Text className="text-gray-300">{label}</Text>
                 <Text
-                  className={`font-bold ${
-                    isIn ? "text-green-400" : "text-red-400"
-                  }`}
+                  className={`font-bold ${isIn ? "text-green-400" : "text-red-400"
+                    }`}
                 >
                   {isIn ? "+" : "-"} {pts.toLocaleString("id-ID")} poin
                 </Text>
@@ -579,9 +625,8 @@ export default function WithdrawScreen() {
               keyboardType="numeric"
               value={amount}
               onChangeText={setAmount}
-              className={`bg:black/30 border border-[#E7CA66]/20 p-3 rounded-xl text-gray-200 ${
-                all && "opacity-40"
-              }`}
+              className={`bg:black/30 border border-[#E7CA66]/20 p-3 rounded-xl text-gray-200 ${all && "opacity-40"
+                }`}
             />
 
             <TouchableOpacity
@@ -649,16 +694,14 @@ export default function WithdrawScreen() {
                         if (k === "ok") return submitPin();
                         handlePIN(k);
                       }}
-                      className={`w-16 h-16 mx-2 rounded-full ${
-                        k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
-                      } justify-center items-center`}
+                      className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
+                        } justify-center items-center`}
                     >
                       <Text
-                        className={`text-2xl ${
-                          k === "ok"
-                            ? "text-black font-bold"
-                            : "text-[#E7CA66]"
-                        }`}
+                        className={`text-2xl ${k === "ok"
+                          ? "text-black font-bold"
+                          : "text-[#E7CA66]"
+                          }`}
                       >
                         {k === "del" ? "⌫" : k === "ok" ? "✓" : k}
                       </Text>

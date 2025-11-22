@@ -20,6 +20,7 @@ import {
   AdjustmentsHorizontalIcon,
   MagnifyingGlassIcon,
   ChevronDownIcon,
+  UserCircleIcon,
 } from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
@@ -46,7 +47,9 @@ function normalizeHM(s: string) {
     return `${pad2(h)}:${pad2(m)}`;
   }
   const [h, m] = s.split(":");
-  return `${pad2(parseInt(h || "0", 10))}:${pad2(parseInt((m || "0").slice(0, 2), 10))}`;
+  return `${pad2(parseInt(h || "0", 10))}:${pad2(
+    parseInt((m || "0").slice(0, 2), 10)
+  )}`;
 }
 function toDateTime(date: string, time: string) {
   return new Date(`${date}T${normalizeHM(time)}:00`);
@@ -58,7 +61,15 @@ function todayStr() {
   const day = pad2(d.getDate());
   return `${y}-${m}-${day}`;
 }
-const INDO_DAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const INDO_DAYS = [
+  "Minggu",
+  "Senin",
+  "Selasa",
+  "Rabu",
+  "Kamis",
+  "Jumat",
+  "Sabtu",
+];
 function dayNameFromYMD(ymd: string) {
   const d = new Date(`${ymd}T12:00:00`);
   return INDO_DAYS[d.getDay()];
@@ -75,7 +86,6 @@ function isSessionActive(s: any) {
   return true;
 }
 
-
 // ============== WheelPicker (snap + center line, tanpa flicker) ==============
 import { ScrollView as RNScrollView } from "react-native";
 
@@ -83,8 +93,8 @@ type WheelPickerProps<T extends number | string> = {
   data: T[];
   value: T;
   onChange: (v: T) => void;
-  itemHeight?: number;     // default 40
-  visibleCount?: number;   // default 5 (ganjil supaya ada tengah)
+  itemHeight?: number; // default 40
+  visibleCount?: number; // default 5 (ganjil supaya ada tengah)
 };
 
 function WheelPicker<T extends number | string>({
@@ -134,16 +144,31 @@ function WheelPicker<T extends number | string>({
         snapToInterval={itemHeight}
         decelerationRate="fast"
         overScrollMode="never"
-        contentContainerStyle={{ paddingTop: padSpace, paddingBottom: padSpace }}
-        onMomentumScrollEnd={(e) => handleMomentumEnd(e.nativeEvent.contentOffset.y)}
+        contentContainerStyle={{
+          paddingTop: padSpace,
+          paddingBottom: padSpace,
+        }}
+        onMomentumScrollEnd={(e) =>
+          handleMomentumEnd(e.nativeEvent.contentOffset.y)
+        }
         scrollEventThrottle={16}
       >
         {data.map((d, i) => (
           <View
             key={`${d}-${i}`}
-            style={{ height: itemHeight, alignItems: "center", justifyContent: "center" }}
+            style={{
+              height: itemHeight,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            <Text className={i === currentIndex ? "text-[#E7CA66] font-bold text-xl" : "text-white/60"}>
+            <Text
+              className={
+                i === currentIndex
+                  ? "text-[#E7CA66] font-bold text-xl"
+                  : "text-white/60"
+              }
+            >
               {typeof d === "number" ? pad2(d) : String(d)}
             </Text>
           </View>
@@ -179,16 +204,24 @@ const TrainerCalendar = () => {
   // ====== Filter lama (JAM, KATEGORI dropdown, HARI) ======
   const [selectedTraining, setSelectedTraining] = useState(""); // nama kategori
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
-  const [activeTimeField, setActiveTimeField] = useState<"start" | "end">("start");
-  const [startFilterTime, setStartFilterTime] = useState(new Date(2025, 1, 1, 0, 0));
-  const [endFilterTime, setEndFilterTime] = useState(new Date(2025, 1, 1, 23, 59));
+  const [activeTimeField, setActiveTimeField] = useState<"start" | "end">(
+    "start"
+  );
+  const [startFilterTime, setStartFilterTime] = useState(
+    new Date(2025, 1, 1, 0, 0)
+  );
+  const [endFilterTime, setEndFilterTime] = useState(
+    new Date(2025, 1, 1, 23, 59)
+  );
   const [showTimeDropdown, setShowTimeDropdown] = useState(false);
   const [tempHour, setTempHour] = useState(0);
   const [tempMinute, setTempMinute] = useState(0);
 
   // ====== Detail modal ======
   const [detailVisible, setDetailVisible] = useState(false);
-  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
+  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(
+    null
+  );
 
   // ====== Data realtime ======
   const { rows, markedDates, loading, requestCancel } = useTrainerCalendar();
@@ -196,11 +229,23 @@ const TrainerCalendar = () => {
 
   // List kategori untuk dropdown lama
   const trainings = useMemo(() => {
-    const names = groups.flatMap((g) => g.categories.map((c) => c.name)).sort((a, b) => a.localeCompare(b));
-    return names.length ? names : ["Yoga", "HIIT", "Zumba", "Pilates", "Cardio Strength"]; // fallback
+    const names = groups
+      .flatMap((g) => g.categories.map((c) => c.name))
+      .sort((a, b) => a.localeCompare(b));
+    return names.length
+      ? names
+      : ["Yoga", "HIIT", "Zumba", "Pilates", "Cardio Strength"]; // fallback
   }, [groups]);
 
-  const daysList = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
+  const daysList = [
+    "Senin",
+    "Selasa",
+    "Rabu",
+    "Kamis",
+    "Jumat",
+    "Sabtu",
+    "Minggu",
+  ];
 
   // Tandai tanggal + highlight selectedDate
   const markedWithSelect = useMemo(() => {
@@ -236,10 +281,10 @@ const TrainerCalendar = () => {
     return hasActiveToday ? "ongoing" : "upcoming";
   };
 
-
-
   const inTimeRange = (hm: string, start: Date, end: Date) => {
-    const [h, m] = normalizeHM(hm).split(":").map((n) => parseInt(n, 10));
+    const [h, m] = normalizeHM(hm)
+      .split(":")
+      .map((n) => parseInt(n, 10));
     const v = h * 60 + m;
     const s = start.getHours() * 60 + start.getMinutes();
     const e = end.getHours() * 60 + end.getMinutes();
@@ -247,7 +292,11 @@ const TrainerCalendar = () => {
   };
 
   const nextSessionOf = (r: any, baseDate?: string | null) => {
-    const sessions = (r.sessions || []) as Array<{ date: string; time: string; status?: string }>;
+    const sessions = (r.sessions || []) as Array<{
+      date: string;
+      time: string;
+      status?: string;
+    }>;
 
     // Hanya sesi yang masih aktif (bukan completed/cancelled/cancel_pending)
     const activeSessions = sessions.filter(isSessionActive);
@@ -285,13 +334,13 @@ const TrainerCalendar = () => {
     return all[0] || null;
   };
 
-
-
   // ================== Filtering ==================
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
 
-    let list = rows.filter((r: any) => ["ongoing", "upcoming"].includes(r.status_group));
+    let list = rows.filter((r: any) =>
+      ["ongoing", "upcoming"].includes(r.status_group)
+    );
 
     if (selectedDate) {
       list = list.filter((r: any) =>
@@ -301,20 +350,27 @@ const TrainerCalendar = () => {
       );
     }
 
-
     if (selectedTraining) {
-      list = list.filter((r: any) => (r.category_name || "").toLowerCase() === selectedTraining.toLowerCase());
+      list = list.filter(
+        (r: any) =>
+          (r.category_name || "").toLowerCase() ===
+          selectedTraining.toLowerCase()
+      );
     }
 
     if (selectedDays.length > 0) {
       list = list.filter((r: any) =>
-        (r.sessions || []).some((s: any) => selectedDays.includes(dayNameFromYMD(s.date)))
+        (r.sessions || []).some((s: any) =>
+          selectedDays.includes(dayNameFromYMD(s.date))
+        )
       );
     }
 
     if (startFilterTime || endFilterTime) {
       list = list.filter((r: any) =>
-        (r.sessions || []).some((s: any) => inTimeRange(s.time, startFilterTime, endFilterTime))
+        (r.sessions || []).some((s: any) =>
+          inTimeRange(s.time, startFilterTime, endFilterTime)
+        )
       );
     }
 
@@ -338,9 +394,16 @@ const TrainerCalendar = () => {
       );
     });
 
-
     return list;
-  }, [rows, selectedDate, selectedTraining, selectedDays, startFilterTime, endFilterTime, search]);
+  }, [
+    rows,
+    selectedDate,
+    selectedTraining,
+    selectedDays,
+    startFilterTime,
+    endFilterTime,
+    search,
+  ]);
 
   const selected = useMemo(
     () => filtered.find((r: any) => r.id === selectedBookingId) || null,
@@ -357,7 +420,9 @@ const TrainerCalendar = () => {
   };
 
   const toggleDay = (day: string) => {
-    setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]));
+    setSelectedDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+    );
   };
   const filterInfoText = () => {
     const infos: string[] = [];
@@ -377,9 +442,14 @@ const TrainerCalendar = () => {
 
   // ================== Render ==================
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, paddingTop: hp(4), paddingHorizontal: wp(5) }}>
+    <LinearGradient
+      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      style={{ flex: 1, paddingTop: hp(4), paddingHorizontal: wp(5) }}
+    >
       <View className="text-center items-center pt-[35px] mb-8">
-        <Text className="text-[#E7CA66] text-2xl font-bold">Trainer Calendar</Text>
+        <Text className="text-[#E7CA66] text-2xl font-bold">
+          Trainer Calendar
+        </Text>
       </View>
 
       <HeaderActions
@@ -388,7 +458,10 @@ const TrainerCalendar = () => {
         onPressChat={() => router.push("/trainer/message/TrainerChatList")}
       />
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+      >
         {/* Search + Filter Button */}
         <View className="flex-row gap-3 mb-5">
           <View className="flex-row flex-1 items-center bg-[#1B1B1B] rounded-xl border border-[#E7CA66]/30 px-4 py-3">
@@ -413,7 +486,9 @@ const TrainerCalendar = () => {
           {/* Info filter aktif */}
           {filterInfoText() && (
             <View className="bg-[#E7CA66]/10 border border-[#E7CA66]/30 rounded-xl p-3 mb-4">
-              <Text className="text-[#E7CA66] text-sm font-semibold">Filter Aktif: {filterInfoText()}</Text>
+              <Text className="text-[#E7CA66] text-sm font-semibold">
+                Filter Aktif: {filterInfoText()}
+              </Text>
             </View>
           )}
 
@@ -431,18 +506,28 @@ const TrainerCalendar = () => {
               markedDates={markedWithSelect as any}
             />
             {selectedDate && (
-              <TouchableOpacity onPress={() => setSelectedDate(null)} activeOpacity={0.8} className="p-3 bg-[#E7CA66]/20 items-center">
-                <Text className="text-[#E7CA66] font-semibold">Reset Tanggal</Text>
+              <TouchableOpacity
+                onPress={() => setSelectedDate(null)}
+                activeOpacity={0.8}
+                className="p-3 bg-[#E7CA66]/20 items-center"
+              >
+                <Text className="text-[#E7CA66] font-semibold">
+                  Reset Tanggal
+                </Text>
               </TouchableOpacity>
             )}
           </View>
 
           {/* List booking */}
           <Text className="text-[#E7CA66] mb-3 text-lg font-semibold">
-            {selectedDate ? `Jadwal — ${selectedDate}` : "Semua Jadwal (terdekat)"}
+            {selectedDate
+              ? `Jadwal — ${selectedDate}`
+              : "Semua Jadwal (terdekat)"}
           </Text>
 
-          {loading && <Text className="text-neutral-400 text-xs mb-2">Loading…</Text>}
+          {loading && (
+            <Text className="text-neutral-400 text-xs mb-2">Loading…</Text>
+          )}
 
           {filtered.length > 0 ? (
             filtered.map((r: any) => {
@@ -457,27 +542,39 @@ const TrainerCalendar = () => {
                 >
                   <View className="flex-row justify-between items-start">
                     <View className="flex-1 pr-3">
-                      <Text className="text-white font-bold text-lg" numberOfLines={1}>
+                      <Text
+                        className="text-white font-bold text-lg"
+                        numberOfLines={1}
+                      >
                         {r.customer_name}
                       </Text>
-                      <Text className="text-gray-400 text-sm mt-1" numberOfLines={1}>
+                      <Text
+                        className="text-gray-400 text-sm mt-1"
+                        numberOfLines={1}
+                      >
                         {r.category_name ?? "Personal Coaching"}
                       </Text>
                       <Text className="text-gray-400 text-sm mt-1">
-                        {next ? `${next.date} • ${normalizeHM(next.time)}` : "-"}
+                        {next
+                          ? `${next.date} • ${normalizeHM(next.time)}`
+                          : "-"}
                       </Text>
                     </View>
 
                     {/* Badge status */}
                     <View
-                      className={`px-3 py-1 rounded-full ${viewStatus === "ongoing"
-                        ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
-                        : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
-                        }`}
+                      className={`px-3 py-1 rounded-full ${
+                        viewStatus === "ongoing"
+                          ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
+                          : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
+                      }`}
                     >
                       <Text
-                        className={`${viewStatus === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"
-                          } text-[11px] font-bold`}
+                        className={`${
+                          viewStatus === "ongoing"
+                            ? "text-[#22c55e]"
+                            : "text-[#E7CA66]"
+                        } text-[11px] font-bold`}
                       >
                         {viewStatus.toUpperCase()}
                       </Text>
@@ -489,12 +586,16 @@ const TrainerCalendar = () => {
           ) : (
             <Text className="text-gray-400 italic">Tidak ada jadwal.</Text>
           )}
-
         </ScrollView>
       </KeyboardAvoidingView>
 
       {/* ===== Filter Modal (LAMA, dipertahankan) ===== */}
-      <Modal visible={filterVisible} transparent animationType="fade" onRequestClose={() => setFilterVisible(false)}>
+      <Modal
+        visible={filterVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFilterVisible(false)}
+      >
         <View className="flex-1 bg-black/60 justify-end">
           <View className="bg-[#1B1B1B] p-6 rounded-t-3xl border border-[#E7CA66]/20 max-h-[85%]">
             {/* Header */}
@@ -514,12 +615,16 @@ const TrainerCalendar = () => {
                   onPress={() => {
                     setActiveTimeField("start");
                     setTempHour(startFilterTime.getHours());
-                    setTempMinute(Math.round(startFilterTime.getMinutes() / 5) * 5);
+                    setTempMinute(
+                      Math.round(startFilterTime.getMinutes() / 5) * 5
+                    );
                     setShowTimeDropdown(true);
                   }}
                   className="flex-1 bg-[#0D0D0D] p-4 rounded-xl border border-[#E7CA66]/30 flex-row justify-between items-center"
                 >
-                  <Text className="text-[#E7CA66]">{timeText(startFilterTime)}</Text>
+                  <Text className="text-[#E7CA66]">
+                    {timeText(startFilterTime)}
+                  </Text>
                   <ClockIcon color="#E7CA66" size={20} />
                 </TouchableOpacity>
 
@@ -527,12 +632,16 @@ const TrainerCalendar = () => {
                   onPress={() => {
                     setActiveTimeField("end");
                     setTempHour(endFilterTime.getHours());
-                    setTempMinute(Math.round(endFilterTime.getMinutes() / 5) * 5);
+                    setTempMinute(
+                      Math.round(endFilterTime.getMinutes() / 5) * 5
+                    );
                     setShowTimeDropdown(true);
                   }}
                   className="flex-1 bg-[#0D0D0D] p-4 rounded-xl border border-[#E7CA66]/30 flex-row justify-between items-center"
                 >
-                  <Text className="text-[#E7CA66]">{timeText(endFilterTime)}</Text>
+                  <Text className="text-[#E7CA66]">
+                    {timeText(endFilterTime)}
+                  </Text>
                   <ClockIcon color="#E7CA66" size={20} />
                 </TouchableOpacity>
               </View>
@@ -540,10 +649,19 @@ const TrainerCalendar = () => {
               {/* Time Dropdown (WHEEL stabil, tanpa kedap-kedip) */}
               {showTimeDropdown && (
                 <View className="bg-[#0D0D0D] py-4 rounded-xl border border-[#E7CA66]/30 mb-6">
-                  <Text className="text-center text-[#E7CA66] font-bold mb-3">Pilih Jam</Text>
+                  <Text className="text-center text-[#E7CA66] font-bold mb-3">
+                    Pilih Jam
+                  </Text>
 
                   {/* Container relatif untuk garis tengah bawaan WheelPicker */}
-                  <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "center",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
                     <WheelPicker
                       data={Array.from({ length: 24 }, (_, h) => h)}
                       value={tempHour}
@@ -562,45 +680,64 @@ const TrainerCalendar = () => {
                       onPress={() => setShowTimeDropdown(false)}
                       className="flex-1 py-3 bg-[#0D0D0D] rounded-xl border border-[#E7CA66]/40 mr-2"
                     >
-                      <Text className="text-center text-[#E7CA66] font-semibold">Batal</Text>
+                      <Text className="text-center text-[#E7CA66] font-semibold">
+                        Batal
+                      </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
                       onPress={() => {
-                        const base = new Date(activeTimeField === "start" ? startFilterTime : endFilterTime);
+                        const base = new Date(
+                          activeTimeField === "start"
+                            ? startFilterTime
+                            : endFilterTime
+                        );
                         base.setHours(tempHour);
                         base.setMinutes(tempMinute);
                         base.setSeconds(0);
                         base.setMilliseconds(0);
 
-                        if (activeTimeField === "start") setStartFilterTime(base);
+                        if (activeTimeField === "start")
+                          setStartFilterTime(base);
                         else setEndFilterTime(base);
 
                         setShowTimeDropdown(false);
                       }}
                       className="flex-1 py-3 bg-[#E7CA66] rounded-xl ml-2"
                     >
-                      <Text className="text-black text-center font-bold">Simpan</Text>
+                      <Text className="text-black text-center font-bold">
+                        Simpan
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
               )}
 
               {/* CATEGORY (Dropdown lama) */}
-              <Text className="text-[#E7CA66] font-semibold mb-2">Kategori</Text>
+              <Text className="text-[#E7CA66] font-semibold mb-2">
+                Kategori
+              </Text>
               <View className="bg-[#0D0D0D] rounded-xl border border-[#E7CA66]/30 mb-5">
                 <TouchableOpacity
                   className="px-4 py-4 flex-row justify-between items-center"
-                  onPress={() => setSelectedTraining(selectedTraining ? "" : "open")}
+                  onPress={() =>
+                    setSelectedTraining(selectedTraining ? "" : "open")
+                  }
                 >
-                  <Text className="text-white">{selectedTraining || "Pilih kategori"}</Text>
+                  <Text className="text-white">
+                    {selectedTraining || "Pilih kategori"}
+                  </Text>
                   <ChevronDownIcon color="#E7CA66" size={20} />
                 </TouchableOpacity>
 
                 {selectedTraining === "open" && (
                   <View className="border-t border-[#E7CA66]/20">
                     {trainings.map((t, i) => (
-                      <TouchableOpacity key={i} onPress={() => setSelectedTraining(t)} className="px-4 py-3">
+                      <TouchableOpacity
+                        key={i}
+                        onPress={() => setSelectedTraining(t)}
+                        className="px-4 py-3"
+                      >
                         <Text className="text-white">{t}</Text>
                       </TouchableOpacity>
                     ))}
@@ -615,12 +752,19 @@ const TrainerCalendar = () => {
                   <TouchableOpacity
                     key={day}
                     onPress={() => toggleDay(day)}
-                    className={`px-4 py-2 rounded-xl border ${selectedDays.includes(day)
-                      ? "bg-[#E7CA66] border-[#E7CA66]"
-                      : "bg-[#0D0D0D] border-[#E7CA66]/30"
-                      }`}
+                    className={`px-4 py-2 rounded-xl border ${
+                      selectedDays.includes(day)
+                        ? "bg-[#E7CA66] border-[#E7CA66]"
+                        : "bg-[#0D0D0D] border-[#E7CA66]/30"
+                    }`}
                   >
-                    <Text className={`text-sm ${selectedDays.includes(day) ? "text-black" : "text-white"}`}>{day}</Text>
+                    <Text
+                      className={`text-sm ${
+                        selectedDays.includes(day) ? "text-black" : "text-white"
+                      }`}
+                    >
+                      {day}
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -628,27 +772,40 @@ const TrainerCalendar = () => {
 
             {/* APPLY */}
             <View className="flex-row gap-3 mt-3">
-              <TouchableOpacity onPress={resetFilter} className="flex-1 py-4 bg-[#0D0D0D] border border-[#E7CA66]/40 rounded-xl">
-                <Text className="text-center text-[#E7CA66] font-semibold">Reset</Text>
+              <TouchableOpacity
+                onPress={resetFilter}
+                className="flex-1 py-4 bg-[#0D0D0D] border border-[#E7CA66]/40 rounded-xl"
+              >
+                <Text className="text-center text-[#E7CA66] font-semibold">
+                  Reset
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={() => {
                   // Validasi kecil: start > end -> swap + alert
-                  const s = startFilterTime.getHours() * 60 + startFilterTime.getMinutes();
-                  const e = endFilterTime.getHours() * 60 + endFilterTime.getMinutes();
+                  const s =
+                    startFilterTime.getHours() * 60 +
+                    startFilterTime.getMinutes();
+                  const e =
+                    endFilterTime.getHours() * 60 + endFilterTime.getMinutes();
                   if (s > e) {
                     const newStart = new Date(endFilterTime);
                     const newEnd = new Date(startFilterTime);
                     setStartFilterTime(newStart);
                     setEndFilterTime(newEnd);
-                    Alert.alert("Rentang Jam Disesuaikan", "Jam mulai lebih besar dari jam akhir, rentang jam dibalik otomatis.");
+                    Alert.alert(
+                      "Rentang Jam Disesuaikan",
+                      "Jam mulai lebih besar dari jam akhir, rentang jam dibalik otomatis."
+                    );
                   }
                   setFilterVisible(false);
                 }}
                 className="flex-1 py-4 bg-[#E7CA66] rounded-xl"
               >
-                <Text className="text-black font-bold text-center">Terapkan</Text>
+                <Text className="text-black font-bold text-center">
+                  Terapkan
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -656,11 +813,18 @@ const TrainerCalendar = () => {
       </Modal>
 
       {/* ===== Detail Modal ===== */}
-      <Modal visible={detailVisible} transparent animationType="fade" onRequestClose={closeDetail}>
+      <Modal
+        visible={detailVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeDetail}
+      >
         <View className="flex-1 bg-black/60 justify-center items-center px-5">
           <View className="bg-[#1B1B1B] w-full max-w-3xl rounded-2xl p-6 border border-[#E7CA66]/30">
             <View className="flex-row justify-between items-center mb-4">
-              <Text className="text-[#E7CA66] font-semibold text-lg">Detail Booking</Text>
+              <Text className="text-[#E7CA66] font-semibold text-lg">
+                Detail Booking
+              </Text>
               <Pressable onPress={closeDetail}>
                 <XMarkIcon color="#E7CA66" size={22} />
               </Pressable>
@@ -668,11 +832,35 @@ const TrainerCalendar = () => {
 
             {selected ? (
               <>
-                <Text className="text-white text-xl font-bold">{selected.customer_name}</Text>
-                <Text className="text-gray-400">{selected.category_name ?? "Personal Coaching"}</Text>
-
+                <Text className="text-white text-xl font-bold">
+                  {selected.customer_name}
+                </Text>
+                <Text className="text-gray-400">
+                  {selected.category_name ?? "Personal Coaching"}
+                </Text>
+                <View className="mt-2 self-start">
+                  <TouchableOpacity
+                    onPress={() => {
+                      setTimeout(() => {
+                        closeDetail();
+                        router.push({
+                          pathname: "/customer/profile-preview",
+                          params: { customerId: selected.customer_id },
+                        });
+                      }, 200);
+                    }}
+                    className="flex-row items-center gap-2 px-3 py-2 rounded-full border border-[#E7CA66]/40 bg-[#E7CA66]/10"
+                  >
+                    <UserCircleIcon size={18} color="#E7CA66" />
+                    <Text className="text-[#E7CA66] font-semibold text-[13px]">
+                      Lihat Profil Customer
+                    </Text>
+                  </TouchableOpacity>
+                </View>
                 <View className="mt-3">
-                  <Text className="text-[#E7CA66] font-semibold mb-1">Jadwal Sesi</Text>
+                  <Text className="text-[#E7CA66] font-semibold mb-1">
+                    Jadwal Sesi
+                  </Text>
                   {selected.sessions.map((s: any, i: number) => (
                     <Text key={i} className="text-gray-300 text-sm">
                       • {s.date} — {normalizeHM(s.time)}
@@ -684,14 +872,16 @@ const TrainerCalendar = () => {
                   const vs = statusGroupForView(selected, selectedDate);
                   return (
                     <View
-                      className={`self-start mt-3 px-3 py-1 rounded-full ${vs === "ongoing"
-                        ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
-                        : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
-                        }`}
+                      className={`self-start mt-3 px-3 py-1 rounded-full ${
+                        vs === "ongoing"
+                          ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
+                          : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
+                      }`}
                     >
                       <Text
-                        className={`${vs === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"
-                          } text-[11px] font-bold`}
+                        className={`${
+                          vs === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"
+                        } text-[11px] font-bold`}
                       >
                         {vs.toUpperCase()}
                       </Text>
@@ -699,30 +889,50 @@ const TrainerCalendar = () => {
                   );
                 })()}
 
-
                 <View className="mt-5 gap-3">
-                  {statusGroupForView(selected, selectedDate) === "upcoming" && (
+                  {statusGroupForView(selected, selectedDate) ===
+                    "upcoming" && (
                     <TouchableOpacity
                       onPress={async () => {
                         const ok = await new Promise<boolean>((resolve) => {
-                          Alert.alert("Request Cancel", "Ajukan pembatalan booking ini? (akan ditinjau admin)", [
-                            { text: "Batal", style: "cancel", onPress: () => resolve(false) },
-                            { text: "Ajukan", style: "destructive", onPress: () => resolve(true) },
-                          ]);
+                          Alert.alert(
+                            "Request Cancel",
+                            "Ajukan pembatalan booking ini? (akan ditinjau admin)",
+                            [
+                              {
+                                text: "Batal",
+                                style: "cancel",
+                                onPress: () => resolve(false),
+                              },
+                              {
+                                text: "Ajukan",
+                                style: "destructive",
+                                onPress: () => resolve(true),
+                              },
+                            ]
+                          );
                         });
                         if (!ok) return;
 
                         const res = await requestCancel(selected.id);
                         if (!res.ok) {
-                          Alert.alert("Gagal", res.error || "Tidak bisa mengajukan pembatalan.");
+                          Alert.alert(
+                            "Gagal",
+                            res.error || "Tidak bisa mengajukan pembatalan."
+                          );
                         } else {
-                          Alert.alert("Terkirim", "Permintaan pembatalan telah diajukan.");
+                          Alert.alert(
+                            "Terkirim",
+                            "Permintaan pembatalan telah diajukan."
+                          );
                           closeDetail();
                         }
                       }}
                       className="py-3 rounded-xl bg-[#E60404]"
                     >
-                      <Text className="text-white font-bold text-center">Request Cancel Booking</Text>
+                      <Text className="text-white font-bold text-center">
+                        Request Cancel Booking
+                      </Text>
                     </TouchableOpacity>
                   )}
 
@@ -732,7 +942,10 @@ const TrainerCalendar = () => {
                         const baseDate = selectedDate || todayStr();
 
                         const sessionsForDay = (selected.sessions || [])
-                          .filter((s: any) => s.date === baseDate && isSessionActive(s))
+                          .filter(
+                            (s: any) =>
+                              s.date === baseDate && isSessionActive(s)
+                          )
                           .sort(
                             (a: any, b: any) =>
                               toDateTime(a.date, a.time).getTime() -
@@ -742,8 +955,9 @@ const TrainerCalendar = () => {
                         // fallback: cari sesi aktif pertama di seluruh booking
                         const targetSession =
                           sessionsForDay[0] ||
-                          (selected.sessions || []).find((s: any) => isSessionActive(s));
-
+                          (selected.sessions || []).find((s: any) =>
+                            isSessionActive(s)
+                          );
 
                         const startHM = targetSession
                           ? normalizeHM(targetSession.time)
@@ -754,7 +968,10 @@ const TrainerCalendar = () => {
 
                         let endHM = startHM;
                         if (targetSession) {
-                          const dt = toDateTime(targetSession.date, targetSession.time);
+                          const dt = toDateTime(
+                            targetSession.date,
+                            targetSession.time
+                          );
                           dt.setMinutes(dt.getMinutes() + sessionMinutes);
                           endHM = timeText(dt);
                         }
@@ -769,14 +986,18 @@ const TrainerCalendar = () => {
                             params: {
                               bookingId: selected.id,
                               customerName: selected.customer_name,
-                              category: selected.category_name ?? "Personal Coaching",
+                              category:
+                                selected.category_name ?? "Personal Coaching",
                               date: finalDate,
                               startHour: startHM,
                               endHour: endHM,
                               day,
                               session: targetSession
-                                ? `Sesi ${(selected.sessions || []).indexOf(targetSession) + 1
-                                }`
+                                ? `Sesi ${
+                                    (selected.sessions || []).indexOf(
+                                      targetSession
+                                    ) + 1
+                                  }`
                                 : undefined,
                             },
                           });
@@ -789,8 +1010,6 @@ const TrainerCalendar = () => {
                       </Text>
                     </TouchableOpacity>
                   )}
-
-
                 </View>
               </>
             ) : (

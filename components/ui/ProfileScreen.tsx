@@ -212,7 +212,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             />
                         }
                     />
-                    <MenuItem
+                    {/* <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Language"
                         onPress={() =>
@@ -228,7 +228,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 size={isTablet ? wp(2.2) : wp(4)}
                             />
                         }
-                    />
+                    /> */}
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Address"

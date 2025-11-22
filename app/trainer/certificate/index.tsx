@@ -23,6 +23,7 @@ import {
 } from "react-native-responsive-screen";
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { supabase } from "@lib/supabase";
+import { getSignedUrl } from "@lib/getBucketUrl";
 
 const { width } = Dimensions.get("window");
 const isTablet = width >= 768;
@@ -205,19 +206,6 @@ async function uploadRemoteUrlToBucket(
     type: mimeToType(mime),
   };
 }
-
-/**
- * Untuk preview file tersimpan (bucket private) → signed URL
- */
-async function getSignedUrl(path: string, expiresIn = 60 * 15): Promise<string> {
-  const { data, error } = await supabase
-    .storage
-    .from(CERT_BUCKET)
-    .createSignedUrl(path, expiresIn);
-  if (error) throw error;
-  return data.signedUrl;
-}
-
 /* =========================
    Component
 ========================= */
@@ -362,7 +350,7 @@ export default function CertificationScreen() {
     try {
       // Saved (CertItem)
       if ("type" in item && "url" in item && !("kind" in item)) {
-        const signed = await getSignedUrl(item.url);
+        const signed = await getSignedUrl(item.url, CERT_BUCKET);
         if (item.type === "image") {
           setPreview({ visible: true, signedUrl: signed, mime: "image/*" });
         } else {

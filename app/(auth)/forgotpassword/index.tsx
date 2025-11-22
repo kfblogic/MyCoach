@@ -16,6 +16,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { router, useLocalSearchParams } from "expo-router";
+import { supabase } from "@lib/supabase"; // ⬅️ TAMBAH INI
 
 /* ---------------------- Alert Message Component ---------------------- */
 const AlertMessage = ({
@@ -83,26 +84,40 @@ export default function ForgotPassword() {
     setErrorText(null);
     setSuccessText(null);
 
-    if (!email.trim()) {
+    const trimmed = email.trim().toLowerCase();
+
+    if (!trimmed) {
       return setErrorText("Email wajib diisi.");
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       return setErrorText("Format email tidak valid.");
     }
 
     try {
       setLoading(true);
+      const redirectTo =
+        "my-coach://forgotpassword/new-password";
 
-      setTimeout(() => {
-        setSuccessText("Email valid. Mengarahkan ke halaman reset password...");
-        setTimeout(() => {
-          router.push(
-            `/forgotpassword/new-password?role=${effectiveRole}&email=${email}`
-          );
-        }, 800);
-      }, 900);
-    } catch {
-      setErrorText("Terjadi kesalahan saat memproses.");
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
+        redirectTo,
+      });
+
+      if (error) {
+        // Supabase sengaja kasih error generik, jangan bocorkan apakah email terdaftar
+        console.log("resetPassword error", error);
+        setErrorText(
+          "Gagal mengirim tautan reset password. Coba beberapa saat lagi."
+        );
+        return;
+      }
+
+      // Pesan generik (baik email ada ataupun tidak)
+      setSuccessText(
+        "Jika email terdaftar, tautan reset password sudah dikirim. Silakan cek email kamu."
+      );
+    } catch (err) {
+      console.log("resetPassword exception", err);
+      setErrorText("Terjadi kesalahan saat memproses. Coba lagi.");
     } finally {
       setLoading(false);
     }
@@ -116,7 +131,10 @@ export default function ForgotPassword() {
       <SafeAreaView className="flex-1">
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingTop: hp("7%") }}
+          contentContainerStyle={{
+            paddingHorizontal: wp("7%"),
+            paddingTop: hp("7%"),
+          }}
         >
           {/* Title */}
           <View className="items-center mb-6">
@@ -126,14 +144,21 @@ export default function ForgotPassword() {
             >
               Forgot Password
             </Text>
-            <Text className="text-gray-400 mt-1" style={{ fontSize: RFValue(12) }}>
-              {effectiveRole === "trainer" ? "Trainer Account" : "Customer Account"}
+            <Text
+              className="text-gray-400 mt-1"
+              style={{ fontSize: RFValue(12) }}
+            >
+              {effectiveRole === "trainer"
+                ? "Trainer Account"
+                : "Customer Account"}
             </Text>
           </View>
 
           {/* Alert Message */}
           {errorText && <AlertMessage type="error" message={errorText} />}
-          {successText && <AlertMessage type="success" message={successText} />}
+          {successText && (
+            <AlertMessage type="success" message={successText} />
+          )}
 
           {/* Card Container */}
           <View
@@ -181,7 +206,11 @@ export default function ForgotPassword() {
             />
 
             {/* Button */}
-            <TouchableOpacity activeOpacity={0.9} onPress={submitEmail} disabled={loading}>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={submitEmail}
+              disabled={loading}
+            >
               <LinearGradient
                 colors={["#E7C978", "#C79B44", "#A87B28"]}
                 style={{
@@ -193,6 +222,7 @@ export default function ForgotPassword() {
                   shadowColor: "#C79B44",
                   shadowOpacity: 0.45,
                   shadowRadius: 8,
+                  opacity: loading ? 0.8 : 1,
                 }}
               >
                 {loading ? (
@@ -206,7 +236,7 @@ export default function ForgotPassword() {
                       letterSpacing: 0.5,
                     }}
                   >
-                    VERIFY EMAIL
+                    SEND RESET LINK
                   </Text>
                 )}
               </LinearGradient>

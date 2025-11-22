@@ -1,0 +1,427 @@
+// app/trainer/notifications/index.tsx
+import React, { useMemo } from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  TouchableWithoutFeedback,
+  Alert,
+  Dimensions,
+} from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { LinearGradient } from "expo-linear-gradient";
+import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import {
+  ClockIcon,
+  CheckCircleIcon,
+  ExclamationCircleIcon,
+  ArrowPathRoundedSquareIcon,
+  TrashIcon,
+} from "react-native-heroicons/solid";
+import {
+  widthPercentageToDP as wp,
+  heightPercentageToDP as hp,
+} from "react-native-responsive-screen";
+import { router } from "expo-router";
+import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+
+import {
+  useNotifications,
+  type AppNotification,
+  type NotificationType,
+} from "@hooks/useNotifications";
+import { supabase } from "@lib/supabase";
+
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const ACTION_WIDTH = SCREEN_WIDTH * 0.5; // setengah baris
+
+type FilterType = "all" | NotificationType;
+
+type DisplayNotification = {
+  id: string;
+  type: NotificationType;
+  subject: string;
+  customer: string;
+  category: string;
+  dateLabel: string;
+};
+
+function getIcon(type: NotificationType) {
+  switch (type) {
+    case "upcoming":
+      return <ClockIcon size={wp(6)} color="#E7CA66" />;
+    case "ongoing":
+      return <CheckCircleIcon size={wp(6)} color="#C79B44" />;
+    case "canceled":
+      return <ExclamationCircleIcon size={wp(6)} color="#B8860B" />;
+    case "rescheduled":
+      return <ArrowPathRoundedSquareIcon size={wp(6)} color="#E7CA66" />;
+  }
+}
+
+// helper label tanggal tetap sama
+function buildDateLabel(n: AppNotification): string {
+  const data = n.data || {};
+
+  if (n.type === "canceled") {
+    if (data.session_date && data.session_time) {
+      return `${data.session_date} • ${data.session_time}`;
+    }
+  }
+
+  if (Array.isArray(data.sessions) && data.sessions.length > 0) {
+    const s0 = data.sessions[0];
+    if (s0?.date && s0?.time) {
+      const t = (s0.time as string).slice(0, 5);
+      return `${s0.date} • ${t}`;
+    }
+  }
+
+  try {
+    const d = new Date(n.created_at);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+  } catch {}
+
+  return n.created_at;
+}
+
+export default function TrainerNotificationScreen() {
+  const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
+
+  const { notifications, loading, error, removeLocal } = useNotifications({
+    role: "trainer",
+  });
+
+  const displayNotifications: DisplayNotification[] = useMemo(
+    () =>
+      notifications.map((n) => {
+        const data = n.data || {};
+
+        return {
+          id: n.id,
+          type: n.type,
+          subject: n.title,
+          customer: data.customer_name || "Customer",
+          category: data.service_category_name || "Personal Coaching",
+          dateLabel: buildDateLabel(n),
+        };
+      }),
+    [notifications]
+  );
+
+  const filteredNotifications =
+    activeFilter === "all"
+      ? displayNotifications
+      : displayNotifications.filter((n) => n.type === activeFilter);
+
+  const handleDelete = async (id: string) => {
+    // Optimistic: langsung hilangkan dulu
+    removeLocal(id);
+
+    try {
+      const { error } = await supabase
+        .from("notifications")
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+        console.error(error);
+        Alert.alert("Gagal", "Tidak bisa menghapus notifikasi.");
+        // kalau gagal, ideally fetch ulang; minimal kasih info ke user
+      }
+      // realtime DELETE tetap akan datang tapi sudah tidak ada di list -> no-op
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Gagal", "Terjadi kesalahan saat menghapus notifikasi.");
+    }
+  };
+
+  // actions di kanan, lebar setengah card
+  const renderRightActions = (id: string) => (
+    <View
+      style={{
+        width: ACTION_WIDTH,
+        marginLeft: 8,
+        height: "100%",
+        justifyContent: "center",
+        alignItems: "flex-end",
+      }}
+    >
+      <TouchableOpacity
+        onPress={() => handleDelete(id)}
+        activeOpacity={0.9}
+        style={{
+          height: "85%",
+          width: "100%",
+          borderRadius: wp(2.5),
+          backgroundColor: "#dc2626",
+          justifyContent: "center",
+          alignItems: "center",
+          flexDirection: "row",
+        }}
+      >
+        <TrashIcon size={wp(5)} color="#fff" />
+        <Text
+          style={{ fontSize: wp(3.2), marginLeft: 6 }}
+          className="text-white font-semibold"
+        >
+          Hapus
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  return (
+    <LinearGradient
+      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      style={{ flex: 1, paddingBottom: hp(1) }}
+    >
+      <StatusBar style="light" />
+
+      {/* HEADER */}
+      <View className="px-[5%] pt-[18%] justify-center pb-4 flex-row items-center">
+        <HeaderActions
+          backTo="/trainer/"
+          showChatDot={true}
+          onPressChat={() =>
+            router.push("/trainer/message/TrainerChatList")
+          }
+        />
+        <View className="flex-row items-center gap-2 ml-1">
+          <Text
+            style={{ fontSize: wp(5) }}
+            className="text-[#E7CA66] font-bold"
+          >
+            Notifikasi Trainer
+          </Text>
+        </View>
+      </View>
+
+      {/* FILTER */}
+      <View className="mt-4">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: wp(4) }}
+        >
+          {[
+            { key: "all", label: "Semua" },
+            { key: "upcoming", label: "Upcoming" },
+            { key: "ongoing", label: "Ongoing" },
+            { key: "canceled", label: "Canceled" },
+            { key: "rescheduled", label: "Rescheduled" },
+          ].map((f) => {
+            const isActive = activeFilter === (f.key as FilterType);
+            return (
+              <TouchableOpacity
+                key={f.key}
+                onPress={() => setActiveFilter(f.key as FilterType)}
+                className={`rounded-full mr-3 border ${
+                  isActive
+                    ? "border-[#E7CA66] bg-[#1C1B1B]"
+                    : "border-neutral-700 bg-[#0D0D0D]"
+                }`}
+                style={{
+                  paddingVertical: hp(1.2),
+                  paddingHorizontal: wp(4),
+                }}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={{ fontSize: wp(3.6) }}
+                  className={`${
+                    isActive
+                      ? "text-[#E7CA66] font-semibold"
+                      : "text-neutral-300"
+                  }`}
+                >
+                  {f.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* LIST */}
+      <ScrollView
+        style={{ marginTop: hp(1.5), paddingHorizontal: wp(4) }}
+        showsVerticalScrollIndicator={false}
+      >
+        {loading && (
+          <Text
+            style={{ fontSize: wp(3.2) }}
+            className="text-neutral-400 text-center mt-4"
+          >
+            Memuat notifikasi...
+          </Text>
+        )}
+
+        {error && !loading && (
+          <Text
+            style={{ fontSize: wp(3.2) }}
+            className="text-red-400 text-center mt-4"
+          >
+            {error}
+          </Text>
+        )}
+
+        {!loading && filteredNotifications.length === 0 && !error && (
+          <Text
+            style={{ fontSize: wp(3.2) }}
+            className="text-neutral-500 text-center mt-4"
+          >
+            Belum ada notifikasi.
+          </Text>
+        )}
+
+        {filteredNotifications.map((item) => {
+          const isRescheduled = item.type === "rescheduled";
+          const displayType: NotificationType = isRescheduled
+            ? "upcoming"
+            : item.type;
+
+          return (
+            <ReanimatedSwipeable
+              key={item.id}
+              // hanya aksi di kanan (geser ke kiri)
+              overshootRight={false}
+              overshootLeft={false}
+              friction={2}
+              leftThreshold={0}
+              rightThreshold={ACTION_WIDTH / 2}
+              renderRightActions={() => renderRightActions(item.id)}
+            >
+              <TouchableWithoutFeedback>
+                <View
+                  style={{
+                    paddingVertical: hp(1.6),
+                    paddingHorizontal: wp(3.2),
+                    borderRadius: wp(2.5),
+                    marginBottom: hp(1.1),
+                  }}
+                  className="bg-[#0F0F0F] border border-neutral-800"
+                >
+                  {/* ROW TOP */}
+                  <View className="flex-row items-start gap-3">
+                    <View
+                      style={{
+                        width: wp(10),
+                        height: wp(10),
+                        borderRadius: wp(2.5),
+                      }}
+                      className="bg-[#1C1B1B] items-center justify-center"
+                    >
+                      {getIcon(displayType)}
+                    </View>
+
+                    {/* TEXT */}
+                    <View className="flex-1">
+                      <Text
+                        style={{ fontSize: wp(4) }}
+                        className="text-[#E7CA66] font-semibold"
+                        numberOfLines={1}
+                      >
+                        {item.subject}
+                      </Text>
+
+                      <Text
+                        style={{ fontSize: wp(3.45) }}
+                        className="text-neutral-200 mt-[2px]"
+                        numberOfLines={1}
+                      >
+                        {item.customer}
+                      </Text>
+                      <Text
+                        style={{ fontSize: wp(3.2) }}
+                        className="text-neutral-400"
+                        numberOfLines={1}
+                      >
+                        {item.category}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* DATE + BADGES */}
+                  <View className="flex-row items-center justify-between mt-2.5">
+                    <Text
+                      style={{ fontSize: wp(3) }}
+                      className="text-neutral-500"
+                    >
+                      {item.dateLabel}
+                    </Text>
+
+                    <View className="flex-row items-center gap-2">
+                      <View
+                        style={{
+                          borderWidth: 1,
+                          borderRadius: wp(1.8),
+                          paddingVertical: hp(0.25),
+                          paddingHorizontal: wp(2.8),
+                        }}
+                        className={
+                          displayType === "upcoming"
+                            ? "border-[#E7CA66] bg-[#1B1A17]"
+                            : displayType === "ongoing"
+                            ? "border-[#4AAFFF] bg-[#1B1A17]"
+                            : displayType === "canceled"
+                            ? "border-[#D9534F] bg-[#1B1A17]"
+                            : ""
+                        }
+                      >
+                        <Text
+                          style={{ fontSize: wp(2.7) }}
+                          className={
+                            displayType === "upcoming"
+                              ? "text-[#E7CA66] font-bold"
+                              : displayType === "ongoing"
+                              ? "text-[#4AAFFF] font-bold"
+                              : displayType === "canceled"
+                              ? "text-[#D9534F] font-bold"
+                              : "text-[#D9534F] font-bold"
+                          }
+                        >
+                          {displayType.toUpperCase()}
+                        </Text>
+                      </View>
+
+                      {isRescheduled && (
+                        <View
+                          style={{
+                            borderWidth: 1,
+                            borderRadius: wp(1.8),
+                            paddingVertical: hp(0.25),
+                            paddingHorizontal: wp(2.8),
+                          }}
+                          className="border-[#C79B44] bg-[#1C1B1B]"
+                        >
+                          <Text
+                            style={{ fontSize: wp(2.65) }}
+                            className="text-[#C79B44] font-bold"
+                          >
+                            RESCHEDULED
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              </TouchableWithoutFeedback>
+            </ReanimatedSwipeable>
+          );
+        })}
+
+        <View style={{ height: hp(7) }} />
+      </ScrollView>
+    </LinearGradient>
+  );
+}

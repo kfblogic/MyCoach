@@ -798,7 +798,6 @@ const BookingTrainer: React.FC = () => {
                 .insert({
                     customer_id: user.id,
                     trainer_id: coach.id,
-                    status: "pending_payment",
                     service_category_id: serviceCategoryId || null,
                     sessions,
                     address: bookingAddress,
@@ -1086,7 +1085,7 @@ const BookingTrainer: React.FC = () => {
             <HeaderActions
                 backTo="/customer/coach"
                 showChatDot={true}
-                onPressChat={() => console.log("chat clicked")}
+                onPressChat={() => router.push("/customer/message/TrainerChatList")}
             />
 
             <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-20 mb-4">

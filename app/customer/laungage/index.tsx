@@ -1,6 +1,6 @@
 import React from "react";
-import LanguageList from "../../../components/ui/LanguageList";
-import BackHeader from "my-coach/components/ui/BackHeader";
+import LanguageList from "@ui/LanguageList";
+import BackHeader from "@ui/BackHeader";
 import { View } from "react-native";
 
 export default function CustomerLanguage() {

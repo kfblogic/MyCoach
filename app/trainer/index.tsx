@@ -1,5 +1,4 @@
-// trainer/withdraw/index.tsx
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -24,6 +23,9 @@ import {
   ExclamationTriangleIcon,
   CheckBadgeIcon,
   CalendarDaysIcon,
+  LightBulbIcon,
+  ShieldCheckIcon,
+  DocumentCheckIcon,
 } from "react-native-heroicons/solid";
 import { StarIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
@@ -35,6 +37,12 @@ import {
   useTrainerBookingsRealtime,
   type TrainerHistoryBooking,
 } from "@hooks/useTrainerBookingsRealtime";
+import CopilotProvider, {
+  CopilotStep,
+  walkthroughable,
+  useCopilot,
+} from "react-native-copilot";
+import TrainerAgreementModal from "@components/ui/TrainerAgreementModal";
 
 type VerificationStatus = "approved" | "pending" | "unverified";
 
@@ -100,13 +108,35 @@ function isSessionActive(s: any) {
   }
   return true;
 }
+const WalkthroughableTouchable = walkthroughable(TouchableOpacity);
 
+interface CopilotProps {
+  start: () => void;
+  copilotEvents?: {
+    on: (event: string, callback: () => void) => void;
+    off: (event: string, callback: () => void) => void;
+  };
+}
 
-export default function HomeScreen() {
+const HomeScreen = () => {
+  const [agreementVisible, setAgreementVisible] = useState(false);
   const router = useRouter();
+  const { start, copilotEvents } = useCopilot();
+  useEffect(() => {
+    if (!copilotEvents) return;
+
+    const stopListener = () => console.log("Panduan selesai");
+    copilotEvents.on("stop", stopListener);
+
+    return () => {
+      copilotEvents.off("stop", stopListener);
+    };
+  }, [copilotEvents]);
   const [trainerPoints, setTrainerPoints] = React.useState<number | null>(null);
   const [trainerIncome, setTrainerIncome] = React.useState<number | null>(null);
-  const [pointsHistory, setPointsHistory] = React.useState<TrainerPointHistory[]>([]);
+  const [pointsHistory, setPointsHistory] = React.useState<
+    TrainerPointHistory[]
+  >([]);
   const [pointsLoading, setPointsLoading] = React.useState<boolean>(true);
 
   const { loading, user, profile } = useProfile();
@@ -129,7 +159,6 @@ export default function HomeScreen() {
 
   const points = trainerPoints ?? 0;
 
-
   // sessions hari ini: semua sesi yang date === today
   // dari booking yang status_group-nya ongoing / upcoming
   const sessionsToday = useMemo(
@@ -139,14 +168,12 @@ export default function HomeScreen() {
         .reduce(
           (count, b) =>
             count +
-            b.sessions.filter(
-              (s) => s.date === today && isSessionActive(s)
-            ).length,
+            b.sessions.filter((s) => s.date === today && isSessionActive(s))
+              .length,
           0
         ),
     [bookings, today]
   );
-
 
   // jumlah customer unik
   const customersCount = useMemo(() => {
@@ -191,7 +218,6 @@ export default function HomeScreen() {
     const upcoming = entries.find((e) => toDateTime(e.date, e.time) >= now);
     return upcoming || entries[0];
   }, [bookings, today]);
-
 
   // New customers: 3 customer terbaru berdasarkan booking terbaru
   const newCustomers = useMemo(() => {
@@ -294,9 +320,7 @@ export default function HomeScreen() {
         // ambil history poin
         const { data: historyRows, error: histErr } = await supabase
           .from("trainer_points_history")
-          .select(
-            "id, points, amount, status, type, note, created_at"
-          )
+          .select("id, points, amount, status, type, note, created_at")
           .eq("trainer_id", user.id)
           .order("created_at", { ascending: false })
           .limit(20);
@@ -322,7 +346,6 @@ export default function HomeScreen() {
     };
   }, [user?.id]);
 
-
   // ==== FETCH + REALTIME VERIFICATION STATUS (sama seperti sebelumnya) ====
   React.useEffect(() => {
     if (!user?.id) {
@@ -346,8 +369,8 @@ export default function HomeScreen() {
         if (error && error.code !== "PGRST116") {
           logErrorToServer({
             error: error,
-            tag: "HomeScreen(Trainer): loadInitial"
-          })
+            tag: "HomeScreen(Trainer): loadInitial",
+          });
           setVerificationStatus("unverified");
         } else if (!data) {
           setVerificationStatus("unverified");
@@ -358,8 +381,8 @@ export default function HomeScreen() {
         if (!isMounted) return;
         logErrorToServer({
           error: e,
-          tag: "HomeScreen(Trainer): verification fetch"
-        })
+          tag: "HomeScreen(Trainer): verification fetch",
+        });
         setVerificationStatus("unverified");
       } finally {
         if (isMounted) setVerifLoading(false);
@@ -432,15 +455,16 @@ export default function HomeScreen() {
       label: "Sessions",
       value: sessionsDisplay,
       icon: ClockIcon,
-      route: "/trainer/TrainingFinish",
+      route: "/trainer/trainercalendar",
     },
     {
       label: "Customers",
       value: customersDisplay,
       icon: UserGroupIcon,
-      // route: "/trainer/customers",
+      route: "/trainer/history",
     },
   ];
+
   return (
     <LinearGradient
       colors={["#000000", "#0D0D0D", "#1A1A1A"]}
@@ -448,102 +472,218 @@ export default function HomeScreen() {
     >
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* HEADER */}
-        <View className="flex-row justify-between items-center px-6 mb-6">
+        <View className="flex-row items-center justify-between px-6 mb-10 mt-2">
+          {/* Text Section */}
           <View>
-            <Text className="text-white text-2xl font-bold tracking-wide">
-              Welcome Back,
+            <Text className="text-neutral-300 text-sm tracking-wider">
+              Welcome back,
             </Text>
-            <Text className="text-[#d6b25e] text-xl font-semibold">
+            <Text className="text-[#E7CA66] text-[22px] font-bold tracking-wide">
               {name} 👋
             </Text>
           </View>
 
-          <View className="flex-row items-center space-x-3">
-            <TouchableOpacity
-              onPress={() => router.push("/trainer/profile/")}
-              className="bg-[#1A1A1A] p-3 mr-2 rounded-full"
+          {/* Icons Section */}
+          <View className="flex-row items-center space-x-4">
+            <CopilotStep
+              text="Menu Pengaturan: berisi informasi profile trainer, spesialisasi, verifikasi data, dan pengaturan privasi akun."
+              order={1}
+              name="setting-menu"
             >
-              <Cog6ToothIcon color="#d6b25e" size={22} />
+              <WalkthroughableTouchable
+                onPress={() => router.push("/trainer/profile/")}
+                style={{
+                  backgroundColor: "#1A1A1A",
+                  padding: 12,
+                  marginRight: 8,
+                  borderRadius: 9999,
+                }}
+              >
+                <Cog6ToothIcon color="#d6b25e" size={22} />
+              </WalkthroughableTouchable>
+            </CopilotStep>
+            <CopilotStep
+              text="Menu Notifikasi: menampilkan status booking customer: ongoing, upcoming, canceled, dan reschedule."
+              order={2}
+              name="notification-menu"
+            >
+              <WalkthroughableTouchable
+                onPress={() => router.push("/trainer/notification/")}
+                style={{
+                  backgroundColor: "#1A1A1A",
+                  padding: 12,
+                  borderRadius: 9999,
+                  position: "relative",
+                }}
+              >
+                <BellIcon color="#d6b25e" size={24} />
+                <View
+                  style={{
+                    position: "absolute",
+                    top: 8,
+                    right: 8,
+                    width: 10,
+                    height: 10,
+                    backgroundColor: "red",
+                    borderRadius: 9999,
+                  }}
+                />
+              </WalkthroughableTouchable>
+            </CopilotStep>
+            <TouchableOpacity
+              onPress={() => setAgreementVisible(true)}
+              className="w-12 h-12 ml-2 rounded-2xl bg-[#1A1A1A] border border-neutral-700 flex items-center justify-center active:opacity-80"
+            >
+              <DocumentCheckIcon size={23} color="#d6b25e" />
             </TouchableOpacity>
 
-            <TouchableOpacity className="bg-[#1A1A1A] p-3 rounded-full">
-              <BellIcon color="#d6b25e" size={24} />
-              <View className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-red-500" />
+            <TrainerAgreementModal
+              visible={agreementVisible}
+              onClose={() => setAgreementVisible(false)}
+            />
+            <TouchableOpacity
+              onPress={() => start()}
+              className="w-12 h-12 ml-3 rounded-2xl bg-[#E7CA66] border border-neutral-600/20 flex items-center justify-center active:opacity-80"
+            >
+              <LightBulbIcon size={25} color="#1A1A1A" />
             </TouchableOpacity>
           </View>
         </View>
 
         {/* STATS: Points, Sessions, Customers */}
-        <View className="bg-[#111111] rounded-3xl px-3 py-4 shadow-xl shadow-black/50 mx-6 mb-8 flex-row justify-between">
+        <View
+          className="bg-[#111111] rounded-3xl px-3 py-4 shadow-xl shadow-black/50 mx-6 mb-8 flex-row justify-between"
+          style={{ overflow: "visible" }}
+        >
           {items.map((item, index) => {
             const Icon = item.icon;
             const isClickable = Boolean(item.route);
 
+            // Tentukan copilot order dan name berdasarkan index
+            const copilotOrder = index + 3; // 3, 4, 5
+            const copilotName =
+              index === 0
+                ? "points-menu"
+                : index === 1
+                ? "sessions-menu"
+                : "customers-menu";
+
+            const copilotText =
+              index === 0
+                ? "Menu Points: menampilkan total poin yang dapat ditarik oleh trainer."
+                : index === 1
+                ? "Menu Sessions: menampilkan jadwal sesi dan kalender booking trainer."
+                : "Menu Customers: menampilkan riwayat customer yang pernah melakukan booking.";
+
             return (
-              <TouchableOpacity
+              <CopilotStep
                 key={index}
-                disabled={!isClickable}
-                onPress={() => {
-                  if (item.route) router.push(item.route);
-                }}
-                activeOpacity={isClickable ? 0.8 : 1}
-                className={`
-          flex-1 mx-1 p-4 rounded-2xl 
-          bg-[#1a1a1a] 
-          items-center 
-          shadow-md shadow-black/40
-          border border-white/5
-          ${!isClickable ? "opacity-40" : ""}
-        `}
+                text={copilotText}
+                order={copilotOrder}
+                name={copilotName}
               >
-                <View className="p-2 rounded-2xl bg-[#d6b25e]/10 shadow-sm shadow-[#d6b25e]/20 mb-2">
-                  <Icon color="#d6b25e" size={22} />
-                </View>
+                <WalkthroughableTouchable
+                  disabled={!isClickable}
+                  onPress={() => {
+                    if (item.route) router.push(item.route);
+                  }}
+                  activeOpacity={isClickable ? 0.8 : 1}
+                  style={{
+                    flex: 1,
+                    marginHorizontal: 4,
+                    backgroundColor: "#1a1a1a",
+                    padding: 16,
+                    borderRadius: 16,
+                    alignItems: "center",
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.05)",
+                    opacity: !isClickable ? 0.4 : 1,
+                    shadowColor: "#000",
+                    shadowOpacity: 0.4,
+                    shadowRadius: 6,
+                  }}
+                >
+                  <View
+                    className="p-2 rounded-2xl mb-2"
+                    style={{
+                      backgroundColor: "rgba(214,178,94,0.1)",
+                      shadowColor: "#d6b25e",
+                      shadowOpacity: 0.2,
+                      shadowRadius: 4,
+                    }}
+                  >
+                    <Icon color="#d6b25e" size={22} />
+                  </View>
 
-                <Text className="text-[#d6b25e] text-[20px] font-bold">
-                  {item.value}
-                </Text>
+                  <Text className="text-[#d6b25e] text-[20px] font-bold">
+                    {item.value}
+                  </Text>
 
-                <Text className="text-gray-400 text-[12px] mt-1 tracking-wide">
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
+                  <Text className="text-gray-400 text-[12px] mt-1 tracking-wide">
+                    {item.label}
+                  </Text>
+                </WalkthroughableTouchable>
+              </CopilotStep>
             );
           })}
         </View>
 
         <View className="bg-[#111111] mx-6 p-5 rounded-3xl shadow-lg shadow-black/40 mb-6">
-          <TouchableOpacity onPress={() => router.push("/trainer/profile/edit")}>
-            {/* PROFILE OVERVIEW (seperti sebelumnya) */}
-            {/* Header Profile Section */}
-            <View className="flex-row items-center mb-5">
-              <Image
-                source={{ uri: trainerAvatar }}
-                className="w-20 h-20 rounded-full mr-4 border-2 border-[#d6b25e]"
-              />
-              <View className="flex-1">
-                <Text className="text-white text-xl font-extrabold tracking-wide">
-                  {name}
-                </Text>
-                <View className="flex-row items-center space-x-1">
-                  <UserIcon color="#d6b25e" size={16} />
-                  <Text className="text-gray-400 text-sm">Elite Trainer</Text>
-                </View>
-                <View className="mt-2 bg-[#1e1e1e] h-2 rounded-full overflow-hidden">
-                  <View className="bg-[#d6b25e] h-2 w-[80%]" />
+          <CopilotStep
+            text="Menu Edit Profile: untuk mengubah informasi akun, foto profil, dan detail trainer."
+            order={6}
+            name="edit-profile-menu"
+          >
+            <WalkthroughableTouchable
+              onPress={() => router.push("/trainer/profile/edit")}
+              style={{ width: "100%" }} // WAJIB agar Copilot bisa detect full area
+            >
+              {/* PROFILE OVERVIEW */}
+              <View className="flex-row items-center mb-5">
+                <Image
+                  source={{ uri: trainerAvatar }}
+                  className="w-20 h-20 rounded-full mr-4 border-2 border-[#d6b25e]"
+                />
+
+                <View className="flex-1">
+                  <Text className="text-white text-xl font-extrabold tracking-wide">
+                    {name}
+                  </Text>
+
+                  <View className="flex-row items-center space-x-1">
+                    <UserIcon color="#d6b25e" size={16} />
+                    <Text className="text-gray-400 text-sm">Elite Trainer</Text>
+                  </View>
+
+                  <View className="mt-2 bg-[#1e1e1e] h-2 rounded-full overflow-hidden">
+                    <View className="bg-[#d6b25e] h-2 w-[80%]" />
+                  </View>
                 </View>
               </View>
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => router.push("/trainer/profile-preview")}
-            activeOpacity={0.8}
-            className="mt-5 bg-[#d6b25e] py-3 rounded-2xl items-center shadow shadow-black/40"
+            </WalkthroughableTouchable>
+          </CopilotStep>
+
+          <CopilotStep
+            text="Gunakan tombol ini untuk melihat tampilan profil Anda seperti yang dilihat oleh customer."
+            order={7}
+            name="preview-profile-btn"
           >
-            <Text className="text-black font-extrabold tracking-wide text-base">
-              Preview Profile
-            </Text>
-          </TouchableOpacity>
+            <WalkthroughableTouchable
+              onPress={() => router.push("/trainer/profile-preview")}
+              style={{
+                width: "100%",
+                marginTop: 20,
+                borderRadius: 16,
+              }}
+            >
+              <View className="bg-[#d6b25e] py-3 rounded-2xl items-center shadow shadow-black/40">
+                <Text className="text-black font-extrabold tracking-wide text-base">
+                  Preview Profile
+                </Text>
+              </View>
+            </WalkthroughableTouchable>
+          </CopilotStep>
+
           <View className="border-t border-[#2a2a2a] mb-4" />
 
           <View className="space-y-3">
@@ -566,9 +706,7 @@ export default function HomeScreen() {
             <View className="flex-row items-start">
               <MapPinIcon color="#d6b25e" size={18} />
               <Text className="text-gray-300 text-sm ml-2 flex-1">
-                <Text className="text-[#d6b25e] font-semibold">
-                  Address:{" "}
-                </Text>
+                <Text className="text-[#d6b25e] font-semibold">Address: </Text>
                 {address}
               </Text>
             </View>
@@ -624,47 +762,72 @@ export default function HomeScreen() {
           </View>
         </View>
 
-
         {/* MENU GRID */}
         <View className="mx-6 mb-8">
           <Text className="text-white text-lg font-semibold mb-4">
             Quick Access
           </Text>
+
           <View className="flex-row flex-wrap justify-between">
             {[
               {
                 label: "Messages",
                 icon: ChatBubbleOvalLeftIcon,
                 route: "/trainer/message/TrainerChatList",
+                copilotName: "messages-menu",
+                copilotText:
+                  "Menu Messages: untuk mengirim dan menerima pesan dengan customer.",
+                copilotOrder: 8,
               },
               {
                 label: "History",
                 icon: ClockIcon,
                 route: "/trainer/history",
+                copilotName: "history-menu",
+                copilotText:
+                  "Menu History: berisi list booking yang sudah completed, canceled, ongoing, dan upcoming.",
+                copilotOrder: 9,
               },
               {
                 label: "Schedule",
                 icon: CalendarDaysIcon,
                 route: "/trainer/trainercalendar",
+                copilotName: "schedule-menu",
+                copilotText:
+                  "Menu Schedule: menampilkan booking yang ongoing dan upcoming. Trainer dapat menyelesaikan pesanan atau melakukan cancel booking.",
+                copilotOrder: 10,
               },
               {
                 label: "Availability",
                 icon: PlayCircleIcon,
                 route: "/trainer/timetrainer",
+                copilotName: "availability-menu",
+                copilotText:
+                  "Menu Availability: mengatur ketersediaan pelatihan trainer dengan menentukan tanggal, jam, serta mengaktifkan grup bookings.",
+                copilotOrder: 11,
               },
             ].map((item, index) => {
               const Icon = item.icon;
               return (
-                <TouchableOpacity
+                <CopilotStep
                   key={index}
-                  onPress={() => router.push(item.route)}
-                  className="bg-[#111111] w-[47%] mb-4 p-4 rounded-2xl items-center shadow-md shadow-black/40"
+                  text={item.copilotText}
+                  order={item.copilotOrder}
+                  name={item.copilotName}
                 >
-                  <Icon color="#d6b25e" size={28} />
-                  <Text className="text-gray-300 mt-2 font-semibold text-sm">
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
+                  <WalkthroughableTouchable
+                    onPress={() => router.push(item.route)}
+                    style={{ width: "47%" }} // wajib biar Copilot bisa highlight benar
+                  >
+                    <View className="bg-[#111111] mb-4 p-4 rounded-2xl items-center shadow-md shadow-black/40">
+                      <Icon color="#d6b25e" size={28} />
+
+                      <Text className="text-gray-300 mt-2 font-semibold text-sm">
+                        {item.label}
+                      </Text>
+                    </View>
+                  </WalkthroughableTouchable>
+                </CopilotStep>
               );
             })}
           </View>
@@ -799,4 +962,6 @@ export default function HomeScreen() {
       </ScrollView>
     </LinearGradient>
   );
-}
+};
+
+export default HomeScreen;

@@ -48,7 +48,7 @@ import {
 } from "@hooks/useSpecializationsRealtime";
 
 // ❗️Sesuaikan path ini dengan util kamu
-import { getSignedUrl } from "@lib/getSignedUrl";
+import { getSignedUrl } from "@lib/getBucketUrl";
 
 /* ==========================
    Local type for merged view

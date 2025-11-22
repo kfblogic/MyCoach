@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import {
 } from "react-native-responsive-screen";
 import Svg, { Path } from "react-native-svg";
 import { router, useLocalSearchParams } from "expo-router";
+import { supabase } from "@lib/supabase"; // ⬅️ TAMBAH
 
 /* ------------------------ ICONS ------------------------ */
 const EyeIcon = ({
@@ -75,10 +76,32 @@ export default function NewPassword() {
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [successText, setSuccessText] = useState<string | null>(null);
+  const [canChange, setCanChange] = useState(false);
 
-  const submitNewPassword = () => {
+  // cek apakah session recovery dari link email masih valid
+  useEffect(() => {
+    (async () => {
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) {
+        setErrorText(
+          "Link reset password tidak valid atau sudah kadaluarsa. Silakan minta link baru."
+        );
+        setCanChange(false);
+        return;
+      }
+      setCanChange(true);
+    })();
+  }, []);
+
+  const submitNewPassword = async () => {
     setErrorText(null);
     setSuccessText(null);
+
+    if (!canChange) {
+      return setErrorText(
+        "Sesi reset password tidak ditemukan. Buka halaman ini dari link email yang terbaru."
+      );
+    }
 
     if (password.length < 6)
       return setErrorText("Password minimal 6 karakter.");
@@ -86,15 +109,33 @@ export default function NewPassword() {
     if (password !== confirm)
       return setErrorText("Konfirmasi password tidak cocok.");
 
-    setLoading(true);
+    try {
+      setLoading(true);
 
-    setTimeout(() => {
-      setSuccessText("Password berhasil diubah. Mengalihkan...");
-      setTimeout(() => {
+      const { error } = await supabase.auth.updateUser({
+        password,
+      });
+
+      if (error) {
+        console.log("updateUser error", error);
+        setErrorText(
+          "Gagal mengubah password. Link mungkin sudah kadaluarsa, coba minta link baru."
+        );
+        return;
+      }
+
+      setSuccessText("Password berhasil diubah. Mengalihkan ke halaman login...");
+      // opsional: sign out terlebih dahulu
+      setTimeout(async () => {
+        await supabase.auth.signOut();
         router.replace("/login");
       }, 1200);
+    } catch (err) {
+      console.log("updateUser exception", err);
+      setErrorText("Terjadi kesalahan. Coba lagi.");
+    } finally {
       setLoading(false);
-    }, 800);
+    }
   };
 
   return (
@@ -144,16 +185,19 @@ export default function NewPassword() {
                 secureTextEntry={!showPass}
                 value={password}
                 onChangeText={setPassword}
+                editable={canChange && !loading}
                 className="bg-[#1C1B1B] border border-[#C79B44]/80 rounded-xl text-[#F3E8C9]"
                 style={{
                   fontSize: RFValue(14),
                   paddingVertical: hp("1.9%"),
                   paddingHorizontal: wp("4%"),
+                  opacity: canChange ? 1 : 0.5,
                 }}
               />
               <TouchableOpacity
                 className="absolute right-4 top-[28%]"
                 onPress={() => setShowPass(!showPass)}
+                disabled={!canChange}
               >
                 {showPass ? <EyeIcon /> : <EyeOffIcon />}
               </TouchableOpacity>
@@ -167,16 +211,19 @@ export default function NewPassword() {
                 secureTextEntry={!showConfirm}
                 value={confirm}
                 onChangeText={setConfirm}
+                editable={canChange && !loading}
                 className="bg-[#1C1B1B] border border-[#C79B44]/80 rounded-xl text-[#F3E8C9]"
                 style={{
                   fontSize: RFValue(14),
                   paddingVertical: hp("1.9%"),
                   paddingHorizontal: wp("4%"),
+                  opacity: canChange ? 1 : 0.5,
                 }}
               />
               <TouchableOpacity
                 className="absolute right-4 top-[28%]"
                 onPress={() => setShowConfirm(!showConfirm)}
+                disabled={!canChange}
               >
                 {showConfirm ? <EyeIcon /> : <EyeOffIcon />}
               </TouchableOpacity>
@@ -187,7 +234,7 @@ export default function NewPassword() {
           <TouchableOpacity
             activeOpacity={0.9}
             onPress={submitNewPassword}
-            disabled={loading}
+            disabled={loading || !canChange}
           >
             <LinearGradient
               colors={["#E7CA66", "#C79B44", "#B8860B"]}
@@ -202,7 +249,7 @@ export default function NewPassword() {
                 alignItems: "center",
                 shadowColor: "#C79B44",
                 shadowOpacity: 0.45,
-                opacity: loading ? 0.7 : 1,
+                opacity: loading || !canChange ? 0.7 : 1,
               }}
             >
               {loading ? (

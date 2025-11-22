@@ -19,48 +19,137 @@ import Animated, {
   ZoomOut,
 } from "react-native-reanimated";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { supabase } from "@lib/supabase";
 
 const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
   onCloseModal,
 }) => {
+  const params = useLocalSearchParams<{
+    bookingId?: string;
+    trainerId?: string;
+    category?: string;
+    coachName?: string;
+    date?: string;
+    time?: string;
+  }>();
+
   const [trainerRating, setTrainerRating] = useState(0);
   const [trainerFeedback, setTrainerFeedback] = useState("");
   const [appRating, setAppRating] = useState(0);
   const [appFeedback, setAppFeedback] = useState("");
   const [showSuccess, setShowSuccess] = useState(false);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [loadingInitial, setLoadingInitial] = useState(true);
 
   const router = useRouter();
 
   const trainingDetails = {
-    category: "Strength & Conditioning",
-    coach: "Coach Riko",
-    session: "3 of 6",
-    time: "10:00 - 11:00 AM",
-    trainer: "FitLife Academy",
+    category: params.category ?? "Personal Coaching",
+    coach: params.coachName ?? "Coach",
+    session: params.date && params.time
+      ? `${params.date} • ${params.time}`
+      : params.date ?? "",
+    time: params.time ?? "",
+    trainer: "MyCoach App", // bebas, cuma label
   };
 
   // Load draft feedback if any
+  const loadDraft = async () => {
+    const saved = await AsyncStorage.getItem("feedback_draft");
+    if (!saved) return;
+
+    try {
+      const parsed = JSON.parse(saved);
+      setTrainerRating(parsed.trainerRating || 0);
+      setTrainerFeedback(parsed.trainerFeedback || "");
+      setAppRating(parsed.appRating || 0);
+      setAppFeedback(parsed.appFeedback || "");
+    } catch {
+      // abaikan jika JSON rusak
+    }
+  };
+
   useEffect(() => {
     (async () => {
-      const saved = await AsyncStorage.getItem("feedback_draft");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setTrainerRating(parsed.trainerRating || 0);
-        setTrainerFeedback(parsed.trainerFeedback || "");
-        setAppRating(parsed.appRating || 0);
-        setAppFeedback(parsed.appFeedback || "");
+      try {
+        // Kalau tidak ada bookingId, fallback ke draft lokal saja
+        if (!params.bookingId) {
+          await loadDraft();
+          return;
+        }
+
+        // Ambil user saat ini
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
+
+        if (authError || !user) {
+          // Kalau gagal ambil user, fallback ke draft lokal
+          await loadDraft();
+          return;
+        }
+
+        // Cek apakah sudah ada feedback di server
+        const { data: existing, error } = await supabase
+          .from("training_feedbacks")
+          .select(
+            "trainer_rating, trainer_feedback, app_rating, app_feedback, customer_id"
+          )
+          .eq("booking_id", params.bookingId)
+          .eq("customer_id", user.id)
+          .maybeSingle();
+
+        if (error) {
+          // error select → anggap belum ada, pakai draft lokal saja
+          console.log("select training_feedbacks error", error);
+          await loadDraft();
+          return;
+        }
+
+        if (existing) {
+          // Prefill dari server
+          setTrainerRating(existing.trainer_rating ?? 0);
+          setTrainerFeedback(existing.trainer_feedback ?? "");
+          setAppRating(existing.app_rating ?? 0);
+          setAppFeedback(existing.app_feedback ?? "");
+          setHasSubmitted(true);
+
+          // draft lokal tidak dibutuhkan lagi
+          await AsyncStorage.removeItem("feedback_draft");
+        } else {
+          // Kalau belum ada feedback di server → pakai draft lokal kalau ada
+          await loadDraft();
+        }
+      } catch (e) {
+        console.log("load initial feedback error", e);
+        // Kalau ada error lain, minimal coba ambil draft
+        await loadDraft();
+      } finally {
+        setLoadingInitial(false);
       }
     })();
-  }, []);
+  }, [params.bookingId]);
+
 
   // Auto save draft to local storage
   useEffect(() => {
+    // Jangan autosave saat masih proses load awal,
+    // dan jangan simpan draft kalau sudah ada feedback di server
+    if (loadingInitial || hasSubmitted) return;
+
     const data = { trainerRating, trainerFeedback, appRating, appFeedback };
-    AsyncStorage.setItem("feedback_draft", JSON.stringify(data));
-  }, [trainerRating, trainerFeedback, appRating, appFeedback]);
+    AsyncStorage.setItem("feedback_draft", JSON.stringify(data)).catch(() => { });
+  }, [trainerRating, trainerFeedback, appRating, appFeedback, loadingInitial, hasSubmitted]);
+
 
   const handleSubmit = async () => {
+    if (hasSubmitted) {
+      Alert.alert("Info", "You have already submitted feedback for this training.");
+      return;
+    }
+
     if (
       !trainerRating ||
       !trainerFeedback.trim() ||
@@ -71,35 +160,101 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
       return;
     }
 
-    await AsyncStorage.removeItem("feedback_draft");
-    setShowSuccess(true);
+    if (!params.bookingId || !params.trainerId) {
+      Alert.alert(
+        "Error",
+        "Feedback context is missing. Please go to this page from your training history."
+      );
+      return;
+    }
 
-    setTimeout(() => {
-      setShowSuccess(false);
-      onCloseModal?.();
-      router.push("/customer");
-    }, 2000);
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        Alert.alert("Error", "Unable to get current user.");
+        return;
+      }
+
+      const { error } = await supabase.from("training_feedbacks").insert({
+        booking_id: params.bookingId,
+        customer_id: user.id,
+        trainer_id: params.trainerId,
+        trainer_rating: trainerRating,
+        trainer_feedback: trainerFeedback.trim(),
+        app_rating: appRating,
+        app_feedback: appFeedback.trim(),
+      });
+
+      if (error) {
+        console.error(error);
+        Alert.alert("Error", "Failed to submit feedback.");
+        return;
+      }
+
+      try {
+        const { error: ratingErr } = await supabase.rpc(
+          "update_trainer_rating",
+          {
+            p_trainer_id: params.trainerId,
+          }
+        );
+
+        if (ratingErr) {
+          console.log("update_trainer_rating error", ratingErr);
+        }
+      } catch (e2) {
+        console.log("update_trainer_rating exception", e2);
+      }
+
+      await AsyncStorage.removeItem("feedback_draft");
+      setHasSubmitted(true);           // ⬅️ tandai sudah submit
+      setShowSuccess(true);
+
+      setTimeout(() => {
+        setShowSuccess(false);
+        onCloseModal?.();
+        router.push("/customer");
+      }, 2000);
+    } catch (e) {
+      console.error(e);
+      Alert.alert("Error", "Unexpected error while submitting feedback.");
+    }
   };
+
+
 
   const RatingStars = ({
     rating,
     setRating,
+    disabled,
   }: {
     rating: number;
     setRating: (n: number) => void;
+    disabled?: boolean;
   }) => (
     <View className="flex-row items-center justify-center my-3">
       {[1, 2, 3, 4, 5].map((n) => (
-        <TouchableOpacity key={n} onPress={() => setRating(n)} activeOpacity={0.8}>
+        <TouchableOpacity
+          key={n}
+          onPress={() => {
+            if (!disabled) setRating(n);
+          }}
+          activeOpacity={disabled ? 1 : 0.8}
+        >
           <StarIcon
             size={wp(8)}
             color={n <= rating ? "#E7CA66" : "#444"}
-            style={{ marginHorizontal: 4 }}
+            style={{ marginHorizontal: 4, opacity: disabled ? 0.7 : 1 }}
           />
         </TouchableOpacity>
       ))}
     </View>
   );
+
 
   return (
     <LinearGradient
@@ -135,11 +290,16 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
           <Text className="text-[#E7CA66] text-lg font-semibold mb-2">
             How was your training with the coach?
           </Text>
-          <RatingStars rating={trainerRating} setRating={setTrainerRating} />
+          <RatingStars
+            rating={trainerRating}
+            setRating={setTrainerRating}
+            disabled={hasSubmitted}
+          />
 
           <TextInput
             value={trainerFeedback}
             onChangeText={setTrainerFeedback}
+            editable={!hasSubmitted}
             placeholder="Share your experience with your coach..."
             placeholderTextColor="#666"
             multiline
@@ -151,11 +311,16 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
           <Text className="text-[#E7CA66] text-lg font-semibold mb-2">
             How do you rate the app experience?
           </Text>
-          <RatingStars rating={appRating} setRating={setAppRating} />
+          <RatingStars
+            rating={appRating}
+            setRating={setAppRating}
+            disabled={hasSubmitted}
+          />
 
           <TextInput
             value={appFeedback}
             onChangeText={setAppFeedback}
+            editable={!hasSubmitted}
             placeholder="Share your thoughts about the app..."
             placeholderTextColor="#666"
             multiline
@@ -164,7 +329,12 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
           />
 
           {/* Tombol Submit */}
-          <TouchableOpacity onPress={handleSubmit} activeOpacity={0.9} className="mt-10">
+          <TouchableOpacity
+            onPress={handleSubmit}
+            activeOpacity={hasSubmitted ? 1 : 0.9}
+            disabled={hasSubmitted}
+            className={`mt-10 ${hasSubmitted ? "opacity-60" : ""}`}
+          >
             <LinearGradient
               colors={["#E7CA66", "#C79B44", "#B8860B"]}
               start={{ x: 0, y: 0 }}
@@ -182,10 +352,17 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
               }}
             >
               <Text className="text-black font-bold text-lg tracking-wide">
-                Submit Feedback
+                {hasSubmitted ? "Feedback already submitted" : "Submit Feedback"}
               </Text>
             </LinearGradient>
           </TouchableOpacity>
+
+          {hasSubmitted && (
+            <Text className="text-neutral-400 text-xs text-center mt-2">
+              You have already submitted feedback for this training.
+            </Text>
+          )}
+
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -202,7 +379,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
             className="bg-[#1B1B1B]/95 rounded-3xl px-10 py-12 border border-[#E7CA66]/30 items-center shadow-lg shadow-black/40"
           >
             <CheckCircleIcon size={wp(20)} color="#E7CA66" />
-            <Text className="text-[#E7CA66] text-2xl font-bold mt-4">
+            <Text className="text-[#E7CA66] text-2xl font-bold mt-4"> 
               Feedback Sent
             </Text>
             <Text className="text-gray-300 mt-2 text-center text-base w-[80%]">

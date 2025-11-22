@@ -1,6 +1,7 @@
 import React from "react";
 import { Stack } from "expo-router";
 import { Protected } from "@lib/guards";
+import { CopilotProvider } from "react-native-copilot";
 
 export const unstable_settings = {
   initialRouteName: "index",
@@ -8,9 +9,10 @@ export const unstable_settings = {
 
 export default function CustomerLayout() {
   return (
-    <Protected requiredRole="customer" redirectOnDeny="/login">
-      <Stack screenOptions={{ headerShown: false }}>
-      </Stack>
-    </Protected>
+    <CopilotProvider>
+      <Protected requiredRole="customer" redirectOnDeny="/login">
+        <Stack screenOptions={{ headerShown: false }}></Stack>
+      </Protected>
+    </CopilotProvider>
   );
 }

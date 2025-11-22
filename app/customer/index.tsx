@@ -10,7 +10,12 @@ import {
   Dimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutUp } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  FadeOutUp,
+} from "react-native-reanimated";
 import { Navbar } from "@ui/Navbar";
 import {
   AdjustmentsHorizontalIcon,
@@ -23,6 +28,7 @@ import {
   LockClosedIcon,
   ClockIcon,
   UserGroupIcon,
+  LightBulbIcon,
 } from "react-native-heroicons/solid";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -30,7 +36,11 @@ import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
-
+import CopilotProvider, {
+  CopilotStep,
+  walkthroughable,
+  useCopilot,
+} from "react-native-copilot";
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 const videos = [
@@ -56,15 +66,32 @@ const videos = [
       "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
   },
 ];
+const WalkthroughableTouchable = walkthroughable(TouchableOpacity);
 
-export default function HomeScreen() {
-  // ======================
-  // STATES – tetap
-  // ======================
+interface CopilotProps {
+  start: () => void;
+  copilotEvents?: {
+    on: (event: string, callback: () => void) => void;
+    off: (event: string, callback: () => void) => void;
+  };
+}
+
+const HomeScreen = () => {
+  const { start, copilotEvents } = useCopilot();
+  useEffect(() => {
+    if (!copilotEvents) return;
+
+    const stopListener = () => console.log("Panduan selesai");
+    copilotEvents.on("stop", stopListener);
+
+    return () => {
+      copilotEvents.off("stop", stopListener);
+    };
+  }, [copilotEvents]);
   const [search, setSearch] = useState("");
-  const [selectedMainCategory, setSelectedMainCategory] = useState<string | null>(
-    null
-  );
+  const [selectedMainCategory, setSelectedMainCategory] = useState<
+    string | null
+  >(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showCategories, setShowCategories] = useState(false);
   const [points, setPoints] = useState<number>(0);
@@ -197,7 +224,6 @@ export default function HomeScreen() {
     ensureCustomerId();
   }, [user?.id]);
 
-
   useEffect(() => {
     const fetchCustomerPoints = async () => {
       if (!user?.id) return;
@@ -225,8 +251,6 @@ export default function HomeScreen() {
     fetchCustomerPoints();
   }, [user?.id]);
 
-
-
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
@@ -235,11 +259,8 @@ export default function HomeScreen() {
       style={{ flex: 1 }}
     >
       <SafeAreaView edges={["top"]} className="flex-1">
-
-
         {/* ====================== PROFILE HEADER ====================== */}
         <View className="px-5 pt-1 pb-3">
-
           {/* ====================== PROFILE CARD ====================== */}
           <Animated.View
             entering={FadeInDown.delay(50).duration(700)}
@@ -247,10 +268,35 @@ export default function HomeScreen() {
               paddingHorizontal: 16,
               paddingTop: 2,
               paddingBottom: 12,
+              position: "relative",
             }}
           >
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
+            {/* === FLOATING COPILOT BUTTON (KANAN ATAS) === */}
+            <View
+              style={{ position: "absolute", top: 100, right: 130, zIndex: 20 }}
+            >
+              <WalkthroughableTouchable
+                onPress={() => start()}
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 14,
+                  backgroundColor: "#E7CA66",
+                  borderWidth: 1,
+                  borderColor: "rgba(255,255,255,0.1)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  shadowColor: "#E7CA66",
+                  shadowOpacity: 0.4,
+                  shadowRadius: 6,
+                }}
+              >
+                <LightBulbIcon size={25} color="#1A1A1A" />
+              </WalkthroughableTouchable>
+            </View>
 
+            {/* === HEADER TEXT + AVATAR === */}
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
               {/* LEFT TEXT */}
               <View style={{ flex: 1 }}>
                 <Text className="text-white font-extrabold text-[17px] tracking-tight">
@@ -266,80 +312,96 @@ export default function HomeScreen() {
                 </Text>
               </View>
 
-              {/* AVATAR */}
-              <TouchableOpacity
-                onPress={() => router.push("/customer/profile-preview")}
-                activeOpacity={0.8}
-                style={{ position: "relative" }}
+              {/* AVATAR dengan Copilot */}
+              <CopilotStep
+                text="Tekan avatar ini untuk melihat preview profil anda."
+                order={1}
+                name="avatar-profile"
               >
-                <Image
-                  source={{
-                    uri:
-                      profile?.avatar_url ||
-                      "https://ui-avatars.com/api/?name=" + firstName,
-                  }}
-                  style={{
-                    width: 80,
-                    height: 80,
-                    borderRadius: 42,
-                    marginLeft: 10,
-                    marginTop: 10,
-                    backgroundColor: "#333",
-                    borderWidth: 1.3,
-                    borderColor: "#E7CA66",           // Gold subtle border
-                    shadowColor: "#E7CA66",
-                    shadowOpacity: 0.35,
-                    shadowRadius: 6,
-                  }}
-                />
-
-                {/* Small indicator icon */}
-                <View
-                  style={{
-                    position: "absolute",
-                    bottom: -2,
-                    right: 6,
-                    backgroundColor: "rgba(0,0,0,0.7)",
-                    padding: 2,
-                    borderRadius: 10,
-                    borderWidth: 1,
-                    borderColor: "rgba(255,255,255,0.2)",
-                  }}
+                <WalkthroughableTouchable
+                  onPress={() => router.push("/customer/profile-preview")}
+                  style={{ position: "relative", marginLeft: 10 }}
                 >
-                  <EyeIcon size={16} color="#E7CA66" />
-                </View>
-              </TouchableOpacity>
+                  <Image
+                    source={{
+                      uri:
+                        profile?.avatar_url ||
+                        "https://ui-avatars.com/api/?name=" + firstName,
+                    }}
+                    style={{
+                      width: 80,
+                      height: 80,
+                      borderRadius: 42,
+                      marginTop: 10,
+                      backgroundColor: "#333",
+                      borderWidth: 1.3,
+                      borderColor: "#E7CA66",
+                      shadowColor: "#E7CA66",
+                      shadowOpacity: 0.35,
+                      shadowRadius: 6,
+                    }}
+                  />
+
+                  <View
+                    style={{
+                      position: "absolute",
+                      bottom: -2,
+                      right: 6,
+                      backgroundColor: "rgba(0,0,0,0.7)",
+                      padding: 2,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.2)",
+                    }}
+                  >
+                    <EyeIcon size={16} color="#E7CA66" />
+                  </View>
+                </WalkthroughableTouchable>
+              </CopilotStep>
             </View>
 
-            {/* MINI POINTS CARD */}
-            <TouchableOpacity
-              onPress={() => router.push("/customer/point")}
-              activeOpacity={0.85}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                marginTop: 1,
-                alignSelf: "flex-start",
-                backgroundColor: "rgba(255,255,255,0.05)",
-                paddingVertical: 5,
-                paddingHorizontal: 12,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: "rgba(255,255,255,0.08)",
-              }}
+            {/* === MINI POINTS CARD === */}
+            <CopilotStep
+              text="Menu Points: lihat jumlah poin Anda atau redeem reward."
+              order={2}
+              name="points-mini"
             >
-              <GiftIcon size={16} color="#E7CA66" />
-              <Text className="text-white ml-2 font-semibold text-[12px]">
-                {loadingPoints ? "Loading..." : `${points} Points`}
-              </Text>
-              <ChevronRightIcon size={14} color="#aaa" style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
+              <WalkthroughableTouchable
+                onPress={() => router.push("/customer/point")}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  marginTop: 6,
+                  alignSelf: "flex-start",
+                  backgroundColor: "rgba(255,255,255,0.05)",
+                  paddingVertical: 5,
+                  paddingHorizontal: 12,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: "rgba(255,255,255,0.08)",
+                }}
+              >
+                <GiftIcon size={16} color="#E7CA66" />
+                <Text className="text-white ml-2 font-semibold text-[12px]">
+                  {loadingPoints ? "Loading..." : `${points} Points`}
+                </Text>
+                <ChevronRightIcon
+                  size={14}
+                  color="#aaa"
+                  style={{ marginLeft: 4 }}
+                />
+              </WalkthroughableTouchable>
+            </CopilotStep>
+
+            {/* CUSTOMER CODE */}
             {customerCode && (
               <Text className="text-white/60 text-[11px] mt-1">
-                Your Customer ID: <Text className="text-[#E7CA66] font-semibold">{customerCode}</Text>
+                Your Customer ID:{" "}
+                <Text className="text-[#E7CA66] font-semibold">
+                  {customerCode}
+                </Text>
               </Text>
             )}
-
           </Animated.View>
 
           {/* ============ Search Bar ============ */}
@@ -370,12 +432,22 @@ export default function HomeScreen() {
                 autoCapitalize="none"
               />
 
-              <TouchableOpacity onPress={() => setShowCategories(!showCategories)}>
-                <AdjustmentsHorizontalIcon
-                  size={20}
-                  color={showCategories ? "#E7CA66" : "#777"}
-                />
-              </TouchableOpacity>
+              <CopilotStep
+                text="Ini adalah filter jenis kategori pelatihan. Didalam jenis kategori tersebut dapat melihat banyak kategori pelatihan yang dapat anda lihat"
+                order={3} // ⚠ sesuaikan urutannya dengan flow copilot kamu
+                name="step-category-filter"
+              >
+                <WalkthroughableTouchable>
+                  <TouchableOpacity
+                    onPress={() => setShowCategories(!showCategories)}
+                  >
+                    <AdjustmentsHorizontalIcon
+                      size={20}
+                      color={showCategories ? "#E7CA66" : "#777"}
+                    />
+                  </TouchableOpacity>
+                </WalkthroughableTouchable>
+              </CopilotStep>
 
               <TouchableOpacity onPress={handleSearchSubmit} className="ml-3">
                 <MagnifyingGlassIcon size={20} color="#E7CA66" />
@@ -384,69 +456,11 @@ export default function HomeScreen() {
           </Animated.View>
         </View>
 
-
         <ScrollView
           className="flex-1 px-5 pt-0"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 140 }}
         >
-
-          {/* ======================================================
-              PROFILE CARD — New Premium Carbon Style
-          ======================================================= */}
-
-
-          {/* ======================================================
-              MARKETING / PACKAGE — Ultra Modern Golden Card
-          ======================================================= */}
-          <Animated.View entering={FadeInDown.delay(180).duration(700)} className="mt-6">
-            <LinearGradient
-              colors={["#E7CA66", "#C89F3C", "#B78729"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{
-                borderRadius: 30,
-                padding: 22,
-                shadowColor: "#E7CA66",
-                shadowOpacity: 0.35,
-                shadowRadius: 14,
-                shadowOffset: { width: 0, height: 8 },
-              }}
-            >
-              <View className="flex-row items-center">
-                <BoltIcon size={40} color="#000" />
-
-                <View className="ml-4 flex-1">
-                  <Text className="text-black font-extrabold text-[22px]">
-                    Training Packages
-                  </Text>
-
-                  <Text className="text-black/90 text-sm mt-1">
-                    Train smarter. Save more with multi-session deals.
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                activeOpacity={0.9}
-                onPress={() => router.push("/customer/package")}
-                className="mt-5"
-              >
-                <LinearGradient
-                  colors={["#000", "#1A1A1A"]}
-                  style={{
-                    paddingVertical: 12,
-                    borderRadius: 20,
-                  }}
-                >
-                  <Text className="text-[#E7CA66] text-center font-semibold text-base tracking-wide">
-                    Explore Packages
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </LinearGradient>
-          </Animated.View>
-
           {/* ======================================================
               CATEGORY TYPE — Premium Tabs
           ======================================================= */}
@@ -490,9 +504,7 @@ export default function HomeScreen() {
                       >
                         <LinearGradient
                           colors={
-                            isActive
-                              ? ["#E7CA66", "#C8982A"]
-                              : ["#222", "#111"]
+                            isActive ? ["#E7CA66", "#C8982A"] : ["#222", "#111"]
                           }
                           style={{
                             paddingHorizontal: 20,
@@ -505,10 +517,11 @@ export default function HomeScreen() {
                           }}
                         >
                           <Text
-                            className={`text-sm ${isActive
-                              ? "text-black font-semibold"
-                              : "text-[#E7CA66] font-medium"
-                              }`}
+                            className={`text-sm ${
+                              isActive
+                                ? "text-black font-semibold"
+                                : "text-[#E7CA66] font-medium"
+                            }`}
                           >
                             {group.name}
                           </Text>
@@ -524,85 +537,162 @@ export default function HomeScreen() {
               SUB CATEGORIES — Modern Showcase
           ======================================================= */}
           {!loadingCategories && activeGroup && (
-            <Animated.View entering={FadeInDown.delay(250).duration(600)} className="mt-6">
+            <Animated.View
+              entering={FadeInDown.delay(250).duration(600)}
+              className="mt-6"
+            >
               <Text className="text-white text-xl font-semibold mb-4">
                 {activeGroup.name}
               </Text>
 
-              {activeGroup.categories.length === 0 ? (
-                <Text className="text-gray-500 text-sm">
-                  Belum ada kategori pada grup ini.
-                </Text>
-              ) : (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ paddingRight: 20, paddingLeft: 4 }}
-                >
-                  {activeGroup.categories.map((cat) => {
-                    const isActive = selectedCategory === cat.id;
+              <CopilotStep
+                text="Di sini kamu dapat melihat daftar kategori pelatihan. Pilih salah satu untuk melihat detail pelatihannya dan melakukan booking sesi."
+                order={4} // ⚠ sesuaikan dengan urutan kamu
+                name="step-training-categories"
+              >
+                <WalkthroughableTouchable>
+                  {activeGroup.categories.length === 0 ? (
+                    <Text className="text-gray-500 text-sm">
+                      Belum ada kategori pada grup ini.
+                    </Text>
+                  ) : (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{
+                        paddingRight: 20,
+                        paddingLeft: 4,
+                      }}
+                    >
+                      {activeGroup.categories.map((cat) => {
+                        const isActive = selectedCategory === cat.id;
 
-                    return (
-                      <TouchableOpacity
-                        key={cat.id}
-                        onPress={() => handleSelectCategory(cat.id, cat.name)}
-                        className="mr-4"
-                        activeOpacity={0.9}
-                      >
-                        <View className="items-center">
-                          <View className="relative">
-                            <Image
-                              source={{
-                                uri:
-                                  cat.image_url ||
-                                  "https://images.unsplash.com/photo-1554284126-aa88f22d8b74",
-                              }}
-                              className="rounded-2xl"
-                              style={{
-                                width: SCREEN_WIDTH * 0.24,
-                                height: SCREEN_WIDTH * 0.24,
-                                backgroundColor: "#222",
-                              }}
-                            />
-
-                            {isActive && (
-                              <View
-                                className="absolute inset-0 rounded-2xl"
-                                style={{
-                                  borderWidth: 2,
-                                  borderColor: "#E7CA66",
-                                  backgroundColor: "rgba(0,0,0,0.3)",
-                                }}
-                              />
-                            )}
-                          </View>
-
-                          <LinearGradient
-                            colors={["#F7D35B", "#C79A27"]}
-                            style={{
-                              marginTop: 10,
-                              paddingHorizontal: 18,
-                              paddingVertical: 5,
-                              borderRadius: 999,
-                            }}
+                        return (
+                          <TouchableOpacity
+                            key={cat.id}
+                            onPress={() =>
+                              handleSelectCategory(cat.id, cat.name)
+                            }
+                            className="mr-4"
+                            activeOpacity={0.9}
                           >
-                            <Text className="text-black font-semibold text-sm">
-                              {cat.name}
-                            </Text>
-                          </LinearGradient>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              )}
+                            <View className="items-center">
+                              <View className="relative">
+                                <Image
+                                  source={{
+                                    uri:
+                                      cat.image_url ||
+                                      "https://images.unsplash.com/photo-1554284126-aa88f22d8b74",
+                                  }}
+                                  className="rounded-2xl"
+                                  style={{
+                                    width: SCREEN_WIDTH * 0.24,
+                                    height: SCREEN_WIDTH * 0.24,
+                                    backgroundColor: "#222",
+                                  }}
+                                />
+
+                                {isActive && (
+                                  <View
+                                    className="absolute inset-0 rounded-2xl"
+                                    style={{
+                                      borderWidth: 2,
+                                      borderColor: "#E7CA66",
+                                      backgroundColor: "rgba(0,0,0,0.3)",
+                                    }}
+                                  />
+                                )}
+                              </View>
+
+                              <LinearGradient
+                                colors={["#F7D35B", "#C79A27"]}
+                                style={{
+                                  marginTop: 10,
+                                  paddingHorizontal: 18,
+                                  paddingVertical: 5,
+                                  borderRadius: 999,
+                                }}
+                              >
+                                <Text className="text-black font-semibold text-sm">
+                                  {cat.name}
+                                </Text>
+                              </LinearGradient>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  )}
+                </WalkthroughableTouchable>
+              </CopilotStep>
             </Animated.View>
           )}
 
+          <CopilotStep
+            text="Penjualan Paket Training: kamu bisa menjual paket sesi latihan dengan harga yang lebih hemat dibanding membeli sesi satuan."
+            order={5}
+            name="training-package"
+          >
+            <WalkthroughableTouchable>
+              <Animated.View
+                entering={FadeInDown.delay(180).duration(700)}
+                className="mt-6"
+              >
+                <LinearGradient
+                  colors={["#E7CA66", "#C89F3C", "#B78729"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={{
+                    borderRadius: 30,
+                    padding: 22,
+                    shadowColor: "#E7CA66",
+                    shadowOpacity: 0.35,
+                    shadowRadius: 14,
+                    shadowOffset: { width: 0, height: 8 },
+                  }}
+                >
+                  {/* Title + Icon */}
+                  <View className="flex-row items-center">
+                    <BoltIcon size={40} color="#000" />
+                    <View className="ml-4 flex-1">
+                      <Text className="text-black font-extrabold text-[22px]">
+                        Training Packages
+                      </Text>
+                      <Text className="text-black/90 text-sm mt-1">
+                        Train smarter. Save more with multi-session deals.
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* CTA Button */}
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={() => router.push("/customer/package")}
+                    className="mt-5"
+                  >
+                    <LinearGradient
+                      colors={["#000", "#1A1A1A"]}
+                      style={{
+                        paddingVertical: 12,
+                        borderRadius: 20,
+                      }}
+                    >
+                      <Text className="text-[#E7CA66] text-center font-semibold text-base tracking-wide">
+                        Explore Packages
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </LinearGradient>
+              </Animated.View>
+            </WalkthroughableTouchable>
+          </CopilotStep>
           {/* ======================================================
               BEST COACH — Hero Highlight Card
           ======================================================= */}
-          <Animated.View entering={FadeInDown.delay(290).duration(650)} className="mt-10">
+          <Animated.View
+            entering={FadeInDown.delay(290).duration(650)}
+            className="mt-10"
+          >
             <Text className="text-white text-xl font-semibold mb-4">
               Best Coach of the Week 🌟
             </Text>
@@ -668,7 +758,10 @@ export default function HomeScreen() {
           {/* ======================================================
               POPULAR VIDEO — Fresh Grid Style
           ======================================================= */}
-          <Animated.View entering={FadeInDown.delay(320).duration(700)} className="mt-8">
+          <Animated.View
+            entering={FadeInDown.delay(320).duration(700)}
+            className="mt-8"
+          >
             <Text className="text-white text-xl font-semibold mb-4">
               Popular Trainer Videos 🎥
             </Text>
@@ -749,7 +842,7 @@ export default function HomeScreen() {
                 shadowOpacity: 0.4,
                 shadowRadius: 14,
               }}
-            // className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
+              // className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
             >
               {/* HEADER */}
               <Text className="text-center text-[#E7CA66] font-extrabold text-2xl tracking-wide mb-2">
@@ -815,7 +908,10 @@ export default function HomeScreen() {
 
                       {/* CONTENT */}
                       <View style={{ padding: 10 }}>
-                        <Text className="text-white font-semibold text-[13px]" numberOfLines={2}>
+                        <Text
+                          className="text-white font-semibold text-[13px]"
+                          numberOfLines={2}
+                        >
                           {v.name}
                         </Text>
 
@@ -851,7 +947,9 @@ export default function HomeScreen() {
                   borderRadius: 14,
                 }}
               >
-                <Text className="text-center text-white font-semibold">Close</Text>
+                <Text className="text-center text-white font-semibold">
+                  Close
+                </Text>
               </TouchableOpacity>
             </Animated.View>
           </Animated.View>
@@ -864,4 +962,5 @@ export default function HomeScreen() {
       </SafeAreaView>
     </LinearGradient>
   );
-}
+};
+export default HomeScreen;

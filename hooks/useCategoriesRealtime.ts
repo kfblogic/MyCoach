@@ -1,7 +1,7 @@
 // hooks/useCategoriesRealtime.ts
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@lib/supabase";
-import { getSignedUrl } from "@lib/getSignedUrl";
+import { getSignedUrl } from "my-coach/lib/getBucketUrl";
 
 export interface CategoryGroup {
   id: string;

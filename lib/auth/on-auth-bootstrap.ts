@@ -35,7 +35,7 @@ export function attachEnsureRoleOnSignIn() {
             ensure,
             new Promise<void>((_, rej) =>
               setTimeout(() => rej(new Error("ensureRoleRecord timeout")), 5000)
-            ).catch(e => logErrorToServer({error: e,tag: "attachEnsureRoleOnSignIn:ensureRoleRecord"}))
+            ).catch()
           ]);
         } catch (e) {
           logErrorToServer({

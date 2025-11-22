@@ -65,12 +65,12 @@
       "expo-secure-store",
       "expo-web-browser"
     ],
+    "owner": "arkehil",
     "extra": {
       "router": {},
       "eas": {
         "projectId": "4eda1c2d-b5fa-4768-a754-5c790844ceba"
       }
-    },
-    "owner": "arkehil"
+    }
   }
 }

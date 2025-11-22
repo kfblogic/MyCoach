@@ -20,7 +20,6 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
-import { Address } from "react-native-maps";
 
 /**
  * Base shape alamat untuk list.
@@ -91,13 +90,6 @@ function AddressListInner<T extends AddressBase = AddressBase>({
       },
     ]);
   };
-  type Props = {
-    addresses: Address[];
-    onSelectAddress?: (item: Address) => void; // ✅ ganti nama props
-  };
-  function onSelectAddress<T extends AddressBase>(item: T): void {
-    throw new Error("Function not implemented.");
-  }
 
   return (
     <View className="flex-1 px-4">

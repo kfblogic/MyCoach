@@ -11,6 +11,7 @@ import {
   Platform,
   KeyboardAvoidingView,
   ActivityIndicator,
+  Image,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -23,31 +24,25 @@ import {
 } from "react-native-heroicons/solid";
 import { SafeAreaView } from "react-native-safe-area-context";
 import HeaderActions from "@components/ui/BackChatHeader";
-import { supabase } from "@lib/supabase";
+import { router } from "expo-router";
 
 import {
   useTrainerBookingsRealtime,
   type HistoryGroup,
 } from "@hooks/useTrainerBookingsRealtime";
+import {
+  useTrainingSessionReportsRealtime,
+  type TrainingSessionReport,
+} from "@hooks/useTrainingSessionReportsRealtime";
+import { useProfile } from "@hooks/useProfile";
+import { getSignedUrl } from "@lib/getBucketUrl";
 
 type Status = "completed" | "ongoing" | "upcoming" | "cancelled";
-
-type TrainingReport = {
-  id: string;
-  booking_id: string;
-  session_date: string; // YYYY-MM-DD
-  session_time: string; // HH:MM
-  duration_minutes: number | null;
-  calories_burned: number | null;
-  trainings: string[] | null;
-  needs: string[] | null;
-  feedback: string | null;
-};
 
 type SessionDetail = {
   time: string;
   status: Status;
-  report?: TrainingReport | null; // <- report khusus sesi ini
+  report?: TrainingSessionReport | null; // report khusus sesi ini (bisa punya photo_path)
 };
 
 type Training = {
@@ -58,13 +53,16 @@ type Training = {
   sessionDetails: SessionDetail[];
   price: string;
   status: Status; // status gabungan utk card
-  date: string;   // YYYY-MM-DD
+  date: string; // YYYY-MM-DD
 };
 
 const STORAGE_KEYS = {
   SEARCH: "@trainer_history_search",
   FILTER: "@trainer_history_filter",
 };
+
+// SESUAIKAN ini dengan nama bucket foto kamu di Supabase
+const TRAINING_PHOTO_BUCKET = "training-session-photos";
 
 const formatCurrency = (amount: number) =>
   `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
@@ -77,18 +75,37 @@ const parseDate = (s: string) => {
 };
 
 const TrainerHistory: React.FC = () => {
+  const { user } = useProfile();
   const { bookings, loading } = useTrainerBookingsRealtime();
 
-  const [reports, setReports] = useState<TrainingReport[]>([]);
+  // pakai hook reports berdasarkan trainerId
+  const { reports, loading: reportsLoading } =
+    useTrainingSessionReportsRealtime({
+      trainerId: user?.id ?? undefined,
+    });
+
   const [selected, setSelected] = useState<Training | null>(null);
-  const [selectedSessionTime, setSelectedSessionTime] = useState<string | null>(null);
+  const [selectedSessionTime, setSelectedSessionTime] = useState<string | null>(
+    null
+  );
   const [modalVisible, setModalVisible] = useState(false);
 
+  // filter & search
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+
+  // state untuk foto session report
+  const [photoSignedUrls, setPhotoSignedUrls] = useState<
+    Record<string, string>
+  >({});
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [photoModalVisible, setPhotoModalVisible] = useState(false);
+  const [selectedPhotoPath, setSelectedPhotoPath] = useState<string | null>(
+    null
+  );
 
   // ====== load & simpan filter di AsyncStorage ======
   useEffect(() => {
@@ -116,91 +133,6 @@ const TrainerHistory: React.FC = () => {
     };
     AsyncStorage.setItem(STORAGE_KEYS.FILTER, JSON.stringify(filters));
   }, [search, categoryFilter, statusFilter, dateFrom, dateTo]);
-
-  // ====== realtime training_session_reports untuk trainer yg login ======
-  useEffect(() => {
-    let isMounted = true;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    (async () => {
-      const {
-        data: { user },
-        error,
-      } = await supabase.auth.getUser();
-      if (error || !user || !isMounted) return;
-
-      const trainerId = user.id;
-
-      // initial load
-      const { data, error: repErr } = await supabase
-        .from("training_session_reports")
-        .select(
-          "id, booking_id, session_date, session_time, duration_minutes, calories_burned, trainings, needs, feedback"
-        )
-        .eq("trainer_id", trainerId);
-
-      if (!repErr && data && isMounted) {
-        setReports(
-          data.map((r: any) => ({
-            ...r,
-            session_date: r.session_date,
-            session_time: r.session_time.toString().slice(0, 5),
-          }))
-        );
-      }
-
-      // realtime subscription
-      channel = supabase
-        .channel("trainer_history_training_reports")
-        .on(
-          "postgres_changes",
-          {
-            schema: "public",
-            table: "training_session_reports",
-            event: "*",
-            filter: `trainer_id=eq.${trainerId}`,
-          },
-          (payload) => {
-            setReports((prev) => {
-              if (payload.eventType === "INSERT") {
-                const r: any = payload.new;
-                return [
-                  ...prev,
-                  {
-                    ...r,
-                    session_date: r.session_date,
-                    session_time: r.session_time.toString().slice(0, 5),
-                  },
-                ];
-              }
-              if (payload.eventType === "UPDATE") {
-                const r: any = payload.new;
-                return prev.map((old) =>
-                  old.id === r.id
-                    ? {
-                        ...r,
-                        session_date: r.session_date,
-                        session_time: r.session_time.toString().slice(0, 5),
-                      }
-                    : old
-                );
-              }
-              if (payload.eventType === "DELETE") {
-                const r: any = payload.old;
-                return prev.filter((old) => old.id !== r.id);
-              }
-              return prev;
-            });
-          }
-        )
-        .subscribe();
-    })();
-
-    return () => {
-      isMounted = false;
-      if (channel) supabase.removeChannel(channel);
-    };
-  }, []);
 
   // >>> mapping dari bookings realtime + reports → Training (view model)
   const trainings: Training[] = useMemo(() => {
@@ -259,9 +191,13 @@ const TrainerHistory: React.FC = () => {
         // sessionDetails dengan report per jam
         const sessionDetails: SessionDetail[] = daySessions.map((s: any) => {
           const time = String(s.time || "").slice(0, 5);
+
           const report = reportsForBooking.find(
-            (r) => r.session_date === dateStr && r.session_time === time
+            (r) =>
+              r.session_date === dateStr &&
+              String(r.session_time).slice(0, 5) === time
           );
+
           return {
             time,
             status: (s.status ?? "upcoming") as Status,
@@ -336,6 +272,8 @@ const TrainerHistory: React.FC = () => {
     setModalVisible(false);
     setSelected(null);
     setSelectedSessionTime(null);
+    setPhotoModalVisible(false);
+    setSelectedPhotoPath(null);
   };
 
   const categoriesForFilter = useMemo(
@@ -394,7 +332,9 @@ const TrainerHistory: React.FC = () => {
         onPress={() => openTraining(item)}
         className="mb-3 rounded-2xl overflow-hidden border border-[#E7CA66]/15"
       >
-        <View className={`bg-gradient-to-r ${gradient} px-4 py-3 flex-row justify-between items-center`}>
+        <View
+          className={`bg-gradient-to-r ${gradient} px-4 py-3 flex-row justify-between items-center`}
+        >
           <View className="flex-1 pr-3">
             <Text
               className="text-[#E7CA66] font-semibold text-[15px]"
@@ -432,20 +372,70 @@ const TrainerHistory: React.FC = () => {
   // session yg lagi dipilih di modal
   const activeSession = useMemo(() => {
     if (!selected || !selected.sessionDetails.length) return null;
-    if (!selectedSessionTime)
-      return selected.sessionDetails[0] ?? null;
+    if (!selectedSessionTime) return selected.sessionDetails[0] ?? null;
     return (
-      selected.sessionDetails.find(
-        (s) => s.time === selectedSessionTime
-      ) ?? selected.sessionDetails[0]
+      selected.sessionDetails.find((s) => s.time === selectedSessionTime) ??
+      selected.sessionDetails[0]
     );
   }, [selected, selectedSessionTime]);
 
-  const activeReport = activeSession?.report ?? null;
+  const activeReport: TrainingSessionReport | null =
+    activeSession?.report ?? null;
+
+  const activePhotoPaths = activeReport?.photo_path ?? [];
+
+  // generate signed URL utk foto-foto di activeReport
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      if (!activePhotoPaths || !activePhotoPaths.length) {
+        setPhotoSignedUrls({});
+        return;
+      }
+      try {
+        setPhotoLoading(true);
+        const entries: [string, string][] = [];
+
+        for (const path of activePhotoPaths) {
+          try {
+            const url = await getSignedUrl(
+              path,
+              TRAINING_PHOTO_BUCKET,
+              60 * 15
+            );
+            if (!cancelled) {
+              entries.push([path, url]);
+            }
+          } catch (err) {
+            console.log("getSignedUrl error (photo):", path, err);
+          }
+        }
+
+        if (!cancelled) {
+          setPhotoSignedUrls(Object.fromEntries(entries));
+        }
+      } finally {
+        if (!cancelled) setPhotoLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePhotoPaths.join("|")]); // simple dependency untuk array paths
+
+  const selectedPhotoUrl = selectedPhotoPath
+    ? photoSignedUrls[selectedPhotoPath] ?? null
+    : null;
 
   return (
     <SafeAreaView className="flex-1 bg-[#000000]">
-      <HeaderActions backTo="/trainer/" showChatDot={true} />
+      <HeaderActions
+        backTo="/trainer/"
+        showChatDot={true}
+        onPressChat={() => router.push("/trainer/message/TrainerChatList")}
+      />
       <LinearGradient
         colors={["#000000", "#1C1B1B", "#0D0D0D"]}
         style={{ flex: 1, padding: 16 }}
@@ -535,7 +525,7 @@ const TrainerHistory: React.FC = () => {
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 36 }}
           >
-            {loading && trainings.length === 0 ? (
+            {(loading || reportsLoading) && trainings.length === 0 ? (
               <View className="py-10 items-center justify-center">
                 <ActivityIndicator size="small" color="#E7CA66" />
                 <Text className="text-gray-400 text-xs mt-2">
@@ -642,7 +632,8 @@ const TrainerHistory: React.FC = () => {
                     {activeSession && activeReport ? (
                       <>
                         <Text className="text-gray-300 text-sm mb-1">
-                          Session time: {activeSession.time} ({activeSession.status})
+                          Session time: {activeSession.time} (
+                          {activeSession.status})
                         </Text>
                         <Text className="text-gray-300 text-sm mb-1">
                           Duration:{" "}
@@ -689,7 +680,7 @@ const TrainerHistory: React.FC = () => {
                           )}
                         </View>
 
-                        {/* Needs / Nutrition */}
+                        {/* Needs / Notes */}
                         <View className="mt-4">
                           <Text className="text-[#E7CA66] font-semibold mb-2 text-base">
                             Notes / Needs
@@ -710,6 +701,61 @@ const TrainerHistory: React.FC = () => {
                             <Text className="text-gray-500 text-sm">-</Text>
                           )}
                         </View>
+
+                        {/* Session Photos */}
+                        {activePhotoPaths.length > 0 && (
+                          <View className="mt-4">
+                            <Text className="text-[#E7CA66] font-semibold mb-2 text-base">
+                              Session Photos
+                            </Text>
+
+                            {photoLoading && (
+                              <Text className="text-gray-500 text-xs mb-1">
+                                Preparing secure photos...
+                              </Text>
+                            )}
+
+                            <ScrollView
+                              horizontal
+                              showsHorizontalScrollIndicator={false}
+                            >
+                              {activePhotoPaths.map((path) => {
+                                const url = photoSignedUrls[path];
+                                return (
+                                  <TouchableOpacity
+                                    key={path}
+                                    className="mr-3"
+                                    activeOpacity={0.9}
+                                    disabled={!url}
+                                    onPress={() => {
+                                      setSelectedPhotoPath(path);
+                                      setPhotoModalVisible(true);
+                                    }}
+                                  >
+                                    {url ? (
+                                      <Image
+                                        source={{ uri: url }}
+                                        style={{
+                                          width: 100,
+                                          height: 100,
+                                          borderRadius: 12,
+                                        }}
+                                        className="border border-[#2a2a2a]"
+                                        resizeMode="cover"
+                                      />
+                                    ) : (
+                                      <View className="w-[100px] h-[100px] rounded-2xl bg-[#111] border border-[#2a2a2a] items-center justify-center">
+                                        <Text className="text-gray-500 text-[10px] text-center px-2">
+                                          Loading...
+                                        </Text>
+                                      </View>
+                                    )}
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </ScrollView>
+                          </View>
+                        )}
                       </>
                     ) : (
                       <Text className="text-gray-500 text-sm">
@@ -719,15 +765,64 @@ const TrainerHistory: React.FC = () => {
                   </View>
                 )}
 
-                <TouchableOpacity
-                  onPress={closeModal}
-                  className="mt-6 py-2"
-                >
+                <TouchableOpacity onPress={closeModal} className="mt-6 py-2">
                   <Text className="text-gray-400 text-center text-sm">
                     Close
                   </Text>
                 </TouchableOpacity>
               </View>
+            </View>
+          </Modal>
+
+          {/* Modal preview foto full-screen */}
+          <Modal
+            visible={photoModalVisible && !!selectedPhotoUrl}
+            transparent
+            animationType="fade"
+            onRequestClose={() => {
+              setPhotoModalVisible(false);
+              setSelectedPhotoPath(null);
+            }}
+          >
+            <View className="flex-1 bg-black/90 justify-center items-center px-4">
+              <TouchableOpacity
+                className="absolute top-10 right-6 bg-[#111]/80 rounded-full p-2 border border-[#E7CA66]/40"
+                onPress={() => {
+                  setPhotoModalVisible(false);
+                  setSelectedPhotoPath(null);
+                }}
+              >
+                <XMarkIcon size={22} color="#E7CA66" />
+              </TouchableOpacity>
+
+              {selectedPhotoUrl ? (
+                <ScrollView
+                  maximumZoomScale={3}
+                  minimumZoomScale={1}
+                  contentContainerStyle={{
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: 10,
+                  }}
+                >
+                  <Image
+                    source={{ uri: selectedPhotoUrl }}
+                    style={{
+                      width: "100%",
+                      height: 400,
+                      borderRadius: 16,
+                    }}
+                    resizeMode="contain"
+                  />
+                </ScrollView>
+              ) : (
+                <View className="items-center justify-center">
+                  <ActivityIndicator size="small" color="#E7CA66" />
+                  <Text className="text-gray-400 text-xs mt-2">
+                    Loading photo...
+                  </Text>
+                </View>
+              )}
             </View>
           </Modal>
         </KeyboardAvoidingView>

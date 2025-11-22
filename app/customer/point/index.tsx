@@ -21,6 +21,7 @@ import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
 import * as Clipboard from "expo-clipboard";
 import { logErrorToServer } from "@lib/errorLogger";
+import { router } from "expo-router";
 
 type HistoryTag =
   | "LOYALTY_PACKAGE"
@@ -480,7 +481,7 @@ export default function HistoryPoint() {
         <HeaderActions
           backTo="/customer"
           showChatDot={true}
-          onPressChat={() => console.log("chat clicked")}
+          onPressChat={() => router.push("/customer/message/TrainerChatList")}
         />
 
         <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-2 mb-12">

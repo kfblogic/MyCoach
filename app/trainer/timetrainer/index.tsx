@@ -28,6 +28,7 @@ import {
   useTrainerAvailabilityRealtime,
   type AvailabilityRow,
 } from "@hooks/useTrainerAvailabilityRealtime";
+import { router } from "expo-router";
 
 const daysList = [
   "Senin",
@@ -394,7 +395,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
       <HeaderActions
         backTo="/trainer"
         showChatDot={true}
-        onPressChat={() => { }}
+        onPressChat={() => router.push("/trainer/message/TrainerChatList")}
       />
       <Text className="text-center text-[#E7CA66] font-bold text-3xl mb-6 pt-[28px] tracking-wide">
         Trainer Availability

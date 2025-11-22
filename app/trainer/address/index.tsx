@@ -8,7 +8,11 @@ import { useTrainerLocations } from "@hooks/useTrainerLocations";
 
 const TrainerAddressScreen = () => {
   const router = useRouter();
-  const { addresses, loading, deleteAddress } = useTrainerLocations();
+  const { addresses, loading, setDefaultAddress, deleteAddress } = useTrainerLocations();
+
+  const handleSelectAddress = async (address: any) => {
+    await setDefaultAddress(address.id);
+  };
 
   const handleAdd = () => {
     router.push("/trainer/address/addAddress");
@@ -37,6 +41,7 @@ const TrainerAddressScreen = () => {
         onAdd={handleAdd}
         onEdit={handleEdit}
         onDelete={handleDelete}
+        onSelect={handleSelectAddress}
       />
     </GradientPage>
   );

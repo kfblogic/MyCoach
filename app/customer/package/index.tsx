@@ -362,7 +362,7 @@ export default function PackagePage(): JSX.Element {
           </Text>
           <Text className="text-gray-300 mt-1" style={{ fontSize: wp(3.3) }}>
             Paket di bawah adalah pembelian sesi yang nantinya dikonversikan
-            menjadi point dan dapat digunakan dalam aplikasi.
+            menjadi point dan dapat digunakan dalam aplikasi. Point dari hasil pemebelian paket tersebut dapat digunakan hanya dalam 30 hari
           </Text>
         </View>
       </View>

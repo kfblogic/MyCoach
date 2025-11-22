@@ -18,8 +18,8 @@ export interface UiAddress extends AddressBase {
 }
 
 // mapping dari LocationItem (di DB) -> UiAddress (untuk UI)
-const mapToUi = (list: LocationItem[] | null | undefined): UiAddress[] =>
-  (list ?? []).map((loc) => ({
+const mapToUiSorted = (list: LocationItem[] | null | undefined): UiAddress[] => {
+  const arr = (list ?? []).map((loc) => ({
     id: loc.id,
     name: loc.label,
     phone: loc.phone,
@@ -28,6 +28,14 @@ const mapToUi = (list: LocationItem[] | null | undefined): UiAddress[] =>
     raw: loc,
   }));
 
+  // default di paling atas
+  arr.sort((a, b) => {
+    if (a.isDefault === b.isDefault) return 0;
+    return a.isDefault ? -1 : 1;
+  });
+
+  return arr;
+};
 export function useTrainerLocations() {
   const [trainerId, setTrainerId] = useState<string | null>(null);
   const [addresses, setAddresses] = useState<UiAddress[]>([]);
@@ -63,7 +71,7 @@ export function useTrainerLocations() {
           ? (data!.locations as LocationItem[])
           : [];
 
-        setAddresses(mapToUi(raw));
+        setAddresses(mapToUiSorted(raw));
       } catch (err) {
         logErrorToServer({
           error: err,
@@ -94,7 +102,7 @@ export function useTrainerLocations() {
           return false;
         }
 
-        setAddresses(mapToUi(next));
+        setAddresses(mapToUiSorted(next));
         return true;
       } catch (err) {
         logErrorToServer({
@@ -149,7 +157,7 @@ export function useTrainerLocations() {
             (payload) => {
               const next = (payload.new as any)?.locations;
               if (Array.isArray(next)) {
-                setAddresses(mapToUi(next as LocationItem[]));
+                setAddresses(mapToUiSorted(next as LocationItem[]));
               }
             }
           )

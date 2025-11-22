@@ -1,4 +1,4 @@
-// BankConfigAllBanks.tsx
+// trainer/bankconfig/index.tsx
 import React, { JSX, useEffect, useState } from "react";
 import {
   View,
@@ -28,6 +28,8 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+import { supabase } from "@lib/supabase";
+import { useTrainerBankConfigRealtime } from "@hooks/useTrainerBankConfigRealtime";
 
 /**
  * Final single-file component
@@ -49,29 +51,27 @@ const GENERIC_BANK_LOGO = "https://i.ibb.co/CP0y0pJ/bank-icon.png";
 /* -------------------------
    Banks (codes + names)
    ------------------------- */
+
+const GENERIC_BANK_URL =
+  "https://udarzatkwekcxrzekbkn.supabase.co/storage/v1/object/public/bank-logo";
 export const BANKS = [
-  { code: "BCA", name: "Bank Central Asia (BCA)" },
-  { code: "BRI", name: "Bank Rakyat Indonesia (BRI)" },
-  { code: "BNI", name: "Bank Negara Indonesia (BNI)" },
-  { code: "MANDIRI", name: "Bank Mandiri" },
-  { code: "BTN", name: "Bank Tabungan Negara (BTN)" },
-  { code: "CIMB", name: "CIMB Niaga" },
-  { code: "PERMATA", name: "Bank Permata" },
-  { code: "DANAMON", name: "Bank Danamon" },
-  { code: "MAYBANK", name: "Maybank Indonesia" },
-  { code: "MEGA", name: "Bank Mega" },
-  { code: "BSI", name: "Bank Syariah Indonesia (BSI)" },
-  { code: "OCBCNISP", name: "OCBC NISP" },
-  { code: "JAGO", name: "Bank Jago" },
-  { code: "BTPN", name: "Bank BTPN" },
-  { code: "SINARMAS", name: "Bank Sinarmas" },
-  { code: "PANIN", name: "Bank Panin" },
-  { code: "CITI", name: "Citibank Indonesia" },
-  { code: "STANDARD", name: "Standard Chartered" },
-  { code: "MNC", name: "Bank MNC" },
-  { code: "NEO", name: "Bank Neo Commerce" },
-  { code: "BPD", name: "Bank Daerah" },
-  { code: "EXTRA", name: "Other Bank" },
+  { code: "BCA", name: "Bank Central Asia (BCA)", image: `${GENERIC_BANK_URL}/BCA.png` },
+  { code: "Blu BCA", name: "Blu BCA", image: `${GENERIC_BANK_URL}/Blu-BCA.png` },
+  { code: "BRI", name: "Bank Rakyat Indonesia (BRI)", image: `${GENERIC_BANK_URL}/BRI.png` },
+  { code: "BNI", name: "Bank Negara Indonesia (BNI)", image: `${GENERIC_BANK_URL}/BNI.png` },
+  { code: "MANDIRI", name: "Bank Mandiri", image: `${GENERIC_BANK_URL}/Mandiri.png` },
+  { code: "BTPN", name: "BTPN", image: `${GENERIC_BANK_URL}/BTPN.png` },
+  { code: "BTPN Syariah", name: "BTPN Syariah", image: `${GENERIC_BANK_URL}/BTPNSyariah.png` },
+  { code: "CIMB", name: "CIMB Niaga", image: `${GENERIC_BANK_URL}/CIMB-Niaga.png` },
+  { code: "CIMB Syariah", name: "CIMB Niaga Syariah", image: `${GENERIC_BANK_URL}/CIMB-Niaga.png` },
+  { code: "MAYBANK", name: "Maybank Indonesia", image: `${GENERIC_BANK_URL}/Maybank.png` },
+  { code: "MEGA", name: "Bank Mega", image: `${GENERIC_BANK_URL}/Mega.png` },
+  { code: "BSI", name: "Bank Syariah Indonesia (BSI)", image: `${GENERIC_BANK_URL}/BSI.png` },
+  { code: "JAGO", name: "Bank Jago", image: `${GENERIC_BANK_URL}/Jago.png` },
+  { code: "SeaBank", name: "Bank SeaBank", image: `${GENERIC_BANK_URL}/SeaBank.png` },
+  { code: "Bank Jakarta", name: "Bank Jakarta", image: `${GENERIC_BANK_URL}/JakOne.png` },
+  { code: "Bank ALLO", name: "Bank ALLO", image: `${GENERIC_BANK_URL}/ALLO.png` },
+  { code: "MayBank", name: "MayBank", image: `${GENERIC_BANK_URL}/Maybank.png` },
 ];
 
 /* -------------------------
@@ -91,16 +91,67 @@ export default function BankConfigAllBanks(): JSX.Element {
   // saved info
   const [saved, setSaved] = useState<any | null>(null);
 
-  // PIN
+  // PIN modal untuk konfirmasi simpan bank
   const [pinModal, setPinModal] = useState<boolean>(false);
   const [pinDigits, setPinDigits] = useState<string[]>(["", "", "", "", "", ""]);
 
-  /* load saved on mount */
+  // status PIN di server
+  const [hasPin, setHasPin] = useState<boolean | null>(null);
+  const [hasPinLoading, setHasPinLoading] = useState<boolean>(true);
+
+  const { config, loading, reload } = useTrainerBankConfigRealtime();
+
+  // ========= CEK PIN DI SERVER =========
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data, error } = await supabase.rpc("trainer_has_pin");
+        if (error) {
+          console.log("trainer_has_pin error", error);
+          setHasPin(false);
+        } else {
+          setHasPin(!!data);
+        }
+      } catch (e) {
+        console.log("trainer_has_pin exception", e);
+        setHasPin(false);
+      } finally {
+        setHasPinLoading(false);
+      }
+    })();
+  }, []);
+
+  // Sinkron dari konfigurasi DB
+  useEffect(() => {
+    if (config) {
+      setSaved({
+        bank: {
+          code: config.bank_code,
+          name: config.bank_name,
+        },
+        accountName: config.account_holder,
+        accountNumber: config.account_number,
+        logo: BANKS.filter((res) => res.code === 'BCA').pop()?.image,
+        savedAt: config.updated_at || config.created_at,
+      });
+      setSelectedBank({
+        code: config.bank_code,
+        name: config.bank_name,
+        image: `${GENERIC_BANK_URL}/${config.bank_code}.png`,
+      });
+      setAccountName(config.account_holder);
+      setAccountNumber(config.account_number);
+    } else {
+      setSaved(null);
+    }
+  }, [config]);
+
+  /* (Opsional) load dari AsyncStorage lama — boleh dihapus kalau sudah full pakai DB */
   useEffect(() => {
     (async () => {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw) {
+        if (raw && !config) {
           const parsed = JSON.parse(raw);
           setSaved(parsed);
         }
@@ -108,7 +159,7 @@ export default function BankConfigAllBanks(): JSX.Element {
         console.warn("Error loading saved bank:", e);
       }
     })();
-  }, []);
+  }, [config]);
 
   /* search filter */
   useEffect(() => {
@@ -125,7 +176,7 @@ export default function BankConfigAllBanks(): JSX.Element {
     );
   }, [search]);
 
-  /* Save flow -> open PIN modal */
+  /* Save flow -> cek PIN dulu -> kalau ok, baru buka PIN modal */
   const onSave = () => {
     if (!selectedBank) {
       Alert.alert("Error", "Please select a bank first.");
@@ -139,6 +190,29 @@ export default function BankConfigAllBanks(): JSX.Element {
       Alert.alert("Error", "Please enter a valid account number (min 6 digits).");
       return;
     }
+
+    if (hasPinLoading) {
+      Alert.alert("Sebentar", "Sedang mengecek status PIN, coba lagi sebentar.");
+      return;
+    }
+
+    // BELUM PUNYA PIN -> suruh set PIN dulu
+    if (hasPin === false) {
+      Alert.alert(
+        "Set PIN terlebih dahulu",
+        "Untuk menyimpan rekening bank, kamu perlu mengatur PIN keamanan terlebih dahulu di menu Privacy > PIN.",
+        [
+          { text: "Nanti", style: "cancel" },
+          {
+            text: "Pergi ke Set PIN",
+            onPress: () => router.push("/trainer/profile/privacy/pin"),
+          },
+        ]
+      );
+      return;
+    }
+
+    // Sudah punya PIN -> lanjut buka modal PIN
     setPinModal(true);
   };
 
@@ -147,8 +221,10 @@ export default function BankConfigAllBanks(): JSX.Element {
     setPinDigits((prev) => {
       const arr = [...prev];
       if (digit === "del") {
-        // clear last filled
-        const lastIdx = arr.map((d, i) => (d ? i : -1)).filter((i) => i !== -1).pop();
+        const lastIdx = arr
+          .map((d, i) => (d ? i : -1))
+          .filter((i) => i !== -1)
+          .pop();
         if (lastIdx !== undefined && lastIdx !== -1) arr[lastIdx] = "";
         return arr;
       }
@@ -165,29 +241,63 @@ export default function BankConfigAllBanks(): JSX.Element {
       Alert.alert("Incomplete PIN", "Please enter 6 digits.");
       return;
     }
-    // Dummy PIN check - replace with secure verification in production
-    if (pinValue !== "123456") {
-      Alert.alert("Wrong PIN", "The PIN you entered is incorrect.");
-      setPinDigits(["", "", "", "", "", ""]);
-      return;
-    }
-
-    const payload = {
-      bank: selectedBank,
-      accountName: accountName.trim(),
-      accountNumber: accountNumber.trim(),
-      logo: GENERIC_BANK_LOGO,
-      savedAt: nowISO(),
-    };
 
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      setSaved(payload);
+      // 1) verify PIN di DB
+      const { data: ok, error: pinErr } = await supabase.rpc(
+        "trainer_verify_pin",
+        { p_pin: pinValue }
+      );
+
+      if (pinErr) {
+        console.log("trainer_verify_pin error", pinErr);
+        Alert.alert("Error", "Gagal memverifikasi PIN.");
+        return;
+      }
+
+      if (!ok) {
+        Alert.alert("Wrong PIN", "The PIN you entered is incorrect.");
+        setPinDigits(["", "", "", "", "", ""]);
+        return;
+      }
+
+      // 2) ambil user / trainer id
+      const {
+        data: { user },
+        error: userErr,
+      } = await supabase.auth.getUser();
+
+      if (userErr || !user) {
+        Alert.alert("Error", "Tidak bisa menemukan data trainer.");
+        return;
+      }
+
+      const payloadDb = {
+        trainer_id: user.id,
+        bank_code: selectedBank.code,
+        bank_name: selectedBank.name,
+        account_number: accountNumber.trim(),
+        account_holder: accountName.trim(),
+      };
+
+      const { error: upsertErr } = await supabase
+        .from("trainer_bank_accounts")
+        .upsert(payloadDb, { onConflict: "trainer_id" });
+
+      if (upsertErr) {
+        console.log("save bank error", upsertErr);
+        Alert.alert("Error", "Failed to save bank information.");
+        return;
+      }
+
+      // sukses
       setPinDigits(["", "", "", "", "", ""]);
       setPinModal(false);
+
       Alert.alert("Success", "Bank information saved.");
+      reload();
     } catch (e) {
-      console.warn("Save error:", e);
+      console.warn("Save bank with PIN error:", e);
       Alert.alert("Error", "Failed to save bank information.");
     }
   };
@@ -199,7 +309,16 @@ export default function BankConfigAllBanks(): JSX.Element {
         text: "Remove",
         style: "destructive",
         onPress: async () => {
-          await AsyncStorage.removeItem(STORAGE_KEY);
+          const {
+            data: { user },
+          } = await supabase.auth.getUser();
+          if (!user) return;
+
+          await supabase
+            .from("trainer_bank_accounts")
+            .delete()
+            .eq("trainer_id", user.id);
+
           setSaved(null);
           setSelectedBank(null);
           setAccountName("");
@@ -220,9 +339,8 @@ export default function BankConfigAllBanks(): JSX.Element {
       activeOpacity={0.8}
     >
       <View className="w-12 h-12 rounded-lg bg-[#101010] items-center justify-center mr-3">
-        {/* generic logo inside circle */}
         <Image
-          source={{ uri: GENERIC_BANK_LOGO }}
+          source={{ uri: bank.image }}
           className="w-9 h-9"
           resizeMode="contain"
         />
@@ -245,7 +363,7 @@ export default function BankConfigAllBanks(): JSX.Element {
       className="flex-1"
       style={{
         paddingTop: Platform.OS === "android" ? StatusBar.currentHeight ?? 28 : 40,
-        flex: 1
+        flex: 1,
       }}
     >
       {/* HeaderActions (Back + Title + Chat) */}
@@ -255,9 +373,27 @@ export default function BankConfigAllBanks(): JSX.Element {
         onPressChat={() => router.push("/trainer/message/TrainerChatList")}
       />
 
-      <Text className="text-[#E7CA66] text-2xl font-bold text-center mt-8 mb-8">
+      <Text className="text-[#E7CA66] text-2xl font-bold text-center mt-8 mb-4">
         Configure Bank
       </Text>
+
+      {/* Banner info PIN */}
+      {hasPinLoading ? (
+        <Text className="text-gray-400 text-center mb-2 text-xs">
+          Mengecek status PIN...
+        </Text>
+      ) : hasPin === false ? (
+        <View className="mx-4 mb-4 bg-[#2a1b0a] border border-[#E7CA66]/40 rounded-2xl px-4 py-3">
+          <Text className="text-[#E7CA66] text-sm font-semibold">
+            PIN belum disetel
+          </Text>
+          <Text className="text-gray-300 text-xs mt-1">
+            Untuk keamanan, kamu perlu membuat PIN terlebih dahulu sebelum
+            menyimpan rekening bank. Buka menu{" "}
+            <Text className="font-semibold">Profile → Privacy → PIN</Text>.
+          </Text>
+        </View>
+      ) : null}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -271,7 +407,9 @@ export default function BankConfigAllBanks(): JSX.Element {
           <View className="bg-[#1B1B1B] p-4 rounded-2xl border border-[#E7CA66]/20 mb-4">
             {saved ? (
               <>
-                <Text className="text-gray-300 font-semibold mb-2">Saved Bank</Text>
+                <Text className="text-gray-300 font-semibold mb-2">
+                  Saved Bank
+                </Text>
                 <View className="flex-row items-center">
                   <View className="w-14 h-14 rounded-lg bg-[#101010] items-center justify-center mr-3">
                     <Image
@@ -282,9 +420,15 @@ export default function BankConfigAllBanks(): JSX.Element {
                   </View>
 
                   <View className="flex-1">
-                    <Text className="text-[#E7CA66] text-base font-bold">{saved.bank.name}</Text>
-                    <Text className="text-gray-200 mt-1">{saved.accountNumber}</Text>
-                    <Text className="text-gray-400 text-xs">a.n {saved.accountName}</Text>
+                    <Text className="text-[#E7CA66] text-base font-bold">
+                      {saved.bank.name}
+                    </Text>
+                    <Text className="text-gray-200 mt-1">
+                      {saved.accountNumber}
+                    </Text>
+                    <Text className="text-gray-400 text-xs">
+                      a.n {saved.accountName}
+                    </Text>
                   </View>
 
                   <TouchableOpacity onPress={removeSaved} className="pl-3">
@@ -293,7 +437,9 @@ export default function BankConfigAllBanks(): JSX.Element {
                 </View>
               </>
             ) : (
-              <Text className="text-gray-400 text-center">No saved bank yet.</Text>
+              <Text className="text-gray-400 text-center">
+                No saved bank yet.
+              </Text>
             )}
           </View>
 
@@ -314,7 +460,9 @@ export default function BankConfigAllBanks(): JSX.Element {
           </TouchableOpacity>
 
           {/* Account holder name */}
-          <Text className="text-gray-300 mb-2 font-semibold">Account Holder Name</Text>
+          <Text className="text-gray-300 mb-2 font-semibold">
+            Account Holder Name
+          </Text>
           <TextInput
             placeholder="Name as on account"
             placeholderTextColor="#777"
@@ -324,7 +472,9 @@ export default function BankConfigAllBanks(): JSX.Element {
           />
 
           {/* Account number */}
-          <Text className="text-gray-300 mb-2 font-semibold">Account Number</Text>
+          <Text className="text-gray-300 mb-2 font-semibold">
+            Account Number
+          </Text>
           <TextInput
             placeholder="Enter account number"
             placeholderTextColor="#777"
@@ -339,11 +489,14 @@ export default function BankConfigAllBanks(): JSX.Element {
             className="bg-[#E7CA66] py-3 rounded-xl mb-4"
             activeOpacity={0.9}
           >
-            <Text className="text-black font-bold text-center">Save Bank Account</Text>
+            <Text className="text-black font-bold text-center">
+              Save Bank Account
+            </Text>
           </TouchableOpacity>
 
           <Text className="text-gray-400 text-sm">
-            Saved bank information will be used for fund disbursements. You will be asked to enter your PIN to confirm.
+            Saved bank information will be used for fund disbursements. You will
+            be asked to enter your PIN to confirm.
           </Text>
         </ScrollView>
 
@@ -352,7 +505,9 @@ export default function BankConfigAllBanks(): JSX.Element {
           <View className="flex-1 bg-black/70 justify-end">
             <View className="bg-[#1B1B1B] p-4 rounded-t-3xl border border-[#E7CA66]/20 max-h-[80%]">
               <View className="flex-row justify-between items-center mb-3">
-                <Text className="text-[#E7CA66] font-bold text-lg">Choose Bank</Text>
+                <Text className="text-[#E7CA66] font-bold text-lg">
+                  Choose Bank
+                </Text>
                 <TouchableOpacity onPress={() => setShowBankModal(false)}>
                   <XMarkIcon color="#E7CA66" size={22} />
                 </TouchableOpacity>
@@ -385,15 +540,21 @@ export default function BankConfigAllBanks(): JSX.Element {
         <Modal visible={pinModal} transparent animationType="fade">
           <View className="flex-1 bg-black/70 justify-center items-center px-6">
             <View className="bg-[#1B1B1B] w-full p-5 rounded-2xl border border-[#E7CA66]/20">
-              <Text className="text-[#E7CA66] font-bold text-center text-lg mb-2">Enter PIN</Text>
-              <Text className="text-gray-400 text-center mb-4">Enter your 6-digit PIN to confirm saving bank info.</Text>
+              <Text className="text-[#E7CA66] font-bold text-center text-lg mb-2">
+                Enter PIN
+              </Text>
+              <Text className="text-gray-400 text-center mb-4">
+                Enter your 6-digit PIN to confirm saving bank info.
+              </Text>
 
               {/* PIN dots */}
               <View className="flex-row justify-center mb-4">
                 {pinDigits.map((d, i) => (
                   <View
                     key={i}
-                    className={`w-3 h-3 mx-2 rounded-full ${d ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"}`}
+                    className={`w-3 h-3 mx-2 rounded-full ${
+                      d ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
+                    }`}
                   />
                 ))}
               </View>
@@ -414,10 +575,18 @@ export default function BankConfigAllBanks(): JSX.Element {
                           if (k === "ok") return confirmPin();
                           pressPin(k);
                         }}
-                        className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"} justify-center items-center`}
+                        className={`w-16 h-16 mx-2 rounded-full ${
+                          k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
+                        } justify-center items-center`}
                         activeOpacity={0.85}
                       >
-                        <Text className={`text-2xl ${k === "ok" ? "text-black font-bold" : "text-[#E7CA66]"}`}>
+                        <Text
+                          className={`text-2xl ${
+                            k === "ok"
+                              ? "text-black font-bold"
+                              : "text-[#E7CA66]"
+                          }`}
+                        >
                           {k === "del" ? "⌫" : k === "ok" ? "✓" : k}
                         </Text>
                       </TouchableOpacity>
@@ -427,7 +596,10 @@ export default function BankConfigAllBanks(): JSX.Element {
               </View>
 
               <TouchableOpacity
-                onPress={() => { setPinDigits(["", "", "", "", "", ""]); setPinModal(false); }}
+                onPress={() => {
+                  setPinDigits(["", "", "", "", "", ""]);
+                  setPinModal(false);
+                }}
                 className="py-3 rounded-xl border border-[#E7CA66]/20"
               >
                 <Text className="text-center text-[#E7CA66]">Cancel</Text>

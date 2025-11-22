@@ -138,7 +138,7 @@ export default function CoachDetailScreen() {
   if (!coach) {
     return (
       <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        <HeaderActions backTo="/customer/coach" showChatDot={false} onPressChat={() => { }} />
+        <HeaderActions backTo="/customer/coach" showChatDot={false} onPressChat={() => router.push("/customer/message/TrainerChatList")} />
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-neutral-300 text-sm text-center">Coach tidak ditemukan atau sudah tidak aktif.</Text>
         </View>

@@ -1,4 +1,5 @@
-import React, { useState, useRef } from "react";
+// trainer/profile/privacy/pin.tsx
+import React, { useState, useRef, useEffect } from "react";
 import {
     View,
     Text,
@@ -13,8 +14,10 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { EyeIcon, EyeSlashIcon } from "react-native-heroicons/outline";
 import HeaderActions from "@ui/BackChatHeader";
+import { supabase } from "@lib/supabase";
+import { useTrainerPinStatus } from "@hooks/useTrainerPinStatus";
+
 
 /* ============================================================
    TRAINER PIN Screen — Premium eWallet UI
@@ -24,13 +27,17 @@ export default function TrainerPinScreen() {
     const router = useRouter();
 
     /* Simulate if trainer already has PIN */
-    const [hasPin, setHasPin] = useState<boolean>(true);
-
+    const { hasPin, loading: pinLoading, reload } = useTrainerPinStatus();
     const [failedAttempts, setFailedAttempts] = useState(0);
-
     const [step, setStep] = useState<"old" | "new" | "confirm" | "password">(
-        hasPin ? "old" : "new"
+        "old"
     );
+
+    useEffect(() => {
+        if (hasPin === null) return;
+        // kalau belum punya PIN, langsung ke step "new"
+        setStep(hasPin ? "old" : "new");
+    }, [hasPin]);
 
     /* PIN states */
     const [oldPin, setOldPin] = useState("");
@@ -48,6 +55,7 @@ export default function TrainerPinScreen() {
 
     const hiddenInputRef = useRef<TextInput>(null);
 
+
     const triggerShake = () => {
         Animated.sequence([
             Animated.timing(shakeAnim, { toValue: 15, duration: 60, useNativeDriver: true }),
@@ -60,10 +68,23 @@ export default function TrainerPinScreen() {
     /* ============================================================
        Logic
        ============================================================ */
-    const handleSubmitOldPin = () => {
-        const correctOldPin = "123456";
+    const handleSubmitOldPin = async () => {
+        if (!oldPin || oldPin.length !== 6) {
+            triggerShake();
+            return Alert.alert("Invalid PIN", "PIN must be 6 digits.");
+        }
 
-        if (oldPin !== correctOldPin) {
+        const { data, error } = await supabase.rpc("trainer_verify_pin", {
+            p_pin: oldPin,
+        });
+
+        if (error) {
+            console.log("trainer_verify_pin error", error);
+            triggerShake();
+            return Alert.alert("Error", "Gagal memverifikasi PIN.");
+        }
+
+        if (!data) {
             triggerShake();
             const attempts = failedAttempts + 1;
             setFailedAttempts(attempts);
@@ -73,8 +94,10 @@ export default function TrainerPinScreen() {
             return Alert.alert("Incorrect PIN", `Attempts: ${attempts}/3`);
         }
 
+        // PIN benar
         setStep("new");
     };
+
 
     const handleSubmitNewPin = () => {
         if (newPin.length !== 6) {
@@ -84,21 +107,45 @@ export default function TrainerPinScreen() {
         setStep("confirm");
     };
 
-    const handleConfirmPin = () => {
+    const handleConfirmPin = async () => {
         if (confirmPin !== newPin) {
             triggerShake();
             return Alert.alert("Mismatch", "Your confirmation does not match.");
         }
 
+        if (newPin.length !== 6) {
+            triggerShake();
+            return Alert.alert("Invalid PIN", "PIN must be exactly 6 digits.");
+        }
+
+        // kalau sudah punya PIN -> kirim old_pin
+        // kalau belum punya -> old_pin null
+        const { data, error } = await supabase.rpc("trainer_set_pin", {
+            p_old_pin: hasPin ? oldPin : null,
+            p_new_pin: newPin,
+        });
+
+        if (error) {
+            console.log("trainer_set_pin error", error);
+            triggerShake();
+            return Alert.alert("Error", "Gagal menyimpan PIN.");
+        }
+
+        if (!data) {
+            triggerShake();
+            return Alert.alert("Error", "PIN lama salah.");
+        }
+
         Alert.alert("Success", hasPin ? "PIN updated successfully!" : "PIN created.");
 
-        setHasPin(true);
         setOldPin("");
         setNewPin("");
         setConfirmPin("");
         setFailedAttempts(0);
+        reload(); // refresh status PIN
         setStep("old");
     };
+
 
     const handlePasswordVerification = () => {
         const correctPassword = "trainer123";

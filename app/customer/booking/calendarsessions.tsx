@@ -194,6 +194,42 @@ export default function CalendarSessionScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [STORAGE_KEY]);
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          setSessions([]);
+          setMarkedDates({});
+          return;
+        }
+
+        let list: Session[] = [];
+
+        if (mode === "reschedule") {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            list = parsed; // fallback lama kalau keburu tersimpan sebagai array
+          } else if (parsed && Array.isArray(parsed.sessions)) {
+            list = parsed.sessions;
+          }
+        } else {
+          // mode booking biasa
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            list = parsed;
+          }
+        }
+
+        setSessions(list);
+        markDatesFromSessions(list);
+      } catch (e) {
+        setSessions([]);
+        setMarkedDates({});
+      }
+    })();
+  }, [STORAGE_KEY, mode]);
+
   // ==== Disable hari tanpa availability (rolling 90 hari)
   useEffect(() => {
     if (!trainerId || availability.length === 0) { setDisabledMap({}); return; }
@@ -429,14 +465,39 @@ export default function CalendarSessionScreen() {
   };
 
   const saveSessions = async () => {
-    if (sessions.length === 0) { Alert.alert("Peringatan", "Tambahkan minimal satu sesi latihan!"); return; }
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+    if (sessions.length === 0) {
+      Alert.alert("Peringatan", "Tambahkan minimal satu sesi latihan!");
+      return;
+    }
+
+    if (mode === "reschedule") {
+      const payload = {
+        bookingId: bookingId ?? null,
+        trainerId: trainerId ?? null,
+        serviceCategoryId: serviceCategoryId ?? null,
+        sessions,
+      };
+
+      await AsyncStorage.setItem(
+        RESCHEDULE_SESSIONS_KEY,
+        JSON.stringify(payload)
+      );
+    } else {
+      await AsyncStorage.setItem(
+        BOOKING_SESSIONS_KEY,
+        JSON.stringify(sessions)
+      );
+    }
+
     Alert.alert(
       "Berhasil",
-      mode === "reschedule" ? "Jadwal reschedule tersimpan. Lanjutkan 'Confirm Reschedule' di halaman sebelumnya." : "Semua sesi berhasil disimpan!",
+      mode === "reschedule"
+        ? "Jadwal reschedule tersimpan. Lanjutkan 'Confirm Reschedule' di halaman sebelumnya."
+        : "Semua sesi berhasil disimpan!",
       [{ text: "OK", onPress: () => router.back() }]
     );
   };
+
 
   // Chip slot
   const SlotChips: React.FC = () => {
