@@ -87,14 +87,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 <View
                     className="flex-row items-center justify-between rounded-2xl mb-8"
                     style={{
-                        // backgroundColor: "rgba(30, 30, 30, 0.6)",
                         paddingVertical: hp(1.5),
                         paddingHorizontal: wp(4),
-                        // borderWidth: 1,
-                        // borderColor: "#3A3A3A",
-                        // shadowColor: "#000",
-                        // shadowOpacity: 0.4,
-                        // shadowRadius: 5,
                         elevation: 5,
                     }}
                 >
@@ -180,12 +174,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 <View>
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                        label="FAQ"
+                        label="Address"
                         onPress={() =>
                             router.push(
                                 role === "customer"
-                                    ? "/customer/FAQ"
-                                    : "/trainer/FAQ"
+                                    ? "/customer/address"
+                                    : "/trainer/address"
                             )
                         }
                         chevron={
@@ -229,26 +223,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             />
                         }
                     /> */}
-                    <MenuItem
-                        icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                        label="Address"
-                        onPress={() =>
-                            router.push(
-                                role === "customer"
-                                    ? "/customer/address"
-                                    : "/trainer/address"
-                            )
-                        }
-                        chevron={
-                            <ChevronRightIcon
-                                color="#d6b25e"
-                                size={isTablet ? wp(2.2) : wp(4)}
-                            />
-                        }
-                    />
 
                     {/* Hanya tampil di CUSTOMER */}
-                    {role === "customer" && (
+                    {/* {role === "customer" && (
                         <MenuItem
                             icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                             label="Personal Trainer"
@@ -259,11 +236,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
-                    )}
+                    )} */}
                     {role === "trainer" && (
                         <MenuItem
                             icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                            label="Specialistion"
+                            label="Specializtion"
                             onPress={() => router.push("/trainer/specialist")}
                             chevron={
                                 <ChevronRightIcon
@@ -272,7 +249,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
-                        
+
                     )}
                     {role === "trainer" && (
                         <MenuItem
@@ -286,7 +263,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
-                        
+
                     )}
                     {role === "trainer" && (
                         <MenuItem
@@ -300,7 +277,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
-                        
+
                     )}
 
                     <MenuItem
@@ -322,7 +299,31 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     />
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                        label="FAQ"
+                        onPress={() =>
+                            router.push(
+                                role === "customer"
+                                    ? "/customer/FAQ"
+                                    : "/trainer/FAQ"
+                            )
+                        }
+                        chevron={
+                            <ChevronRightIcon
+                                color="#d6b25e"
+                                size={isTablet ? wp(2.2) : wp(4)}
+                            />
+                        }
+                    />
+                    <MenuItem
+                        icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Rate This App"
+                        onPress={() =>
+                            router.push(
+                                role === "customer"
+                                    ? "/customer/rate-this-app"
+                                    : "/trainer/rate-this-app"
+                            )
+                        }
                         chevron={
                             <ChevronRightIcon
                                 color="#d6b25e"

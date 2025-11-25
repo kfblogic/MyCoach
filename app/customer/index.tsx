@@ -466,32 +466,22 @@ const HomeScreen = () => {
           ======================================================= */}
           {showCategories && (
             <Animated.View
-              entering={FadeInDown.delay(200).duration(600)}
+              entering={FadeInDown.delay(150).duration(500)}
               exiting={FadeOutUp.duration(300)}
-              className="mt-7"
+              className="mt-5 bg-[#1C1B1B] rounded-2xl border border-[#E7CA66]/10 overflow-hidden"
             >
-              <Text className="text-white font-semibold text-lg mb-3">
-                Explore by Training Focus
-              </Text>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{
-                  paddingVertical: 6,
-                  paddingHorizontal: 2,
-                }}
-              >
-                {loadingCategories && (
-                  <Text className="text-gray-400 text-xs">
-                    Loading categories…
-                  </Text>
-                )}
-
-                {!loadingCategories &&
-                  groups.map((group) => {
+              {loadingCategories ? (
+                <Text className="text-gray-400 text-xs p-4">Loading categories…</Text>
+              ) : (
+                <ScrollView
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                  style={{
+                    maxHeight: groups.length > 5 ? 5 * 58 : undefined, // 5 row max (58px/row)
+                  }}
+                >
+                  {groups.map((group) => {
                     const isActive = activeGroup?.id === group.id;
-
                     return (
                       <TouchableOpacity
                         key={group.id}
@@ -500,38 +490,44 @@ const HomeScreen = () => {
                           setSelectedCategory(null);
                         }}
                         activeOpacity={0.85}
-                        className="mr-4"
+                        className="border-b border-white/5"
                       >
                         <LinearGradient
                           colors={
-                            isActive ? ["#E7CA66", "#C8982A"] : ["#222", "#111"]
+                            isActive ? ["#E7CA66", "#C8982A"] : ["#262626", "#1A1A1A"]
                           }
                           style={{
-                            paddingHorizontal: 20,
-                            paddingVertical: 10,
-                            borderRadius: 30,
-                            borderWidth: 1,
-                            borderColor: isActive
-                              ? "#E7CA66"
-                              : "rgba(255,255,255,0.08)",
+                            paddingVertical: 15,
+                            paddingHorizontal: 18,
+                            justifyContent: "center",
                           }}
                         >
                           <Text
-                            className={`text-sm ${
-                              isActive
+                            className={`text-sm ${isActive
                                 ? "text-black font-semibold"
-                                : "text-[#E7CA66] font-medium"
-                            }`}
+                                : "text-white font-medium"
+                              }`}
                           >
                             {group.name}
                           </Text>
+
+                          {isActive && (
+                            <Text
+                              className="text-[11px] text-black/70 mt-1"
+                              numberOfLines={1}
+                            >
+                              Tap lagi untuk melihat sub-kategori
+                            </Text>
+                          )}
                         </LinearGradient>
                       </TouchableOpacity>
                     );
                   })}
-              </ScrollView>
+                </ScrollView>
+              )}
             </Animated.View>
           )}
+
 
           {/* ======================================================
               SUB CATEGORIES — Modern Showcase
@@ -627,65 +623,6 @@ const HomeScreen = () => {
               </CopilotStep>
             </Animated.View>
           )}
-
-          <CopilotStep
-            text="Penjualan Paket Training: kamu bisa menjual paket sesi latihan dengan harga yang lebih hemat dibanding membeli sesi satuan."
-            order={5}
-            name="training-package"
-          >
-            <WalkthroughableTouchable>
-              <Animated.View
-                entering={FadeInDown.delay(180).duration(700)}
-                className="mt-6"
-              >
-                <LinearGradient
-                  colors={["#E7CA66", "#C89F3C", "#B78729"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{
-                    borderRadius: 30,
-                    padding: 22,
-                    shadowColor: "#E7CA66",
-                    shadowOpacity: 0.35,
-                    shadowRadius: 14,
-                    shadowOffset: { width: 0, height: 8 },
-                  }}
-                >
-                  {/* Title + Icon */}
-                  <View className="flex-row items-center">
-                    <BoltIcon size={40} color="#000" />
-                    <View className="ml-4 flex-1">
-                      <Text className="text-black font-extrabold text-[22px]">
-                        Training Packages
-                      </Text>
-                      <Text className="text-black/90 text-sm mt-1">
-                        Train smarter. Save more with multi-session deals.
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* CTA Button */}
-                  <TouchableOpacity
-                    activeOpacity={0.9}
-                    onPress={() => router.push("/customer/package")}
-                    className="mt-5"
-                  >
-                    <LinearGradient
-                      colors={["#000", "#1A1A1A"]}
-                      style={{
-                        paddingVertical: 12,
-                        borderRadius: 20,
-                      }}
-                    >
-                      <Text className="text-[#E7CA66] text-center font-semibold text-base tracking-wide">
-                        Explore Packages
-                      </Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </LinearGradient>
-              </Animated.View>
-            </WalkthroughableTouchable>
-          </CopilotStep>
           {/* ======================================================
               BEST COACH — Hero Highlight Card
           ======================================================= */}
@@ -842,7 +779,7 @@ const HomeScreen = () => {
                 shadowOpacity: 0.4,
                 shadowRadius: 14,
               }}
-              // className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
+            // className="bg-gradient-to-t from-[#000000] via-[#1C1B1B] to-[#0D0D0D]"
             >
               {/* HEADER */}
               <Text className="text-center text-[#E7CA66] font-extrabold text-2xl tracking-wide mb-2">

@@ -464,7 +464,9 @@ const HomeScreen = () => {
       route: "/trainer/history",
     },
   ];
-
+  const firstName = name
+    ? name.trim().split(" ")[0].replace(/^\w/, (c: string) => c.toUpperCase())
+    : "";
   return (
     <LinearGradient
       colors={["#000000", "#0D0D0D", "#1A1A1A"]}
@@ -479,7 +481,7 @@ const HomeScreen = () => {
               Welcome back,
             </Text>
             <Text className="text-[#E7CA66] text-[22px] font-bold tracking-wide">
-              {name} 👋
+              {firstName} 👋
             </Text>
           </View>
 
@@ -565,15 +567,15 @@ const HomeScreen = () => {
               index === 0
                 ? "points-menu"
                 : index === 1
-                ? "sessions-menu"
-                : "customers-menu";
+                  ? "sessions-menu"
+                  : "customers-menu";
 
             const copilotText =
               index === 0
                 ? "Menu Points: menampilkan total poin yang dapat ditarik oleh trainer."
                 : index === 1
-                ? "Menu Sessions: menampilkan jadwal sesi dan kalender booking trainer."
-                : "Menu Customers: menampilkan riwayat customer yang pernah melakukan booking.";
+                  ? "Menu Sessions: menampilkan jadwal sesi dan kalender booking trainer."
+                  : "Menu Customers: menampilkan riwayat customer yang pernah melakukan booking.";
 
             return (
               <CopilotStep
@@ -649,15 +651,6 @@ const HomeScreen = () => {
                   <Text className="text-white text-xl font-extrabold tracking-wide">
                     {name}
                   </Text>
-
-                  <View className="flex-row items-center space-x-1">
-                    <UserIcon color="#d6b25e" size={16} />
-                    <Text className="text-gray-400 text-sm">Elite Trainer</Text>
-                  </View>
-
-                  <View className="mt-2 bg-[#1e1e1e] h-2 rounded-full overflow-hidden">
-                    <View className="bg-[#d6b25e] h-2 w-[80%]" />
-                  </View>
                 </View>
               </View>
             </WalkthroughableTouchable>
