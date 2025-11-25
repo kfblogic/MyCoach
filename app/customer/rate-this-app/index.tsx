@@ -1,14 +1,9 @@
 import React from "react";
-import { Alert, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import BackHeader from "@ui/BackHeader";
 import RateThisApp from "@ui/RateThisApp";
 
 export default function CustomerRateThisAppPage() {
-  const handleSubmit = async (data: any) => {
-    console.log("Customer feedback:", data);
-    Alert.alert("Thank you!", "Your feedback as a customer has been submitted.");
-  };
 
   return (
     <LinearGradient
@@ -19,9 +14,7 @@ export default function CustomerRateThisAppPage() {
     >
       <BackHeader title="Rate This App" backTo="/customer/profile" />
   
-      <RateThisApp
-        onSubmit={handleSubmit}
-      />
+      <RateThisApp />
     </LinearGradient>
   );
 }

@@ -1,16 +1,10 @@
 import React from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import BackHeader from "@ui/BackHeader";
 import RateThisApp from "@ui/RateThisApp";
 
 export default function TrainerRateThisAppPage() {
-  const handleSubmit = async (data: any) => {
-    // 🛑 Kirim ke database khusus trainer
-    console.log("Trainer feedback:", data);
-
-    Alert.alert("Thank you!", "Your feedback as a trainer has been submitted.");
-  };
 
   return (
     <LinearGradient
@@ -22,9 +16,7 @@ export default function TrainerRateThisAppPage() {
       <BackHeader title="Rate This App" backTo="/trainer/profile" />
 
       <View style={{ flex: 1 }}>
-        <RateThisApp
-          onSubmit={handleSubmit}
-        />
+        <RateThisApp/>
       </View>
     </LinearGradient>
   );

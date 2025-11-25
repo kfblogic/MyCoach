@@ -128,7 +128,7 @@ export default function TrainerPinScreen() {
         if (error) {
             console.log("trainer_set_pin error", error);
             triggerShake();
-            return Alert.alert("Error", "Gagal menyimpan PIN.");
+            return Alert.alert("Error", "c.");
         }
 
         if (!data) {
