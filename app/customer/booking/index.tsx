@@ -81,8 +81,8 @@ type PackageInfo = {
 
 
 const pricePerSessionFallback = 175000;
-const taxRate = 0.037;
-const serviceFee = 22000;
+const DEFAULT_TAX_RATE = 0.037;
+const DEFAULT_SERVICE_FEE = 22000;
 
 const MIN_LEAD_HOURS = 2;
 
@@ -110,6 +110,9 @@ const BookingTrainer: React.FC = () => {
     const [subtotal, setSubtotal] = useState(0);
     const [coach, setCoach] = useState<CoachSummary | null>(null);
     const [loading, setLoading] = useState(true);
+    const [taxRate, setTaxRate] = useState<number>(DEFAULT_TAX_RATE);
+    const [serviceFee, setServiceFee] = useState<number>(DEFAULT_SERVICE_FEE);
+
     const [processing, setProcessing] = useState(false);
     const [selectedServiceDuration, setSelectedServiceDuration] = useState<number | null>(null);
 
@@ -215,6 +218,38 @@ const BookingTrainer: React.FC = () => {
             setLoadingMembers(false);
         }
     };
+
+    useEffect(() => {
+        const loadPaymentSettings = async () => {
+            try {
+                const { data, error } = await supabase
+                    .from("payment_settings")
+                    .select("tax, service_fee")
+                    .order("id", { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                if (error) {
+                    console.log("load payment_settings error:", error);
+                    return;
+                }
+
+                if (data) {
+                    // diasumsikan tax disimpan seperti 0.037 (3.7%)
+                    if (typeof data.tax === "number") {
+                        setTaxRate(data.tax);
+                    }
+                    if (typeof data.service_fee === "number") {
+                        setServiceFee(Number(data.service_fee));
+                    }
+                }
+            } catch (e) {
+                console.log("loadPaymentSettings fatal:", e);
+            }
+        };
+
+        loadPaymentSettings();
+    }, []);
 
 
     useEffect(() => {
@@ -826,7 +861,7 @@ const BookingTrainer: React.FC = () => {
                     body: {
                         booking_id: booking.id,
                         amount: total,               // backward comp
-                        subtotal, tax, service_fee: serviceFee, total,  // NEW: kirim komponen biaya
+                        subtotal, tax, service_fee: serviceFeeApplied, total,  // NEW: kirim komponen biaya
                         customer: {
                             id: user.id,
                             name: bookingAddress.name,
@@ -1083,7 +1118,7 @@ const BookingTrainer: React.FC = () => {
             style={{ flex: 1 }}
         >
             <HeaderActions
-                backTo="/customer/coach"
+                backTo={"back"}
                 showChatDot={true}
                 onPressChat={() => router.push("/customer/message/TrainerChatList")}
             />
@@ -1374,11 +1409,14 @@ const BookingTrainer: React.FC = () => {
                                 </Text>
                             </View>
                             <View className="flex-row justify-between mb-1">
-                                <Text className="text-gray-400">Tax (3.7%)</Text>
+                                <Text className="text-gray-400">
+                                    Tax ({(taxRate).toFixed(1)}%)
+                                </Text>
                                 <Text className="text-white">
                                     Rp {tax.toLocaleString("id-ID")}
                                 </Text>
                             </View>
+
                             <View className="flex-row justify-between mb-3">
                                 <Text className="text-gray-400">Service Fee</Text>
                                 <Text className="text-white">

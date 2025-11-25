@@ -24,7 +24,14 @@ export default function HeaderActions({
       <TouchableOpacity
         activeOpacity={0.8}
         className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
-        onPress={() => router.push(backTo)}
+        onPress={() => {
+          if (backTo === "back") {
+            router.back();
+          }
+          else {
+            router.push(backTo)
+          }
+        }}
       >
         <ArrowLeftIcon size={22} color="#D6B24E" />
       </TouchableOpacity>

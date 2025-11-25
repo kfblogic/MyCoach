@@ -16,7 +16,14 @@ export default function BackHeader({ title, backTo }: Props) {
     <View style={styles.container}>
       <TouchableOpacity
         activeOpacity={0.8}
-        onPress={() => router.push(backTo)}
+        onPress={() => {
+          if (backTo === "back") {
+            router.back();
+          }
+          else {
+            router.push(backTo)
+          }
+        }}
         style={[
           styles.backBtn,
           { padding: wp(isTablet ? 1.5 : 2.5) },
