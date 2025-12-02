@@ -66,7 +66,7 @@ export async function logErrorToServer(params: LogErrorParams) {
       query = query.is("user_id", null);
     }
 
-    const { data: existing, error: fetchErr } = await query.maybeSingle();
+    const { data: existing, error: fetchErr } = await query;
 
     if (fetchErr) {
       if (__DEV__) {
@@ -77,9 +77,12 @@ export async function logErrorToServer(params: LogErrorParams) {
 
     let errorsArray: ErrorEntry[] = [];
 
-    if (existing?.errors && Array.isArray(existing.errors)) {
-      errorsArray = existing.errors as ErrorEntry[];
+    const firstRow = Array.isArray(existing) && existing.length > 0 ? existing[0] : null;
+
+    if (firstRow?.errors && Array.isArray(firstRow.errors)) {
+      errorsArray = firstRow.errors as ErrorEntry[];
     }
+
 
     errorsArray.push(newEntry);
 

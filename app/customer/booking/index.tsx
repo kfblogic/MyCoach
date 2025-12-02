@@ -760,11 +760,11 @@ const BookingTrainer: React.FC = () => {
         if (payMode === "package" || payMode === "loyalty") {
             await handleConfirmPaymentWithPoints();
         } else {
-            await handleConfirmPaymentWithMidtrans();
+            await handleConfirmPaymentWithPakasir();
         }
     };
 
-    const handleConfirmPaymentWithMidtrans = async () => {
+    const handleConfirmPaymentWithPakasir = async () => {
         try {
             if (!coach || !coachId) {
                 Alert.alert("Error", "Data coach tidak ditemukan.");
@@ -776,6 +776,7 @@ const BookingTrainer: React.FC = () => {
                 return;
             }
 
+            // Validasi jadwal (lead time & bentrok)
             await validateSessionsOrThrow(coachId, sessions);
 
             const bookingAddress = selectedAddress
@@ -810,8 +811,8 @@ const BookingTrainer: React.FC = () => {
             if (userErr || !user) {
                 logErrorToServer({
                     error: userErr,
-                    tag: "BookingTrainer:handleConfirmPayment(select user)"
-                })
+                    tag: "BookingTrainer:handleConfirmPaymentWithPakasir(select user)",
+                });
                 Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
                 setProcessing(false);
                 return;
@@ -827,7 +828,7 @@ const BookingTrainer: React.FC = () => {
                         total_participants: participantCount,
                     };
 
-
+            // 1) Buat booking
             const { data: booking, error: bErr } = await supabase
                 .from("bookings")
                 .insert({
@@ -845,23 +846,24 @@ const BookingTrainer: React.FC = () => {
             if (bErr || !booking) {
                 logErrorToServer({
                     error: bErr,
-                    tag: "BookingTrainer:handleConfirmPayment(insert)"
-                })
+                    tag: "BookingTrainer:handleConfirmPaymentWithPakasir(insert booking)",
+                });
                 Alert.alert("Error", "Gagal membuat booking.");
                 setProcessing(false);
                 return;
             }
 
-            setCreatedBookingId(booking.id);
-
-            // 3. Non-COD → invoke Edge Function Midtrans
-            const { data: mid, error: midErr } = await supabase.functions.invoke(
-                "create-midtrans-transaction",
+            // 2) Panggil Edge Function create-pakasir-payment
+            const { data: pak, error: pakErr } = await supabase.functions.invoke(
+                "create-pakasir-payment",
                 {
                     body: {
                         booking_id: booking.id,
-                        amount: total,               // backward comp
-                        subtotal, tax, service_fee: serviceFeeApplied, total,  // NEW: kirim komponen biaya
+                        amount: total,                  // nominal ke Pakasir (tanpa titik / spasi)
+                        subtotal,
+                        tax,
+                        service_fee: serviceFeeApplied,
+                        total,                          // untuk kolom total_amount di payments
                         customer: {
                             id: user.id,
                             name: bookingAddress.name,
@@ -872,32 +874,43 @@ const BookingTrainer: React.FC = () => {
                 }
             );
 
-            if (midErr || !mid?.redirect_url) {
+            if (pakErr || !pak?.redirect_url) {
                 logErrorToServer({
-                    error: midErr,
-                    tag: "BookingTrainer:handleConfirmPayment(midtransError)"
-                })
+                    error: pakErr ?? pak,
+                    tag: "BookingTrainer:handleConfirmPaymentWithPakasir(edge error)",
+                });
                 Alert.alert(
                     "Error",
-                    "Gagal memulai pembayaran. Silakan coba metode lain."
+                    "Gagal memulai pembayaran. Silakan coba lagi."
                 );
                 setProcessing(false);
                 return;
             }
+
+            const paymentUrl = pak.redirect_url as string;
+
+            // 3) Simpan bookingId & URL ke state, tampilkan WebView modal
+            setCreatedBookingId(booking.id);
             setCurrentBookingId(booking.id);
-            setMidtransUrl(mid.redirect_url);
+            setMidtransUrl(paymentUrl);      // pakai state lama, isinya sekarang URL Pakasir
             setMidtransVisible(true);
+
             setProcessing(false);
-            // jangan clear sessions dulu, clear setelah finish
+            // ❗️Jangan clear AsyncStorage di sini.
+            // Kita clear setelah user "finish" / close di modal.
         } catch (e) {
             logErrorToServer({
                 error: e,
-                tag: "BookingTrainer:handleConfirmPayment"
-            })
-            Alert.alert("Error", "Terjadi kesalahan saat membuat pembayaran.");
+                tag: "BookingTrainer:handleConfirmPaymentWithPakasir(catch)",
+            });
+            Alert.alert(
+                "Error",
+                "Terjadi kesalahan saat membuat pembayaran dengan Pakasir."
+            );
             setProcessing(false);
         }
-    }
+    };
+
 
     const handleConfirmPaymentWithPoints = async () => {
         try {
@@ -1460,10 +1473,10 @@ const BookingTrainer: React.FC = () => {
                     >
                         <View>
                             <Text className="text-white font-semibold text-sm">
-                                Bayar Online (Midtrans)
+                                Bayar Online
                             </Text>
                             <Text className="text-gray-400 text-xs mt-1">
-                                Bisa pakai VA, QRIS, e-wallet, dll. Ada pajak & service fee.
+                                Hanya QRIS. Ada pajak & service fee.
                             </Text>
                         </View>
                         <View

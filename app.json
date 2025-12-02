@@ -17,6 +17,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
+        "NSCameraUsageDescription": "MyCoach menggunakan kamera untuk mengambil foto wajah dan KTP Anda sebagai bagian dari proses verifikasi identitas dan keamanan akun (MyCoach uses the camera to capture your face and ID card as part of identity verification and account security).",
+        "NSPhotoLibraryUsageDescription": "MyCoach memerlukan akses ke galeri agar Anda dapat memilih foto sertifikat, bukti sesi latihan, foto profil, dan gambar yang akan dikirim melalui chat dan layanan customer service (MyCoach needs access to your photo library so you can select certificate photos, workout proof, profile pictures, and images to send in chat and customer service).",
         "NSFaceIDUsageDescription": "Digunakan untuk login cepat dengan Face ID.",
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -65,11 +67,11 @@
       "expo-secure-store",
       "expo-web-browser"
     ],
-    "owner": "arkehil",
+    "owner": "mycoach",
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "4eda1c2d-b5fa-4768-a754-5c790844ceba"
+        "projectId": "ff1d4c51-dd4d-4ab0-8b4b-06ae312eccaf"
       }
     }
   }

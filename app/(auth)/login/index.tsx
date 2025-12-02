@@ -25,6 +25,9 @@ import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
 import { ensureRoleRecord } from "@lib/profile";
 import * as SecureStore from "expo-secure-store";
 import Svg, { Path } from "react-native-svg";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { Alert } from "react-native";
+
 
 /* ====== ICONS ====== */
 const EyeIcon = ({ size = 22, color = "#F3E8C9" }: { size?: number; color?: string }) => (
@@ -347,6 +350,32 @@ export default function Login() {
         console.log("[routeByRole] upsert profiles in catch error:", e2);
       }
     }
+        try {
+      const tableName = role === "trainer" ? "trainer" : "customer";
+      const { data: roleRow, error: roleErr } = await supabase
+        .from(tableName)
+        .select("is_active")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (!roleErr && roleRow && roleRow.is_active === false) {
+        // Sign out supaya sesi tidak jalan
+        await supabase.auth.signOut();
+
+        const err: any = new Error("INACTIVE_ACCOUNT");
+        err.code = "INACTIVE_ACCOUNT";
+        err.role = role;
+        throw err; // BIARKAN NAIK KE CALLER
+      }
+    } catch (e: any) {
+      // Kalau error-nya INACTIVE_ACCOUNT → teruskan ke caller
+      if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {
+        throw e;
+      }
+
+      // Selain itu baru dianggap error biasa (misal network / query error)
+      console.log("[routeByRole] check is_active error:", e);
+    }
 
     // Pastikan tabel role spesifik (trainer / customer) ready
     try {
@@ -357,6 +386,232 @@ export default function Login() {
 
     return role === "trainer" ? "/trainer" : "/customer";
   }
+
+  const handleLoginWithApple = async () => {
+    setErrorText(null);
+    setShowResend(false);
+
+    try {
+      setLoading(true);
+
+      // =======================
+      // iOS → Native Apple Sign In
+      // =======================
+      if (Platform.OS === "ios") {
+        try {
+          const credential = await AppleAuthentication.signInAsync({
+            requestedScopes: [
+              AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+              AppleAuthentication.AppleAuthenticationScope.EMAIL,
+            ],
+          });
+
+          if (!credential.identityToken) {
+            throw new Error("Tidak ada identityToken dari Apple.");
+          }
+
+          // Login ke Supabase pakai idToken dari Apple
+          const {
+            data: signData,
+            error: signErr,
+          } = await supabase.auth.signInWithIdToken({
+            provider: "apple",
+            token: credential.identityToken,
+          });
+
+          if (signErr) {
+            await logErrorToServer({
+              error: signErr,
+              tag: "Login:Apple:signInWithIdToken",
+            });
+            setErrorText("Gagal login dengan Apple.");
+            return;
+          }
+
+          // Optionally simpan nama (Apple hanya kirim sekali di first sign-in)
+          if (credential.fullName) {
+            const parts: string[] = [];
+            if (credential.fullName.givenName) parts.push(credential.fullName.givenName);
+            if (credential.fullName.middleName) parts.push(credential.fullName.middleName);
+            if (credential.fullName.familyName) parts.push(credential.fullName.familyName);
+
+            const fullName = parts.join(" ");
+
+            try {
+              await supabase.auth.updateUser({
+                data: {
+                  full_name: fullName || undefined,
+                  given_name: credential.fullName.givenName ?? undefined,
+                  family_name: credential.fullName.familyName ?? undefined,
+                },
+              });
+            } catch (e) {
+              console.log("[Apple] updateUser ignore error:", e);
+            }
+          }
+
+          // Ambil user & routeByRole
+          const { data: userData, error: userErr } = await supabase.auth.getUser();
+          if (userErr || !userData.user) {
+            await logErrorToServer({
+              error: userErr ?? new Error("User kosong setelah Apple signInWithIdToken"),
+              tag: "Login:Apple:getUser",
+            });
+            setErrorText("Gagal mendapatkan data user.");
+            return;
+          }
+
+          const user = userData.user;
+          console.log("[Apple OAuth] signed in user:", user.id);
+
+          await keepOnlyActiveUserSlice();
+
+          // from='oauth' supaya kalau belum punya role → /signup/role?from=oauth
+          const path = await routeByRole(user.id, "customer", "oauth");
+          safeNavigate(path);
+          return;
+        } catch (e: any) {
+          if (e?.code === "ERR_REQUEST_CANCELED") {
+            setErrorText("Login dengan Apple dibatalkan.");
+            return;
+          }
+          await logErrorToServer({
+            error: e,
+            tag: "Login:Apple:nativeSignIn(catch)",
+          });
+          setErrorText(e?.message ?? "Terjadi kesalahan saat login dengan Apple.");
+          return;
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      // =======================
+      // Non-iOS → fallback OAuth (web / android)
+      // =======================
+      const redirectTo = emailRedirectTo;
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "apple",
+        options: {
+          redirectTo,
+          skipBrowserRedirect: Platform.OS !== "web",
+        },
+      });
+
+      if (error) {
+        await logErrorToServer({
+          error,
+          tag: "Login:handleLoginWithApple(signInWithOAuth)",
+        });
+        setErrorText("Gagal memulai login dengan Apple. Coba lagi.");
+        return;
+      }
+
+      if (Platform.OS === "web") {
+        if (data?.url) {
+          window.location.href = data.url;
+        } else {
+          setErrorText("Tidak dapat membuka halaman login Apple.");
+        }
+        return;
+      }
+
+      if (!data?.url) {
+        setErrorText("Tidak dapat membuka halaman login Apple.");
+        return;
+      }
+
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+
+      if (result.type !== "success" || !result.url) {
+        if (result.type === "dismiss") {
+          setErrorText("Login dengan Apple dibatalkan.");
+        } else {
+          setErrorText("Login dengan Apple tidak selesai.");
+        }
+        return;
+      }
+
+      console.log("[Apple OAuth] final URL:", result.url);
+
+      const parsed = parseSupabaseAuthUrl(result.url);
+
+      if (parsed.error) {
+        setErrorText(parsed.error_description || parsed.error);
+        return;
+      }
+
+      let { access_token, refresh_token, code } = parsed;
+
+      if (!access_token && !refresh_token && code) {
+        console.log("[Apple OAuth] exchangeCodeForSession with code:", code);
+        const { data: exData, error: exErr } =
+          await supabase.auth.exchangeCodeForSession(code);
+
+        if (exErr) {
+          await logErrorToServer({
+            error: exErr,
+            tag: "Login:Apple:exchangeCodeForSession",
+          });
+          setErrorText("Gagal menukarkan code login Apple.");
+          return;
+        }
+
+        access_token = exData.session?.access_token ?? undefined;
+        refresh_token = exData.session?.refresh_token ?? undefined;
+      }
+
+      if (!access_token || !refresh_token) {
+        setErrorText("Callback Apple tidak mengandung token login.");
+        return;
+      }
+
+      const { error: setErr } = await supabase.auth.setSession({
+        access_token,
+        refresh_token,
+      });
+
+      if (setErr) {
+        await logErrorToServer({
+          error: setErr,
+          tag: "Login:Apple:setSession",
+        });
+        setErrorText("Gagal mengatur sesi login Apple.");
+        return;
+      }
+
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userData.user) {
+        await logErrorToServer({
+          error: userErr ?? new Error("User kosong setelah Apple setSession"),
+          tag: "Login:Apple:getUser",
+        });
+        setErrorText("Gagal mendapatkan data user.");
+        return;
+      }
+
+      const user = userData.user;
+      console.log("[Apple OAuth] signed in user (non-iOS):", user.id);
+
+      await keepOnlyActiveUserSlice();
+
+      const path = await routeByRole(user.id, "customer", "oauth");
+      safeNavigate(path);
+    } catch (e: any) {
+      if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {
+        setErrorText("Akun kamu sudah dinonaktifkan. Silakan hubungi support MyCoach untuk re-aktivasi.");
+        return;
+      }
+      await logErrorToServer({
+        error: e,
+        tag: "Login:handleLoginWithApple(outerCatch)",
+      });
+      setErrorText(e?.message ?? "Terjadi kesalahan saat login dengan Apple.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
 
 
@@ -491,6 +746,10 @@ export default function Login() {
       const path = await routeByRole(user.id, "customer", "oauth");
       safeNavigate(path);
     } catch (e: any) {
+      if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {
+        setErrorText("Akun kamu sudah dinonaktifkan. Silakan hubungi support MyCoach untuk re-aktivasi.");
+        return;
+      }
       await logErrorToServer({
         error: e,
         tag: "Login:handleLoginWithGoogle(catch)",
@@ -500,8 +759,6 @@ export default function Login() {
       setLoading(false);
     }
   };
-
-
 
   const handleLogin = async () => {
     setErrorText(null);
@@ -569,6 +826,11 @@ export default function Login() {
       safeNavigate(path);
       return;
     } catch (e: any) {
+      if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {
+        setErrorText("Akun kamu sudah dinonaktifkan. Silakan hubungi support MyCoach untuk re-aktivasi.");
+        return;
+      }
+
       const msg = String(e?.message ?? "").toLowerCase();
       const likelyUnverified =
         e?.status === 400 ||
@@ -653,6 +915,11 @@ export default function Login() {
       setLoading(false);
       Promise.resolve().then(() => router.replace(path));
     } catch (e: any) {
+      if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {
+        setErrorText("Akun kamu sudah dinonaktifkan. Silakan hubungi support MyCoach untuk re-aktivasi.");
+        setBioReady(false);
+        return;
+      }
       const msg = String(e?.message ?? "").toLowerCase();
       if (msg.includes("invalid refresh token") || msg.includes("not found")) {
         setErrorText(`Token ${bioLabel} sudah tidak berlaku. Nonaktifkan lalu aktifkan ulang di Settings.`);
@@ -875,6 +1142,58 @@ export default function Login() {
                   </Text>
                 </TouchableOpacity>
               </View>
+              {Platform.OS === "ios" && (
+                <View
+                  style={{
+                    marginTop: hp("1.5%"),
+                    width: wp("85%"),
+                    alignSelf: "center",
+                  }}
+                >
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={handleLoginWithApple}
+                    disabled={loading}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      paddingVertical: hp("1.6%"),
+                      borderRadius: wp("8%"),
+                      borderWidth: 1,
+                      borderColor: "#C79B44",
+                      backgroundColor: "#000", // Apple style
+                      opacity: loading ? 0.7 : 1,
+                    }}
+                  >
+                    {/* Logo Apple simple */}
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        backgroundColor: "#000",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        marginRight: 8,
+                      }}
+                    >
+                      <Text style={{ color: "#FFF", fontSize: 18 }}></Text>
+                    </View>
+
+                    <Text
+                      style={{
+                        color: "#F3E8C9",
+                        fontSize: RFValue(14),
+                        fontWeight: "600",
+                      }}
+                    >
+                      Continue with Apple
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
 
             </AnimatedContainer>
 

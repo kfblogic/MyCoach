@@ -87,7 +87,7 @@ export const MidtransWebviewModal: React.FC<Props> = ({
           {/* Header */}
           <View className="flex-row items-center justify-between px-4 py-3 border-b border-[#222]">
             <Text className="text-[#E7CA66] font-semibold text-sm">
-              Pembayaran dengan Midtrans
+              Pembayaran Online
             </Text>
             <TouchableOpacity
               onPress={handleDone}

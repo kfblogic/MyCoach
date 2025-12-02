@@ -19,7 +19,9 @@ import { useScreenSize } from "@hooks/useScreenSize";
 import { useProfile } from "@hooks/useProfile";
 import { router } from "expo-router";
 import { handleLogout } from "@lib/profile";
-import { LogoMarkSmall } from "@ui/LogoMarkSmall";
+import { Alert } from "react-native";
+import { supabase } from "@lib/supabase";
+
 
 interface ProfileScreenProps {
     role: "customer" | "trainer";
@@ -35,6 +37,67 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const avatarUrl = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
     const gender = profile?.gender || "-";
     const bio = profile?.bio || "Belum ada bio";
+
+    const handleDeactivateAccount = () => {
+        Alert.alert(
+            "Deactivate Account",
+            "Akun kamu akan dinonaktifkan dan tidak bisa digunakan untuk booking / menerima booking.\n\nKamu bisa menghubungi support jika ingin re-aktivasi.\n\nLanjutkan?",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Deactivate",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            const { data, error } = await supabase.auth.getUser();
+                            if (error || !data.user) {
+                                Alert.alert("Error", "Gagal mendapatkan data user.");
+                                return;
+                            }
+
+                            const userId = data.user.id;
+                            const tableName = role === "customer" ? "customer" : "trainer";
+
+                            const { error: updErr } = await supabase
+                                .from(tableName)
+                                .update({ is_active: false })
+                                .eq("id", userId);
+
+                            if (updErr) {
+                                console.log("[Profile] deactivate error:", updErr);
+                                Alert.alert(
+                                    "Error",
+                                    "Gagal menonaktifkan akun. Coba lagi beberapa saat."
+                                );
+                                return;
+                            }
+
+                            Alert.alert(
+                                "Account Deactivated",
+                                "Akun kamu sudah dinonaktifkan. Kamu akan logout dari aplikasi.",
+                                [
+                                    {
+                                        text: "OK",
+                                        onPress: () => {
+                                            // handleLogout biasa sudah ada
+                                            handleLogout();
+                                        },
+                                    },
+                                ]
+                            );
+                        } catch (e: any) {
+                            console.log("[Profile] deactivate catch:", e);
+                            Alert.alert(
+                                "Error",
+                                e?.message ?? "Terjadi kesalahan saat menonaktifkan akun."
+                            );
+                        }
+                    },
+                },
+            ]
+        );
+    };
+
 
     // Text elements
     const NameText = (
@@ -330,6 +393,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 size={isTablet ? wp(2.2) : wp(4)}
                             />
                         }
+                    />
+                    <MenuItem
+                        icon={<ChevronRightIcon color="orange" size={0} />}
+                        label="Deactivate Account"
+                        textColor="text-orange-400"
+                        chevron={
+                            <ChevronRightIcon
+                                color="orange"
+                                size={isTablet ? wp(2.2) : wp(4)}
+                            />
+                        }
+                        onPress={handleDeactivateAccount}
                     />
                     <MenuItem
                         icon={<ChevronRightIcon color="red" size={0} />}
