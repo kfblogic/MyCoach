@@ -15,6 +15,7 @@
       "backgroundColor": "#090909"
     },
     "ios": {
+      "usesAppleSignIn": true,
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "MyCoach menggunakan kamera untuk mengambil foto wajah dan KTP Anda sebagai bagian dari proses verifikasi identitas dan keamanan akun (MyCoach uses the camera to capture your face and ID card as part of identity verification and account security).",

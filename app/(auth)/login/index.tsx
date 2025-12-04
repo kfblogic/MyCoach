@@ -223,16 +223,37 @@ export default function Login() {
         | null;
 
       // 1) TIDAK ADA ROW DI PROFILES
+      // 1) TIDAK ADA ROW DI PROFILES
       if (!profileRow) {
-        console.log("[routeByRole] no profile row");
+        console.log("[routeByRole] no profile row, metaRole =", metaRole);
 
-        // Tidak ada row profile & tidak ada metaRole → benar-benar user baru → pilih role
+        let detectedRole: "trainer" | "customer" | null = null;
+
+        // Kalau metaRole kosong → coba deteksi dari tabel trainer / customer
         if (!metaRole) {
+          try {
+            const [tRes, cRes] = await Promise.all([
+              supabase.from("trainer").select("id").eq("id", userId).maybeSingle(),
+              supabase.from("customer").select("id").eq("id", userId).maybeSingle(),
+            ]);
+
+            if (tRes.data?.id) detectedRole = "trainer";
+            else if (cRes.data?.id) detectedRole = "customer";
+
+            console.log("[routeByRole] detectedRole from tables:", detectedRole);
+          } catch (e) {
+            console.log("[routeByRole] detect role from trainer/customer error:", e);
+          }
+        }
+
+        // Tidak ada profile, tidak ada metaRole, dan tidak terdeteksi di trainer/customer → benar2 user baru
+        if (!metaRole && !detectedRole) {
+          console.log("[routeByRole] redirect -> /signup/role?from=", from);
           return `/signup/role?from=${from}`;
         }
 
-        // Ada metaRole → pakai metaRole & buat row profiles baru
-        role = metaRole;
+        // Ada metaRole atau detectedRole → pakai salah satu
+        role = (metaRole ?? detectedRole)!;
 
         const email =
           user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
@@ -242,20 +263,34 @@ export default function Login() {
           meta.user_name ??
           meta.given_name ??
           null;
-        const avatar_url =
-          meta.avatar_url ??
-          meta.picture ??
-          null;
+        const avatar_url = meta.avatar_url ?? meta.picture ?? null;
 
-        console.log("[routeByRole] insert profile row dari metaRole:", role);
+        console.log("[routeByRole] insert profile row (resolved role):", role);
 
-        await supabase.from("profiles").insert({
-          id: userId,
-          role,
-          email,
-          full_name,
-          avatar_url,
-        });
+        // Kalau sebelumnya metaRole kosong tapi kita berhasil detect dari tabel trainer/customer → sync ke metadata
+        if (!metaRole) {
+          try {
+            await supabase.auth.updateUser({
+              data: {
+                ...meta,
+                role,
+              },
+            });
+          } catch (e) {
+            console.log("[routeByRole] updateUser role sync error:", e);
+          }
+        }
+
+        await supabase.from("profiles").upsert(
+          {
+            id: userId,
+            role,
+            email,
+            full_name,
+            avatar_url,
+          },
+          { onConflict: "id" }
+        );
       } else {
         // 2) SUDAH ADA ROW PROFILES
         const profileRole = profileRow.role as "customer" | "trainer" | null;
@@ -348,7 +383,7 @@ export default function Login() {
         console.log("[routeByRole] upsert profiles in catch error:", e2);
       }
     }
-        try {
+    try {
       const tableName = role === "trainer" ? "trainer" : "customer";
       const { data: roleRow, error: roleErr } = await supabase
         .from(tableName)
@@ -403,6 +438,8 @@ export default function Login() {
               AppleAuthentication.AppleAuthenticationScope.EMAIL,
             ],
           });
+
+          console.log(credential);
 
           if (!credential.identityToken) {
             throw new Error("Tidak ada identityToken dari Apple.");
@@ -1097,7 +1134,7 @@ export default function Login() {
                 </Text>
                 <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
               </View>
-              
+
               {Platform.OS === "android" && (
                 <View style={{ marginTop: hp("2%"), width: wp("85%"), alignSelf: "center" }}>
                   <TouchableOpacity

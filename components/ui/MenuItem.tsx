@@ -11,6 +11,7 @@ type Props = {
   onPress?: () => void;
   textColor?: string;
   chevron?: React.ReactNode | null; // bisa null untuk sembunyikan
+  disabled?: boolean
 };
 
 export default function MenuItem({
@@ -19,6 +20,7 @@ export default function MenuItem({
   onPress,
   textColor = "text-white",
   chevron,
+  disabled
 }: Props) {
   const { isTablet } = useScreenSize();
   const right =
@@ -32,6 +34,7 @@ export default function MenuItem({
       onPress={onPress}
       className="flex-row items-center justify-between rounded-2xl mb-1"
       style={{ backgroundColor: "rgba(0,0,0,0)", paddingVertical: hp(isTablet ? 1.8 : 1.6), paddingHorizontal: wp(isTablet ? 4 : 5) }}
+      disabled={disabled}
     >
       <View className="flex-row items-center">
         {icon}

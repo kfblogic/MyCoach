@@ -55,7 +55,8 @@ export default function RoleSelect() {
 
       const user = data.user;
       const meta: any = user.user_metadata || {};
-      const email =
+
+      const rawEmail =
         user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
       const fullName =
         meta.full_name ??
@@ -68,10 +69,57 @@ export default function RoleSelect() {
         meta.picture ??
         null;
 
+      // 1) Update metadata Supabase → simpan role di user_metadata
+      try {
+        const { error: updMetaErr } = await supabase.auth.updateUser({
+          data: {
+            ...meta,
+            role: picked, // "trainer" | "customer"
+          },
+        });
+        if (updMetaErr) {
+          console.log("[RoleSelect] updateUser meta role error:", updMetaErr);
+          await logErrorToServer({
+            error: updMetaErr,
+            tag: "RoleSelect:updateUserRole(existingUser)",
+          });
+        }
+      } catch (e) {
+        console.log("[RoleSelect] updateUser meta role catch:", e);
+      }
+
+      // 2) Cek dulu apakah email sudah dipakai user lain di profiles
+      let safeEmail = rawEmail;
+
+      if (rawEmail) {
+        const { data: existingByEmail, error: emailCheckErr } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("email", rawEmail)
+          .maybeSingle();
+
+        if (emailCheckErr) {
+          console.log("[RoleSelect] check profiles by email error:", emailCheckErr);
+          await logErrorToServer({
+            error: emailCheckErr,
+            tag: "RoleSelect:checkProfilesByEmail",
+          });
+        }
+
+        if (existingByEmail && existingByEmail.id !== user.id) {
+          // Email sudah dipakai user lain → kosongkan supaya tidak bentrok unique constraint
+          console.log(
+            "[RoleSelect] email already used by another profile, set email = null to avoid conflict"
+          );
+          safeEmail = null;
+        }
+      }
+
+      // 3) Upsert ke profiles berbasis id
       const { error: upsertErr } = await supabase.from("profiles").upsert(
         {
           id: user.id,
-          email,
+          email: safeEmail,     // sudah dipastikan aman dari duplicate
           role: picked,
           full_name: fullName,
           avatar_url,
@@ -80,18 +128,23 @@ export default function RoleSelect() {
       );
 
       if (upsertErr) {
+        console.log("[RoleSelect] profiles upsert error:", upsertErr);
         await logErrorToServer({
           error: upsertErr,
           tag: "RoleSelect:profilesUpsert(existingUser)",
         });
+        // jangan langsung throw, biarkan tetap lanjut redirect supaya user nggak ke-loop,
+        // tapi log error buat dianalisis
       }
 
+      // 4) Pastikan row role spesifik (trainer / customer) ada
       try {
         void ensureRoleRecord(user.id, picked);
       } catch (e) {
         console.log("[RoleSelect] ensureRoleRecord err:", e);
       }
 
+      // 5) Redirect ke dashboard sesuai role
       router.replace(picked === "trainer" ? "/trainer" : "/customer");
     } catch (e: any) {
       await logErrorToServer({
@@ -104,6 +157,7 @@ export default function RoleSelect() {
       setSubmittingRole(null);
     }
   };
+
 
   const onPickRole = (role: AppRole) => {
     if (isExistingUserFlow) {
