@@ -19,7 +19,6 @@ import {
   PlusIcon,
   ChatBubbleLeftEllipsisIcon,
 } from "react-native-heroicons/solid";
-import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useTrainerChatList } from "@hooks/useTrainerChatList";
 import { useCustomerChatList } from "@hooks/useCustomerChatList";
 

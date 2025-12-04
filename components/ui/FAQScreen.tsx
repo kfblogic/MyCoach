@@ -28,6 +28,7 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+import { useFaqRealtime } from "@hooks/useFaqRealtime";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -43,6 +44,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
   const router = useRouter();
 
   // STATE
+  const { faqs, categories, trendingFaqs, loading, error } = useFaqRealtime(role);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [search, setSearch] = useState("");
@@ -80,16 +82,6 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
       useNativeDriver: false,
     }).start();
   };
-
-  // CATEGORIES
-  const categories = [
-    "All",
-    "Account",
-    "Training",
-    "Technical",
-    "Subscription",
-    "Support",
-  ];
 
   // FAQ DATA
   const faqList = useMemo(() => {
@@ -148,12 +140,17 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
   }, []);
 
   // FILTERING
-  const visibleFAQ = faqList.filter((item) => {
-    const categoryMatch =
-      selectedCategory === "All" || item.category === selectedCategory;
-    const searchMatch = item.q.toLowerCase().includes(search.toLowerCase());
-    return categoryMatch && searchMatch;
-  });
+  const visibleFAQ = useMemo(() => {
+    const list = faqs ?? [];
+    return list.filter((item) => {
+      const categoryMatch =
+        selectedCategory === "All" || item.category === selectedCategory;
+      const searchMatch = item.question
+        .toLowerCase()
+        .includes(search.toLowerCase());
+      return categoryMatch && searchMatch;
+    });
+  }, [faqs, selectedCategory, search]);
 
   const toggleExpand = (index: number) => {
     const opening = expanded !== index;
@@ -328,7 +325,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                 showsHorizontalScrollIndicator={false}
                 className="flex-row"
               >
-                {faqList.slice(0, 4).map((item, index) => (
+                {(trendingFaqs.length > 0 ? trendingFaqs : faqs).slice(0, 4).map((item, index) => (
                   <LinearGradient
                     key={index}
                     colors={["#E7CA6622", "#C79B4422", "#BA8D3A22"]}
@@ -344,13 +341,13 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                         className="text-[#E7CA66] font-semibold mb-2"
                         style={{ fontSize: wp("4%") }}
                       >
-                        {item.q}
+                        {item.question}
                       </Text>
                       <Text
                         className="text-gray-400 leading-6"
                         style={{ fontSize: wp("3.5%") }}
                       >
-                        {item.a}
+                        {item.answer}
                       </Text>
                     </View>
                   </LinearGradient>
@@ -375,6 +372,14 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
               }}
             >
               <View className="mt-10 px-6">
+                {loading && visibleFAQ.length === 0 && (
+                  <Text className="text-gray-400">Loading FAQs...</Text>
+                )}
+                {error && (
+                  <Text className="text-red-400 mb-3">
+                    Failed to load FAQs: {error}
+                  </Text>
+                )}
                 {visibleFAQ.map((item, index) => {
                   const active = expanded === index;
 
@@ -405,7 +410,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                                 lineHeight: wp("6%"),
                               }}
                             >
-                              {item.q}
+                              {item.question}
                             </Text>
 
                             {active ? (
@@ -437,9 +442,14 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                                   fontSize: wp("3.6%"),
                                 }}
                               >
-                                {item.a}
+                                {item.answer}
                               </Text>
                             </Animated.View>
+                          )}
+                          {!loading && visibleFAQ.length === 0 && !error && (
+                            <Text className="text-gray-400">
+                              No FAQs found for this category or search.
+                            </Text>
                           )}
                         </View>
                       </LinearGradient>

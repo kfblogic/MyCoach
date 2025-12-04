@@ -26,8 +26,6 @@ import { ensureRoleRecord } from "@lib/profile";
 import * as SecureStore from "expo-secure-store";
 import Svg, { Path } from "react-native-svg";
 import * as AppleAuthentication from "expo-apple-authentication";
-import { Alert } from "react-native";
-
 
 /* ====== ICONS ====== */
 const EyeIcon = ({ size = 22, color = "#F3E8C9" }: { size?: number; color?: string }) => (
@@ -427,6 +425,8 @@ export default function Login() {
             setErrorText("Gagal login dengan Apple.");
             return;
           }
+
+          console.log(credential);
 
           // Optionally simpan nama (Apple hanya kirim sekali di first sign-in)
           if (credential.fullName) {
@@ -1097,51 +1097,52 @@ export default function Login() {
                 </Text>
                 <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
               </View>
-
-              {/* Google Login Button */}
-              <View style={{ marginTop: hp("2%"), width: wp("85%"), alignSelf: "center" }}>
-                <TouchableOpacity
-                  activeOpacity={0.9}
-                  onPress={handleLoginWithGoogle}
-                  disabled={loading}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    paddingVertical: hp("1.6%"),
-                    borderRadius: wp("8%"),
-                    borderWidth: 1,
-                    borderColor: "#C79B44",
-                    backgroundColor: "#1C1B1B",
-                    opacity: loading ? 0.7 : 1,
-                  }}
-                >
-                  {/* Bulat kecil sebagai icon placeholder Google (kalau mau nanti ganti logo asli) */}
-                  <View
+              
+              {Platform.OS === "android" && (
+                <View style={{ marginTop: hp("2%"), width: wp("85%"), alignSelf: "center" }}>
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={handleLoginWithGoogle}
+                    disabled={loading}
                     style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 11,
-                      backgroundColor: "#FFF",
+                      flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "center",
-                      marginRight: 8,
+                      paddingVertical: hp("1.6%"),
+                      borderRadius: wp("8%"),
+                      borderWidth: 1,
+                      borderColor: "#C79B44",
+                      backgroundColor: "#1C1B1B",
+                      opacity: loading ? 0.7 : 1,
                     }}
                   >
-                    <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
-                  </View>
+                    {/* Bulat kecil sebagai icon placeholder Google (kalau mau nanti ganti logo asli) */}
+                    <View
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        backgroundColor: "#FFF",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        marginRight: 8,
+                      }}
+                    >
+                      <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
+                    </View>
 
-                  <Text
-                    style={{
-                      color: "#F3E8C9",
-                      fontSize: RFValue(14),
-                      fontWeight: "600",
-                    }}
-                  >
-                    Continue with Google
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                    <Text
+                      style={{
+                        color: "#F3E8C9",
+                        fontSize: RFValue(14),
+                        fontWeight: "600",
+                      }}
+                    >
+                      Continue with Google
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               {Platform.OS === "ios" && (
                 <View
                   style={{

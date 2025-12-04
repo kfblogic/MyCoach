@@ -14,7 +14,6 @@ import {
   ClockIcon,
   CalendarDaysIcon,
   XMarkIcon,
-  CalendarIcon,
 } from "react-native-heroicons/solid";
 
 type Status = "completed" | "ongoing" | "upcoming";

@@ -109,55 +109,135 @@ export async function upsertProfile(row: Partial<ProfileRow> & { id: string }) {
   if (error) throw error;
 }
 
-export async function handleLogout() {
+type LogoutOptions = {
+  afterDelete?: boolean;  // true kalau dipanggil setelah delete-account
+};
+
+export async function handleLogout(opts?: LogoutOptions) {
+  const afterDelete = opts?.afterDelete ?? false;
+
   try {
-    const { data } = await supabase.auth.getSession();
-    const latestRt = data.session?.refresh_token;
-    console.log("latestRt: ", data);
+    let latestRt: string | undefined;
+
+    // ============================
+    // 1. Ambil session (KALAU BUKAN afterDelete)
+    // ============================
+    if (!afterDelete) {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (!error) {
+          latestRt = data.session?.refresh_token;
+          console.log("[handleLogout] session loaded (normal logout)");
+        } else {
+          console.log("[handleLogout] getSession error (ignored):", error);
+        }
+      } catch (e) {
+        console.log("[handleLogout] getSession catch (ignored):", e);
+      }
+    }
+
     if (latestRt) {
       await setBiometricRefreshTokenSilentlyIfEnabled(latestRt);
     }
-    const user = await getCurrentUser();
-    if (user) {
-      try {
-        const { error } = await supabase
-          .from("user_status")
-          .update({
-            is_online: false,
-            last_seen_at: new Date().toISOString(),
-          })
-          .eq("user_id", user.id);
 
-        if (error) {
-          logErrorToServer({
-            error: error,
-            tag: "profile:handleLogout(userStatus)"
-          });
-        } else {
-          console.log("[handleLogout] user_status updated to offline");
-        }
+    // ============================
+    // 2. Update user_status & clear profile (HANYA normal logout)
+    // ============================
+    let user: Awaited<ReturnType<typeof getCurrentUser>> | null = null;
+
+    if (!afterDelete) {
+      try {
+        user = await getCurrentUser();
       } catch (e) {
-        logErrorToServer({
-          error: e,
-          tag: "profile:handleLogout(userStatus fatal)"
-        });
+        console.log("[handleLogout] getCurrentUser catch (ignored):", e);
       }
-      await clearCachedProfile(user.id);
+
+      if (user) {
+        try {
+          const { error } = await supabase
+            .from("user_status")
+            .update({
+              is_online: false,
+              last_seen_at: new Date().toISOString(),
+            })
+            .eq("user_id", user.id);
+
+          if (error) {
+            logErrorToServer({
+              error,
+              tag: "profile:handleLogout(userStatus)",
+            });
+          } else {
+            console.log("[handleLogout] user_status updated to offline");
+          }
+
+          await clearCachedProfile(user.id);
+        } catch (e) {
+          logErrorToServer({
+            error: e,
+            tag: "profile:handleLogout(userStatus fatal)",
+          });
+        }
+      }
+    } else {
+      console.log("[handleLogout] afterDelete = true → skip user_status & profile");
     }
-    const s = (useVerifyStore.getState() as any);
-    await clearVerifyLocalCache({ ktpUri: s?.byUser?.__last?.ktpUri, faceUri: s?.byUser?.__last?.faceUri });
-    await supabase.auth.signOut({ scope: "local" as const });
+
+    // ============================
+    // 3. Clear verify local cache (selalu boleh)
+    // ============================
+    try {
+      const s = useVerifyStore.getState() as any;
+      await clearVerifyLocalCache({
+        ktpUri: s?.byUser?.__last?.ktpUri,
+        faceUri: s?.byUser?.__last?.faceUri,
+      });
+    } catch (e) {
+      console.log("[handleLogout] clearVerifyLocalCache error (ignored):", e);
+    }
+
+    // ============================
+    // 4. Supabase signOut lokal saja
+    // ============================
+    try {
+      await supabase.auth.signOut({ scope: "local" as const });
+      console.log("[handleLogout] supabase.auth.signOut(local) success");
+    } catch (e) {
+      // Kalau user sudah dihapus, error di sini aman untuk diabaikan
+      console.log("[handleLogout] signOut(local) error (ignored):", e);
+    }
+
+    // ============================
+    // 5. Clear AsyncStorage
+    // ============================
     try {
       await AsyncStorage.clear();
       console.log("[handleLogout] AsyncStorage cleared");
     } catch (e) {
       console.log("[handleLogout] Failed to clear AsyncStorage", e);
     }
+
+    // ============================
+    // 6. Redirect ke login
+    // ============================
     router.replace("/login");
   } catch (e: any) {
-    Alert.alert("Logout gagal", e?.message ?? "Coba lagi.");
+    const msg = e?.message ?? "";
+
+    // Kalau dipanggil setelah delete, dan error-nya soal user tidak ada, anggap sukses
+    if (opts?.afterDelete && msg.includes("user from sub claim in JWT")) {
+      console.log(
+        "[handleLogout] Ignoring error after delete-account:",
+        msg
+      );
+      router.replace("/login");
+      return;
+    }
+
+    Alert.alert("Logout gagal", msg || "Coba lagi.");
   }
 }
+
 
 /**
  * Upload avatar ke bucket 'avatars' lalu kembalikan URL.
