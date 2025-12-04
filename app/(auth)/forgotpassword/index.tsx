@@ -16,7 +16,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { router, useLocalSearchParams } from "expo-router";
-import { supabase } from "@lib/supabase"; // ⬅️ TAMBAH INI
+import { supabase } from "@lib/supabase";
 
 /* ---------------------- Alert Message Component ---------------------- */
 const AlertMessage = ({

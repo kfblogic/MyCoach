@@ -16,7 +16,7 @@ import {
 } from "react-native-responsive-screen";
 import Svg, { Path } from "react-native-svg";
 import { router, useLocalSearchParams } from "expo-router";
-import { supabase } from "@lib/supabase"; // ⬅️ TAMBAH
+import { supabase } from "@lib/supabase";
 
 /* ------------------------ ICONS ------------------------ */
 const EyeIcon = ({

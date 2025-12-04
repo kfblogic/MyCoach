@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, Alert, Keyb
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { ArrowLeftIcon, UserIcon, UserCircleIcon } from "react-native-heroicons/solid";
+import { UserIcon, UserCircleIcon } from "react-native-heroicons/solid";
 import { router } from "expo-router";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";

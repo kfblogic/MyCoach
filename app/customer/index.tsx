@@ -23,7 +23,6 @@ import {
   GiftIcon,
   MagnifyingGlassIcon,
   StarIcon,
-  BoltIcon,
   EyeIcon,
   LockClosedIcon,
   ClockIcon,
@@ -36,7 +35,7 @@ import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
-import CopilotProvider, {
+import {
   CopilotStep,
   walkthroughable,
   useCopilot,

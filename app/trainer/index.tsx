@@ -16,7 +16,6 @@ import {
   Cog6ToothIcon,
   EnvelopeIcon,
   PhoneIcon,
-  UserIcon,
   MapPinIcon,
   UserCircleIcon,
   DocumentTextIcon,
@@ -24,7 +23,6 @@ import {
   CheckBadgeIcon,
   CalendarDaysIcon,
   LightBulbIcon,
-  ShieldCheckIcon,
   DocumentCheckIcon,
 } from "react-native-heroicons/solid";
 import { StarIcon } from "react-native-heroicons/solid";
@@ -37,7 +35,7 @@ import {
   useTrainerBookingsRealtime,
   type TrainerHistoryBooking,
 } from "@hooks/useTrainerBookingsRealtime";
-import CopilotProvider, {
+import {
   CopilotStep,
   walkthroughable,
   useCopilot,

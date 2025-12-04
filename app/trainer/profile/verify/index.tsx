@@ -18,11 +18,6 @@ export default function VerifyIdentityTrainer() {
     hasIdCard,
     hasFace,
   } = useVerificationStatus({ withCertificate: true });
-
-  // LOCK LOGIC:
-  // - pending: tidak bisa diubah
-  // - approved: tidak bisa diubah
-  // - rejected & empty: boleh klik lagi
   const isIdLocked = status === "pending" || status === "approved";
 
   // Checkmark hanya tampil jika BUKAN rejected & BUKAN empty

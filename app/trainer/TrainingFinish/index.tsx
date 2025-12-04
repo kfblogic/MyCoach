@@ -21,13 +21,10 @@ import {
   PlusIcon,
   CameraIcon,
   PhotoIcon,
-  ClipboardDocumentListIcon,
   ChatBubbleLeftEllipsisIcon,
   FireIcon,
   ClockIcon,
   UserIcon,
-  ShieldCheckIcon,
-  ClipboardIcon,
   BoltIcon,
   ExclamationCircleIcon,
 } from "react-native-heroicons/solid";

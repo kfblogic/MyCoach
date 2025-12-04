@@ -23,7 +23,7 @@ import {
   MagnifyingGlassIcon,
 } from "react-native-heroicons/solid";
 import { SafeAreaView } from "react-native-safe-area-context";
-import HeaderActions from "@components/ui/BackChatHeader";
+import HeaderActions from "@ui/BackChatHeader";
 import { router } from "expo-router";
 
 import {

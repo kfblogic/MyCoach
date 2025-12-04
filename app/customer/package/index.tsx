@@ -22,10 +22,10 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
-import BackHeader from "my-coach/components/ui/BackHeader";
+import BackHeader from "@ui/BackHeader";
 import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
-import { MidtransWebviewModal } from "my-coach/components/modal/MidtransWebviewModal";
+import { MidtransWebviewModal } from "@components/modal/MidtransWebviewModal";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 

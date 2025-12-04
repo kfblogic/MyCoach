@@ -22,7 +22,6 @@ import { handleLogout } from "@lib/profile";
 import { Alert } from "react-native";
 import { supabase } from "@lib/supabase";
 
-
 interface ProfileScreenProps {
     role: "customer" | "trainer";
 }

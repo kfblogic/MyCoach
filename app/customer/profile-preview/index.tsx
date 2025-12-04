@@ -27,7 +27,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 
-import BackHeader from "my-coach/components/ui/BackHeader";
+import BackHeader from "@ui/BackHeader";
 import { useProfile } from "@hooks/useProfile";
 import {
   useBookingsRealtime,

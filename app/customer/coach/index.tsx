@@ -12,7 +12,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
 import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
-import HeaderActions from "@components/ui/BackChatHeader";
+import HeaderActions from "@ui/BackChatHeader";
 import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
 import { useCustomerLocations } from "@hooks/useCustomerLocations";
 

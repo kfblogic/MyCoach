@@ -9,8 +9,6 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-// ⬇ import copilot
 import { CopilotStep, walkthroughable } from "react-native-copilot";
 import { View as RNView } from "react-native";
 

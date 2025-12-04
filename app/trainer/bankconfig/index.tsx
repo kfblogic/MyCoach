@@ -17,12 +17,11 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  BanknotesIcon,
   CheckCircleIcon,
   XMarkIcon,
   MagnifyingGlassIcon,
 } from "react-native-heroicons/outline";
-import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import HeaderActions from "@ui/BackChatHeader";
 import { router } from "expo-router";
 import {
   widthPercentageToDP as wp,

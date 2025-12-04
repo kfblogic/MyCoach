@@ -16,7 +16,7 @@ import {
   XMarkIcon,
 } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
-import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
 import * as Clipboard from "expo-clipboard";
