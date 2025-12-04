@@ -25,6 +25,8 @@ import Svg, { Path } from "react-native-svg";
 import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
+import * as AppleAuthentication from "expo-apple-authentication";
+
 
 // Eye Icons
 const EyeIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
@@ -117,8 +119,6 @@ export default function SignUpCustomer() {
 
     try {
       setLoading(true);
-
-      console.log(emailRedirectTo);
 
       const { error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
@@ -333,6 +333,304 @@ export default function SignUpCustomer() {
     }
   };
 
+  const handleAppleSignUp = async () => {
+    setErrorText(null);
+    setSuccessText(null);
+
+    try {
+      setLoadingGoogle(true); // pakai state yang sama saja untuk disabled
+
+      // =======================
+      // iOS → Native Apple Sign In
+      // =======================
+      if (Platform.OS === "ios") {
+        try {
+          const credential = await AppleAuthentication.signInAsync({
+            requestedScopes: [
+              AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+              AppleAuthentication.AppleAuthenticationScope.EMAIL,
+            ],
+          });
+
+          if (!credential.identityToken) {
+            throw new Error("Tidak ada identityToken dari Apple.");
+          }
+
+          // Login/signup ke Supabase pakai idToken Apple
+          const { data: signData, error: signErr } =
+            await supabase.auth.signInWithIdToken({
+              provider: "apple",
+              token: credential.identityToken,
+            });
+
+          if (signErr) {
+            await logErrorToServer({
+              error: signErr,
+              tag: "Signup:Apple:signInWithIdToken",
+            });
+            setErrorText("Gagal sign up dengan Apple.");
+            return;
+          }
+
+          // Optional: update nama user dari Apple (nama hanya dikirim sekali)
+          if (credential.fullName) {
+            const parts: string[] = [];
+            if (credential.fullName.givenName)
+              parts.push(credential.fullName.givenName);
+            if (credential.fullName.middleName)
+              parts.push(credential.fullName.middleName);
+            if (credential.fullName.familyName)
+              parts.push(credential.fullName.familyName);
+
+            const fullNameFromApple = parts.join(" ");
+
+            try {
+              await supabase.auth.updateUser({
+                data: {
+                  full_name: fullNameFromApple || undefined,
+                  given_name: credential.fullName.givenName ?? undefined,
+                  family_name: credential.fullName.familyName ?? undefined,
+                },
+              });
+            } catch (e) {
+              console.log("[Signup:Apple] updateUser ignore error:", e);
+            }
+          }
+
+          // Ambil user & buat profiles dengan role dari signup
+          const { data: userData, error: userErr } =
+            await supabase.auth.getUser();
+          if (userErr || !userData.user) {
+            await logErrorToServer({
+              error:
+                userErr ??
+                new Error("User kosong setelah Apple signInWithIdToken (signup)"),
+              tag: "Signup:Apple:getUser",
+            });
+            setErrorText("Gagal mendapatkan data user.");
+            return;
+          }
+
+          const user = userData.user;
+          const meta: any = user.user_metadata || {};
+
+          const email =
+            user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
+          const full_name =
+            meta.full_name ??
+            meta.name ??
+            meta.user_name ??
+            meta.given_name ??
+            null;
+          const avatar_url =
+            meta.avatar_url ??
+            meta.picture ??
+            null;
+
+          // Buat / update profiles dengan role dari params (selectedRole)
+          const { error: upsertErr } = await supabase.from("profiles").upsert(
+            {
+              id: user.id,
+              email,
+              full_name,
+              avatar_url,
+              role: selectedRole,
+            },
+            { onConflict: "id" }
+          );
+
+          if (upsertErr) {
+            await logErrorToServer({
+              error: upsertErr,
+              tag: "Signup:Apple:profilesUpsert",
+            });
+          }
+
+          await keepOnlyActiveUserSlice();
+          try {
+            void ensureRoleRecord(user.id, selectedRole);
+          } catch (e) {
+            console.log("[Signup:Apple] ensureRoleRecord err:", e);
+          }
+
+          router.replace(
+            selectedRole === "trainer" ? "/trainer" : "/customer"
+          );
+          return;
+        } catch (e: any) {
+          if (e?.code === "ERR_REQUEST_CANCELED") {
+            setErrorText("Sign up dengan Apple dibatalkan.");
+            return;
+          }
+          await logErrorToServer({
+            error: e,
+            tag: "Signup:Apple:nativeSignIn(catch)",
+          });
+          setErrorText(
+            e?.message ?? "Terjadi kesalahan saat sign up dengan Apple."
+          );
+          return;
+        } finally {
+          setLoadingGoogle(false);
+        }
+      }
+
+      // =======================
+      // Non-iOS → fallback OAuth (kalau mau)
+      // =======================
+      const redirectTo = emailRedirectTo;
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "apple",
+        options: {
+          redirectTo,
+          skipBrowserRedirect: Platform.OS !== "web",
+        },
+      });
+
+      if (error) {
+        await logErrorToServer({
+          error,
+          tag: "Signup:Apple:signInWithOAuth",
+        });
+        setErrorText("Gagal memulai sign up dengan Apple.");
+        return;
+      }
+
+      if (Platform.OS === "web") {
+        if (data?.url) {
+          window.location.href = data.url;
+        } else {
+          setErrorText("Tidak dapat membuka halaman Apple.");
+        }
+        return;
+      }
+
+      if (!data?.url) {
+        setErrorText("Tidak dapat membuka halaman Apple.");
+        return;
+      }
+
+      const result = await WebBrowser.openAuthSessionAsync(
+        data.url,
+        redirectTo
+      );
+
+      if (result.type !== "success" || !result.url) {
+        if (result.type === "dismiss") {
+          setErrorText("Sign up dengan Apple dibatalkan.");
+        } else {
+          setErrorText("Sign up dengan Apple tidak selesai.");
+        }
+        return;
+      }
+
+      const parsed = parseSupabaseAuthUrl(result.url);
+      if (parsed.error) {
+        setErrorText(parsed.error_description || parsed.error);
+        return;
+      }
+
+      let { access_token, refresh_token, code } = parsed;
+
+      if (!access_token && !refresh_token && code) {
+        const { data: exData, error: exErr } =
+          await supabase.auth.exchangeCodeForSession(code);
+        if (exErr) {
+          await logErrorToServer({
+            error: exErr,
+            tag: "Signup:Apple:exchangeCodeForSession",
+          });
+          setErrorText("Gagal menukarkan code sign up Apple.");
+          return;
+        }
+        access_token = exData.session?.access_token ?? undefined;
+        refresh_token = exData.session?.refresh_token ?? undefined;
+      }
+
+      if (!access_token || !refresh_token) {
+        setErrorText("Callback Apple tidak mengandung token login.");
+        return;
+      }
+
+      const { error: setErr } = await supabase.auth.setSession({
+        access_token,
+        refresh_token,
+      });
+      if (setErr) {
+        await logErrorToServer({
+          error: setErr,
+          tag: "Signup:Apple:setSession",
+        });
+        setErrorText("Gagal mengatur sesi Apple.");
+        return;
+      }
+
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userData.user) {
+        await logErrorToServer({
+          error: userErr ?? new Error("User kosong setelah Apple setSession"),
+          tag: "Signup:Apple:getUser(afterOAuth)",
+        });
+        setErrorText("Gagal mendapatkan data user.");
+        return;
+      }
+
+      const user = userData.user;
+      const meta: any = user.user_metadata || {};
+
+      const email =
+        user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? null;
+      const full_name =
+        meta.full_name ??
+        meta.name ??
+        meta.user_name ??
+        meta.given_name ??
+        null;
+      const avatar_url =
+        meta.avatar_url ??
+        meta.picture ??
+        null;
+
+      const { error: upsertErr } = await supabase.from("profiles").upsert(
+        {
+          id: user.id,
+          email,
+          full_name,
+          avatar_url,
+          role: selectedRole,
+        },
+        { onConflict: "id" }
+      );
+
+      if (upsertErr) {
+        await logErrorToServer({
+          error: upsertErr,
+          tag: "Signup:Apple:profilesUpsert(fallback)",
+        });
+      }
+
+      await keepOnlyActiveUserSlice();
+      try {
+        void ensureRoleRecord(user.id, selectedRole);
+      } catch (e) {
+        console.log("[Signup:Apple] ensureRoleRecord err (fallback):", e);
+      }
+
+      router.replace(selectedRole === "trainer" ? "/trainer" : "/customer");
+    } catch (e: any) {
+      await logErrorToServer({
+        error: e,
+        tag: "Signup:handleAppleSignUp(outerCatch)",
+      });
+      setErrorText(
+        e?.message ?? "Terjadi kesalahan saat sign up dengan Apple."
+      );
+    } finally {
+      setLoadingGoogle(false);
+    }
+  };
+
 
   return (
     <LinearGradient
@@ -533,63 +831,116 @@ export default function SignUpCustomer() {
             <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
           </View>
 
-          {/* Google Sign Up Button */}
-          <View
-            style={{
-              marginTop: hp("2%"),
-              width: wp("80%"),
-              alignSelf: "center",
-            }}
-          >
-            <TouchableOpacity
-              activeOpacity={0.9}
-              onPress={handleGoogleSignUp}
-              disabled={loading}
+          {Platform.OS === "android" && (
+            <View
               style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                paddingVertical: hp("1.6%"),
-                borderRadius: 30,
-                borderWidth: 1,
-                borderColor: "#C79B44",
-                backgroundColor: "#1C1B1B",
-                opacity: loading ? 0.7 : 1,
+                marginTop: hp("2%"),
+                width: wp("80%"),
+                alignSelf: "center",
               }}
             >
-              <View
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={handleGoogleSignUp}
+                disabled={loading}
                 style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: 11,
-                  backgroundColor: "#FFF",
+                  flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "center",
-                  marginRight: 8,
+                  paddingVertical: hp("1.6%"),
+                  borderRadius: 30,
+                  borderWidth: 1,
+                  borderColor: "#C79B44",
+                  backgroundColor: "#1C1B1B",
+                  opacity: loading ? 0.7 : 1,
                 }}
               >
-                <Text
+                <View
                   style={{
-                    fontWeight: "bold",
-                    color: "#4285F4",
-                    fontSize: 14,
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    backgroundColor: "#FFF",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 8,
                   }}
                 >
-                  G
-                </Text>
-              </View>
+                  <Text
+                    style={{
+                      fontWeight: "bold",
+                      color: "#4285F4",
+                      fontSize: 14,
+                    }}
+                  >
+                    G
+                  </Text>
+                </View>
 
-              <Text
+                <Text
+                  style={{
+                    color: "#F3E8C9",
+                    fontSize: RFValue(14),
+                    fontWeight: "600",
+                  }}
+                >
+                  Continue with Google
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Apple Sign Up Button (khusus iOS) */}
+          {Platform.OS === "ios" && (
+            <View
+              style={{
+                marginTop: hp("1.5%"),
+                width: wp("80%"),
+                alignSelf: "center",
+              }}
+            >
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={handleAppleSignUp}
+                disabled={loading || loadingGoogle}
                 style={{
-                  color: "#F3E8C9",
-                  fontSize: RFValue(14),
-                  fontWeight: "600",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingVertical: hp("1.6%"),
+                  borderRadius: 30,
+                  borderWidth: 1,
+                  borderColor: "#C79B44",
+                  backgroundColor: "#000",
+                  opacity: loading || loadingGoogle ? 0.7 : 1,
                 }}
               >
-                Continue with Google
-              </Text>
-            </TouchableOpacity>
-          </View>
+                <View
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 11,
+                    backgroundColor: "#000",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 8,
+                  }}
+                >
+                  <Text style={{ color: "#FFF", fontSize: 18 }}></Text>
+                </View>
+
+                <Text
+                  style={{
+                    color: "#F3E8C9",
+                    fontSize: RFValue(14),
+                    fontWeight: "600",
+                  }}
+                >
+                  Continue with Apple
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* Footer */}
           <View className="items-center mt-4 mb-3">

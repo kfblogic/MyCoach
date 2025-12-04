@@ -15,7 +15,6 @@ import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
-import { ensureRoleRecord } from "@lib/profile";
 
 type AppRole = "customer" | "trainer";
 
@@ -41,83 +40,24 @@ function getQueryParams(url: string | null) {
   return new URLSearchParams(raw);
 }
 
-async function routeByRole(
-  userId: string,
-  explicitRole?: AppRole
-): Promise<string> {
-  let role: AppRole | undefined = explicitRole;
-
-  try {
-    if (!role) {
-      const { data: profRes, error } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", userId)
-        .maybeSingle();
-
-      if (error) {
-        await logErrorToServer({
-          error,
-          tag: "Callback:routeByRole(select profiles)",
-        });
-      } else if (profRes?.role === "trainer" || profRes?.role === "customer") {
-        role = profRes.role;
-      }
-    }
-
-    if (!role) {
-      const ures = await supabase.auth.getUser();
-      const r = ures.data.user?.user_metadata?.role;
-      role = r === "trainer" ? "trainer" : "customer";
-    }
-  } catch (e) {
-    const ures = await supabase.auth.getUser();
-    const r = ures.data.user?.user_metadata?.role;
-    role = r === "trainer" ? "trainer" : "customer";
-  }
-
-  const finalRole: AppRole = role === "trainer" ? "trainer" : "customer";
-
-  try {
-    void ensureRoleRecord(userId, finalRole);
-  } catch (e) {
-    console.log("[Callback:routeByRole] ensureRoleRecord err:", e);
-  }
-
-  return finalRole === "trainer" ? "/trainer" : "/customer";
-}
-
-const DEV_CLIENT_HOST = "expo-development-client";
-
-function isDevClientUrl(url: string | null): boolean {
-  if (!url) return false;
-  try {
-    const u = new URL(url);
-    return u.host === DEV_CLIENT_HOST;
-  } catch {
-    return url.includes("expo-development-client");
-  }
-}
-
 export default function AuthCallback() {
   const head = useFadeSlide(0, 14, 420);
   const btn = useFadeSlide(120, 22, 420);
   const link = useFadeSlide(200, 26, 420);
 
-  const [status, setStatus] = useState<"loading" | "ok" | "need-login" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ok" | "need-login" | "error">(
+    "loading"
+  );
   const [message, setMessage] = useState("Memproses autentikasi…");
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
-
-  const url = Linking.useURL();
-  // supaya URL hanya diproses sekali
+  const url = Linking.useLinkingURL();
 
   useEffect(() => {
     (async () => {
       try {
-        if (!url) {
-          return
-        }
+        if (!url) return;
+
         console.log("URL : ", url);
         const hashParams = getHashParams(url);
         const queryParams = getQueryParams(url);
@@ -155,6 +95,7 @@ export default function AuthCallback() {
           console.log("[AuthCallback] exchangeCodeForSession with code:", code);
           const { data, error: exErr } =
             await supabase.auth.exchangeCodeForSession(code);
+
           if (exErr) {
             await logErrorToServer({
               error: exErr,
@@ -165,6 +106,7 @@ export default function AuthCallback() {
             setErrorDetail(exErr.message);
             return;
           }
+
           access_token = data.session?.access_token ?? undefined;
           refresh_token = data.session?.refresh_token ?? undefined;
         }
@@ -189,8 +131,9 @@ export default function AuthCallback() {
             return;
           }
 
-          const { data: userData, error: userErr } =
-            await supabase.auth.getUser();
+          // Ambil user dari session
+          const { data: userData, error: userErr } = await supabase.auth.getUser();
+
           if (userErr || !userData.user) {
             await logErrorToServer({
               error: userErr ?? new Error("User kosong setelah setSession"),
@@ -205,6 +148,7 @@ export default function AuthCallback() {
           const user = userData.user;
           const meta: any = user.user_metadata || {};
 
+          // Cari role dari berbagai sumber
           const hashRole = hashParams.get("role") as AppRole | null;
           const roleFromQuery = queryParams.get("role") as AppRole | null;
 
@@ -215,6 +159,7 @@ export default function AuthCallback() {
               ? meta.role
               : undefined);
 
+          // Fallback ke pending_oauth_role (misal dari screen sebelumnya)
           let pendingRole: string | null = null;
           try {
             pendingRole = await AsyncStorage.getItem("pending_oauth_role");
@@ -238,8 +183,10 @@ export default function AuthCallback() {
             meta.given_name ??
             null;
 
+          // Kalau role belum jelas → arahkan ke pilih role
           if (!role) {
             try {
+              // Upsert profil minimal (tanpa role) biar data dasar keisi
               await supabase.from("profiles").upsert(
                 {
                   id: user.id,
@@ -269,41 +216,12 @@ export default function AuthCallback() {
             return;
           }
 
-          const { error: upsertErr } = await supabase.from("profiles").upsert(
-            {
-              id: user.id,
-              email,
-              role,
-              full_name: fullName,
-            },
-            { onConflict: "id" }
-          );
-
-          if (upsertErr) {
-            await logErrorToServer({
-              error: upsertErr,
-              tag: "AuthCallback:profilesUpsert",
-            });
-          }
-
-          try {
-            if (meta.role !== role) {
-              await supabase.auth.updateUser({
-                data: {
-                  ...meta,
-                  role,
-                },
-              });
-            }
-          } catch (e) {
-            await logErrorToServer({
-              error: e,
-              tag: "AuthCallback:updateUserMeta(role)",
-            });
-          }
-
+          // Di titik ini role sudah jelas → biarkan attachEnsureRoleOnSignIn
+          // yang mengurus create/update profile + ensureRoleRecord di background.
           await keepOnlyActiveUserSlice();
-          const path = await routeByRole(user.id, role);
+
+          const finalRole: AppRole = role === "trainer" ? "trainer" : "customer";
+          const path = finalRole === "trainer" ? "/trainer" : "/customer";
 
           setStatus("ok");
           setMessage("Login berhasil. Mengarahkan ke dashboard…");

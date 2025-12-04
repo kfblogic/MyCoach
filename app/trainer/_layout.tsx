@@ -1,3 +1,4 @@
+//app/trainer/_layout.tsx
 import React, { useEffect } from "react";
 import { Stack } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";

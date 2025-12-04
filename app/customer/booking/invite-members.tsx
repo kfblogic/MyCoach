@@ -180,7 +180,10 @@ export default function InviteMembers() {
       setMembers((prev) => [...prev, info]);
       setTypedId("");
     } catch (e: any) {
-      console.log(e);
+      logErrorToServer({
+        error:e,
+        tag: "InviteMembers:handleAdd",
+      })
       Alert.alert(
         "Tidak ditemukan",
         e?.message || "Customer dengan ID tersebut tidak ditemukan."

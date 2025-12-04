@@ -1,3 +1,4 @@
+//app/index.tsx
 import React, { useEffect, useRef } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
@@ -12,8 +13,6 @@ export default function Splash() {
     const t = setTimeout(() => router.replace("/welcome"), 1200);
     return () => clearTimeout(t);
   }, [router]);
-
-  
 
   return (
     <View className="flex-1 items-center justify-center">

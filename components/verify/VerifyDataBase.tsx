@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -57,19 +57,19 @@ const FIELDS: Array<{
   placeholder: string;
   keyboardType?: KeyboardTypeOptions;
 }> = [
-  {
-    label: "NIK",
-    field: "nik",
-    placeholder: "Enter your NIK (16 digits)",
-    keyboardType: "number-pad",
-  },
-  {
-    label: "Full Name",
-    field: "name",
-    placeholder: "Your full name",
-    keyboardType: "default",
-  },
-];
+    {
+      label: "NIK",
+      field: "nik",
+      placeholder: "Enter your NIK (16 digits)",
+      keyboardType: "number-pad",
+    },
+    {
+      label: "Full Name",
+      field: "name",
+      placeholder: "Your full name",
+      keyboardType: "default",
+    },
+  ];
 
 const INITIAL: Draft = {
   nik: "",
@@ -163,6 +163,13 @@ export default function VerifyDataBase({
   const [dob, setDob] = useState<Date | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const hasUserEditedRef = useRef(false);
+  const markUserEdited = () => {
+    if (!hasUserEditedRef.current) {
+      hasUserEditedRef.current = true;
+    }
+  };
+
   // load slice user aktif dari persist
   useEffect(() => {
     loadForCurrentUser();
@@ -170,26 +177,39 @@ export default function VerifyDataBase({
 
   // sinkronkan form lokal dengan draft dari store
   useEffect(() => {
-    setForm(draftFromStore || INITIAL);
+    // hanya sync dari store kalau user BELUM mulai ngedit
+    if (!hasUserEditedRef.current) {
+      setForm(draftFromStore || INITIAL);
+    }
   }, [draftFromStore]);
 
   // server draft (Supabase)
   const readLocal = async (): Promise<Draft> => draftFromStore || INITIAL;
   const writeLocal = async (draft: Draft) => {
     await setDraft(draft);
-    setForm(draft);
+    // jangan override input user yang sudah jalan
+    if (!hasUserEditedRef.current) {
+      setForm(draft);
+    }
   };
 
   const { save, saveNow } = useServerDraft({
     purpose,
     initial: INITIAL,
-    onLocalLoad: (d) => setForm(d),
+    onLocalLoad: (d) => {
+      // hanya setForm dari server sebelum user mengedit
+      if (!hasUserEditedRef.current) {
+        setForm(d);
+      }
+    },
     readLocal,
     writeLocal,
   });
 
   // input handler
   const handleInput = (field: keyof Draft, raw: string) => {
+    markUserEdited();
+
     let value = raw;
     if (field === "nik") value = sanitizeNik(raw);
 
@@ -204,6 +224,7 @@ export default function VerifyDataBase({
 
     save(next);
   };
+
 
   // DOB picker
   function openDobPicker() {

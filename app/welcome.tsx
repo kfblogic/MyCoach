@@ -3,8 +3,6 @@ import { View, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-
 import { LogoMark } from "@ui/LogoMark";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";

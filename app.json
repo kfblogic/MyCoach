@@ -28,7 +28,10 @@
         "resizeMode": "contain",
         "backgroundColor": "#090909"
       },
-      "bundleIdentifier": "com.arkehil.mycoach"
+      "bundleIdentifier": "com.arkehil.mycoach",
+      "config": {
+        "googleMapsApiKey": "AIzaSyD2p-brS-8kbcsBM6JZ0CwO0jlfc6vlaz0"
+      }
     },
     "android": {
       "adaptiveIcon": {

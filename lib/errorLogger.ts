@@ -98,6 +98,7 @@ export async function logErrorToServer(params: LogErrorParams) {
       errors: errorsArray,
       updated_at: new Date().toISOString(),
     };
+    console.log(userId);
 
     const { error: upsertErr } = await supabase
       .from("error_log")
@@ -106,7 +107,12 @@ export async function logErrorToServer(params: LogErrorParams) {
       });
 
     if (upsertErr && __DEV__) {
-      console.error("Failed to upsert error-log:", upsertErr);
+      if (upsertErr.code === "42501") {
+        // RLS block → anggap saja tidak bisa log, tapi jangan bikin crash loop
+        console.warn("RLS blocked error_log upsert:", upsertErr.message);
+      } else {
+        console.error("Failed to upsert error-log:", upsertErr);
+      }
     }
   } catch (fatal) {
     if (__DEV__) {
