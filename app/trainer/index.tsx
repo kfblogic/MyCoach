@@ -308,7 +308,10 @@ const HomeScreen = () => {
           .maybeSingle();
 
         if (trainerErr) {
-          console.log("load trainer points error", trainerErr);
+          logErrorToServer({
+            error: trainerErr,
+            tag: "TrainerHomeScreen:load trainerpoints"
+          })
         }
 
         if (!cancelled && trainerRow) {
@@ -325,14 +328,22 @@ const HomeScreen = () => {
           .limit(20);
 
         if (histErr) {
-          console.log("load trainer_points_history error", histErr);
+          logErrorToServer({
+            error: histErr,
+            tag: "TrainerHomeScreen:load trainer_points_history"
+          })
         }
 
         if (!cancelled && historyRows) {
           setPointsHistory(historyRows as TrainerPointHistory[]);
         }
       } catch (e) {
-        if (!cancelled) console.log("loadTrainerPoints exception", e);
+        if (!cancelled) {
+          logErrorToServer({
+            error: e,
+            tag: "TrainerHomeScreen:loadTrainerPoints(catch)"
+          })
+        }
       } finally {
         if (!cancelled) setPointsLoading(false);
       }

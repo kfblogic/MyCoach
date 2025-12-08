@@ -79,7 +79,10 @@ export default function TrainerPinScreen() {
         });
 
         if (error) {
-            console.log("trainer_verify_pin error", error);
+            logErrorToServer({
+                error: error,
+                tag: "TrainerPinScreen:trainer_verify_pin"
+            })
             triggerShake();
             return Alert.alert("Error", "Gagal memverifikasi PIN.");
         }
@@ -126,7 +129,10 @@ export default function TrainerPinScreen() {
         });
 
         if (error) {
-            console.log("trainer_set_pin error", error);
+            logErrorToServer({
+                error: error,
+                tag: "TrainerPinScreen:trainer_set_pin"
+            })
             triggerShake();
             return Alert.alert("Error", "c.");
         }

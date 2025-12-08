@@ -152,10 +152,7 @@ export function useTrainingSessionReportsRealtime(
           });
         }
       )
-      .subscribe((status) => {
-        // optional: log status
-        // console.log("training_session_reports channel status:", status);
-      });
+      .subscribe(() => {});
 
     return () => {
       cancelled = true;

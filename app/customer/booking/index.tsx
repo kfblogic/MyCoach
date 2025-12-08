@@ -230,7 +230,10 @@ const BookingTrainer: React.FC = () => {
                     .maybeSingle();
 
                 if (error) {
-                    console.log("load payment_settings error:", error);
+                    logErrorToServer({
+                        error: error,
+                        tag: "BookingTrainer:loadPaymentSettings"
+                    })
                     return;
                 }
 
@@ -244,7 +247,10 @@ const BookingTrainer: React.FC = () => {
                     }
                 }
             } catch (e) {
-                console.log("loadPaymentSettings fatal:", e);
+                logErrorToServer({
+                    error: e,
+                    tag: "BookingTrainer:loadPaymentSettings(catch)"
+                })
             }
         };
 

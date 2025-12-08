@@ -278,8 +278,6 @@ const TrainerAvailabilityScreen: React.FC = () => {
       return;
     }
 
-    console.log(selectedBookings);
-
     if (selectedBookings.length === 0) {
       Alert.alert("Peringatan", "Pilih minimal 1 tipe booking.");
       return;

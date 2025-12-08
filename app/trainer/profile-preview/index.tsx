@@ -99,7 +99,10 @@ export default function TrainerPreview() {
         if (cancelled) return;
 
         if (error) {
-          console.log("Error load trainer meta:", error);
+          logErrorToServer({
+            error: error,
+            tag: "TrainerPreview:load trainer"
+          })
           setTrainerMeta({ rating: null });
         } else {
           setTrainerMeta({
@@ -107,13 +110,16 @@ export default function TrainerPreview() {
               typeof data?.rating === "number"
                 ? data.rating
                 : data?.rating
-                ? Number(data.rating)
-                : null,
+                  ? Number(data.rating)
+                  : null,
           });
         }
       } catch (e) {
         if (!cancelled) {
-          console.log("Exception load trainer meta:", e);
+          logErrorToServer({
+            error: e,
+            tag: "TrainerPreview:load trainer(catch)"
+          })
           setTrainerMeta({ rating: null });
         }
       } finally {
@@ -146,8 +152,6 @@ export default function TrainerPreview() {
       .filter((n): n is string => !!n);
     return Array.from(new Set(names));
   }, [specializations]);
-
-  console.log(specializations);
 
   // Ambil certificate path + type dari specializations (distinct by url)
   const certificates: NormalizedCertificate[] = useMemo(() => {
@@ -193,7 +197,10 @@ export default function TrainerPreview() {
               entries.push([cert.url, signed]);
             }
           } catch (err) {
-            console.log("getSignedUrl error for", cert.url, err);
+            logErrorToServer({
+              error: err,
+              tag: "TrainerPreview:getSignedUrl"
+            })
           }
         }
 

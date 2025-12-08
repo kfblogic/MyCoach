@@ -309,7 +309,6 @@ export default function PackagePage(): JSX.Element {
           },
         }
       );
-      console.log(mid);
 
       if (midErr || !mid?.redirect_url) {
         logErrorToServer({

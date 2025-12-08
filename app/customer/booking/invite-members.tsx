@@ -51,11 +51,12 @@ async function fetchUserByCustomerCode(customerCode: string) {
     .select("id, customer_id")
     .eq("customer_id", customerCode)
     .maybeSingle();
-  console.log(customerCode);
-  console.log(customer);
 
   if (error) {
-    console.error("Error fetch customer by customer_id:", error);
+    logErrorToServer({
+      error: error,
+      tag: "InviteMember:fetchUserByCustomerCode"
+    })
     throw new Error("Gagal mengambil data customer");
   }
 
@@ -124,7 +125,10 @@ export default function InviteMembers() {
           setOwnerCode(String(data.customer_id));
         }
       } catch (e) {
-        console.log("Error loading owner customer_id", e);
+        logErrorToServer({
+          error: e,
+          tag: "InviteMember:loadOwnerCode(catch)"
+        })
       }
     };
 
@@ -181,7 +185,7 @@ export default function InviteMembers() {
       setTypedId("");
     } catch (e: any) {
       logErrorToServer({
-        error:e,
+        error: e,
         tag: "InviteMembers:handleAdd",
       })
       Alert.alert(
@@ -233,7 +237,7 @@ export default function InviteMembers() {
       style={{ flex: 1 }}
     >
       <View style={{ flex: 1, paddingHorizontal: wp(4), paddingTop: hp(12) }}>
-        <HeaderActions backTo="/customer/coach" onPressChat={() => router.push("/customer/message/TrainerChatList")}/>
+        <HeaderActions backTo="/customer/coach" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
 
         <Text
           style={{

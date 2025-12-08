@@ -104,7 +104,10 @@ export default function ForgotPassword() {
 
       if (error) {
         // Supabase sengaja kasih error generik, jangan bocorkan apakah email terdaftar
-        console.log("resetPassword error", error);
+        logErrorToServer({
+          error: error,
+          tag: "ForgotPassword:submitEmail"
+        })
         setErrorText(
           "Gagal mengirim tautan reset password. Coba beberapa saat lagi."
         );
@@ -116,7 +119,10 @@ export default function ForgotPassword() {
         "Jika email terdaftar, tautan reset password sudah dikirim. Silakan cek email kamu."
       );
     } catch (err) {
-      console.log("resetPassword exception", err);
+      logErrorToServer({
+        error: err,
+        tag: "ForgotPassword:submitEmail(catch)"
+      })
       setErrorText("Terjadi kesalahan saat memproses. Coba lagi.");
     } finally {
       setLoading(false);

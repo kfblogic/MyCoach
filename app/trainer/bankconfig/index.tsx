@@ -106,13 +106,19 @@ export default function BankConfigAllBanks(): JSX.Element {
       try {
         const { data, error } = await supabase.rpc("trainer_has_pin");
         if (error) {
-          console.log("trainer_has_pin error", error);
+          logErrorToServer({
+            error: error,
+            tag: "BankConfig:trainer_has_pin"
+          })
           setHasPin(false);
         } else {
           setHasPin(!!data);
         }
       } catch (e) {
-        console.log("trainer_has_pin exception", e);
+        logErrorToServer({
+          error: e,
+          tag: "BankConfig:trainer_has_pin(catch)"
+        })
         setHasPin(false);
       } finally {
         setHasPinLoading(false);
@@ -249,7 +255,10 @@ export default function BankConfigAllBanks(): JSX.Element {
       );
 
       if (pinErr) {
-        console.log("trainer_verify_pin error", pinErr);
+        logErrorToServer({
+          error: pinErr,
+          tag: "BankConfig:trainer_verify_pin"
+        })
         Alert.alert("Error", "Gagal memverifikasi PIN.");
         return;
       }
@@ -284,7 +293,10 @@ export default function BankConfigAllBanks(): JSX.Element {
         .upsert(payloadDb, { onConflict: "trainer_id" });
 
       if (upsertErr) {
-        console.log("save bank error", upsertErr);
+        logErrorToServer({
+          error: upsertErr,
+          tag: "BankConfigAllBanks:confirmPin(savebank)"
+        })
         Alert.alert("Error", "Failed to save bank information.");
         return;
       }
@@ -551,9 +563,8 @@ export default function BankConfigAllBanks(): JSX.Element {
                 {pinDigits.map((d, i) => (
                   <View
                     key={i}
-                    className={`w-3 h-3 mx-2 rounded-full ${
-                      d ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
-                    }`}
+                    className={`w-3 h-3 mx-2 rounded-full ${d ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
+                      }`}
                   />
                 ))}
               </View>
@@ -574,17 +585,15 @@ export default function BankConfigAllBanks(): JSX.Element {
                           if (k === "ok") return confirmPin();
                           pressPin(k);
                         }}
-                        className={`w-16 h-16 mx-2 rounded-full ${
-                          k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
-                        } justify-center items-center`}
+                        className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
+                          } justify-center items-center`}
                         activeOpacity={0.85}
                       >
                         <Text
-                          className={`text-2xl ${
-                            k === "ok"
-                              ? "text-black font-bold"
-                              : "text-[#E7CA66]"
-                          }`}
+                          className={`text-2xl ${k === "ok"
+                            ? "text-black font-bold"
+                            : "text-[#E7CA66]"
+                            }`}
                         >
                           {k === "del" ? "⌫" : k === "ok" ? "✓" : k}
                         </Text>

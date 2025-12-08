@@ -12,7 +12,10 @@ export function useTrainerPinStatus() {
 
       const { data, error } = await supabase.rpc("trainer_has_pin");
       if (error) {
-        console.log("trainer_has_pin error", error);
+        logErrorToServer({
+          error: error,
+          tag: "useTrainerPinStatus:load"
+        })
         setHasPin(false);
         return;
       }

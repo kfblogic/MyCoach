@@ -70,7 +70,10 @@ export function useFaqRealtime(role: AppRole) {
           .order("created_at", { ascending: true });
 
         if (error) {
-          console.log("[useFaqRealtime] fetch error:", error);
+          logErrorToServer({
+            error: error,
+            tag: "useFaqRealtime:fetchFaqs"
+          })
           if (!isMounted) return;
           setState((s) => ({
             ...s,
@@ -88,7 +91,10 @@ export function useFaqRealtime(role: AppRole) {
           error: null,
         });
       } catch (e: any) {
-        console.log("[useFaqRealtime] fetch catch:", e);
+        logErrorToServer({
+          error: e,
+          tag: "useFaqRealtime:fetchFaqs(catch)"
+        })
         if (!isMounted) return;
         setState((s) => ({
           ...s,
@@ -113,9 +119,7 @@ export function useFaqRealtime(role: AppRole) {
           }));
         }
       )
-      .subscribe((status) => {
-        console.log("[useFaqRealtime] channel status:", status);
-      });
+      .subscribe(() => {});
 
     return () => {
       isMounted = false;

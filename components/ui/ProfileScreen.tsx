@@ -63,7 +63,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 .eq("id", userId);
 
                             if (updErr) {
-                                console.log("[Profile] deactivate error:", updErr);
+                                logErrorToServer({
+                                    error: updErr,
+                                    tag: "ProfileScreen:deactivate"
+                                })
                                 Alert.alert(
                                     "Error",
                                     "Gagal menonaktifkan akun. Coba lagi beberapa saat."
@@ -85,7 +88,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 ]
                             );
                         } catch (e: any) {
-                            console.log("[Profile] deactivate catch:", e);
+                            logErrorToServer({
+                                error: e,
+                                tag: "ProfileScreen:deactivate(catch)"
+                            })
                             Alert.alert(
                                 "Error",
                                 e?.message ?? "Terjadi kesalahan saat menonaktifkan akun."

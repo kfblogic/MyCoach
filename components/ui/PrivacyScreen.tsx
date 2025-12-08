@@ -97,11 +97,14 @@ export default function PrivacyScreen({
               );
 
               if (fnErr || !fnRes?.ok) {
-                console.log("[Profile] delete-account error:", fnErr || fnRes);
+                logErrorToServer({
+                  error: fnErr || fnRes,
+                  tag: "PrivacyScreen:delete-account"
+                })
                 Alert.alert(
                   "Error",
                   fnRes?.error ??
-                    "Gagal menghapus akun. Coba lagi beberapa saat."
+                  "Gagal menghapus akun. Coba lagi beberapa saat."
                 );
                 safeSetDeleting(false);
                 return;
@@ -118,7 +121,10 @@ export default function PrivacyScreen({
                 "Akun kamu sudah dihapus permanen."
               );
             } catch (e: any) {
-              console.log("[Profile] delete-account catch:", e);
+              logErrorToServer({
+                error: e,
+                tag: "PrivacyScreen:delete-account(catch)"
+              })
               Alert.alert(
                 "Error",
                 e?.message ?? "Terjadi kesalahan saat menghapus akun."

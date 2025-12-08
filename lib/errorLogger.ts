@@ -98,7 +98,6 @@ export async function logErrorToServer(params: LogErrorParams) {
       errors: errorsArray,
       updated_at: new Date().toISOString(),
     };
-    console.log(userId);
 
     const { error: upsertErr } = await supabase
       .from("error_log")

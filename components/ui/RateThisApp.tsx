@@ -56,7 +56,10 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
       } = await supabase.auth.getUser();
 
       if (userError || !user) {
-        console.log("getUser error:", userError);
+        logErrorToServer({
+          error: userError,
+          tag: "RateThisApp:handleSubmit(getUser)"
+        })
         Alert.alert("Butuh login", "Silakan login terlebih dahulu sebelum memberi feedback.");
         return;
       }
@@ -71,7 +74,10 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
       });
 
       if (error) {
-        console.log("insert feedback_app error:", error);
+        logErrorToServer({
+          error: error,
+          tag: "RateThisApp:handleSubmit(insert feedback_app)"
+        })
         Alert.alert("Gagal", "Terjadi kesalahan saat menyimpan feedback.");
         return;
       }

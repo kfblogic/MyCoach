@@ -103,7 +103,10 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
 
         if (error) {
           // error select → anggap belum ada, pakai draft lokal saja
-          console.log("select training_feedbacks error", error);
+          logErrorToServer({
+            error: error,
+            tag: "FeedBack:load training_feedback"
+          })
           await loadDraft();
           return;
         }
@@ -123,7 +126,10 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
           await loadDraft();
         }
       } catch (e) {
-        console.log("load initial feedback error", e);
+        logErrorToServer({
+          error: e,
+          tag: "FeedBack:load training_feedback(catch)"
+        })
         // Kalau ada error lain, minimal coba ambil draft
         await loadDraft();
       } finally {
@@ -204,10 +210,16 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
         );
 
         if (ratingErr) {
-          console.log("update_trainer_rating error", ratingErr);
+          logErrorToServer({
+            error: ratingErr,
+            tag: "FeedBack:update trainer_rating"
+          })
         }
       } catch (e2) {
-        console.log("update_trainer_rating exception", e2);
+        logErrorToServer({
+          error: e2,
+          tag: "FeedBack:update trainer_rating(catch)"
+        })
       }
 
       await AsyncStorage.removeItem("feedback_draft");
@@ -379,7 +391,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
             className="bg-[#1B1B1B]/95 rounded-3xl px-10 py-12 border border-[#E7CA66]/30 items-center shadow-lg shadow-black/40"
           >
             <CheckCircleIcon size={wp(20)} color="#E7CA66" />
-            <Text className="text-[#E7CA66] text-2xl font-bold mt-4"> 
+            <Text className="text-[#E7CA66] text-2xl font-bold mt-4">
               Feedback Sent
             </Text>
             <Text className="text-gray-300 mt-2 text-center text-base w-[80%]">

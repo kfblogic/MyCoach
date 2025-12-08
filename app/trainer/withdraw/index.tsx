@@ -262,7 +262,10 @@ export default function WithdrawScreen() {
         .order("created_at", { ascending: false });
 
       if (histErr) {
-        console.log("load history error", histErr);
+        logErrorToServer({
+          error: histErr,
+          tag: "WithdrawScreen:load history"
+        })
         setHistory([]);
       } else {
         setHistory((histRows ?? []) as HistoryRow[]);
@@ -354,7 +357,10 @@ export default function WithdrawScreen() {
     });
 
     if (pinErr) {
-      console.log("trainer_verify_pin error", pinErr);
+      logErrorToServer({
+        error: pinErr,
+        tag: "WithdrawScreen:trainer_verify_pin"
+      })
       Alert.alert("Error", "Gagal memverifikasi PIN.");
       return;
     }
@@ -396,7 +402,10 @@ export default function WithdrawScreen() {
       });
 
       if (rpcErr) {
-        console.log("trainer_submit_withdraw error", rpcErr);
+        logErrorToServer({
+          error: rpcErr,
+          tag: "WithdrawScreen:trainer_submit_withdraw"
+        })
         Alert.alert(
           "Gagal",
           rpcErr.message || "Gagal mengirim permintaan pencairan."
@@ -420,7 +429,10 @@ export default function WithdrawScreen() {
         )} poin telah dikirim ke admin.\nSilakan menunggu persetujuan.`
       );
     } catch (e: any) {
-      console.log("submitPin withdraw error", e);
+      logErrorToServer({
+        error: e,
+        tag: "WithdrawScreen:submitPin withdraw"
+      })
       Alert.alert("Error", "Terjadi kesalahan saat mengirim permintaan.");
     } finally {
       setLoading(false);

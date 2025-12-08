@@ -38,7 +38,10 @@ export function useTrainerBankConfigRealtime() {
         .maybeSingle();
 
       if (error) {
-        console.log("load trainer_bank_accounts error", error);
+        logErrorToServer({
+          error: error,
+          tag: "useTrainerBankConfigRealtime:load"
+        })
         setConfig(null);
         return;
       }
