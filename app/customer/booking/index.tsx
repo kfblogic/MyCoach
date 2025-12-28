@@ -1,5 +1,5 @@
 // app/customer/booking/index.tsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     View,
     Text,
@@ -22,6 +22,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useCustomerLocations } from "@hooks/useCustomerLocations";
 import { MidtransWebviewModal } from "@components/modal/MidtransWebviewModal";
+import BookingTncModal from "@components/modal/BookingTncModal";
 
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
@@ -79,6 +80,22 @@ type PackageInfo = {
     service_category_id: string | null;
 };
 
+// ====== TNC state ======
+const [tncAccepted, setTncAccepted] = useState(false);
+const [tncVisible, setTncVisible] = useState(false);
+
+const openTnc = () => setTncVisible(true);
+const closeTnc = () => setTncVisible(false);
+
+const handleTncAccept = () => {
+    setTncAccepted(true);
+    setTncVisible(false);
+};
+
+const handleTncDecline = () => {
+    setTncAccepted(false);
+    setTncVisible(false);
+};
 
 const pricePerSessionFallback = 175000;
 const DEFAULT_TAX_RATE = 0.037;
@@ -763,14 +780,25 @@ const BookingTrainer: React.FC = () => {
 
     // ========== KONFIRMASI & MIDTRANS ==========
     const handleConfirmPayment = async () => {
+        if (!tncAccepted) {
+            Alert.alert(
+                "Persetujuan diperlukan",
+                "Silakan baca dan setujui Terms & Conditions sebelum melakukan Confirm Payment."
+            );
+            openTnc();
+            return;
+        }
+
         if (payMode === "package" || payMode === "loyalty") {
             await handleConfirmPaymentWithPoints();
         } else {
-            await handleConfirmPaymentWithPakasir();
+            await handleConfirmPaymentWithMidtrans();
         }
     };
 
-    const handleConfirmPaymentWithPakasir = async () => {
+
+
+    const handleConfirmPaymentWithMidtrans = async () => {
         try {
             if (!coach || !coachId) {
                 Alert.alert("Error", "Data coach tidak ditemukan.");
@@ -782,7 +810,6 @@ const BookingTrainer: React.FC = () => {
                 return;
             }
 
-            // Validasi jadwal (lead time & bentrok)
             await validateSessionsOrThrow(coachId, sessions);
 
             const bookingAddress = selectedAddress
@@ -817,8 +844,8 @@ const BookingTrainer: React.FC = () => {
             if (userErr || !user) {
                 logErrorToServer({
                     error: userErr,
-                    tag: "BookingTrainer:handleConfirmPaymentWithPakasir(select user)",
-                });
+                    tag: "BookingTrainer:handleConfirmPayment(select user)"
+                })
                 Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
                 setProcessing(false);
                 return;
@@ -834,7 +861,7 @@ const BookingTrainer: React.FC = () => {
                         total_participants: participantCount,
                     };
 
-            // 1) Buat booking
+
             const { data: booking, error: bErr } = await supabase
                 .from("bookings")
                 .insert({
@@ -852,24 +879,23 @@ const BookingTrainer: React.FC = () => {
             if (bErr || !booking) {
                 logErrorToServer({
                     error: bErr,
-                    tag: "BookingTrainer:handleConfirmPaymentWithPakasir(insert booking)",
-                });
+                    tag: "BookingTrainer:handleConfirmPayment(insert)"
+                })
                 Alert.alert("Error", "Gagal membuat booking.");
                 setProcessing(false);
                 return;
             }
 
-            // 2) Panggil Edge Function create-pakasir-payment
-            const { data: pak, error: pakErr } = await supabase.functions.invoke(
-                "create-pakasir-payment",
+            setCreatedBookingId(booking.id);
+
+            // 3. Non-COD → invoke Edge Function Midtrans
+            const { data: mid, error: midErr } = await supabase.functions.invoke(
+                "create-midtrans-transaction",
                 {
                     body: {
                         booking_id: booking.id,
-                        amount: total,                  // nominal ke Pakasir (tanpa titik / spasi)
-                        subtotal,
-                        tax,
-                        service_fee: serviceFeeApplied,
-                        total,                          // untuk kolom total_amount di payments
+                        amount: total,               // backward comp
+                        subtotal, tax, service_fee: serviceFeeApplied, total,  // NEW: kirim komponen biaya
                         customer: {
                             id: user.id,
                             name: bookingAddress.name,
@@ -880,43 +906,32 @@ const BookingTrainer: React.FC = () => {
                 }
             );
 
-            if (pakErr || !pak?.redirect_url) {
+            if (midErr || !mid?.redirect_url) {
                 logErrorToServer({
-                    error: pakErr ?? pak,
-                    tag: "BookingTrainer:handleConfirmPaymentWithPakasir(edge error)",
-                });
+                    error: midErr,
+                    tag: "BookingTrainer:handleConfirmPayment(midtransError)"
+                })
                 Alert.alert(
                     "Error",
-                    "Gagal memulai pembayaran. Silakan coba lagi."
+                    "Gagal memulai pembayaran. Silakan coba metode lain."
                 );
                 setProcessing(false);
                 return;
             }
-
-            const paymentUrl = pak.redirect_url as string;
-
-            // 3) Simpan bookingId & URL ke state, tampilkan WebView modal
-            setCreatedBookingId(booking.id);
             setCurrentBookingId(booking.id);
-            setMidtransUrl(paymentUrl);      // pakai state lama, isinya sekarang URL Pakasir
+            setMidtransUrl(mid.redirect_url);
             setMidtransVisible(true);
-
             setProcessing(false);
-            // ❗️Jangan clear AsyncStorage di sini.
-            // Kita clear setelah user "finish" / close di modal.
+            // jangan clear sessions dulu, clear setelah finish
         } catch (e) {
             logErrorToServer({
                 error: e,
-                tag: "BookingTrainer:handleConfirmPaymentWithPakasir(catch)",
-            });
-            Alert.alert(
-                "Error",
-                "Terjadi kesalahan saat membuat pembayaran dengan Pakasir."
-            );
+                tag: "BookingTrainer:handleConfirmPayment"
+            })
+            Alert.alert("Error", "Terjadi kesalahan saat membuat pembayaran.");
             setProcessing(false);
         }
-    };
-
+    }
 
     const handleConfirmPaymentWithPoints = async () => {
         try {
@@ -1130,6 +1145,50 @@ const BookingTrainer: React.FC = () => {
         packageAvailable > 0;
     const canUseLoyalty = false; // sementara dinonaktifkan sesuai permintaan
 
+    // ====== TNC (Terms & Conditions) state ======
+    const [tncAccepted, setTncAccepted] = useState(false);
+    const [tncVisible, setTncVisible] = useState(false);
+    const [tncAtBottom, setTncAtBottom] = useState(false);
+
+    const tncScrollRef = useRef<ScrollView>(null);
+
+    const openTnc = () => {
+        setTncVisible(true);
+        setTncAtBottom(false);
+    };
+
+    const closeTnc = () => {
+        setTncVisible(false);
+    };
+
+    const handleTncDecline = () => {
+        setTncAccepted(false);
+        setTncVisible(false);
+    };
+
+    const handleTncAccept = () => {
+        setTncAccepted(true);
+        setTncVisible(false);
+    };
+
+    const onTncScroll = (e: any) => {
+        const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+        const paddingToBottom = 24;
+        const isEndReached =
+            layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
+
+        if (isEndReached) setTncAtBottom(true);
+    };
+
+    // reset scroll ke atas setiap modal dibuka
+    useEffect(() => {
+        if (!tncVisible) return;
+        requestAnimationFrame(() => {
+            try {
+                tncScrollRef.current?.scrollTo({ y: 0, animated: false });
+            } catch { }
+        });
+    }, [tncVisible]);
 
     return (
         <LinearGradient
@@ -1479,10 +1538,10 @@ const BookingTrainer: React.FC = () => {
                     >
                         <View>
                             <Text className="text-white font-semibold text-sm">
-                                Bayar Online
+                                Bayar Online (Midtrans)
                             </Text>
                             <Text className="text-gray-400 text-xs mt-1">
-                                Hanya QRIS. Ada pajak & service fee.
+                                Bisa pakai VA, QRIS, e-wallet, dll. Ada pajak & service fee.
                             </Text>
                         </View>
                         <View
@@ -1573,15 +1632,60 @@ const BookingTrainer: React.FC = () => {
 
                 </View>
 
+                {/* TNC AGREEMENT */}
+                {/* TNC AGREEMENT */}
+                <View className="bg-[#1B1B1B] rounded-2xl p-4 border border-[#2C2C2C] mb-4">
+                    <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={openTnc}
+                        className="flex-row items-center"
+                    >
+                        <View className="mr-3">
+                            <Ionicons
+                                name={tncAccepted ? "checkbox" : "square-outline"}
+                                size={24}
+                                color={tncAccepted ? "#E7CA66" : "#9CA3AF"}
+                            />
+                        </View>
+
+                        <View className="flex-1">
+                            <Text className="text-white font-semibold text-sm">
+                                Saya menyetujui Terms & Conditions Booking
+                            </Text>
+                            <Text className="text-gray-400 text-[11px] mt-0.5">
+                                Tap untuk membaca T&C (wajib scroll sampai bawah untuk Accept).
+                            </Text>
+                        </View>
+
+                        <Ionicons name="chevron-forward" size={18} color="#E7CA66" />
+                    </TouchableOpacity>
+
+                    {!tncAccepted && (
+                        <View className="mt-3 p-3 rounded-xl border border-[#E7CA66]/25 bg-[#E7CA66]/10">
+                            <Text className="text-white/80 text-[11px] leading-4">
+                                Persetujuan T&C wajib sebelum kamu bisa melakukan{" "}
+                                <Text className="text-[#E7CA66] font-bold">Confirm Payment</Text>.
+                            </Text>
+                        </View>
+                    )}
+                </View>
+                <BookingTncModal
+                    visible={tncVisible}
+                    onClose={closeTnc}
+                    onAccept={handleTncAccept}
+                    onDecline={handleTncDecline}
+                />
+
 
                 {/* BUTTON CONFIRM */}
                 <TouchableOpacity
                     activeOpacity={0.9}
-                    disabled={processing}
+                    disabled={processing || !tncAccepted}
                     onPress={handleConfirmPayment}
-                    className={`flex-1 rounded-full overflow-hidden mb-8 ${processing ? "opacity-60" : ""
+                    className={`flex-1 rounded-full overflow-hidden mb-8 ${processing || !tncAccepted ? "opacity-60" : ""
                         }`}
                 >
+
                     <LinearGradient
                         colors={["#E7CA66", "#C79B44", "#B8860B"]}
                         start={{ x: 0, y: 0 }}

@@ -45,22 +45,22 @@ const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const videos = [
   {
     id: "1",
-    name: "Hendra K",
-    role: "Fitness Trainer",
+    name: "Coming Soon ",
+    role: "Gym",
     image:
       "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
   },
   {
     id: "2",
-    name: "Wardha",
-    role: "Yoga Instructor",
+    name: "Coming Soon",
+    role: "Yoga",
     image:
       "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
   },
   {
     id: "3",
-    name: "Kevin",
-    role: "Cardio Coach",
+    name: "Coming Soon",
+    role: "Cardio",
     image:
       "https://images.unsplash.com/photo-1554284126-aa88f22d8b74?auto=format&fit=crop&w=800&q=80",
   },
@@ -249,6 +249,14 @@ const HomeScreen = () => {
 
     fetchCustomerPoints();
   }, [user?.id]);
+  const openPackageSessions = () => {
+    router.push({
+      pathname: "/customer/package-sessions",
+      params: {},
+    } as any);
+  };
+  const totalPackages = 0;
+const totalSessions = 0;
 
   return (
     <LinearGradient
@@ -270,46 +278,83 @@ const HomeScreen = () => {
               position: "relative",
             }}
           >
+
             {/* === FLOATING COPILOT BUTTON (KANAN ATAS) === */}
-            <View
-              style={{ position: "absolute", top: 100, right: 130, zIndex: 20 }}
-            >
-              <WalkthroughableTouchable
-                onPress={() => start()}
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 14,
-                  backgroundColor: "#E7CA66",
-                  borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.1)",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  shadowColor: "#E7CA66",
-                  shadowOpacity: 0.4,
-                  shadowRadius: 6,
-                }}
-              >
-                <LightBulbIcon size={25} color="#1A1A1A" />
-              </WalkthroughableTouchable>
-            </View>
 
             {/* === HEADER TEXT + AVATAR === */}
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              {/* LEFT TEXT */}
-              <View style={{ flex: 1 }}>
-                <Text className="text-white font-extrabold text-[17px] tracking-tight">
-                  WELCOME BACK,
-                </Text>
+              <View className="flex-1">
+                {/* ===== LEFT CONTENT ===== */}
+                <View className="flex-1 pr-3">
+                  <Text className="text-white font-extrabold text-[17px] tracking-tight">
+                    WELCOME BACK,
+                  </Text>
 
-                <Text className="text-[#E7CA66] font-extrabold text-[21px] mt-[-2px]">
-                  {firstName.toUpperCase()}
-                </Text>
+                  <Text className="text-[#E7CA66] font-extrabold text-[22px] leading-[26px] mt-[-2px]">
+                    {firstName.toUpperCase()}
+                  </Text>
 
-                <Text className="text-white/60 text-[12px] mt-0.5">
-                  Unleash your full potential today.
-                </Text>
+                  {/* ===== POINTS MINI CARD ===== */}
+                  <CopilotStep
+                    text="Menu Points: lihat jumlah poin Anda atau redeem reward."
+                    order={2}
+                    name="points-mini"
+                  >
+                    <WalkthroughableTouchable
+                      onPress={() => router.push("/customer/point")}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        marginTop: 6,
+                        alignSelf: "flex-start",
+                        backgroundColor: "rgba(255,255,255,0.05)",
+                        paddingVertical: 5,
+                        paddingHorizontal: 12,
+                        borderRadius: 14,
+                        borderWidth: 1,
+                        borderColor: "rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      <GiftIcon size={16} color="#E7CA66" />
+                      <Text className="text-white ml-2 font-semibold text-[12px]">
+                        {loadingPoints ? "Loading..." : `${points} Points`}
+                      </Text>
+                      <ChevronRightIcon
+                        size={14}
+                        color="#aaa"
+                        style={{ marginLeft: 4 }}
+                      />
+                    </WalkthroughableTouchable>
+                  </CopilotStep>
+                </View>
+
+                {/* ===== RIGHT ACTIONS ===== */}
+                <View className="items-end">
+                  {/* ===== COPILOT BUTTON ===== */}
+                  <View className="mb-3">
+                    <WalkthroughableTouchable
+                      onPress={() => start()}
+                      style={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: 12,
+                        backgroundColor: "#E7CA66",
+                        borderWidth: 1,
+                        borderColor: "rgba(255,255,255,0.12)",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        shadowColor: "#E7CA66",
+                        shadowOpacity: 0.35,
+                        shadowRadius: 6,
+                        elevation: 4, // android safe
+                      }}
+                    >
+                      <LightBulbIcon size={22} color="#1A1A1A" />
+                    </WalkthroughableTouchable>
+                  </View>
+                </View>
               </View>
+
 
               {/* AVATAR dengan Copilot */}
               <CopilotStep
@@ -359,42 +404,60 @@ const HomeScreen = () => {
               </CopilotStep>
             </View>
 
-            {/* === MINI POINTS CARD === */}
             <CopilotStep
-              text="Menu Points: lihat jumlah poin Anda atau redeem reward."
-              order={2}
-              name="points-mini"
+              text="Lihat paket sesi Anda (single & couple). Tekan untuk membuka detail dan booking."
+              order={3}
+              name="package-sessions-mini"
             >
               <WalkthroughableTouchable
-                onPress={() => router.push("/customer/point")}
+                onPress={openPackageSessions}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  marginTop: 6,
-                  alignSelf: "flex-start",
-                  backgroundColor: "rgba(255,255,255,0.05)",
-                  paddingVertical: 5,
+                  paddingVertical: 6,
                   paddingHorizontal: 12,
-                  borderRadius: 14,
+                  borderRadius: 12,
+                  backgroundColor: "rgba(231,202,102,0.06)",
                   borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.08)",
+                  marginTop: 8,
+                  borderColor: "rgba(231,202,102,0.14)",
                 }}
+                accessibilityLabel="My package sessions"
               >
-                <GiftIcon size={16} color="#E7CA66" />
-                <Text className="text-white ml-2 font-semibold text-[12px]">
-                  {loadingPoints ? "Loading..." : `${points} Points`}
-                </Text>
-                <ChevronRightIcon
-                  size={14}
-                  color="#aaa"
-                  style={{ marginLeft: 4 }}
-                />
+                {/* Left badge: total sessions */}
+                <View
+                  style={{
+                    alignItems: "center",
+                    justifyContent: "center",
+                    minWidth: 44,
+                    height: 38,
+                    borderRadius: 10,
+                    marginRight: 8,
+                    backgroundColor: "rgba(231,202,102,0.12)",
+                  }}
+                >
+                  <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 14 }}>
+                    {totalSessions} 
+                  </Text>
+                  <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 10 }}>sesi</Text>
+                </View>
+
+                {/* Middle: text */}
+                <View style={{ flex: 1, minWidth: 120 }}>
+                  <Text className="text-white font-semibold text-[13px]">My Package Sessions</Text>
+                  <Text className="text-white/60 text-[11px] mt-0.5">
+                    {totalPackages} paket aktif • {totalSessions} sesi total
+                  </Text>
+                </View>
+
+                {/* chevron */}
+                <ChevronRightIcon size={18} color="#B8860B" />
               </WalkthroughableTouchable>
             </CopilotStep>
 
             {/* CUSTOMER CODE */}
             {customerCode && (
-              <Text className="text-white/60 text-[11px] mt-1">
+              <Text className="text-white/60 text-[11px] mt-4">
                 Your Customer ID:{" "}
                 <Text className="text-[#E7CA66] font-semibold">
                   {customerCode}
@@ -433,7 +496,7 @@ const HomeScreen = () => {
 
               <CopilotStep
                 text="Ini adalah filter jenis kategori pelatihan. Didalam jenis kategori tersebut dapat melihat banyak kategori pelatihan yang dapat anda lihat"
-                order={3} // ⚠ sesuaikan urutannya dengan flow copilot kamu
+                order={4} // ⚠ sesuaikan urutannya dengan flow copilot kamu
                 name="step-category-filter"
               >
                 <WalkthroughableTouchable>
@@ -503,8 +566,8 @@ const HomeScreen = () => {
                         >
                           <Text
                             className={`text-sm ${isActive
-                                ? "text-black font-semibold"
-                                : "text-white font-medium"
+                              ? "text-black font-semibold"
+                              : "text-white font-medium"
                               }`}
                           >
                             {group.name}
@@ -542,7 +605,7 @@ const HomeScreen = () => {
 
               <CopilotStep
                 text="Di sini kamu dapat melihat daftar kategori pelatihan. Pilih salah satu untuk melihat detail pelatihannya dan melakukan booking sesi."
-                order={4} // ⚠ sesuaikan dengan urutan kamu
+                order={5} // ⚠ sesuaikan dengan urutan kamu
                 name="step-training-categories"
               >
                 <WalkthroughableTouchable>
