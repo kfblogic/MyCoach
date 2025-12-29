@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "mycoach-478609",
+  "private_key_id": "6d7ec5a79dfabeaa015b14e73bc177097a983bbf",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQCxXJkGpO5Z/t5Z\nswVWv5ls3CyKMHnN2rHcGr6fNtAcdor9JVkPaNgjpY1bSrUSfC83WFsvuq09r/uB\n4bFqfeaip6bGLN+LwK48GuC8/1lDd0VGOqhDDwiQU/zd7fpbgnE6OMNwoL6tsnhc\n/yxN2H6RY6vF1ffIDmQJrionhmWMcsggTxG51B7h0KC4NyxBBs57+LNJwRNvwIgY\nW6ZeqAkenofLgH+ENJfXhC1XJWwy52H+uc6ywxDcVsDMzkQCuJGoEHtxVrOnvbq7\n+EkTu55VUAw82neLrjR7R18JEpTxDf9qwpLFr05xVvRp15UrolZmWwaL1J2DUPf2\nexlpPuKXAgMBAAECggEAG1rozzmI+aBxsuwFmseaZkvfIsEvSCy+2e/WDsBpgLpX\n3YtxHQtSqszR7I6tNtiof6TFC6uDJMyLwhCJSJ96fwPUmSQ6pldliCetGflYTyuK\nJ7bMVOtwqrIJgkE+J/cKd6xhmHFyd1/baJyCvM7zVoFE8RJ7UQPHMicGoWn9J5ga\nWrjbXZm1MkkT2YQ1elwLb3vItKpi92MSYPEpp0339V0g7a/JSNcsdSY0xLw8o8gY\nTtyIQdlFkAuX7Qj+QJTIF45/id6agC89ce3Dg61lb7ITSQZYuvahLvOqlxy8taer\nqNom0rCbdVjrtI4kGCYjqCrb5CCaEryNdD+fATn9IQKBgQDuI7gvGjLNVOOv8pmE\nFZCKsFKS3Ax05N1licOMv5yfH9cfiRXKPgoPCa+pTYqaxnJyHKl1H1JyWNIOAHx7\n1U1U+ujR+zesJ1bFZpnK184fMRdjyFamOwo1QP0tSqj0ZRFcZkhc4t9IqOZ8lpdK\nP6pVVJTXA0MvP3u6L8vh2NZk3QKBgQC+qfGaOpnaNlpL+5xDm/lpFoikUUL2ojy+\n+RQIYy6v6cf1ANqTbAr+0TUDAChorELJ0Yeb+OjiWvd6jrPDRl1XT69vTXF7oPqF\nDpOKdKLOVcWznx+U50x3CFMR9vVVHVnn/lponnIOv+uHL7JYvh82598BD0rdt9zv\njDQmOCVEAwKBgQC/hfLHzyY0haVpCI/27vEE2bJPcrKCAN8enqGrPR/VymHVdwcT\nVLn6RiwE2dwzho7cv7h5/ertFAo8QJ/daDt9sR42Yvjvd+QNdusRfGbGJ1FMav9l\nSe53zgDQwE8J348K5SglrEEvysc0RFkA2hs/7XqXQoRyJ3h20aIDzcT/8QKBgQCA\npbJ7WicNcbcjpbYeeFOlcKrqFFqWh4ltYir+Lc4GrDtbOSRCbJhOr2KRj720Qucd\nvd8+gojAkpiBfWAV1piMnRvGgf6caFYhCWDL/z8K8hzfwfJRSm/xsRA8AuIueAt9\n2cWu6ZoUEbMeGDTCZCYzqehykpr1V2Yfy/4z+5ZJeQKBgQDBbHL+2x4v73E/UzVH\niZKtivwjriogNx7wLh3Fw2JoG6wDTWL6AdZp4WK0Y0O/KfGiWXNbSpwXjVxaWKJT\np3qqQJ5OuZmC+9eHzUVQn+8fmNjkOrpRTbp6iaCbgYtIfk/prrCfqttMN41GuoTC\nXL+Sf/5tTdDrcmmYK0gmPhCLZg==\n-----END PRIVATE KEY-----\n",
+  "client_email": "play-console-service-account@mycoach-478609.iam.gserviceaccount.com",
+  "client_id": "107918898748847196353",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/play-console-service-account%40mycoach-478609.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
