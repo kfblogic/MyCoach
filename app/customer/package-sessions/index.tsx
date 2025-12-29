@@ -1,5 +1,5 @@
 // package-sessions.tsx
-import React, { JSX, useMemo, useState, useEffect } from "react";
+import React, { JSX, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,10 +14,8 @@ import { router } from "expo-router";
 import { ChevronRightIcon } from "react-native-heroicons/solid";
 import HeaderActions from "@ui/BackChatHeader";
 
-// ✅ import modal maintenance
-import MaintenanceModal, {
-  type MaintenanceFeature,
-} from "@components/modal/MaintenanceModal";
+// ✅ import modal maintenance full screen (sesuaikan path file kamu)
+import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
 
 // gunakan Dimensions sesuai permintaan
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -30,7 +28,10 @@ const ACCENT_3 = "#B8860B";
 // hitung ukuran kartu responsif (berguna untuk hp & tablet)
 const CARD_HORIZONTAL_PADDING = 32;
 const CARD_WIDTH = Math.min(920, SCREEN_WIDTH - CARD_HORIZONTAL_PADDING); // max width untuk tablet
-const CARD_HEIGHT = Math.max(96, Math.min(140, Math.round(SCREEN_WIDTH * 0.22))); // responsif berdasarkan layar
+const CARD_HEIGHT = Math.max(
+  96,
+  Math.min(140, Math.round(SCREEN_WIDTH * 0.22))
+); // responsif berdasarkan layar
 
 // Type definitions
 type PackageSession = {
@@ -92,70 +93,28 @@ export default function PackageSessionsPage(): JSX.Element {
   // const { packages, loading } = useCustomerPurchasedPackages();
   const packages = SAMPLE_PACKAGES;
 
+  // ✅ FLAG MAINTENANCE (nanti kamu bisa ganti dari remote config / table supabase)
+  const [maintenanceVisible, setMaintenanceVisible] = useState<boolean>(false);
+
   // hanya show paket dengan group_type single atau couple
   const visiblePackages = useMemo(
     () => packages.filter((p) => p.group_type === "single" || p.group_type === "couple"),
     [packages]
   );
 
-  /**
-   * ============================
-   * MAINTENANCE STATE
-   * ============================
-   */
-  const [maintenanceVisible, setMaintenanceVisible] = useState(false);
-  const [pendingPkg, setPendingPkg] = useState<PackageSession | null>(null);
-
-  // 🔧 Kamu bisa set flag maintenance di sini (nanti bisa dari remote config / supabase)
-  const IS_PACKAGE_MAINTENANCE = true;
-
-  const maintenanceFeatures: MaintenanceFeature[] = useMemo(
-    () => [
-      {
-        key: "package_sessions",
-        title: "Pembayaran dengan Paket Sesi",
-        description:
-          "Saat ini kami sedang meningkatkan stabilitas perhitungan sisa sesi dan sinkronisasi booking.",
-        etaText: "Estimasi: segera tersedia",
-      },
-    ],
-    []
-  );
-
-  // ✅ Kalau kamu mau modal muncul otomatis saat halaman dibuka:
-  // useEffect(() => {
-  //   if (IS_PACKAGE_MAINTENANCE) setMaintenanceVisible(true);
-  // }, []);
-
-  const closeMaintenance = () => {
-    setMaintenanceVisible(false);
-    setPendingPkg(null);
-  };
-
-  const proceedAfterMaintenance = () => {
-    // kalau kamu ingin tetap izinkan lanjut setelah user klik "Mengerti",
-    // tinggal pakai pendingPkg sebagai target.
-    if (!pendingPkg) return closeMaintenance();
-
-    router.push({
-      pathname: "/customer/booking",
-      params: { packageId: pendingPkg.id, coachId: pendingPkg.coach.id, mode: pendingPkg.group_type },
-    } as any);
-
-    closeMaintenance();
-  };
-
   const handleOpenBooking = (pkg: PackageSession) => {
-    /**
-     * ✅ Pola: cegat dulu kalau fitur sedang maintenance
-     */
-    if (IS_PACKAGE_MAINTENANCE) {
-      setPendingPkg(pkg);
+    // ✅ kalau fitur ini sedang maintenance, tampilkan modal full screen
+    // contoh: kamu anggap "paket sesi" sedang maintenance, jadi semua klik diblok.
+    // kalau mau per logic tertentu, bisa conditional per pkg / per status.
+    const PACKAGE_SESSIONS_IS_MAINTENANCE = true;
+
+    if (PACKAGE_SESSIONS_IS_MAINTENANCE) {
       setMaintenanceVisible(true);
       return;
     }
 
-    // kalau tidak maintenance, langsung lanjut
+    // arahkkan ke halaman booking, kirim params sesuai kebutuhan backend Anda
+    // contoh: /customer/booking?packageId=...
     router.push({
       pathname: "/customer/booking",
       params: { packageId: pkg.id, coachId: pkg.coach.id, mode: pkg.group_type },
@@ -183,9 +142,7 @@ export default function PackageSessionsPage(): JSX.Element {
             backgroundColor:
               Platform.OS === "android" ? "#0F0F0F" : "rgba(255,255,255,0.02)",
             borderWidth: 1,
-            borderColor: IS_PACKAGE_MAINTENANCE
-              ? "rgba(231,202,102,0.25)" // ✅ border lebih “emas” saat maintenance
-              : "rgba(255,255,255,0.06)",
+            borderColor: "rgba(255,255,255,0.06)",
             overflow: "hidden",
           }}
         >
@@ -195,11 +152,9 @@ export default function PackageSessionsPage(): JSX.Element {
             style={{
               width: CARD_HEIGHT - 24,
               height: CARD_HEIGHT - 24,
-              backgroundColor: "rgba(231,202,102,0.08)",
+              backgroundColor: "rgba(232,202,102,0.08)",
               borderRadius: 12,
               marginRight: 12,
-              borderWidth: 1,
-              borderColor: "rgba(231,202,102,0.15)",
             }}
           >
             <Text className="text-xl font-bold" style={{ color: ACCENT_1 }}>
@@ -235,8 +190,6 @@ export default function PackageSessionsPage(): JSX.Element {
                   backgroundColor: isSingle
                     ? "rgba(231,202,102,0.12)"
                     : "rgba(199,155,68,0.09)",
-                  borderWidth: 1,
-                  borderColor: "rgba(231,202,102,0.18)",
                 }}
               >
                 <Text
@@ -255,20 +208,14 @@ export default function PackageSessionsPage(): JSX.Element {
                   Dibeli: {new Date(item.bought_at).toLocaleDateString()}
                 </Text>
               )}
-
-              {/* ✅ Badge maintenance kecil */}
-              {IS_PACKAGE_MAINTENANCE && (
-                <View className="ml-3 px-2 py-1 rounded-full bg-[#E7CA66]/10 border border-[#E7CA66]/25">
-                  <Text className="text-[#E7CA66] text-[10px] font-semibold">
-                    Maintenance
-                  </Text>
-                </View>
-              )}
             </View>
           </View>
 
           {/* Right: chevron */}
-          <View className="ml-3" style={{ width: 36, alignItems: "center", justifyContent: "center" }}>
+          <View
+            className="ml-3"
+            style={{ width: 36, alignItems: "center", justifyContent: "center" }}
+          >
             <ChevronRightIcon size={22} color={ACCENT_3} />
           </View>
         </View>
@@ -283,6 +230,27 @@ export default function PackageSessionsPage(): JSX.Element {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
+      {/* ✅ FULL SCREEN MAINTENANCE MODAL */}
+      <FullScreenMaintenanceModal
+        visible={maintenanceVisible}
+        onClose={() => setMaintenanceVisible(false)}
+        title="Maintenance"
+        subtitle="Fitur Paket Sesi sedang dalam perbaikan."
+        etaText="Estimasi selesai: 3 hari kerja"
+        message="Kami sedang melakukan pemeliharaan pada fitur Paket Sesi untuk peningkatan keamanan, performa, dan stabilitas. Selama maintenance, kamu belum bisa menggunakan paket sesi untuk booking."
+        reasonItems={[
+          "Sinkronisasi & validasi paket sesi",
+          "Peningkatan keamanan transaksi",
+          "Optimasi performa pemakaian paket",
+        ]}
+        primaryText="Mengerti"
+        showRetry
+        onRetry={() => {
+          // nanti bisa kamu ganti: refetch flag maintenance dari server
+          setMaintenanceVisible(false);
+        }}
+      />
+
       <View className="flex-1 pt-16 pb-6">
         <HeaderActions
           backTo="/customer"
@@ -297,16 +265,16 @@ export default function PackageSessionsPage(): JSX.Element {
             Daftar paket sesi yang sudah Anda beli (Single & Couple)
           </Text>
 
-          {/* ✅ Info maintenance (optional) */}
-          {IS_PACKAGE_MAINTENANCE && (
-            <View className="mt-3 p-3 rounded-2xl bg-[#E7CA66]/10 border border-[#E7CA66]/20">
-              <Text className="text-white/80 text-[11px] leading-4">
-                Beberapa fitur terkait{" "}
-                <Text className="text-[#E7CA66] font-bold">Paket Sesi</Text>{" "}
-                sedang maintenance. Tap paket untuk melihat detail.
-              </Text>
-            </View>
-          )}
+          {/* ✅ Optional: tombol untuk test modal maintenance */}
+          <TouchableOpacity
+            onPress={() => setMaintenanceVisible(true)}
+            activeOpacity={0.9}
+            className="mt-3 self-start px-3 py-2 rounded-xl border border-[#E7CA66]/30 bg-[#E7CA66]/10"
+          >
+            <Text className="text-[#E7CA66] text-[11px] font-semibold">
+              Lihat Pengumuman Maintenance
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* List */}
@@ -325,27 +293,6 @@ export default function PackageSessionsPage(): JSX.Element {
           )}
         />
       </View>
-
-      {/* ✅ MAINTENANCE MODAL */}
-      <MaintenanceModal
-        visible={maintenanceVisible}
-        onClose={closeMaintenance}
-        title="Fitur Sedang Maintenance"
-        subtitle="Paket sesi sementara tidak bisa dipakai untuk booking."
-        features={maintenanceFeatures}
-        primaryText={pendingPkg ? "Mengerti" : "Tutup"}
-        onPrimary={() => {
-          // Pilih salah satu:
-          // A) kalau mau hanya info (tidak lanjut): closeMaintenance()
-          // closeMaintenance();
-
-          // B) kalau mau lanjut setelah baca (misal ke halaman booking tetap): proceedAfterMaintenance()
-          // tapi karena maintenance, biasanya kita stop. Aku set default stop:
-          closeMaintenance();
-        }}
-        secondaryText={pendingPkg ? "Kembali" : undefined}
-        onSecondary={closeMaintenance}
-      />
     </LinearGradient>
   );
 }
