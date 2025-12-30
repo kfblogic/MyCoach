@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { Modal, View, Text, TouchableOpacity, ScrollView } from "react-native";
+import React, { useEffect, useMemo } from "react";
+import { Modal, View, Text, TouchableOpacity, ScrollView, BackHandler, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -55,6 +55,17 @@ export default function FullScreenMaintenanceModal({
     () => (Array.isArray(reasonItems) ? reasonItems.filter(Boolean) : []),
     [reasonItems]
   );
+
+  useEffect(() => {
+    if (!visible) return;
+
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true; // block default behavior
+    });
+
+    return () => sub.remove();
+  }, [visible, onClose]);
 
   return (
     <Modal
