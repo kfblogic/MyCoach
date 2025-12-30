@@ -27,7 +27,7 @@ export default function RoleSelect() {
   const router = useRouter();
   const params = useLocalSearchParams<{ from?: string }>();
   const from = params.from;
-  const isExistingUserFlow = from === "login" || from === "oauth";
+  const isExistingUserFlow = from === "login" || from === "oauth" || from === "boot";
 
   const c1 = useFadeSlide(0, 28, 420);
   const c2 = useFadeSlide(80, 28, 420);

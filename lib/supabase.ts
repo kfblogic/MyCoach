@@ -3,8 +3,8 @@ import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = "https://udarzatkwekcxrzekbkn.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkYXJ6YXRrd2VrY3hyemVrYmtuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjExMjQyMzMsImV4cCI6MjA3NjcwMDIzM30.nNaZefDwF1CcZHHBEYcoI_QJyBd4p8ZbiSP98fTjoco";
+const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
 
 export const SESSION_TIMESTAMP_KEY = 'sb_login_at';
 const DAY_MS = 24 * 60 * 60 * 1000;

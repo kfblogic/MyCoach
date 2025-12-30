@@ -46,6 +46,8 @@
       },
       "permissions": [
         "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
       ],
       "package": "com.arkehil.mycoach"
@@ -77,6 +79,12 @@
       "eas": {
         "projectId": "ff1d4c51-dd4d-4ab0-8b4b-06ae312eccaf"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/ff1d4c51-dd4d-4ab0-8b4b-06ae312eccaf"
     }
   }
 }
