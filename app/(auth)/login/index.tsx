@@ -181,8 +181,6 @@ export default function Login() {
     // ==========================
     const { data: ures, error: uErr } = await supabase.auth.getUser();
     if (uErr || !ures.user) {
-      console.log("[routeByRole] getUser error/empty:", uErr);
-      // fallback paling aman: balik ke login
       return "/login";
     }
 
@@ -194,7 +192,6 @@ export default function Login() {
         : null;
 
     try {
-      console.log("[routeByRole] before query profiles");
       const profRes = await withTimeout(
         supabase
           .from("profiles")
@@ -225,7 +222,6 @@ export default function Login() {
       // 1) TIDAK ADA ROW DI PROFILES
       // 1) TIDAK ADA ROW DI PROFILES
       if (!profileRow) {
-        console.log("[routeByRole] no profile row, metaRole =", metaRole);
 
         let detectedRole: "trainer" | "customer" | null = null;
 

@@ -4,7 +4,6 @@ import { ensureRoleRecord } from "@lib/profile";
 
 export function attachEnsureRoleOnSignIn() {
   const { data } = supabase.auth.onAuthStateChange((event, session) => {
-    console.log("[auth/bootstrap]", event, "user?", !!session?.user);
 
     if (
       event !== "SIGNED_IN" &&
@@ -36,7 +35,6 @@ export function attachEnsureRoleOnSignIn() {
 
         if (p && (p.role === "customer" || p.role === "trainer")) {
           const role = p.role as "customer" | "trainer";
-          console.log("[auth/bootstrap] existing profile role:", role);
 
           const ensure = ensureRoleRecord(uid, role);
           void Promise.race([

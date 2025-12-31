@@ -57,20 +57,8 @@ export default function AuthCallback() {
     (async () => {
       try {
         if (!url) return;
-
-        console.log("URL : ", url);
         const hashParams = getHashParams(url);
         const queryParams = getQueryParams(url);
-
-        console.log(
-          "[AuthCallback] Hash params:",
-          Object.fromEntries(hashParams.entries() || [])
-        );
-        console.log(
-          "[AuthCallback] Query params:",
-          Object.fromEntries(queryParams.entries() || [])
-        );
-
         const error = hashParams.get("error") || queryParams.get("error");
         const errDesc =
           hashParams.get("error_description") ||
@@ -92,7 +80,6 @@ export default function AuthCallback() {
 
         // Flow: ?code=... → exchangeCodeForSession
         if (!access_token && !refresh_token && code) {
-          console.log("[AuthCallback] exchangeCodeForSession with code:", code);
           const { data, error: exErr } =
             await supabase.auth.exchangeCodeForSession(code);
 
@@ -232,12 +219,6 @@ export default function AuthCallback() {
 
           return;
         }
-
-        // Kalau bukan dev-client tapi juga tidak ada token & tidak ada code
-        console.log(
-          "[AuthCallback] URL tanpa token & code, bukan callback auth lengkap:",
-          url
-        );
         setStatus("need-login");
         setMessage(
           "Tidak menemukan sesi login. Silakan login kembali untuk melanjutkan."
