@@ -1,79 +1,128 @@
 // hooks/useProfile.ts
-import { cache, useEffect, useState } from "react";
-import { getCurrentUser, getProfile, ProfileRow } from "@lib/profile";
+import { useCallback, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
+import { supabase } from "@lib/supabase";
+import { getCurrentUser, getProfile, ProfileRow } from "@lib/profile";
 import { getCachedProfile, setCachedProfile } from "@lib/profile-cache";
 
 type State = {
   loading: boolean;
   user: User | null;
-  profile: ProfileRow | null;
+  profile: (ProfileRow & { __cacheUpdatedAt?: number }) | null;
   error?: string | null;
+  refresh: () => Promise<void>;
 };
 
 export function useProfile(): State {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<ProfileRow | null>(null);
+  const [profile, setProfile] = useState<(ProfileRow & { __cacheUpdatedAt?: number }) | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        // 1) Ambil user secepat mungkin (ini biasanya sudah dari memori)
-        const u = await getCurrentUser();
-        if (!mounted) return;
-        setUser(u);
+  const refresh = useCallback(async () => {
+    setError(null);
 
-        if (u?.id) {
-          // 2) Tampilkan CACHE dulu agar instan
-          const cached = await getCachedProfile(u.id);
-          if (!mounted) return;
-          if (cached) {
-            setProfile({
-              id: cached.id,
-              full_name: cached.full_name ?? null,
-              phone: cached.phone ?? null,
-              address: cached.address ?? null,
-              weight: cached.weight ?? null,
-              height: cached.height ?? null,
-              bio: cached.bio ?? null,
-              gender: cached.gender ?? null,
-              role: null,
-              avatar_url: cached.avatar_url ?? null,
-            } as any);
-          }
+    const u = await getCurrentUser();
+    setUser(u);
 
-          // 3) Ambil data terbaru dari server (parallel setelah cache ditampilkan)
-          const fresh = await getProfile(u.id);
-          if (!mounted) return;
-          if (fresh) {
-            setProfile(fresh);
-            // 4) Simpan balik ke cache untuk next time
-            await setCachedProfile({
-              id: u.id,
-              full_name: fresh.full_name ?? null,
-              phone: fresh.phone ?? null,
-              address: fresh.address ?? null,
-              weight: fresh.weight ?? null,
-              height: fresh.height ?? null,
-              bio: fresh.bio ?? null,
-              gender: fresh.gender ?? null,
-              email: u.email ?? null,
-              avatar_url: (fresh as any).avatar_url ?? null,
-              updatedAt: Date.now(),
-            });
-          }
-        }
-      } catch (e: any) {
-        if (mounted) setError(e?.message ?? "Gagal memuat profil");
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-    return () => { mounted = false; };
+    if (!u?.id) {
+      setProfile(null);
+      return;
+    }
+
+    // 1) show cache dulu
+    const cached = await getCachedProfile(u.id);
+    if (cached) {
+      setProfile({
+        id: cached.id,
+        full_name: cached.full_name ?? null,
+        phone: cached.phone ?? null,
+        address: cached.address ?? null,
+        weight: cached.weight ?? null,
+        height: cached.height ?? null,
+        bio: cached.bio ?? null,
+        gender: cached.gender ?? null,
+        role: null,
+        email: cached.email ?? (u.email ?? ""),
+        avatar_url: cached.avatar_url ?? null,
+        created_at: null,
+        __cacheUpdatedAt: cached.updatedAt ?? Date.now(),
+      } as any);
+    }
+
+    // 2) fetch fresh dari DB
+    const fresh = await getProfile(u.id);
+    if (fresh) {
+      setProfile({ ...(fresh as any), __cacheUpdatedAt: Date.now() });
+
+      await setCachedProfile({
+        id: u.id,
+        full_name: fresh.full_name ?? null,
+        phone: fresh.phone ?? null,
+        address: fresh.address ?? null,
+        weight: fresh.weight ?? null,
+        height: fresh.height ?? null,
+        bio: fresh.bio ?? null,
+        gender: fresh.gender ?? null,
+        email: u.email ?? null,
+        avatar_url: (fresh as any).avatar_url ?? null,
+        updatedAt: Date.now(),
+      });
+    }
   }, []);
 
-  return { loading, user, profile, error };
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        await refresh();
+      } catch (e: any) {
+        if (alive) setError(e?.message ?? "Gagal memuat profil");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [refresh]);
+
+  // OPTIONAL: realtime update (kalau kamu enable realtime untuk table profiles)
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channel = supabase
+      .channel(`rt-profiles-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${user.id}` },
+        async (payload) => {
+          const row = (payload as any).new as ProfileRow | undefined;
+          if (!row) return;
+
+          setProfile({ ...(row as any), __cacheUpdatedAt: Date.now() });
+
+          await setCachedProfile({
+            id: row.id,
+            full_name: row.full_name ?? null,
+            phone: row.phone ?? null,
+            address: (row as any).address ?? null,
+            weight: (row as any).weight ?? null,
+            height: (row as any).height ?? null,
+            bio: (row as any).bio ?? null,
+            gender: (row as any).gender ?? null,
+            email: row.email ?? null,
+            avatar_url: (row as any).avatar_url ?? null,
+            updatedAt: Date.now(),
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
+  return { loading, user, profile, error, refresh };
 }

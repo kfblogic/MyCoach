@@ -439,7 +439,7 @@ export default function Login() {
             ],
           });
 
-          console.log(credential);
+          console.log("Credential Iphone:", credential);
 
           if (!credential.identityToken) {
             throw new Error("Tidak ada identityToken dari Apple.");

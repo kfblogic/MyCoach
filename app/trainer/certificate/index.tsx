@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -10,6 +10,9 @@ import {
   Modal,
   Image,
   Alert,
+  findNodeHandle,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as WebBrowser from "expo-web-browser";
@@ -44,19 +47,19 @@ export type CertItem = {
 /* Draft disimpan di kolom certificates_draft (jsonb juga) */
 type DraftCert =
   | {
-      kind: "local";
-      uri: string;
-      name: string;
-      mime: string;
-      title: string;
-    }
+    kind: "local";
+    uri: string;
+    name: string;
+    mime: string;
+    title: string;
+  }
   | {
-      kind: "url";
-      url: string;
-      name: string;
-      mime: string;
-      title: string;
-    };
+    kind: "url";
+    url: string;
+    name: string;
+    mime: string;
+    title: string;
+  };
 
 /* =========================
    Helpers
@@ -211,6 +214,19 @@ async function uploadRemoteUrlToBucket(
 ========================= */
 export default function CertificationScreen() {
   const router = useRouter();
+  const scrollRef = useRef<ScrollView>(null);
+
+  const scrollToFocusedInput = useCallback((e: any) => {
+    const target = e?.nativeEvent?.target;
+    const node = target ? findNodeHandle(target) : null;
+    if (!node) return;
+
+    // offset = jarak ekstra di atas keyboard (sesuaikan)
+    scrollRef.current
+      ?.getScrollResponder?.()
+      ?.scrollResponderScrollNativeHandleToKeyboard(node, 90, true);
+  }, []);
+
 
   const [uploading, setUploading] = useState(false);
   const [saved, setSaved] = useState<CertItem[]>([]);
@@ -451,228 +467,162 @@ export default function CertificationScreen() {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
-      {/* Header */}
-      <View
-        className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
-        style={{ paddingHorizontal: wp(6), paddingTop: hp(5), zIndex: 10 }}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        // sesuaikan offset kalau kamu punya header absolute
       >
-        <TouchableOpacity
-          activeOpacity={0.8}
-          className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
-          style={{ padding: wp(2.5) }}
-          onPress={handleBack}
+        {/* Header */}
+        <View
+          className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
+          style={{ paddingHorizontal: wp(6), paddingTop: hp(5), zIndex: 10 }}
         >
-          <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: wp(6),
-          paddingTop: hp(14),
-          paddingBottom: hp(8),
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* TITLE */}
-        <Animated.View
-          entering={FadeInDown.delay(100).springify()}
-          className="mb-8"
-        >
-          <Text
-            className="text-[#d6b25e] font-bold mb-2"
-            style={{
-              fontSize: isLarge ? 36 : isTablet ? 28 : wp(6),
-              textAlign: "center",
-            }}
-          >
-            Upload Your Certification
-          </Text>
-          <Text
-            className="text-gray-400 leading-6 text-center"
-            style={{
-              fontSize: isTablet ? 15 : wp(3.5),
-              marginHorizontal: wp(4),
-            }}
-          >
-            Showcase your expertise by adding certificates or training
-            documents securely.
-          </Text>
-        </Animated.View>
-
-        {/* UPLOAD AREA */}
-        <Animated.View
-          entering={FadeInDown.delay(200).springify()}
-          className="border-2 border-dashed border-[#a07c2d]/70 bg-[#131313] rounded-3xl mb-8"
-          style={{
-            padding: isLarge ? 40 : isTablet ? 30 : wp(6),
-            alignItems: "center",
-          }}
-        >
-          <Ionicons
-            name="cloud-upload-outline"
-            size={isLarge ? 90 : isTablet ? 70 : wp(18)}
-            color="#d6b25e"
-          />
-          <Text
-            className="text-gray-200 font-medium mt-3 text-center"
-            style={{ fontSize: isTablet ? 18 : wp(4.5) }}
-          >
-            Tap to browse files or paste URL below
-          </Text>
-          <Text className="text-gray-500 text-xs mt-1 text-center">
-            JPG, PNG, PDF — max 50MB
-          </Text>
-
           <TouchableOpacity
-            onPress={handleFileUpload}
-            disabled={uploading}
-            className={`rounded-2xl py-3 px-8 mt-4 border border-[#d6b25e]/50 ${
-              uploading ? "bg-[#d6b25e]/20" : "bg-[#d6b25e]/10"
-            }`}
+            activeOpacity={0.8}
+            className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
+            style={{ padding: wp(2.5) }}
+            onPress={handleBack}
           >
-            <Text className="text-[#d6b25e] text-center font-semibold text-base">
-              {uploading ? "Uploading..." : "Select File"}
-            </Text>
+            <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
-        {/* URL INPUT */}
-        <Animated.View
-          entering={FadeInDown.delay(300).springify()}
-          className="mb-8"
+        <ScrollView
+          ref={scrollRef}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            paddingHorizontal: wp(6),
+            paddingTop: hp(14),
+            paddingBottom: hp(8),
+          }}
+          showsVerticalScrollIndicator={false}
         >
-          <Text className="text-gray-400 text-sm mb-2">
-            or upload from URL
-          </Text>
-          <View className="flex-row items-center bg-[#131313] border border-[#a07c2d]/50 rounded-2xl px-3 py-2">
-            <TextInput
-              placeholder="Paste file link here"
-              placeholderTextColor="#666"
-              className="flex-1 text-white"
-              style={{ fontSize: isTablet ? 16 : wp(3.5) }}
-              value={url}
-              onChangeText={setUrl}
-            />
-            <TouchableOpacity
-              onPress={handleAddUrl}
-              disabled={uploading}
-              className="px-4 py-2 rounded-xl bg-[#d6b25e]/20 border border-[#d6b25e]/40"
+          {/* TITLE */}
+          <Animated.View
+            entering={FadeInDown.delay(100).springify()}
+            className="mb-8"
+          >
+            <Text
+              className="text-[#d6b25e] font-bold mb-2"
+              style={{
+                fontSize: isLarge ? 36 : isTablet ? 28 : wp(6),
+                textAlign: "center",
+              }}
             >
-              <Text className="text-[#d6b25e] font-medium text-sm">
-                Upload
+              Upload Your Certification
+            </Text>
+            <Text
+              className="text-gray-400 leading-6 text-center"
+              style={{
+                fontSize: isTablet ? 15 : wp(3.5),
+                marginHorizontal: wp(4),
+              }}
+            >
+              Showcase your expertise by adding certificates or training
+              documents securely.
+            </Text>
+          </Animated.View>
+
+          {/* UPLOAD AREA */}
+          <Animated.View
+            entering={FadeInDown.delay(200).springify()}
+            className="border-2 border-dashed border-[#a07c2d]/70 bg-[#131313] rounded-3xl mb-8"
+            style={{
+              padding: isLarge ? 40 : isTablet ? 30 : wp(6),
+              alignItems: "center",
+            }}
+          >
+            <Ionicons
+              name="cloud-upload-outline"
+              size={isLarge ? 90 : isTablet ? 70 : wp(18)}
+              color="#d6b25e"
+            />
+            <Text
+              className="text-gray-200 font-medium mt-3 text-center"
+              style={{ fontSize: isTablet ? 18 : wp(4.5) }}
+            >
+              Tap to browse files or paste URL below
+            </Text>
+            <Text className="text-gray-500 text-xs mt-1 text-center">
+              JPG, PNG, PDF — max 50MB
+            </Text>
+
+            <TouchableOpacity
+              onPress={handleFileUpload}
+              disabled={uploading}
+              className={`rounded-2xl py-3 px-8 mt-4 border border-[#d6b25e]/50 ${uploading ? "bg-[#d6b25e]/20" : "bg-[#d6b25e]/10"
+                }`}
+            >
+              <Text className="text-[#d6b25e] text-center font-semibold text-base">
+                {uploading ? "Uploading..." : "Select File"}
               </Text>
             </TouchableOpacity>
-          </View>
-        </Animated.View>
+          </Animated.View>
 
-        {/* SAVED CERTIFICATES */}
-        <Animated.View
-          entering={FadeInDown.delay(380).springify()}
-          className="mb-6"
-        >
-          <Text className="text-gray-400 text-sm mb-2">Saved</Text>
-          {saved.length === 0 ? (
-            <Text className="text-gray-500 text-xs">
-              Belum ada certificate tersimpan.
+          {/* URL INPUT */}
+          <Animated.View
+            entering={FadeInDown.delay(300).springify()}
+            className="mb-8"
+          >
+            <Text className="text-gray-400 text-sm mb-2">
+              or upload from URL
             </Text>
-          ) : (
-            <ScrollView
-              className="space-y-3 rounded-2xl"
-              style={{ maxHeight: isTablet ? hp(22) : hp(20) }}
-            >
-              {saved.map((item, idx) => (
-                <Animated.View
-                  key={`${item.url}-${idx}`}
-                  entering={FadeIn}
-                  exiting={FadeOut}
-                  className="flex-row justify-between items-center bg-[#1b1b1b] border border-[#a07c2d]/40 rounded-2xl px-4 py-3"
-                >
-                  <TouchableOpacity
-                    onPress={() => openPreview(item)}
-                    style={{
-                      flex: 1,
-                      flexDirection: "row",
-                      alignItems: "center",
-                    }}
+            <View className="flex-row items-center bg-[#131313] border border-[#a07c2d]/50 rounded-2xl px-3 py-2">
+              <TextInput
+                placeholder="Paste file link here"
+                placeholderTextColor="#666"
+                className="flex-1 text-white"
+                style={{ fontSize: isTablet ? 16 : wp(3.5) }}
+                value={url}
+                onChangeText={setUrl}
+              />
+              <TouchableOpacity
+                onPress={handleAddUrl}
+                disabled={uploading}
+                className="px-4 py-2 rounded-xl bg-[#d6b25e]/20 border border-[#d6b25e]/40"
+              >
+                <Text className="text-[#d6b25e] font-medium text-sm">
+                  Upload
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+
+          {/* SAVED CERTIFICATES */}
+          <Animated.View
+            entering={FadeInDown.delay(380).springify()}
+            className="mb-6"
+          >
+            <Text className="text-gray-400 text-sm mb-2">Saved</Text>
+            {saved.length === 0 ? (
+              <Text className="text-gray-500 text-xs">
+                Belum ada certificate tersimpan.
+              </Text>
+            ) : (
+              <ScrollView
+                className="space-y-3 rounded-2xl"
+                style={{ maxHeight: isTablet ? hp(22) : hp(20) }}
+              >
+                {saved.map((item, idx) => (
+                  <Animated.View
+                    key={`${item.url}-${idx}`}
+                    entering={FadeIn}
+                    exiting={FadeOut}
+                    className="flex-row justify-between items-center bg-[#1b1b1b] border border-[#a07c2d]/40 rounded-2xl px-4 py-3"
                   >
-                    <Ionicons
-                      name={
-                        item.type === "image"
-                          ? "image-outline"
-                          : "document-text-outline"
-                      }
-                      size={isTablet ? 28 : wp(5.5)}
-                      color="#d6b25e"
-                    />
-                    <View style={{ marginLeft: 12, flex: 1 }}>
-                      <Text
-                        className="text-white font-medium text-sm"
-                        numberOfLines={1}
-                      >
-                        {item.title}
-                      </Text>
-                      <Text className="text-gray-500 text-xs">
-                        {item.type.toUpperCase()}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity onPress={() => deleteSaved(item)}>
-                    <Ionicons
-                      name="trash-outline"
-                      size={wp(5)}
-                      color="#d6b25e"
-                    />
-                  </TouchableOpacity>
-                </Animated.View>
-              ))}
-            </ScrollView>
-          )}
-        </Animated.View>
-
-        {/* DRAFT CERTIFICATES */}
-        <Animated.View
-          entering={FadeInDown.delay(420).springify()}
-          className="mb-10"
-        >
-          <Text className="text-gray-400 text-sm mb-2">
-            Draft (belum disimpan)
-          </Text>
-          {draft.length === 0 ? (
-            <Text className="text-gray-500 text-xs">
-              Belum ada draft.
-            </Text>
-          ) : (
-            <ScrollView
-              className="space-y-3 rounded-2xl"
-              style={{ maxHeight: isTablet ? hp(24) : hp(22) }}
-            >
-              {draft.map((file, i) => (
-                <Animated.View
-                  key={`${file.kind}-${i}-${
-                    "url" in file ? file.url : file.uri
-                  }`}
-                  entering={FadeIn}
-                  exiting={FadeOut}
-                  className="bg-[#1b1b1b] border border-[#a07c2d]/40 rounded-2xl px-4 py-3 mb-2"
-                >
-                  <View className="flex-row items-center">
                     <TouchableOpacity
-                      onPress={() => openPreview(file)}
+                      onPress={() => openPreview(item)}
                       style={{
+                        flex: 1,
                         flexDirection: "row",
                         alignItems: "center",
-                        flex: 1,
                       }}
                     >
                       <Ionicons
                         name={
-                          file.mime?.startsWith("image/")
+                          item.type === "image"
                             ? "image-outline"
-                            : file.mime === "application/pdf"
-                            ? "document-text-outline"
-                            : "document-outline"
+                            : "document-text-outline"
                         }
                         size={isTablet ? 28 : wp(5.5)}
                         color="#d6b25e"
@@ -682,131 +632,200 @@ export default function CertificationScreen() {
                           className="text-white font-medium text-sm"
                           numberOfLines={1}
                         >
-                          {file.name}{" "}
-                          <Text className="text-[#d6b25e]">• Draft</Text>
+                          {item.title}
                         </Text>
                         <Text className="text-gray-500 text-xs">
-                          {file.kind === "url" ? "URL" : "Local"} ·{" "}
-                          {file.mime}
+                          {item.type.toUpperCase()}
                         </Text>
                       </View>
                     </TouchableOpacity>
 
-                    <TouchableOpacity onPress={() => deleteDraft(i)}>
+                    <TouchableOpacity onPress={() => deleteSaved(item)}>
                       <Ionicons
                         name="trash-outline"
                         size={wp(5)}
                         color="#d6b25e"
                       />
                     </TouchableOpacity>
-                  </View>
+                  </Animated.View>
+                ))}
+              </ScrollView>
+            )}
+          </Animated.View>
 
-                  {/* Input title untuk final "title" di JSON */}
-                  <Text className="text-gray-400 text-xs mb-1">
-                    Certificate title
-                  </Text>
-                  <TextInput
-                    value={file.title}
-                    onChangeText={(t) => updateDraftTitle(i, t)}
-                    placeholder="e.g. NASM CPT, CSCS, Yoga Alliance RYT-200"
-                    placeholderTextColor="#555"
-                    className="text-white bg-[#111] rounded-xl px-3 py-2 text-xs"
-                  />
-
-                </Animated.View>
-              ))}
-            </ScrollView>
-          )}
-        </Animated.View>
-
-        {/* Actions */}
-        <Animated.View
-          entering={FadeInDown.delay(500).springify()}
-          className="flex-row justify-between"
-        >
-          <TouchableOpacity
-            onPress={handleCancel}
-            className="flex-1 border border-gray-700 rounded-2xl py-3 mr-3"
+          {/* DRAFT CERTIFICATES */}
+          <Animated.View
+            entering={FadeInDown.delay(420).springify()}
+            className="mb-10"
           >
-            <Text
-              className="text-white text-center font-semibold"
-              style={{ fontSize: wp(4) }}
-            >
-              Cancel Draft
+            <Text className="text-gray-400 text-sm mb-2">
+              Draft (belum disimpan)
             </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleConfirm}
-            disabled={uploading}
-            className={`flex-1 rounded-2xl py-3 ${
-              uploading ? "bg-[#d6b25e]/40" : "bg-[#d6b25e]"
-            }`}
-          >
-            <Text
-              className="text-black text-center font-semibold"
-              style={{ fontSize: wp(4) }}
-            >
-              {uploading ? "Saving..." : "Confirm"}
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </ScrollView>
+            {draft.length === 0 ? (
+              <Text className="text-gray-500 text-xs">
+                Belum ada draft.
+              </Text>
+            ) : (
+              <View className="space-y-3">
+                {draft.map((file, i) => (
+                  <Animated.View
+                    key={`${file.kind}-${i}-${"url" in file ? file.url : file.uri
+                      }`}
+                    entering={FadeIn}
+                    exiting={FadeOut}
+                    className="bg-[#1b1b1b] border border-[#a07c2d]/40 rounded-2xl px-4 py-3 mb-2"
+                  >
+                    <View className="flex-row items-center">
+                      <TouchableOpacity
+                        onPress={() => openPreview(file)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          flex: 1,
+                        }}
+                      >
+                        <Ionicons
+                          name={
+                            file.mime?.startsWith("image/")
+                              ? "image-outline"
+                              : file.mime === "application/pdf"
+                                ? "document-text-outline"
+                                : "document-outline"
+                          }
+                          size={isTablet ? 28 : wp(5.5)}
+                          color="#d6b25e"
+                        />
+                        <View style={{ marginLeft: 12, flex: 1 }}>
+                          <Text
+                            className="text-white font-medium text-sm"
+                            numberOfLines={1}
+                          >
+                            {file.name}{" "}
+                            <Text className="text-[#d6b25e]">• Draft</Text>
+                          </Text>
+                          <Text className="text-gray-500 text-xs">
+                            {file.kind === "url" ? "URL" : "Local"} ·{" "}
+                            {file.mime}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
 
-      {/* Image Preview Modal */}
-      <Modal
-        visible={preview.visible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPreview({ visible: false })}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "rgba(0,0,0,0.8)",
-            justifyContent: "center",
-            alignItems: "center",
-          }}
+                      <TouchableOpacity onPress={() => deleteDraft(i)}>
+                        <Ionicons
+                          name="trash-outline"
+                          size={wp(5)}
+                          color="#d6b25e"
+                        />
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Input title untuk final "title" di JSON */}
+                    <Text className="text-gray-400 text-xs mb-1">
+                      Certificate title
+                    </Text>
+                    <TextInput
+                      value={file.title}
+                      onChangeText={(t) => updateDraftTitle(i, t)}
+                      onFocus={scrollToFocusedInput}
+                      placeholder="e.g. NASM CPT, CSCS, Yoga Alliance RYT-200"
+                      placeholderTextColor="#555"
+                      className="text-white bg-[#111] rounded-xl px-3 py-2 text-xs"
+                    />
+
+                  </Animated.View>
+                ))}
+              </View>
+            )}
+          </Animated.View>
+
+          {/* Actions */}
+          <Animated.View
+            entering={FadeInDown.delay(500).springify()}
+            className="flex-row justify-between"
+          >
+            <TouchableOpacity
+              onPress={handleCancel}
+              className="flex-1 border border-gray-700 rounded-2xl py-3 mr-3"
+            >
+              <Text
+                className="text-white text-center font-semibold"
+                style={{ fontSize: wp(4) }}
+              >
+                Cancel Draft
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleConfirm}
+              disabled={uploading}
+              className={`flex-1 rounded-2xl py-3 ${uploading ? "bg-[#d6b25e]/40" : "bg-[#d6b25e]"
+                }`}
+            >
+              <Text
+                className="text-black text-center font-semibold"
+                style={{ fontSize: wp(4) }}
+              >
+                {uploading ? "Saving..." : "Confirm"}
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
+        </ScrollView>
+
+        {/* Image Preview Modal */}
+        <Modal
+          visible={preview.visible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPreview({ visible: false })}
         >
-          {preview.signedUrl ? (
-            <Image
-              source={{ uri: preview.signedUrl }}
-              resizeMode="contain"
-              style={{ width: "92%", height: "80%" }}
-            />
-          ) : null}
-          <TouchableOpacity
-            onPress={() => setPreview({ visible: false })}
+          <View
             style={{
-              marginTop: 16,
-              paddingHorizontal: 16,
-              paddingVertical: 10,
-              backgroundColor: "#111",
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: "#444",
+              flex: 1,
+              backgroundColor: "rgba(0,0,0,0.8)",
+              justifyContent: "center",
+              alignItems: "center",
             }}
           >
-            <Text style={{ color: "#fff" }}>Close</Text>
-          </TouchableOpacity>
-        </View>
-      </Modal>
+            {preview.signedUrl ? (
+              <Image
+                source={{ uri: preview.signedUrl }}
+                resizeMode="contain"
+                style={{ width: "92%", height: "80%" }}
+              />
+            ) : null}
+            <TouchableOpacity
+              onPress={() => setPreview({ visible: false })}
+              style={{
+                marginTop: 16,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                backgroundColor: "#111",
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: "#444",
+              }}
+            >
+              <Text style={{ color: "#fff" }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </Modal>
 
-      {uploading && (
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            justifyContent: "center",
-            alignItems: "center",
-            backgroundColor: "rgba(0,0,0,0.35)",
-          }}
-        >
-          <ActivityIndicator size="large" color="#d6b25e" />
-        </View>
-      )}
+        {uploading && (
+          <View
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: 0,
+              justifyContent: "center",
+              alignItems: "center",
+              backgroundColor: "rgba(0,0,0,0.35)",
+            }}
+          >
+            <ActivityIndicator size="large" color="#d6b25e" />
+          </View>
+        )}
+      </KeyboardAvoidingView>
     </LinearGradient>
   );
 }

@@ -1,4 +1,5 @@
-import React from "react";
+//components/ui/ProfileScreen.tsx
+import React, { useCallback } from "react";
 import { View, Text, ScrollView, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -17,7 +18,7 @@ import {
 import MenuItem from "@ui/MenuItem";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { useProfile } from "@hooks/useProfile";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { handleLogout } from "@lib/profile";
 import { Alert } from "react-native";
 import { supabase } from "@lib/supabase";
@@ -28,12 +29,20 @@ interface ProfileScreenProps {
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const { isTablet } = useScreenSize();
-    const { loading, user, profile } = useProfile();
+    const { loading, user, profile, refresh } = useProfile();
+
+    useFocusEffect(
+        useCallback(() => {
+            void refresh();
+        }, [refresh])
+    );
 
     // Data fallback
     const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || " ";
     //   const email = user?.email || " ";
-    const avatarUrl = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
+    const avatarBase = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
+    const v = (profile as any)?.__cacheUpdatedAt ?? 0;
+    const avatarUrl = `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}`;
     const gender = profile?.gender || "-";
     const bio = profile?.bio || "Belum ada bio";
 
@@ -184,7 +193,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             <View className="flex-row items-center mt-1 space-x-2">
                                 <UserIcon size={wp(4.5)} color="#D6B24E" />
                                 <Text
-                                    className="text-gray-300"
+                                    className="text-gray-300 ml-2"
                                     style={{ fontSize: wp(3.4) }}
                                 >
                                     {gender === "male"

@@ -1,13 +1,19 @@
-import React from "react";
+import React, { useCallback } from "react";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressList from "@ui/ListAddress";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCustomerLocations } from "@hooks/useCustomerLocations";
 
 const CustomerAddressScreen = () => {
-  const { addresses, loading, setDefaultAddress, deleteAddress } =
+  const { addresses, loading, setDefaultAddress, deleteAddress, reload } =
     useCustomerLocations();
+
+  useFocusEffect(
+      useCallback(() => {
+        reload?.();
+      }, [reload])
+    );
 
   const handleSelectAddress = async (address: any) => {
     // set sebagai default

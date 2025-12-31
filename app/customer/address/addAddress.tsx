@@ -11,7 +11,7 @@ const AddAddressScreen = () => {
       <AddressForm
         role="customer"
         mode="create"
-        onSubmit={() => router.back()}
+        onSubmit={() => router.replace("/customer/address")}
         onCancel={() => router.back()}
       />
     </GradientPage>

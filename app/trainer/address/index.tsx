@@ -1,6 +1,6 @@
 // app/trainer/address/index.tsx
-import React from "react";
-import { useRouter } from "expo-router";
+import React, { useCallback } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressList from "@ui/ListAddress";
@@ -8,7 +8,13 @@ import { useTrainerLocations } from "@hooks/useTrainerLocations";
 
 const TrainerAddressScreen = () => {
   const router = useRouter();
-  const { addresses, loading, setDefaultAddress, deleteAddress } = useTrainerLocations();
+  const { addresses, loading, setDefaultAddress, deleteAddress, reload } = useTrainerLocations();
+
+  useFocusEffect(
+    useCallback(() => {
+      reload?.();
+    }, [reload])
+  );
 
   const handleSelectAddress = async (address: any) => {
     await setDefaultAddress(address.id);

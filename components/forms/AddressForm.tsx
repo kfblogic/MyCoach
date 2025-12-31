@@ -1040,10 +1040,10 @@ const AddressForm: React.FC<Props> = ({
         return;
       }
 
-      onSubmit?.(newItem);
       Alert.alert(
         "Berhasil",
-        `Alamat berhasil ${mode === "edit" ? "diperbarui" : "ditambahkan"}.`
+        `Alamat berhasil ${mode === "edit" ? "diperbarui" : "ditambahkan"}.`,
+        [{ text: "OK", onPress: () => onSubmit?.(newItem) }]
       );
     } catch (e) {
       logErrorToServer({

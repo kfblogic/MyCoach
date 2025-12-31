@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo } from "react";
-import { Modal, View, Text, TouchableOpacity, ScrollView, BackHandler, Platform } from "react-native";
+import {
+  Modal,
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  BackHandler,
+  Platform,
+} from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -93,7 +101,13 @@ export default function FullScreenMaintenanceModal({
             ]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
-            style={{ position: "absolute", top: 0, left: 0, right: 0, height: 260 }}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 260,
+            }}
           />
 
           {/* Content */}
@@ -117,7 +131,8 @@ export default function FullScreenMaintenanceModal({
             </View>
 
             {/* Main Card */}
-            <View className="mt-6 rounded-3xl border border-[#E7CA66]/20 bg-[#0B0B0B] overflow-hidden">
+            {/* Main Card (FULL HEIGHT — no ScrollView) */}
+            <View className="mt-6 rounded-3xl border border-[#E7CA66]/20 bg-[#0B0B0B] overflow-hidden flex-1">
               <LinearGradient
                 colors={["rgba(231,202,102,0.18)", "rgba(0,0,0,0)"]}
                 start={{ x: 0, y: 0 }}
@@ -138,12 +153,8 @@ export default function FullScreenMaintenanceModal({
                 </View>
               </LinearGradient>
 
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                className="px-5 pb-5"
-                contentContainerStyle={{ paddingBottom: 10 }}
-                style={{ maxHeight: 260 }}
-              >
+              {/* FULL AREA CONTENT (no scroll) */}
+              <View className="px-5 pb-5 flex-1">
                 {/* Bullet / reasons */}
                 {safeItems.length > 0 && (
                   <View className="mt-2">
@@ -157,9 +168,16 @@ export default function FullScreenMaintenanceModal({
                         className="flex-row items-start mb-2 rounded-2xl border border-[#E7CA66]/10 bg-[#111] p-3"
                       >
                         <View className="w-7 h-7 rounded-xl bg-[#E7CA66]/10 border border-[#E7CA66]/20 items-center justify-center mr-3 mt-0.5">
-                          <Ionicons name="checkmark" size={16} color="#E7CA66" />
+                          <Ionicons
+                            name="checkmark"
+                            size={16}
+                            color="#E7CA66"
+                          />
                         </View>
-                        <Text className="text-gray-200 text-[12px] leading-5" style={{ flex: 1 }}>
+                        <Text
+                          className="text-gray-200 text-[12px] leading-5"
+                          style={{ flex: 1 }}
+                        >
                           {t}
                         </Text>
                       </View>
@@ -167,14 +185,15 @@ export default function FullScreenMaintenanceModal({
                   </View>
                 )}
 
-                {/* Note */}
-                <View className="mt-3 p-3 rounded-2xl border border-[#E7CA66]/15 bg-[#E7CA66]/10">
+                {/* Note — dipaksa nempel bawah card (biar selalu rapih & fullscreen) */}
+                <View className="mt-auto p-3 rounded-2xl border border-[#E7CA66]/15 bg-[#E7CA66]/10">
                   <Text className="text-white/80 text-[11px] leading-4">
-                    Terima kasih sudah menunggu 🙏 Jika kamu sedang melakukan pembayaran,
-                    jangan khawatir — status akan tersinkron otomatis setelah layanan normal kembali.
+                    Terima kasih sudah menunggu 🙏 Jika kamu sedang melakukan
+                    pembayaran, jangan khawatir — status akan tersinkron
+                    otomatis setelah layanan normal kembali.
                   </Text>
                 </View>
-              </ScrollView>
+              </View>
             </View>
 
             {/* Footer Buttons */}
@@ -220,7 +239,8 @@ export default function FullScreenMaintenanceModal({
               </View>
 
               <Text className="text-gray-500 text-[10px] text-center mt-3">
-                © {new Date().getFullYear()} — Sistem akan kembali normal otomatis.
+                © {new Date().getFullYear()} — Sistem akan kembali normal
+                otomatis.
               </Text>
             </View>
           </View>

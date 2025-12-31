@@ -233,13 +233,14 @@ export default function TrainerPreview() {
   const fullName = profile?.full_name || "Trainer";
   const email = profile?.email || user?.email || "-";
   const phone = profile?.phone || "-";
-  const address = profile?.address || "-";
   const gender = profile?.gender || "-";
   const bio =
     profile?.bio ||
     "No bio added yet. Update your profile to let clients know more about you.";
-  const avatarUrl =
-    (profile as any)?.avatar_url || "https://i.pravatar.cc/500";
+  const avatarBase = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
+  const v = (profile as any)?.__cacheUpdatedAt ?? 0;
+  const avatarUrl = `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}`;
+
 
   const ratingDisplay =
     trainerMeta.rating != null ? trainerMeta.rating.toFixed(1) : "0.0";
@@ -366,11 +367,6 @@ export default function TrainerPreview() {
           <Text className="text-gray-300 mb-2">
             <Text className="text-[#d6b25e]">Phone: </Text>
             {phone}
-          </Text>
-
-          <Text className="text-gray-300 mb-2">
-            <Text className="text-[#d6b25e]">Address: </Text>
-            {address}
           </Text>
 
           <Text className="text-gray-300 mb-2">

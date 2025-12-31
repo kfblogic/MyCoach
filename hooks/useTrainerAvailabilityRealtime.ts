@@ -2,14 +2,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@lib/supabase";
 
+export type SessionPackage = { sessions: number; price: number };
+
 export type AvailabilityRow = {
   id: string;
   trainer_id: string;
   service_category_id?: string | null;
-  days: number[];            // 1..7 (Senin=1 ... Minggu=7)
-  start_time: string;        // "HH:MM:SS"
-  end_time: string;          // "HH:MM:SS"
-  booking_types?: string[] | null;   // <-- BARU
+  days: number[];
+  start_time: string;
+  end_time: string;
+  booking_types?: string[] | null;
+  session_packages?: SessionPackage[] | any;
   created_at?: string;
   updated_at?: string;
 };
@@ -19,9 +22,10 @@ type UpsertPayload = {
   trainer_id: string;
   service_category_id?: string | null;
   days: number[];
-  start_time: string; // "HH:MM:SS"
-  end_time: string;   // "HH:MM:SS"
-  booking_types?: string[];  // <-- BARU
+  start_time: string;
+  end_time: string;
+  booking_types?: string[];
+  session_packages?: SessionPackage[];
 };
 
 
@@ -35,6 +39,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
     booking_types: Array.isArray(r.booking_types)
       ? r.booking_types.map((t: any) => String(t))
       : [],
+    session_packages: r.session_packages ?? [],
   });
 
   const load = useCallback(async (tid: string) => {
@@ -43,7 +48,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       const { data, error } = await supabase
         .from("trainer_availability")
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, created_at, updated_at"
         )
         .eq("trainer_id", tid)
         .order("created_at", { ascending: true });
@@ -103,47 +108,45 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
     };
   }, [trainerId, load]);
 
-  // CRUD helpers
   const upsert = useCallback(async (row: UpsertPayload) => {
+    const payload = {
+      trainer_id: row.trainer_id,
+      service_category_id: row.service_category_id ?? null,
+      days: row.days,
+      start_time: row.start_time,
+      end_time: row.end_time,
+      booking_types: row.booking_types ?? [],
+      session_packages: row.session_packages ?? [], // ✅ NEW
+      updated_at: new Date().toISOString(),
+    };
+
     if (row.id) {
       const { data, error } = await supabase
         .from("trainer_availability")
-        .update({
-          trainer_id: row.trainer_id,
-          service_category_id: row.service_category_id ?? null,
-          days: row.days,
-          start_time: row.start_time,
-          end_time: row.end_time,
-          booking_types: row.booking_types ?? [],      // <-- BARU
-          updated_at: new Date().toISOString(),
-        })
+        .update(payload)
         .eq("id", row.id)
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, created_at, updated_at"
-        )
-        .single();
-
-      if (error) throw error;
-      return normalizeRow(data);
-    } else {
-      const { data, error } = await supabase
-        .from("trainer_availability")
-        .insert({
-          trainer_id: row.trainer_id,
-          service_category_id: row.service_category_id ?? null,
-          days: row.days,
-          start_time: row.start_time,
-          end_time: row.end_time,
-          booking_types: row.booking_types ?? [],      // <-- BARU
-        })
-        .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, created_at, updated_at"
         )
         .single();
 
       if (error) throw error;
       return normalizeRow(data);
     }
+
+    const { data, error } = await supabase
+      .from("trainer_availability")
+      .insert({
+        ...payload,
+        updated_at: undefined, // insert biar default aja (opsional)
+      })
+      .select(
+        "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, created_at, updated_at"
+      )
+      .single();
+
+    if (error) throw error;
+    return normalizeRow(data);
   }, []);
 
 

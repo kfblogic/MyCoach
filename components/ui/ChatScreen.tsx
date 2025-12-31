@@ -29,6 +29,25 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { useLocalSearchParams } from "expo-router";
+import * as Crypto from "expo-crypto";
+import * as FileSystem from "expo-file-system/legacy";
+import { Buffer } from "buffer";
+import * as ImageManipulator from "expo-image-manipulator";
+
+const FS_CACHE_DIR: string =
+  (FileSystem as any).cacheDirectory ??
+  (FileSystem as any).documentDirectory ??
+  "";
+
+
+// ---------------------- Config ----------------------
+const CHAT_BUCKET = "chat-images"; // <-- ganti sesuai nama bucket kamu
+const SIGNED_URL_TTL_SEC = 60 * 60 * 24 * 7;
+
+
+const NSFWDET_ENDPOINT = "https://nsfwdet.com/api/v1/detect-nsfw";
+const NSFWDET_API_KEY = process.env.EXPO_PUBLIC_NSWFDET_KEY; // set di app config
+const NSFW_THRESHOLD = 0.6; // atur sesuai kebutuhan (0.5 - 0.8 biasanya)
 
 // ---------------------- Types ----------------------
 export type Role = "trainer" | "customer";
@@ -44,17 +63,207 @@ export type Message = {
   role: Role;
   text?: string;
   createdAt: string; // ISO
-  imageUri?: string;
+  imagePath?: string; // storage path (PRIVATE bucket)
+  imageSignedUrl?: string; // derived signed url (local state only)
+  imageFlagged?: boolean; // NSFW detected
+  uploading?: boolean; 
   location?: { latitude: number; longitude: number; label?: string };
   templateKey?: string;
 };
 
-// helper sederhana untuk id pesan
-const generateMessageId = () =>
-  `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+// helper id pesan
+const generateMessageId = () => Crypto.randomUUID();
 
-// ---------------------- Reusable Components ----------------------
+// ---------------------- Helpers ----------------------
+async function askCropChoice(): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      "Crop image?",
+      "Mau crop dulu atau langsung kirim?",
+      [
+        { text: "Tanpa Crop", onPress: () => resolve(false), style: "default" },
+        { text: "Crop", onPress: () => resolve(true) },
+        { text: "Batal", onPress: () => resolve(false), style: "cancel" },
+      ],
+      { cancelable: true }
+    );
+  });
+}
+async function optimizeImage(uri: string) {
+  // target max width 1280, compress 0.75 (silakan adjust)
+  const result = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: 1280 } }],
+    { compress: 0.75, format: ImageManipulator.SaveFormat.JPEG }
+  );
+  return result.uri;
+}
 
+const uniqById = (arr: Message[]) => {
+  const map = new Map<string, Message>();
+  for (const m of arr) {
+    map.set(String(m.id), { ...m, id: String(m.id) });
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+};
+
+const isLocalAssetUri = (uri: string) =>
+  typeof uri === "string" && (uri.startsWith("file:") || uri.startsWith("content:"));
+
+async function normalizeToFileUri(uri: string) {
+  if (uri.startsWith("content://")) {
+    const ext = (uri.split(".").pop() || "jpg").toLowerCase();
+    const dest = `${FS_CACHE_DIR}chat_upload_${Date.now()}_${generateMessageId()}.${ext}`;
+    await FileSystem.copyAsync({ from: uri, to: dest });
+    return dest;
+  }
+  return uri;
+}
+
+
+function base64ToArrayBuffer(b64: string) {
+  const bytes = Buffer.from(b64, "base64");
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+async function getUploadBytesFromLocalUri(uri: string) {
+  const fileUri = await normalizeToFileUri(uri);
+
+  const info = await FileSystem.getInfoAsync(fileUri as any);
+  if (!info?.exists) throw new Error("Local image file not found.");
+
+  // baca sebagai base64 -> bytes
+  const b64 = await FileSystem.readAsStringAsync(fileUri, {
+    encoding: "base64" as any,
+  } as any);
+
+  if (!b64 || b64.length < 16) {
+    throw new Error("Failed to read local image (base64 empty).");
+  }
+
+  const bytes = Buffer.from(b64, "base64"); // Buffer = Uint8Array
+  if (!bytes || bytes.length <= 0) {
+    throw new Error("Local image is empty (0 bytes).");
+  }
+
+  return { bytes, fileUri };
+}
+
+const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL!;
+
+
+async function uploadViaRest(opts: { objectPath: string; fileUri: string; mime: string }) {
+  const { objectPath, fileUri, mime } = opts;
+
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("No session token for upload.");
+
+  const url = `${SUPABASE_URL}/storage/v1/object/${CHAT_BUCKET}/${objectPath}`;
+
+  const BINARY =
+    (FileSystem as any).FileSystemUploadType?.BINARY_CONTENT ??
+    (FileSystem as any).UploadType?.BINARY_CONTENT;
+
+  const res = await (FileSystem as any).uploadAsync(url, fileUri, {
+    httpMethod: "POST",
+    uploadType: BINARY, // raw binary body
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": mime,
+      "x-upsert": "false",
+    },
+  });
+
+  if (!res || res.status < 200 || res.status >= 300) {
+    throw new Error(`REST upload failed: ${res?.status} ${res?.body ?? ""}`);
+  }
+}
+
+
+const guessImageMimeFromUri = (uri: string) => {
+  const clean = uri.split("?")[0];
+  const ext = (clean.split(".").pop() || "").toLowerCase();
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  if (ext === "heic") return "image/heic";
+  return "image/jpeg";
+};
+
+const filenameFromUri = (uri: string) => {
+  const clean = uri.split("?")[0];
+  const last = clean.split("/").pop() || `image_${Date.now()}.jpg`;
+  return last.includes(".") ? last : `${last}.jpg`;
+};
+
+async function createSignedUrl(path: string) {
+  const { data, error } = await supabase.storage
+    .from(CHAT_BUCKET)
+    .createSignedUrl(path, SIGNED_URL_TTL_SEC);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+async function uploadChatImageToBucket(opts: {
+  trainerId: string;
+  customerId: string;
+  localUri: string;
+}) {
+  const { trainerId, customerId, localUri } = opts;
+
+  const mime = "image/jpeg"; // karena kita optimize jadi jpeg (kalau tidak optimize, pakai guessImageMimeFromUri)
+  const safeName = filenameFromUri(localUri).replace(/[^\w.\-]+/g, "_");
+  const objectPath = `chat/${trainerId}/${customerId}/${generateMessageId()}_${safeName}`;
+
+  const fileUri = await normalizeToFileUri(localUri);
+  await uploadViaRest({ objectPath, fileUri, mime });
+
+  return objectPath;
+}
+
+
+
+
+async function detectNsfwLocalImage(localUri: string) {
+  // Fail-closed (lebih aman): kalau key kosong atau request gagal -> anggap NSFW
+  if (!NSFWDET_API_KEY) {
+    return { isNsfw: true, nsfw: 1, normal: 0, reason: "Missing NSFWDet API key" as const };
+  }
+
+  const name = filenameFromUri(localUri);
+  const type = guessImageMimeFromUri(localUri);
+
+  const form = new FormData();
+  form.append("image", { uri: localUri, name, type } as any);
+
+  try {
+    const res = await fetch(NSFWDET_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "X-API-Key": NSFWDET_API_KEY,
+        // jangan set Content-Type manual untuk multipart; biar fetch yang handle boundary
+      },
+      body: form,
+    });
+
+    if (!res.ok) {
+      return { isNsfw: true, nsfw: 1, normal: 0, reason: "NSFWDet request failed" as const };
+    }
+
+    const data = await res.json();
+    const nsfw = Number(data?.result?.nsfw ?? 0);
+    const normal = Number(data?.result?.normal ?? 0);
+    const isNsfw = nsfw >= NSFW_THRESHOLD;
+
+    return { isNsfw, nsfw, normal, reason: "ok" as const };
+  } catch {
+    return { isNsfw: true, nsfw: 1, normal: 0, reason: "NSFWDet exception" as const };
+  }
+}
+
+// ---------------------- UI Components ----------------------
 const MessageBubble: React.FC<{
   item: Message;
   meRole: Role;
@@ -62,7 +271,8 @@ const MessageBubble: React.FC<{
   myUserId: string | null;
   trainerId: string | null;
   customerId: string | null;
-}> = ({ item, meRole, convMeta, myUserId, trainerId, customerId }) => {
+  onRefreshSignedUrl?: (path: string) => void;
+}> = ({ item, meRole, convMeta, myUserId, trainerId, customerId, onRefreshSignedUrl }) => {
   const isMe = item.role === meRole;
   const bubbleColor = isMe ? "#E7CA66" : "#1C1B1B";
   const textColor = isMe ? "#000" : "#EDEDED";
@@ -78,14 +288,11 @@ const MessageBubble: React.FC<{
 
   if (isMe && convMeta && myUserId && trainerId && customerId) {
     const iAmTrainer = myUserId === trainerId;
-
-    // unread yang milik lawan bicara
     const unreadForOther = iAmTrainer
       ? convMeta.unread_for_customer ?? 0
       : convMeta.unread_for_trainer ?? 0;
-
     showStatus = true;
-    isRead = unreadForOther === 0; // kalau 0 berarti semua pesan saya sudah dibaca lawan
+    isRead = unreadForOther === 0;
   }
 
   return (
@@ -112,21 +319,9 @@ const MessageBubble: React.FC<{
         }}
       >
         {item.templateKey && (
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              marginBottom: 6,
-            }}
-          >
+          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
             <SparklesIcon size={18} color={isMe ? "#000" : "#E7CA66"} />
-            <Text
-              style={{
-                color: textColor,
-                marginLeft: 8,
-                fontWeight: "700",
-              }}
-            >
+            <Text style={{ color: textColor, marginLeft: 8, fontWeight: "700" }}>
               {item.templateKey}
             </Text>
           </View>
@@ -138,29 +333,51 @@ const MessageBubble: React.FC<{
           </Text>
         ) : null}
 
-        {item.imageUri && (
-          <Image
-            source={{ uri: item.imageUri }}
-            style={{
-              width: wp(60),
-              height: wp(45),
-              borderRadius: 12,
-              marginTop: 8,
-            }}
-            resizeMode="cover"
-          />
-        )}
+        {/* IMAGE / NSFW PLACEHOLDER */}
+        {!item.imageFlagged && item.imageSignedUrl ? (
+  <View style={{ marginTop: 8 }}>
+    <Image
+      source={{ uri: item.imageSignedUrl }} // bisa local file:// atau signed url
+      style={{
+        width: wp(60),
+        height: wp(45),
+        borderRadius: 12,
+        backgroundColor: "#00000022",
+      }}
+      resizeMode="cover"
+      onError={() => {
+        if (item.imagePath) onRefreshSignedUrl?.(item.imagePath);
+      }}
+    />
+
+    {item.uploading && (
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          borderRadius: 12,
+          backgroundColor: "rgba(0,0,0,0.35)",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <ActivityIndicator color="#E7CA66" />
+        <Text style={{ color: "#E7CA66", marginTop: 8, fontSize: 12, fontWeight: "700" }}>
+          Uploading...
+        </Text>
+      </View>
+    )}
+  </View>
+) : null}
+
 
         {item.location && (
           <TouchableOpacity
             onPress={() => {
-              const lat = item.location!.latitude;
-              const lng = item.location!.longitude;
-              const url = Platform.select({
-                ios: `maps:0,0?q=${lat},${lng}`,
-                android: `geo:0,0?q=${lat},${lng}`,
-              });
-              // TODO: buka maps kalau mau
+              // opsional: buka maps
             }}
             style={{
               marginTop: 8,
@@ -189,11 +406,10 @@ const MessageBubble: React.FC<{
         >
           {isMe && showStatus && (
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              {/* Text Status */}
               {isRead && (
                 <Text
                   style={{
-                    color: "#4da6ff", // biru lembut ala WhatsApp
+                    color: "#4da6ff",
                     fontSize: 11,
                     opacity: 0.9,
                     marginRight: 4,
@@ -203,57 +419,31 @@ const MessageBubble: React.FC<{
                 </Text>
               )}
               <View style={{ position: "relative", width: 18, height: 14, marginRight: 6 }}>
-                {/* Check 1 */}
                 <CheckIcon
                   size={14}
                   color={isRead ? "#4da6ff" : "#999999"}
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                  }}
+                  style={{ position: "absolute", left: 0, top: 0 }}
                 />
                 <CheckIcon
                   size={14}
                   color={isRead ? "#4da6ff" : "#999999"}
-                  style={{
-                    position: "absolute",
-                    left: 4,
-                    top: 0,
-                  }}
+                  style={{ position: "absolute", left: 4, top: 0 }}
                 />
               </View>
             </View>
           )}
 
-
-          <Text
-            style={{
-              color: textColor,
-              fontSize: 11,
-              opacity: 0.8,
-            }}
-          >
-            {timeStr}
-          </Text>
+          <Text style={{ color: textColor, fontSize: 11, opacity: 0.8 }}>{timeStr}</Text>
         </View>
       </View>
     </Animated.View>
   );
 };
 
-
-
-// Template picker: reusable small component
-const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({
-  onPick,
-}) => {
+const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick }) => {
   const templates = [
     { key: "Good Morning", text: "Good morning! Ready for today's session?" },
-    {
-      key: "Reminder",
-      text: "Reminder: don't forget to hydrate before training.",
-    },
+    { key: "Reminder", text: "Reminder: don't forget to hydrate before training." },
     { key: "Well Done", text: "Well done today — keep the momentum!" },
     { key: "Check-in", text: "Quick check-in: how is soreness today?" },
   ];
@@ -286,71 +476,79 @@ const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({
   );
 };
 
-// Chat input with image & location pick
 const ChatInput: React.FC<{
   onSend: (msg: Partial<Message>) => Promise<void> | void;
   role: Role;
 }> = ({ onSend }) => {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [sendingKind, setSendingKind] = useState<"text" | "image" | "location" | null>(null);
+
+  const safeSend = async (payload: Partial<Message>, kind: "text" | "image" | "location") => {
+    if (sending) return;
+    setSendingKind(kind);
+    setSending(true);
+    try {
+      await onSend(payload);
+      if (kind === "text") setText("");
+    } finally {
+      setSending(false);
+      setSendingKind(null);
+    }
+  };
+
 
   const pickImage = async () => {
-    const p = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!p.granted) {
-      Alert.alert("Permission required", "Please allow gallery access.");
-      return;
-    }
+  const p = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!p.granted) return Alert.alert("Permission required", "Please allow gallery access.");
 
-    const res = await ImagePicker.launchImageLibraryAsync({
-      quality: 0.8,
-      allowsEditing: true,
-      aspect: undefined,
-      mediaTypes: ["images"],
-    });
+  const crop = await askCropChoice();
 
-    if (!res.canceled && res.assets?.length > 0) {
-      const uri = res.assets[0].uri;
-      if (!uri) return;
-      await onSend({ imageUri: uri });
-    }
-  };
+  const res = await ImagePicker.launchImageLibraryAsync({
+    quality: 1,
+    allowsEditing: crop,
+    // aspect: crop ? [4,3] : undefined, // opsional kalau mau fix ratio saat crop
+    mediaTypes: ["images"],
+  });
+
+  if (!res.canceled && res.assets?.length) {
+    await safeSend({ imagePath: res.assets[0].uri } as any, "image");
+  }
+};
+
 
   const takePhoto = async () => {
-    const p = await ImagePicker.requestCameraPermissionsAsync();
-    if (!p.granted) {
-      Alert.alert("Permission required", "Please allow camera access.");
-      return;
-    }
+  const p = await ImagePicker.requestCameraPermissionsAsync();
+  if (!p.granted) return Alert.alert("Permission required", "Please allow camera access.");
 
-    const res = await ImagePicker.launchCameraAsync({
-      quality: 0.8,
-      allowsEditing: true,
-      aspect: undefined,
-      mediaTypes: ["images"],
-    });
+  const crop = await askCropChoice();
 
-    if (!res.canceled && res.assets?.length > 0) {
-      const uri = res.assets[0].uri;
-      if (!uri) return;
-      await onSend({ imageUri: uri });
-    }
-  };
+  const res = await ImagePicker.launchCameraAsync({
+    quality: 1,
+    allowsEditing: crop,
+    mediaTypes: ["images"],
+  });
+
+  if (!res.canceled && res.assets?.length) {
+    await safeSend({ imagePath: res.assets[0].uri } as any, "image");
+  }
+};
+
 
   const shareLocation = async () => {
     const p = await Location.requestForegroundPermissionsAsync();
-    if (!p.granted)
-      return Alert.alert(
-        "Permission required",
-        "Please allow location access."
-      );
+    if (!p.granted) {
+      Alert.alert("Permission required", "Please allow location access.");
+      return;
+    }
     const loc = await Location.getCurrentPositionAsync({});
-    onSend({
+    await safeSend({
       location: {
         latitude: loc.coords.latitude,
         longitude: loc.coords.longitude,
         label: "My location",
       },
-    });
+    }, "location");
   };
 
   return (
@@ -376,52 +574,55 @@ const ChatInput: React.FC<{
           />
         </View>
 
-        <TouchableOpacity onPress={pickImage} style={{ marginHorizontal: 6 }}>
-          <PhotoIcon size={22} color="#E7CA66" />
+        <TouchableOpacity
+          onPress={pickImage}
+          disabled={sending}
+          style={{ marginHorizontal: 6, opacity: sending ? 0.6 : 1 }}
+        >
+          {sending && sendingKind === "image" ? (
+            <ActivityIndicator color="#E7CA66" />
+          ) : (
+            <PhotoIcon size={22} color="#E7CA66" />
+          )}
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={takePhoto} style={{ marginHorizontal: 4 }}>
+
+        <TouchableOpacity onPress={takePhoto} disabled={sending} style={{ marginHorizontal: 4, opacity: sending ? 0.6 : 1 }}>
           <StarIcon size={20} color="#E7CA66" />
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={shareLocation}
-          style={{ marginHorizontal: 6 }}
-        >
+        <TouchableOpacity onPress={shareLocation} disabled={sending} style={{ marginHorizontal: 6, opacity: sending ? 0.6 : 1 }}>
           <MapPinIcon size={22} color="#E7CA66" />
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => {
-            if (!text.trim()) return;
-            setSending(true);
-            onSend({ text });
-            setText("");
-            setTimeout(() => setSending(false), 500);
+          disabled={sending}
+          onPress={async () => {
+            if (!text.trim() || sending) return;
+            await safeSend({ text: text.trim() }, "text");
+
           }}
-          style={{ marginLeft: 6 }}
+          style={{ marginLeft: 6, opacity: sending ? 0.6 : 1 }}
         >
-          <View
-            style={{
-              backgroundColor: "#E7CA66",
-              padding: 10,
-              borderRadius: 999,
-            }}
-          >
-            {sending ? (
-              <ActivityIndicator color="#000" />
-            ) : (
-              <PaperAirplaneIcon size={18} color="#000" />
-            )}
+          <View style={{ backgroundColor: "#E7CA66", padding: 10, borderRadius: 999 }}>
+            {sending ? <ActivityIndicator color="#000" /> : <PaperAirplaneIcon size={18} color="#000" />}
           </View>
         </TouchableOpacity>
+
       </View>
+      {sending && sendingKind === "image" && (
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8, gap: 8 }}>
+          <ActivityIndicator color="#E7CA66" />
+          <Text style={{ color: "#E7CA66", fontSize: 12, fontWeight: "700" }}>
+            Uploading image...
+          </Text>
+        </View>
+      )}
     </View>
   );
 };
 
 // ---------------------- Main Chat Screen ----------------------
-
 const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   meRole = "customer",
   otherName = "Coach",
@@ -435,8 +636,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   }>();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
-  const effectiveRole: Role =
-    (params.meRole as Role) || meRole || "customer";
+  const effectiveRole: Role = (params.meRole as Role) || meRole || "customer";
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [convMeta, setConvMeta] = useState<ConvMeta | null>(null);
@@ -450,7 +650,49 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
     (params.conversationId as string) || null
   );
 
-  // ---------------------- Initial load: user + conversation + messages JSON ----------------------
+  const [signedByPath, setSignedByPath] = useState<Record<string, string>>({});
+
+  const refreshSignedUrl = useCallback(async (path: string) => {
+    try {
+      const url = await createSignedUrl(path);
+      setSignedByPath((prev) => ({ ...prev, [path]: url }));
+    } catch {
+      // silent
+    }
+  }, []);
+
+  // Auto sign missing image paths (PRIVATE bucket)
+  useEffect(() => {
+    let cancelled = false;
+
+    const paths = Array.from(
+      new Set(messages.map((m) => m.imagePath).filter((p): p is string => !!p))
+    );
+
+    const missing = paths.filter((p) => !signedByPath[p]);
+    if (!missing.length) return;
+
+    (async () => {
+      const entries: Record<string, string> = {};
+      for (const p of missing) {
+        try {
+          const url = await createSignedUrl(p);
+          entries[p] = url;
+        } catch {
+          // ignore
+        }
+      }
+      if (!cancelled && Object.keys(entries).length) {
+        setSignedByPath((prev) => ({ ...prev, ...entries }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [messages, signedByPath]);
+
+  // ---------------------- Initial load ----------------------
   useEffect(() => {
     let mounted = true;
 
@@ -461,9 +703,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
         const { data: auth } = await supabase.auth.getUser();
         const uid = auth.user?.id ?? null;
         if (!uid) {
-          if (mounted) {
-            setMessages([]);
-          }
+          if (mounted) setMessages([]);
           return;
         }
         if (!mounted) return;
@@ -482,7 +722,6 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
         }
 
         if (!tId || !cId) {
-          console.warn("Missing trainerId/customerId for chat");
           if (mounted) setMessages([]);
           return;
         }
@@ -493,7 +732,37 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
 
         let convId = conversationId;
 
-        // kalau belum ada conversationId dari route → coba cari di conversations
+        const mapRowMessages = (arr: any[], tTrainer: string) => {
+          const mapped: Message[] = (arr ?? []).map((j: any) => {
+            const senderId = j.sender_id as string;
+            const role: Role = senderId === tTrainer ? "trainer" : "customer";
+
+            // NEW: private path + flagged
+            const imagePath = j.image_path ?? undefined;
+            const imageFlagged = Boolean(j.image_flagged ?? false);
+
+            // legacy support (kalau dulu kamu simpan full url)
+            const legacyUrl =
+              typeof j.image_url === "string" && j.image_url.startsWith("http")
+                ? j.image_url
+                : undefined;
+
+            return {
+              id: String(j.id),
+              role,
+              text: j.text ?? undefined,
+              imagePath,
+              imageFlagged,
+              imageSignedUrl: legacyUrl, // kalau private path, nanti diisi dari signedByPath
+              location: j.location ?? undefined,
+              templateKey: j.template_key ?? undefined,
+              createdAt: j.created_at,
+            };
+          });
+
+          return uniqById(mapped);
+        };
+
         if (!convId) {
           const { data: conv, error: convErr } = await supabase
             .from("conversations")
@@ -505,10 +774,6 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           if (!mounted) return;
 
           if (convErr) {
-            logErrorToServer({
-              error: convErr,
-              tag: "ChatScreen: initial load"
-            })
             setMessages([]);
             return;
           }
@@ -523,38 +788,22 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
             });
 
             const arr = (conv.messages as any[]) ?? [];
-            const mapped: Message[] = arr.map((j: any) => {
-              const senderId = j.sender_id as string;
-              const role: Role = senderId === tId ? "trainer" : "customer";
-              return {
-                id: j.id,
-                role,
-                text: j.text ?? undefined,
-                imageUri: j.image_url ?? undefined,
-                location: j.location ?? undefined,
-                templateKey: j.template_key ?? undefined,
-                createdAt: j.created_at,
-              };
-            });
-            setMessages(mapped);
+            setMessages(mapRowMessages(arr, tId));
           } else {
             setMessages([]);
           }
         } else {
-          // sudah ada convId → ambil row-nya
           const { data: conv, error: convErr } = await supabase
             .from("conversations")
-            .select("id, messages, trainer_id, customer_id, unread_for_trainer, unread_for_customer, last_sender_id")
+            .select(
+              "id, messages, trainer_id, customer_id, unread_for_trainer, unread_for_customer, last_sender_id"
+            )
             .eq("id", convId)
             .maybeSingle();
 
           if (!mounted) return;
 
           if (convErr) {
-            logErrorToServer({
-              error: convErr,
-              tag: "ChatScreen: initial load by id"
-            })
             setMessages([]);
             return;
           }
@@ -565,23 +814,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
               unread_for_customer: conv.unread_for_customer ?? 0,
               last_sender_id: conv.last_sender_id ?? null,
             });
+
             const t = conv.trainer_id ?? tId;
-            const c = conv.customer_id ?? cId;
             const arr = (conv.messages as any[]) ?? [];
-            const mapped: Message[] = arr.map((j: any) => {
-              const senderId = j.sender_id as string;
-              const role: Role = senderId === t ? "trainer" : "customer";
-              return {
-                id: j.id,
-                role,
-                text: j.text ?? undefined,
-                imageUri: j.image_url ?? undefined,
-                location: j.location ?? undefined,
-                templateKey: j.template_key ?? undefined,
-                createdAt: j.created_at,
-              };
-            });
-            setMessages(mapped);
+            setMessages(mapRowMessages(arr, t));
           } else {
             setMessages([]);
           }
@@ -597,7 +833,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveRole, params.customerId, params.trainerId]);
 
-  // ---------------------- Realtime: UPDATE di conversations (JSON messages) ----------------------
+  // ---------------------- Realtime UPDATE ----------------------
   useEffect(() => {
     if (!conversationId || !trainerId || !customerId) return;
 
@@ -617,18 +853,28 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           const mapped: Message[] = arr.map((j: any) => {
             const senderId = j.sender_id as string;
             const role: Role = senderId === trainerId ? "trainer" : "customer";
+
+            const imagePath = j.image_path ?? undefined;
+            const imageFlagged = Boolean(j.image_flagged ?? false);
+            const legacyUrl =
+              typeof j.image_url === "string" && j.image_url.startsWith("http")
+                ? j.image_url
+                : undefined;
+
             return {
-              id: j.id,
+              id: String(j.id),
               role,
               text: j.text ?? undefined,
-              imageUri: j.image_url ?? undefined,
+              imagePath,
+              imageFlagged,
+              imageSignedUrl: legacyUrl,
               location: j.location ?? undefined,
               templateKey: j.template_key ?? undefined,
               createdAt: j.created_at,
             };
           });
-          setMessages(mapped);
 
+          setMessages(uniqById(mapped));
           setConvMeta({
             unread_for_trainer: row.unread_for_trainer ?? 0,
             unread_for_customer: row.unread_for_customer ?? 0,
@@ -644,102 +890,137 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   }, [conversationId, trainerId, customerId]);
 
   const markAsRead = useCallback(async () => {
-    if (!conversationId || !userId || !trainerId || !customerId || !convMeta) {
-      return;
-    }
+    if (!conversationId || !userId || !trainerId || !customerId || !convMeta) return;
 
     const iAmTrainer = userId === trainerId;
-
-    // unread yang milik SAYA (bukan lawan)
-    const myUnread = iAmTrainer
-      ? convMeta.unread_for_trainer ?? 0
-      : convMeta.unread_for_customer ?? 0;
-
-    // kalau sudah 0, gak usah update apa-apa
+    const myUnread = iAmTrainer ? convMeta.unread_for_trainer ?? 0 : convMeta.unread_for_customer ?? 0;
     if (myUnread === 0) return;
 
     try {
       if (iAmTrainer) {
-        await supabase
-          .from("conversations")
-          .update({ unread_for_trainer: 0 })
-          .eq("id", conversationId);
-
-        setConvMeta((prev) =>
-          prev ? { ...prev, unread_for_trainer: 0 } : prev
-        );
+        await supabase.from("conversations").update({ unread_for_trainer: 0 }).eq("id", conversationId);
+        setConvMeta((prev) => (prev ? { ...prev, unread_for_trainer: 0 } : prev));
       } else {
-        await supabase
-          .from("conversations")
-          .update({ unread_for_customer: 0 })
-          .eq("id", conversationId);
-
-        setConvMeta((prev) =>
-          prev ? { ...prev, unread_for_customer: 0 } : prev
-        );
+        await supabase.from("conversations").update({ unread_for_customer: 0 }).eq("id", conversationId);
+        setConvMeta((prev) => (prev ? { ...prev, unread_for_customer: 0 } : prev));
       }
-    } catch (e) {
-      logErrorToServer({
-        error: e,
-        tag: "ChatScreen:markAsRead"
-      })
+    } catch {
+      // ignore
     }
   }, [conversationId, userId, trainerId, customerId, convMeta]);
 
-
   useEffect(() => {
-    // hanya mark as read kalau:
-    // - screen lagi fokus
-    // - sudah punya conversation
-    // - sudah tahu userId
-    // - ada pesan (kalau belum ada, ya nggak ada yang perlu dibaca)
     if (!isFocused) return;
     if (!conversationId) return;
     if (!userId) return;
     if (!messages.length) return;
-
     markAsRead();
   }, [isFocused, conversationId, userId, messages.length, markAsRead]);
 
-
-
-
-  // auto scroll ke bawah kalau ada pesan baru
+  // auto scroll
   useEffect(() => {
-    if (messages.length > 0) {
-      flatRef.current?.scrollToEnd({ animated: true });
-    }
+    if (messages.length > 0) flatRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
 
-  // ---------------------- Kirim pesan: update JSON di conversations.messages ----------------------
-  const handleSend = useCallback(
-    async (payload: Partial<Message>) => {
-      if (!userId || !trainerId || !customerId) {
-        Alert.alert("Error", "User not ready for sending message.");
-        return;
-      }
+  // ---------------------- Send Message ----------------------
+  const handleSend = useCallback(async (payload: Partial<Message>) => {
+  if (!userId || !trainerId || !customerId) {
+    Alert.alert("Error", "User not ready for sending message.");
+    return;
+  }
 
-      const nowIso = new Date().toISOString();
+  const nowIso = new Date().toISOString();
+  const msgId = generateMessageId(); // ✅ satu id untuk placeholder + db
+  const role: Role = userId === trainerId ? "trainer" : "customer";
 
-      const newJson = {
-        id: generateMessageId(),
-        sender_id: userId,
-        text: payload.text ?? null,
-        image_url: payload.imageUri ?? null,
-        location: payload.location ?? null,
-        template_key: payload.templateKey ?? null,
-        created_at: nowIso,
-      };
+  const maybeLocalUri =
+    typeof payload.imagePath === "string" && isLocalAssetUri(payload.imagePath)
+      ? payload.imagePath
+      : undefined;
+
+  // ✅ tampilkan dulu gambar lokal (cepet banget render)
+  if (maybeLocalUri) {
+    setMessages((prev) =>
+      uniqById([
+        ...prev,
+        {
+          id: msgId,
+          role,
+          createdAt: nowIso,
+          imageSignedUrl: maybeLocalUri, // local preview
+          uploading: true,
+        },
+      ])
+    );
+  }
+
+  let finalImagePath: string | null = null;
+  let imageFlagged = false;
+  let signed: string | undefined;
+
+  // ---- IMAGE FLOW ----
+  if (maybeLocalUri) {
+    try {
+      // (opsional) optimize biar upload lebih cepat
+      const optimizedUri = await optimizeImage(maybeLocalUri);
+
+      const det = await detectNsfwLocalImage(optimizedUri);
+      // if (det.isNsfw) {
+      //   imageFlagged = true;
+      //   finalImagePath = null;
+      // } else {
+        finalImagePath = await uploadChatImageToBucket({
+          trainerId,
+          customerId,
+          localUri: optimizedUri,
+        });
+
+        signed = await createSignedUrl(finalImagePath);
+        setSignedByPath((prev) => ({ ...prev, [finalImagePath!]: signed! }));
+      // }
+    } catch (e: any) {
+      // kalau gagal, update placeholder jadi gagal + stop uploading
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, uploading: false } : m))
+      );
+      Alert.alert("Error", e?.message ?? "Failed to upload image.");
+      return;
+    }
+  }
+
+  // ---- compose db json ----
+  const lastMessage =
+    payload.text?.trim()
+      ? payload.text.trim()
+      : imageFlagged
+      ? "[NSFW IMAGE BLOCKED]"
+      : finalImagePath
+      ? "[image]"
+      : payload.location
+      ? "[location]"
+      : "[attachment]";
+
+  const newJson = {
+    id: msgId, // ✅ pakai id yang sama
+    sender_id: userId,
+    text: payload.text?.trim() ? payload.text.trim() : null,
+    image_path: finalImagePath,
+    image_flagged: imageFlagged,
+    image_url: null,
+    location: payload.location ?? null,
+    template_key: payload.templateKey ?? null,
+    created_at: nowIso,
+  };
 
       const senderIsTrainer = userId === trainerId;
       const senderIsCustomer = userId === customerId;
 
       let convId = conversationId;
-      let messagesJson: any[] = [];
 
       if (!convId) {
         const unread_for_trainer = senderIsTrainer ? 0 : 1;
         const unread_for_customer = senderIsCustomer ? 0 : 1;
+
         const { data: conv, error: convErr } = await supabase
           .from("conversations")
           .upsert(
@@ -747,7 +1028,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
               trainer_id: trainerId,
               customer_id: customerId,
               messages: [newJson],
-              last_message: payload.text ?? "[attachment]",
+              last_message: lastMessage,
               last_message_at: nowIso,
               last_sender_id: userId,
               unread_for_trainer,
@@ -759,10 +1040,6 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           .single();
 
         if (convErr || !conv) {
-          logErrorToServer({
-            error: convErr,
-            tag: "ChatScreen:handleSend(upsert)"
-          })
           Alert.alert("Error", "Failed to start conversation.");
           return;
         }
@@ -774,7 +1051,6 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           unread_for_customer: conv.unread_for_customer ?? 0,
           last_sender_id: conv.last_sender_id ?? userId,
         });
-        messagesJson = conv.messages ?? [newJson];
       } else {
         const { data: conv, error: convErr } = await supabase
           .from("conversations")
@@ -783,22 +1059,17 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           .maybeSingle();
 
         if (convErr) {
-          logErrorToServer({
-            error: convErr,
-            tag: "ChatScreen:handleSend(load before update)"
-          })
           Alert.alert("Error", "Failed to send message.");
           return;
         }
 
-        messagesJson = (conv?.messages as any[]) ?? [];
-        messagesJson = [...messagesJson, newJson];
+        const messagesJson = ([...(conv?.messages as any[]) ?? [], newJson]) as any[];
 
         const prevUnreadTrainer = conv?.unread_for_trainer ?? 0;
         const prevUnreadCustomer = conv?.unread_for_customer ?? 0;
 
         let newUnreadTrainer = prevUnreadTrainer;
-        let newUnreadCustomer = prevUnreadCustomer
+        let newUnreadCustomer = prevUnreadCustomer;
 
         if (senderIsTrainer) {
           newUnreadTrainer = 0;
@@ -812,7 +1083,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           .from("conversations")
           .update({
             messages: messagesJson,
-            last_message: payload.text ?? "[attachment]",
+            last_message: lastMessage,
             last_message_at: nowIso,
             last_sender_id: userId,
             unread_for_trainer: newUnreadTrainer,
@@ -821,13 +1092,10 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
           .eq("id", convId);
 
         if (updErr) {
-          logErrorToServer({
-            error: convErr,
-            tag: "ChatScreen:handleSend(update conv)"
-          })
           Alert.alert("Error", "Failed to send message.");
           return;
         }
+
         setConvMeta({
           unread_for_trainer: newUnreadTrainer,
           unread_for_customer: newUnreadCustomer,
@@ -835,18 +1103,45 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
         });
       }
 
-      const role: Role = userId === trainerId ? "trainer" : "customer";
+      // Buat signed url untuk sender biar langsung kebaca
+      if (finalImagePath && !imageFlagged) {
+        try {
+          signed = await createSignedUrl(finalImagePath);
+          setSignedByPath((prev) => ({ ...prev, [finalImagePath]: signed! }));
+        } catch {
+          // ignore
+        }
+      }
+
       const mapped: Message = {
-        id: newJson.id,
+        id: String(newJson.id),
         role,
-        text: payload.text ?? undefined,
-        imageUri: payload.imageUri ?? undefined,
+        text: payload.text?.trim() ? payload.text.trim() : undefined,
+        imagePath: finalImagePath ?? undefined,
+        imageFlagged,
+        imageSignedUrl: signed,
         location: payload.location ?? undefined,
         templateKey: payload.templateKey ?? undefined,
         createdAt: nowIso,
       };
 
-      setMessages((prev) => [...prev, mapped]);
+      setMessages((prev) =>
+    uniqById(
+      prev.map((m) =>
+        m.id === msgId
+          ? {
+              ...m,
+              text: payload.text?.trim() ? payload.text.trim() : undefined,
+              imagePath: finalImagePath ?? undefined,
+              imageFlagged,
+              imageSignedUrl: imageFlagged ? undefined : signed ?? m.imageSignedUrl,
+              uploading: false,
+              createdAt: nowIso,
+            }
+          : m
+      )
+    )
+  );
     },
     [userId, trainerId, customerId, conversationId]
   );
@@ -854,9 +1149,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   if (loading) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
-        <View
-          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
-        >
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
           <ActivityIndicator size="large" color="#E7CA66" />
         </View>
       </SafeAreaView>
@@ -864,23 +1157,21 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   }
 
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: "#000" }}
-      className="pt-[-42]"
-    >
-      <LinearGradient
-        colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-        style={{ flex: 1 }}
-      >
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
+      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
         {/* Messages */}
         <FlatList
           ref={flatRef}
-          data={messages}
+          data={messages.map((m) => {
+            // inject signed url dari cache (PRIVATE bucket)
+            if (m.imageFlagged) return m;
+            if (m.imagePath && signedByPath[m.imagePath]) {
+              return { ...m, imageSignedUrl: signedByPath[m.imagePath] };
+            }
+            return m;
+          })}
           keyExtractor={(m) => m.id}
-          contentContainerStyle={{
-            paddingTop: 0,
-            paddingBottom: 12,
-          }}
+          contentContainerStyle={{ paddingTop: 0, paddingBottom: insets.bottom + 140, }}
           renderItem={({ item }) => (
             <MessageBubble
               item={item}
@@ -889,18 +1180,15 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
               myUserId={userId}
               trainerId={trainerId}
               customerId={customerId}
+              onRefreshSignedUrl={refreshSignedUrl}
             />
           )}
         />
 
-
-
         {/* Input area */}
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={
-            Platform.OS === "ios" ? insets.top + 80 : 70
-          }
+          keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 80 : 70}
         >
           <ChatInput onSend={handleSend} role={effectiveRole} />
         </KeyboardAvoidingView>

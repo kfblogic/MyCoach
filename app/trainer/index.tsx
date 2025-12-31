@@ -441,8 +441,10 @@ const HomeScreen = () => {
     );
   }
 
-  const trainerAvatar =
-    profile?.avatar_url || "https://i.pravatar.cc/150?img=5";
+  const avatarBase = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
+  const v = (profile as any)?.__cacheUpdatedAt ?? 0;
+  const trainerAvatar = `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}`;
+
   const name =
     profile?.full_name || user?.user_metadata?.full_name || "Unknown";
   const email = user?.email || "No email";
