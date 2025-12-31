@@ -9,6 +9,7 @@
       "@lib/*": ["lib/*"],
       "@screens/*": ["app/*"],
       "@hooks/*": ["hooks/*"],
+      "@utils/*": ["utils/*"],
       "@ui/*": ["components/ui/*"],
       "@forms/*": ["components/forms/*"],
       "@assets/*": ["assets/*"]

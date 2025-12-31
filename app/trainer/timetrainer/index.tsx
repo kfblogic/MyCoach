@@ -29,12 +29,12 @@ import {
 const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
 
 const TrainerAvailabilityScreen: React.FC = () => {
-  const authUserId = useAuthUserId();
+  const {userId, loading} = useAuthUserId();
 
-  const { items: specs, loading: specsLoading } = useSpecializationsRealtime(authUserId ?? undefined);
+  const { items: specs, loading: specsLoading } = useSpecializationsRealtime(userId ?? undefined);
 
   const { items: availabilityItems, loading: availLoading, upsert, remove } =
-    useTrainerAvailabilityRealtime(authUserId ?? undefined);
+    useTrainerAvailabilityRealtime(userId ?? undefined);
 
   const { options: categoryOptions, labelMap: categoryLabelMap } = useMemo(
     () => buildCategoryOptions(specs as any[]),
@@ -88,7 +88,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
   };
 
   const handleSave = async () => {
-    if (!authUserId) return Alert.alert("Error", "Silakan login ulang.");
+    if (!userId) return Alert.alert("Error", "Silakan login ulang.");
     if (!selectedCategoryId) return Alert.alert("Peringatan", "Pilih kategori layanan terlebih dahulu.");
     if (selectedDays.length === 0) return Alert.alert("Peringatan", "Pilih minimal 1 hari.");
     if (selectedBookings.length === 0) return Alert.alert("Peringatan", "Pilih minimal 1 tipe booking.");
@@ -108,7 +108,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
     try {
       await upsert({
         id: editingId ?? undefined,
-        trainer_id: authUserId,
+        trainer_id: userId,
         service_category_id: selectedCategoryId,
         days: selectedDays.map(dayLabelToInt),
         start_time: start,
