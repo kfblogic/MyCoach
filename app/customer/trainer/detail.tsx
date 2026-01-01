@@ -149,7 +149,7 @@ export default function CoachDetailScreen() {
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
       {/* HEADER */}
-      <HeaderActions backTo="/customer/coach" showChatDot={true} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
+      <HeaderActions backTo="/customer/trainer" showChatDot={true} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
 
       {/* MAIN CONTENT */}
       <ScrollView
