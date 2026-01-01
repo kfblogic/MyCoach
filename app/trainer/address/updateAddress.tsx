@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressForm from "@forms/AddressForm";
-import { useTrainerLocations } from "@hooks/useTrainerLocations";
+import { useTrainerLocations } from "@hooks/trainer/useTrainerLocations";
 
 const UpdateAddressScreen: React.FC = () => {
   const { id } = useLocalSearchParams<{ id: string }>();

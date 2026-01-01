@@ -29,7 +29,7 @@ import {
 import HeaderActions from "@ui/BackChatHeader";
 import { router } from "expo-router";
 
-import { useTrainerCalendar } from "@hooks/useTrainerCalendarRealtime";
+import { useTrainerCalendar } from "@hooks/trainer/useTrainerCalendarRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 
 // =================== Utils ===================

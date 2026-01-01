@@ -34,7 +34,7 @@ import { router } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
-import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
+import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
 import {
   CopilotStep,
   walkthroughable,
@@ -113,7 +113,7 @@ const HomeScreen = () => {
   const [loadingCustomerCode, setLoadingCustomerCode] = useState(false);
 
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
-  const { bestCoachOfWeek } = useCoachesRealtime();
+  const { bestCoachOfWeek } = useTrainerRealtime();
   const [showComingSoon, setShowComingSoon] = useState(false);
   const activeGroup =
     groups.find((g) => g.id === selectedMainCategory) || groups[0];
@@ -123,7 +123,7 @@ const HomeScreen = () => {
     const trimmed = text;
     if (trimmed.length > 0) {
       router.replace({
-        pathname: "/customer/coach",
+        pathname: "/customer/trainer",
         params: { search: trimmed },
       });
     }
@@ -132,7 +132,7 @@ const HomeScreen = () => {
   const handleSearchSubmit = () => {
     const q = search.trim();
     router.push({
-      pathname: "/customer/coach",
+      pathname: "/customer/trainer",
       params: q ? { search: q } : {},
     });
   };
@@ -140,7 +140,7 @@ const HomeScreen = () => {
   const handleSelectCategory = (catId: string, catName: string) => {
     setSelectedCategory((prev) => (prev === catId ? null : catId));
     router.push({
-      pathname: "/customer/coach",
+      pathname: "/customer/trainer",
       params: {
         categoryId: catId,
         category: catName,
@@ -701,7 +701,7 @@ const totalSessions = 0;
                 activeOpacity={0.9}
                 onPress={() =>
                   router.push({
-                    pathname: "/customer/coach",
+                    pathname: "/customer/trainer",
                     params: { search: bestCoachOfWeek.name },
                   })
                 }

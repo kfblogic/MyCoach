@@ -3,7 +3,7 @@ import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressList from "@ui/ListAddress";
 import { router, useFocusEffect } from "expo-router";
-import { useCustomerLocations } from "@hooks/useCustomerLocations";
+import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
 
 const CustomerAddressScreen = () => {
   const { addresses, loading, setDefaultAddress, deleteAddress, reload } =

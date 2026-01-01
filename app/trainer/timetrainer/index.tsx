@@ -7,7 +7,7 @@ import { router } from "expo-router";
 
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
-import { useTrainerAvailabilityRealtime, type AvailabilityRow } from "@hooks/useTrainerAvailabilityRealtime";
+import { useTrainerAvailabilityRealtime, type AvailabilityRow } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 
 import PackageSessionsSection from "@components/trainer/availability/PackageSessionSection";
 import CategorySelect from "@components/trainer/availability/CategorySelect";

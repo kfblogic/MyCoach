@@ -16,7 +16,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
-import { useTrainerPinStatus } from "@hooks/useTrainerPinStatus";
+import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 
 
 /* ============================================================

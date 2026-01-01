@@ -35,7 +35,7 @@ import { supabase } from "@lib/supabase";
 import {
   useTrainerBookingsRealtime,
   type TrainerHistoryBooking,
-} from "@hooks/useTrainerBookingsRealtime";
+} from "@hooks/trainer/useTrainerBookingsRealtime";
 import {
   CopilotStep,
   walkthroughable,

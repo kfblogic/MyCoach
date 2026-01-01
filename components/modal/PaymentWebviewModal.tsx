@@ -1,70 +1,59 @@
-import React, { useRef, useState } from "react";
-import { Modal, View, ActivityIndicator, TouchableOpacity, Text } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Modal, View, ActivityIndicator, TouchableOpacity, Text, Alert, Linking } from "react-native";
 import { WebView } from "react-native-webview";
 import { XMarkIcon } from "react-native-heroicons/solid";
-
-type Props = {
-  visible: boolean;
-  redirectUrl: string | null;
-  bookingId: string;
-  onFinish: (bookingId: string) => void;
-  onClose: () => void;
-  title?: string;
-};
 
 const DEEP_LINK_PREFIX = "my-coach://payment/finish";
 const WEB_FINISH_PREFIX = "https://your-domain.tld/payment/finish";
 
-export const PaymentWebviewModal: React.FC<Props> = ({
+export const PaymentWebviewModal = ({
   visible,
   redirectUrl,
   bookingId,
   onFinish,
   onClose,
   title = "Pembayaran Online",
+}: {
+  visible: boolean;
+  redirectUrl: string | null;
+  bookingId: string;
+  onFinish: (bookingId: string) => void;
+  onClose: () => void;
+  title?: string;
 }) => {
   const [loading, setLoading] = useState(true);
-  const handledRef = useRef(false);
+  const handledFinishRef = useRef(false);
 
-  if (!redirectUrl) return null;
-
-  const handleExtractOrderId = (url: string) => {
-    try {
-      const q = url.split("?")[1] || "";
-      const params = new URLSearchParams(q);
-      return params.get("order_id") || "";
-    } catch {
-      const m = url.match(/order_id=([^&]+)/);
-      return m?.[1] ?? "";
+  useEffect(() => {
+    if (visible) {
+      handledFinishRef.current = false;
+      setLoading(true);
     }
-  };
+  }, [visible, redirectUrl]);
+
+  if (!visible || !redirectUrl) return null;
 
   const maybeHandleFinish = (url: string) => {
-    if (handledRef.current) return false;
+    if (handledFinishRef.current) return false;
 
-    if (url.startsWith(DEEP_LINK_PREFIX)) {
-      handledRef.current = true;
-      handleExtractOrderId(url);
+    if (url.startsWith(DEEP_LINK_PREFIX) || url.startsWith(WEB_FINISH_PREFIX)) {
+      handledFinishRef.current = true;
       onFinish(bookingId);
       return true;
     }
-
-    if (url.startsWith(WEB_FINISH_PREFIX)) {
-      handledRef.current = true;
-      onFinish(bookingId);
-      return true;
-    }
-
     return false;
   };
 
-  const handleDone = () => {
-    if (!handledRef.current) handledRef.current = true;
-    onFinish(bookingId);
-  };
-
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleDone}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      presentationStyle="overFullScreen"   // iOS
+      statusBarTranslucent                // Android
+      hardwareAccelerated                 // Android
+      onRequestClose={onClose}
+    >
       <View className="flex-1 bg-black/80 justify-center items-center px-3">
         <View
           className="bg-[#050505] rounded-2xl overflow-hidden border border-[#E7CA66]/40"
@@ -72,11 +61,9 @@ export const PaymentWebviewModal: React.FC<Props> = ({
         >
           <View className="flex-row items-center justify-between px-4 py-3 border-b border-[#222]">
             <Text className="text-[#E7CA66] font-semibold text-sm">{title}</Text>
+
             <TouchableOpacity
-              onPress={() => {
-                onClose();
-                handleDone();
-              }}
+              onPress={onClose}
               className="p-1.5 rounded-full bg-[#E7CA66]/10 border border-[#E7CA66]/40"
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
@@ -87,23 +74,46 @@ export const PaymentWebviewModal: React.FC<Props> = ({
           <View className="flex-1">
             <WebView
               source={{ uri: redirectUrl }}
+              originWhitelist={["http://*", "https://*"]} // ✅ jangan allow *
+              javaScriptEnabled
+              domStorageEnabled
+              setSupportMultipleWindows={false}
               onLoadStart={({ nativeEvent }) => {
+                // console.log("PAY_WEBVIEW_LOAD_START", nativeEvent.url);
                 if (maybeHandleFinish(nativeEvent.url)) return;
               }}
               onNavigationStateChange={(navState) => {
+                // console.log("PAY_WEBVIEW_NAV", navState.url);
                 if (maybeHandleFinish(navState.url)) return;
               }}
               onShouldStartLoadWithRequest={(req) => {
+                // console.log("PAY_WEBVIEW_REQ", req.url);
+
+                // ✅ jika finish url, stop & finish
                 if (maybeHandleFinish(req.url)) return false;
-                if (req.url.startsWith("http://") || req.url.startsWith("https://")) return true;
-                return false;
-              }}
-              originWhitelist={["*"]}
-              onLoadEnd={() => setLoading(false)}
-              onError={(e) => {
-                if (`${e.nativeEvent.description}`.includes("ERR_UNKNOWN_URL_SCHEME")) {
-                  if (!handledRef.current) handleDone();
+
+                // ✅ kalau non-http(s), jangan bikin modal ketutup.
+                // Buka eksternal aja.
+                if (!req.url.startsWith("http://") && !req.url.startsWith("https://")) {
+                  Linking.openURL(req.url).catch(() => { });
+                  return false;
                 }
+
+                return true;
+              }}
+              onLoadEnd={() => setLoading(false)}
+              onHttpError={() => {
+                setLoading(false);
+                Alert.alert("Gagal memuat", "Halaman pembayaran error. Coba lagi atau gunakan metode lain.");
+              }}
+              onError={(e) => {
+                // ❌ PENTING: JANGAN panggil onFinish di sini!
+                setLoading(false);
+                console.log("PAY_WEBVIEW_ERROR", e.nativeEvent);
+                Alert.alert(
+                  "Tidak bisa membuka pembayaran",
+                  "WebView gagal memuat halaman pembayaran. Coba lagi.",
+                );
               }}
             />
 

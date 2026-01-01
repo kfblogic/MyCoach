@@ -1,32 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, Modal, Alert } from "react-native";
+import { View, Text, TouchableOpacity, Image, ScrollView, Alert } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
-import BookingTncModal from "@components/modal/BookingTncModal";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
+import BookingTncModal from "@components/modal/BookingTncModal";
 
 import AddressCard from "@components/customer/booking/AddressCard";
-import CoachCard from "@components/customer/booking/CoachCard";
-import BookingDetailsCard from "@components/customer/booking/BookingDetailsCard";
-import BookingSummaryCard from "@components/customer/booking/BookingSummaryCard";
+import CoachCard from "@components/customer/booking/TrainerCard";
 import PaymentMethodSelector, { type PayMode } from "@components/customer/booking/PaymentMethodSelector";
+import PaymentSummaryCard from "@components/customer/booking/PaymentSummaryCard";
 import TncAgreementCard from "@components/customer/booking/TncAgreementCard";
-import DistanceNoticeModal from "@components/customer/booking/DistanceNoticeModal";
-
-import { usePaymentSettings, computeTax, asPercent } from "@hooks/usePaymentSettings";
-import { createOnlinePayment } from "@lib/payment/createOnlinePayment";
+import RemoteLocationModal from "@components/customer/booking/RemoteLocationModal";
 
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
-type Session = {
-  date: string;
-  time: string;
-  status: string;
-};
+type Session = { date: string; time: string; status: string };
 
 type CoachSummary = {
   id: string;
@@ -37,20 +30,9 @@ type CoachSummary = {
   base_price: number | null;
 };
 
-type MemberPreview = {
-  customerCode: string;
-  name: string;
-  avatar: string;
-};
+type MemberPreview = { customerCode: string; name: string; avatar: string };
 
-type PackageInfo = {
-  id: string;
-  session_count: number;
-  service_category_id: string | null;
-};
-
-const pricePerSessionFallback = 175000;
-const MIN_LEAD_HOURS = 2;
+type PackageInfo = { id: string; session_count: number; service_category_id: string | null };
 
 function getInitials(name: string) {
   if (!name) return "User";
@@ -59,6 +41,26 @@ function getInitials(name: string) {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+const pricePerSessionFallback = 175000;
+const DEFAULT_TAX_RATE = 3.7;
+const DEFAULT_SERVICE_FEE = 22000;
+const MIN_LEAD_HOURS = 2;
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+const normalizeHM = (s: string) => {
+  const up = s.trim().toUpperCase();
+  if (up.endsWith("AM") || up.endsWith("PM")) {
+    const [hm, ap] = up.split(" ");
+    let [h, m] = hm.split(":").map((n) => parseInt(n || "0", 10));
+    if (ap === "PM" && h < 12) h += 12;
+    if (ap === "AM" && h === 12) h = 0;
+    return `${pad2(h)}:${pad2(m)}`;
+  }
+  const [h, m] = s.split(":");
+  return `${pad2(parseInt(h || "0", 10))}:${pad2(parseInt((m || "0").slice(0, 2), 10))}`;
+};
+
 export function toDateTime(dateStr: string, timeStr: string): Date {
   const hm = timeStr.includes(":") ? timeStr : `${timeStr}:00`;
   const isoLike = `${dateStr}T${hm}`;
@@ -66,19 +68,6 @@ export function toDateTime(dateStr: string, timeStr: string): Date {
   if (isNaN(d.getTime())) throw new Error(`Failed to parse datetime: ${isoLike}`);
   return d;
 }
-
-const normalizeHM = (s: string) => {
-  const up = s.trim().toUpperCase();
-  if (up.endsWith("AM") || up.endsWith("PM")) {
-    let [hm, ap] = up.split(" ");
-    let [h, m] = hm.split(":").map((n) => parseInt(n || "0", 10));
-    if (ap === "PM" && h < 12) h += 12;
-    if (ap === "AM" && h === 12) h = 0;
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-  }
-  const [h, m] = s.split(":");
-  return `${String(parseInt(h || "0", 10)).padStart(2, "0")}:${String(parseInt((m || "0").slice(0, 2), 10)).padStart(2, "0")}`;
-};
 
 const BookingTrainer: React.FC = () => {
   const router = useRouter();
@@ -105,33 +94,37 @@ const BookingTrainer: React.FC = () => {
     serviceDuration,
   } = params;
 
-  const { taxRate, serviceFee } = usePaymentSettings();
-  const taxPercent = useMemo(() => asPercent(taxRate), [taxRate]);
+  const { defaultAddress } = useCustomerLocations();
 
   const [showDistanceModal, setShowDistanceModal] = useState(false);
+
   const [sessions, setSessions] = useState<Session[]>([]);
   const [subtotal, setSubtotal] = useState(0);
+
   const [coach, setCoach] = useState<CoachSummary | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [taxRate, setTaxRate] = useState<number>(DEFAULT_TAX_RATE);
+  const [serviceFee, setServiceFee] = useState<number>(DEFAULT_SERVICE_FEE);
 
   const [processing, setProcessing] = useState(false);
   const [selectedServiceDuration, setSelectedServiceDuration] = useState<number | null>(null);
 
   const [bookingMode, setBookingMode] = useState<BookingModeKey>("single");
   const [memberIds, setMemberIds] = useState<string[]>([]);
-
   const [memberDetails, setMemberDetails] = useState<MemberPreview[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
 
   const [ownerCustomerCode, setOwnerCustomerCode] = useState<string | null>(null);
   const [loadingOwnerCode, setLoadingOwnerCode] = useState(false);
 
+  const [maxSessionsAllowed, setMaxSessionsAllowed] = useState<number>(3);
   const [packageInfo, setPackageInfo] = useState<PackageInfo | null>(null);
+
+  const [payMode, setPayMode] = useState<PayMode>("online");
   const [packageAvailable, setPackageAvailable] = useState<number | null>(null);
   const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null);
   const [pointsNeeded, setPointsNeeded] = useState(0);
-
-  const [payMode, setPayMode] = useState<PayMode>("online");
 
   const [pricePerSession, setPricePerSession] = useState<number>(pricePerSessionFallback);
 
@@ -139,59 +132,69 @@ const BookingTrainer: React.FC = () => {
   const [paymentVisible, setPaymentVisible] = useState(false);
   const [currentBookingId, setCurrentBookingId] = useState<string | null>(null);
 
-  const { defaultAddress } = useCustomerLocations();
-
   const [tncAccepted, setTncAccepted] = useState(false);
   const [tncVisible, setTncVisible] = useState(false);
 
   const openTnc = () => setTncVisible(true);
   const closeTnc = () => setTncVisible(false);
-
+  const handleTncDecline = () => {
+    setTncAccepted(false);
+    setTncVisible(false);
+  };
   const handleTncAccept = () => {
     setTncAccepted(true);
     setTncVisible(false);
   };
 
-  const handleTncDecline = () => {
-    setTncAccepted(false);
-    setTncVisible(false);
-  };
+  const participantCount = bookingMode === "single" ? 1 : 1 + memberIds.length;
+
+  useEffect(() => {
+    const modeParam = params.mode as BookingModeKey | undefined;
+    if (modeParam && ["single", "couple", "group", "corporate"].includes(modeParam)) {
+      setBookingMode(modeParam);
+    }
+  }, [params.mode]);
+
+  useEffect(() => {
+    if (isFar === "true") setShowDistanceModal(true);
+  }, [isFar]);
+
+  useEffect(() => {
+    if (participantCount > 1 && (payMode === "package" || payMode === "loyalty")) {
+      setPayMode("online");
+    }
+  }, [participantCount, payMode]);
 
   const loadMemberDetails = async (codes: string[]) => {
-    if (!codes || !codes.length) {
+    if (!codes?.length) {
       setMemberDetails([]);
       return;
     }
-
     try {
       setLoadingMembers(true);
       const results: MemberPreview[] = [];
 
       for (const code of codes) {
-        try {
-          const { data: customer, error: cErr } = await supabase
-            .from("customer")
-            .select("id, customer_id")
-            .eq("customer_id", code)
-            .maybeSingle();
+        const { data: customer, error: cErr } = await supabase
+          .from("customer")
+          .select("id, customer_id")
+          .eq("customer_id", code)
+          .maybeSingle();
 
-          if (cErr || !customer) continue;
+        if (cErr || !customer) continue;
 
-          const userId = String(customer.id);
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("full_name, avatar_url")
+          .eq("id", String(customer.id))
+          .maybeSingle();
 
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("full_name, avatar_url")
-            .eq("id", userId)
-            .maybeSingle();
+        const name = profile?.full_name || `Customer ${code}`;
+        const initials = getInitials(name);
+        const avatar =
+          profile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}`;
 
-          const name = profile?.full_name || `Customer ${code}`;
-          const initials = getInitials(name);
-          const avatar =
-            profile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}`;
-
-          results.push({ customerCode: code, name, avatar });
-        } catch {}
+        results.push({ customerCode: code, name, avatar });
       }
 
       setMemberDetails(results);
@@ -202,25 +205,20 @@ const BookingTrainer: React.FC = () => {
 
   useEffect(() => {
     const initMembers = async () => {
-      const modeParam = params.mode as BookingModeKey | undefined;
-      if (modeParam && ["single", "couple", "group", "corporate"].includes(modeParam)) {
-        setBookingMode(modeParam);
-      }
-
       try {
         const raw = await AsyncStorage.getItem("booking_members");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed.mode && ["single", "couple", "group", "corporate"].includes(parsed.mode)) {
-            setBookingMode(parsed.mode);
-          }
-          if (Array.isArray(parsed.memberIds)) {
-            const codes = parsed.memberIds.map((x: any) => String(x));
-            setMemberIds(codes);
-            await loadMemberDetails(codes);
-          } else {
-            setMemberDetails([]);
-          }
+        if (!raw) {
+          setMemberDetails([]);
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (parsed?.mode && ["single", "couple", "group", "corporate"].includes(parsed.mode)) {
+          setBookingMode(parsed.mode);
+        }
+        if (Array.isArray(parsed?.memberIds)) {
+          const codes = parsed.memberIds.map((x: any) => String(x));
+          setMemberIds(codes);
+          await loadMemberDetails(codes);
         } else {
           setMemberDetails([]);
         }
@@ -228,59 +226,75 @@ const BookingTrainer: React.FC = () => {
         setMemberDetails([]);
       }
     };
-
     initMembers();
   }, [params.mode]);
 
   useEffect(() => {
+    const loadPaymentSettings = async () => {
+      const { data, error } = await supabase
+        .from("payment_settings")
+        .select("tax, service_fee")
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!error && data) {
+        if (typeof data.tax === "number") setTaxRate(Number(data.tax));
+        if (typeof data.service_fee === "number") setServiceFee(Number(data.service_fee));
+      }
+    };
+    loadPaymentSettings();
+  }, []);
+
+  useEffect(() => {
     const loadPackageAndPoints = async () => {
-      try {
-        const { data: auth } = await supabase.auth.getUser();
-        const userId = auth?.user?.id;
-        if (!userId) return;
+      const { data: auth } = await supabase.auth.getUser();
+      const userId = auth?.user?.id;
+      if (!userId) return;
 
-        const { data: customerRow } = await supabase
-          .from("customer")
-          .select("points")
-          .eq("id", userId)
-          .maybeSingle();
+      const { data: customerRow } = await supabase
+        .from("customer")
+        .select("points")
+        .eq("id", userId)
+        .maybeSingle();
 
-        if (customerRow) setLoyaltyPoints(Number(customerRow.points ?? 0));
+      setLoyaltyPoints(Number(customerRow?.points ?? 0));
 
-        if (!serviceCategoryId) {
-          setPackageInfo(null);
-          setPackageAvailable(null);
-          return;
-        }
-
-        const { data: pkg } = await supabase
-          .from("v_customer_package_sessions")
-          .select("package_session_id, service_category_id, total_sessions, remaining_sessions, package_status, purchased_at")
-          .eq("customer_id", userId)
-          .eq("service_category_id", serviceCategoryId)
-          .gt("remaining_sessions", 0)
-          .in("package_status", ["paid", "active"])
-          .order("purchased_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
-
-        if (!pkg) {
-          setPackageInfo(null);
-          setPackageAvailable(null);
-          return;
-        }
-
-        setPackageInfo({
-          id: pkg.package_session_id,
-          session_count: pkg.total_sessions,
-          service_category_id: pkg.service_category_id,
-        });
-
-        setPackageAvailable(pkg.remaining_sessions);
-      } catch {
+      if (!serviceCategoryId) {
         setPackageInfo(null);
         setPackageAvailable(null);
+        setMaxSessionsAllowed(3);
+        return;
       }
+
+      const { data: pkg } = await supabase
+        .from("v_customer_package_sessions")
+        .select(
+          "package_session_id, service_category_id, total_sessions, remaining_sessions, package_status, purchased_at"
+        )
+        .eq("customer_id", userId)
+        .eq("service_category_id", serviceCategoryId)
+        .gt("remaining_sessions", 0)
+        .in("package_status", ["paid", "active"])
+        .order("purchased_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!pkg) {
+        setPackageInfo(null);
+        setPackageAvailable(null);
+        setMaxSessionsAllowed(3);
+        return;
+      }
+
+      setPackageInfo({
+        id: pkg.package_session_id,
+        session_count: pkg.total_sessions,
+        service_category_id: pkg.service_category_id,
+      });
+
+      setPackageAvailable(pkg.remaining_sessions);
+      setMaxSessionsAllowed(pkg.remaining_sessions);
     };
 
     loadPackageAndPoints();
@@ -294,18 +308,22 @@ const BookingTrainer: React.FC = () => {
         const user = auth?.user;
         if (!user) return;
 
-        const { data } = await supabase.from("customer").select("customer_id").eq("id", user.id).maybeSingle();
+        const { data } = await supabase
+          .from("customer")
+          .select("customer_id")
+          .eq("id", user.id)
+          .maybeSingle();
+
         if (data?.customer_id) setOwnerCustomerCode(String(data.customer_id));
       } finally {
         setLoadingOwnerCode(false);
       }
     };
-
     loadOwnerCustomerCode();
   }, []);
 
   useEffect(() => {
-    const init = async () => {
+    const initDuration = async () => {
       if (serviceDuration) {
         const m = parseInt(String(serviceDuration), 10);
         if (Number.isFinite(m) && m > 0) {
@@ -313,40 +331,23 @@ const BookingTrainer: React.FC = () => {
           return;
         }
       }
-
       if (serviceCategoryId) {
         const { data } = await supabase
           .from("service_categories")
           .select("id, name, session_minutes")
           .eq("id", serviceCategoryId)
           .maybeSingle();
-
-        if (data) setSelectedServiceDuration(Number(data.session_minutes ?? 60));
-        else setSelectedServiceDuration(60);
+        setSelectedServiceDuration(Number(data?.session_minutes ?? 60));
       } else {
         setSelectedServiceDuration(60);
       }
     };
-
-    init();
+    initDuration();
   }, [serviceCategoryId, serviceDuration]);
-
-  useEffect(() => {
-    if (isFar === "true") setShowDistanceModal(true);
-  }, [isFar]);
-
-  const participantCount = bookingMode === "single" ? 1 : 1 + memberIds.length;
-
-  useEffect(() => {
-    if (participantCount > 1 && (payMode === "package" || payMode === "loyalty")) {
-      setPayMode("online");
-    }
-  }, [participantCount, payMode]);
 
   const loadSessions = async () => {
     const data = await AsyncStorage.getItem("booking_sessions");
-    if (data) setSessions(JSON.parse(data));
-    else setSessions([]);
+    setSessions(data ? JSON.parse(data) : []);
   };
 
   useFocusEffect(
@@ -386,24 +387,18 @@ const BookingTrainer: React.FC = () => {
           .from("trainer_specializations")
           .select(
             `
-              id,
-              status,
-              price,
-              service_categories (
-                id,
-                name
-              )
-            `
+            id,
+            status,
+            price,
+            service_categories ( id, name )
+          `
           )
           .eq("trainer_id", coachId);
 
         const approved =
           (specs || []).filter((s: any) => s.status === "approved" && s.service_categories) ?? [];
 
-        const prices = approved
-          .map((s: any) => s.price)
-          .filter((p: any) => typeof p === "number");
-
+        const prices = approved.map((s: any) => s.price).filter((p: any) => typeof p === "number");
         const base_price = prices.length ? Math.min(...prices) : pricePerSessionFallback;
 
         let activePrice = base_price;
@@ -413,7 +408,9 @@ const BookingTrainer: React.FC = () => {
         }
         setPricePerSession(activePrice);
 
-        const categories = Array.from(new Set(approved.map((s: any) => s.service_categories.name as string)));
+        const categories = Array.from(
+          new Set(approved.map((s: any) => s.service_categories.name as string))
+        );
 
         setCoach({
           id: trainer.id,
@@ -435,51 +432,36 @@ const BookingTrainer: React.FC = () => {
       setPointsNeeded(0);
       return;
     }
-
     const perSession = pricePerSession || pricePerSessionFallback;
     const rawSubtotal = sessions.length * perSession * participantCount;
     setSubtotal(rawSubtotal);
-
-    const pts = Math.floor((sessions.length * perSession) / 100);
-    setPointsNeeded(pts);
+    setPointsNeeded(Math.floor((sessions.length * perSession) / 100));
   }, [sessions, pricePerSession, participantCount]);
 
   const labelMode = (mode: BookingModeKey) => {
-    switch (mode) {
-      case "single":
-        return "Single";
-      case "couple":
-        return "Couple";
-      case "group":
-        return "Group";
-      case "corporate":
-        return "Corporate";
-      default:
-        return mode;
-    }
+    if (mode === "single") return "Single";
+    if (mode === "couple") return "Couple";
+    if (mode === "group") return "Group";
+    if (mode === "corporate") return "Corporate";
+    return mode;
   };
 
   const isPackagePay = payMode === "package";
   const isLoyaltyPay = payMode === "loyalty";
 
-  const tax = useMemo(() => {
-    if (isPackagePay || isLoyaltyPay) return 0;
-    return computeTax(subtotal, taxRate);
-  }, [subtotal, taxRate, isPackagePay, isLoyaltyPay]);
+  const tax = isPackagePay || isLoyaltyPay ? 0 : Math.round((subtotal * taxRate) / 100);
+  const serviceFeeApplied = isPackagePay || isLoyaltyPay ? 0 : serviceFee;
+  const total = isPackagePay ? 0 : subtotal + tax + serviceFeeApplied;
 
-  const serviceFeeApplied = useMemo(() => {
-    if (isPackagePay || isLoyaltyPay) return 0;
-    return serviceFee;
-  }, [serviceFee, isPackagePay, isLoyaltyPay]);
+  const canUsePackage =
+    bookingMode === "single" &&
+    participantCount === 1 &&
+    packageAvailable !== null &&
+    packageAvailable > 0;
 
-  const total = useMemo(() => {
-    if (isPackagePay) return 0;
-    return subtotal + tax + serviceFeeApplied;
-  }, [subtotal, tax, serviceFeeApplied, isPackagePay]);
+  const canUseLoyalty = false;
 
-  const handleAddressPress = () => {
-    router.push("/customer/address");
-  };
+  const handleAddressPress = () => router.push("/customer/address");
 
   const handleEditSessions = () => {
     if (!coachId) {
@@ -488,16 +470,17 @@ const BookingTrainer: React.FC = () => {
     }
 
     let maxForCalendar: number | undefined;
+
     if (payMode === "online") maxForCalendar = 3;
     else if (payMode === "package" && packageAvailable && packageAvailable > 0) maxForCalendar = packageAvailable;
+    else maxForCalendar = undefined;
 
-    const nextParams: Record<string, string> = { trainerId: coachId };
+    const p: Record<string, string> = { trainerId: coachId };
+    if (serviceCategoryId) p.serviceCategoryId = String(serviceCategoryId);
+    if (selectedServiceDuration) p.serviceDuration = String(selectedServiceDuration);
+    if (typeof maxForCalendar === "number") p.maxSessions = String(maxForCalendar);
 
-    if (serviceCategoryId) nextParams.serviceCategoryId = String(serviceCategoryId);
-    if (selectedServiceDuration) nextParams.serviceDuration = String(selectedServiceDuration);
-    if (typeof maxForCalendar === "number") nextParams.maxSessions = String(maxForCalendar);
-
-    router.push({ pathname: "/customer/booking/calendarsessions", params: nextParams });
+    router.push({ pathname: "/customer/booking/calendarsessions", params: p });
   };
 
   const validateSessionsOrThrow = async (trainer_id: string, ss: { date: string; time: string }[]) => {
@@ -509,12 +492,14 @@ const BookingTrainer: React.FC = () => {
       const dt = new Date(`${s.date}T00:00:00`);
       dt.setHours(h, m, 0, 0);
       const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
-      if (diffH < MIN_LEAD_HOURS) {
-        throw new Error(`Slot ${s.date} ${hm} kurang dari ${MIN_LEAD_HOURS} jam dari sekarang`);
-      }
+      if (diffH < MIN_LEAD_HOURS) throw new Error(`Slot ${s.date} ${hm} kurang dari ${MIN_LEAD_HOURS} jam dari sekarang`);
     }
 
-    const { data, error } = await supabase.from("bookings").select("id, sessions").eq("trainer_id", trainer_id);
+    const { data, error } = await supabase
+      .from("bookings")
+      .select("id, sessions")
+      .eq("trainer_id", trainer_id);
+
     if (error) throw error;
 
     const existing: Session[] = data?.flatMap((b: any) => (Array.isArray(b.sessions) ? b.sessions : [])) ?? [];
@@ -529,13 +514,10 @@ const BookingTrainer: React.FC = () => {
 
     for (const s of ss) {
       if (!s.date || !s.time) throw new Error("Tanggal & jam setiap sesi wajib diisi.");
-
       const slotKey = `${s.date}__${normalizeHM(s.time)}`;
       const dt = toDateTime(s.date, s.time);
       const diffHours = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
-      if (diffHours < MIN_LEAD_HOURS) {
-        throw new Error(`Sesi ${s.date} ${s.time} terlalu dekat dengan waktu sekarang.`);
-      }
+      if (diffHours < MIN_LEAD_HOURS) throw new Error(`Sesi ${s.date} ${s.time} terlalu dekat dengan waktu sekarang.`);
       if (busy.has(slotKey)) throw new Error(`Terdapat bentrok jadwal di ${s.date} ${normalizeHM(s.time)}.`);
     }
   };
@@ -545,148 +527,27 @@ const BookingTrainer: React.FC = () => {
     setSessions([]);
   };
 
-  const canUsePackage =
-    bookingMode === "single" && participantCount === 1 && packageAvailable !== null && packageAvailable > 0;
-
-  const canUseLoyalty = false;
-
   const handleConfirmPayment = async () => {
     if (!tncAccepted) {
-      Alert.alert(
-        "Persetujuan diperlukan",
-        "Silakan baca dan setujui Terms & Conditions sebelum melakukan Confirm Payment."
-      );
+      Alert.alert("Persetujuan diperlukan", "Silakan baca dan setujui Terms & Conditions sebelum konfirmasi pembayaran.");
       openTnc();
       return;
     }
 
     if (payMode === "package" || payMode === "loyalty") {
-      await handleConfirmPaymentWithPointsOrPackage();
-    } else {
-      await handleConfirmOnlinePayment();
+      Alert.alert("Info", "Mode ini belum diaktifkan untuk flow ini.");
+      return;
     }
-  };
 
-  const handleConfirmOnlinePayment = async () => {
     try {
       if (!coach || !coachId) {
         Alert.alert("Error", "Data coach tidak ditemukan.");
         return;
       }
+
       if (!sessions.length) {
         Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
         return;
-      }
-
-      await validateSessionsOrThrow(coachId, sessions);
-
-      const bookingAddress = selectedAddress
-        ? { name: selectedName, phone: selectedPhone, address: selectedAddress }
-        : defaultAddress
-        ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
-        : null;
-
-      if (!bookingAddress) {
-        Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
-        return;
-      }
-
-      setProcessing(true);
-
-      const { data: auth, error: userErr } = await supabase.auth.getUser();
-      const user = auth?.user;
-
-      if (userErr || !user) {
-        Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
-        setProcessing(false);
-        return;
-      }
-
-      const membersPayload =
-        bookingMode === "single"
-          ? null
-          : { mode: bookingMode, owner_id: user.id, member_ids: memberIds, total_participants: participantCount };
-
-      const { data: booking, error: bErr } = await supabase
-        .from("bookings")
-        .insert({
-          customer_id: user.id,
-          trainer_id: coach.id,
-          service_category_id: serviceCategoryId || null,
-          sessions,
-          address: bookingAddress,
-          booking_type: bookingMode,
-          members: membersPayload,
-          status: "pending_payment",
-        })
-        .select()
-        .single();
-
-      if (bErr || !booking) {
-        Alert.alert("Error", "Gagal membuat booking.");
-        setProcessing(false);
-        return;
-      }
-
-      const { redirectUrl } = await createOnlinePayment({
-        bookingId: booking.id,
-        amount: total,
-        subtotal,
-        tax,
-        serviceFee: serviceFeeApplied,
-        total,
-        customer: {
-          id: user.id,
-          name: bookingAddress.name ?? "-",
-          phone: bookingAddress.phone ?? "-",
-          email: user.email ?? undefined,
-        },
-      });
-
-      setCurrentBookingId(booking.id);
-      setPaymentUrl(redirectUrl);
-      setPaymentVisible(true);
-    } catch (e: any) {
-      Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran online.");
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  const handleConfirmPaymentWithPointsOrPackage = async () => {
-    try {
-      if (!sessions.length) {
-        Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
-        return;
-      }
-      if (bookingMode !== "single" || participantCount > 1) {
-        Alert.alert(
-          "Tidak bisa pakai paket/poin",
-          "Pembayaran dengan paket/poin hanya tersedia untuk booking tanpa anggota (single) untuk sekarang."
-        );
-        return;
-      }
-      if (!coach || !coachId) {
-        Alert.alert("Error", "Data coach tidak ditemukan.");
-        return;
-      }
-      if (!serviceCategoryId) {
-        Alert.alert("Error", "Kategori layanan tidak ditemukan.");
-        return;
-      }
-
-      if (payMode === "package") {
-        if (!packageInfo || packageAvailable === null || packageAvailable <= 0) {
-          Alert.alert("Paket tidak ditemukan", "Kamu belum punya paket aktif atau sisa sesi habis.");
-          return;
-        }
-        if (sessions.length > packageAvailable) {
-          Alert.alert(
-            "Melebihi kuota paket",
-            `Kamu hanya boleh memilih maksimal ${packageAvailable} sesi dari paket ini.`
-          );
-          return;
-        }
       }
 
       await validateSessionsOrThrow(coachId, sessions);
@@ -708,18 +569,24 @@ const BookingTrainer: React.FC = () => {
       const user = auth?.user;
       if (!user) {
         Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
-        setProcessing(false);
         return;
       }
 
-      const membersPayload = null;
+      const membersPayload =
+        bookingMode === "single"
+          ? null
+          : {
+              mode: bookingMode,
+              owner_id: user.id,
+              member_ids: memberIds,
+              total_participants: participantCount,
+            };
 
       const { data: booking, error: bErr } = await supabase
         .from("bookings")
         .insert({
           customer_id: user.id,
           trainer_id: coach.id,
-          status: "pending_payment",
           service_category_id: serviceCategoryId || null,
           sessions,
           address: bookingAddress,
@@ -731,50 +598,53 @@ const BookingTrainer: React.FC = () => {
 
       if (bErr || !booking) {
         Alert.alert("Error", "Gagal membuat booking.");
-        setProcessing(false);
         return;
       }
 
-      const { data: fnRes, error: fnErr } = await supabase.functions.invoke("book_with_points_or_package", {
-        body: { booking_id: booking.id, mode: payMode === "package" ? "package" : "loyalty" },
+      const { data: fnRes, error: fnErr } = await supabase.functions.invoke("create-pakasir-payment", {
+        body: {
+          booking_id: booking.id,
+          amount: total,
+          subtotal,
+          tax,
+          service_fee: serviceFeeApplied,
+          total,
+          customer: {
+            id: user.id,
+            name: bookingAddress.name,
+            phone: bookingAddress.phone,
+            email: user.email ?? undefined,
+          },
+        },
       });
 
-      if (fnErr || !fnRes?.ok) {
-        Alert.alert("Error", fnRes?.error || "Gagal memproses pembayaran dengan paket/poin.");
-        setProcessing(false);
+      if (fnErr || !fnRes?.redirect_url) {
+        Alert.alert("Error", "Gagal memulai pembayaran. Silakan coba lagi.");
         return;
       }
 
-      await AsyncStorage.removeItem("booking_sessions");
-      await AsyncStorage.removeItem("booking_members");
-
-      router.replace({ pathname: "/customer/booking/result", params: { bookingId: booking.id } });
+      setCurrentBookingId(booking.id);
+      setPaymentUrl(String(fnRes.redirect_url));
+      setPaymentVisible(true);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Terjadi kesalahan saat pembayaran paket/poin.");
+      Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran.");
     } finally {
       setProcessing(false);
     }
   };
 
-  if (loading) {
-    return (
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        <HeaderActions backTo={"back"} showChatDot={true} onPressChat={() => router.push("/customer/message/TrainerChatList")} />
-        <View className="flex-1 items-center justify-center">
-          <Text className="text-[#E7CA66] text-sm">Memuat checkout…</Text>
-        </View>
-      </LinearGradient>
-    );
-  }
-
   const addressName = selectedName || defaultAddress?.raw.label || "Pilih alamat";
   const addressPhone = selectedPhone || defaultAddress?.raw.phone || "+62";
-  const addressText = selectedAddress || defaultAddress?.raw.address || "Belum ada alamat, tap untuk pilih.";
-  const isFarBool = isFar === "true";
+  const addressText =
+    selectedAddress || defaultAddress?.raw.address || "Belum ada alamat, tap untuk pilih.";
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-      <HeaderActions backTo={"back"} showChatDot={true} onPressChat={() => router.push("/customer/message/TrainerChatList")} />
+      <HeaderActions
+        backTo={"back"}
+        showChatDot={true}
+        onPressChat={() => router.push("/customer/message/TrainerChatList")}
+      />
 
       <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-20 mb-4">Checkout</Text>
 
@@ -783,7 +653,7 @@ const BookingTrainer: React.FC = () => {
           name={addressName}
           phone={addressPhone}
           address={addressText}
-          isFar={isFarBool}
+          isFar={isFar === "true"}
           onPress={handleAddressPress}
         />
 
@@ -791,37 +661,106 @@ const BookingTrainer: React.FC = () => {
           coach={coach}
           serviceCategoryName={serviceCategoryName}
           durationMinutes={selectedServiceDuration}
-          fallbackPrice={pricePerSessionFallback}
-          shownPrice={pricePerSession}
+          priceFallback={pricePerSessionFallback}
         />
 
-        <BookingDetailsCard
-          sessions={sessions}
-          bookingMode={bookingMode}
-          participantCount={participantCount}
-          labelMode={labelMode}
-          memberDetails={memberDetails}
-          loadingMembers={loadingMembers}
-          ownerCustomerCode={ownerCustomerCode}
-          loadingOwnerCode={loadingOwnerCode}
-          packageInfo={packageInfo}
-          serviceCategoryName={serviceCategoryName}
-          onClearSessions={handleClearSessions}
-          onEditSessions={handleEditSessions}
-        />
+        <View className="bg-[#1B1B1B] rounded-2xl p-4 mb-4 border border-[#2C2C2C]">
+          <View className="flex-row justify-between items-center mb-2">
+            <Text className="text-[#E7CA66] font-semibold">Informasi Detail</Text>
+            {sessions.length > 0 && (
+              <TouchableOpacity onPress={handleClearSessions}>
+                <Text className="text-red-400 text-xs">Hapus Semua</Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
-        <BookingSummaryCard
+          <Text className="text-gray-300 text-sm mb-1">Pesanan: Jasa Coach</Text>
+          <Text className="text-gray-300 text-sm mb-2">
+            Tipe Booking: {labelMode(bookingMode)} ({participantCount} orang)
+          </Text>
+
+          {bookingMode !== "single" && (
+            <View className="bg-[#151515] rounded-xl p-3 mb-3 border border-[#E7CA66]/20">
+              <View className="flex-row justify-between items-center mb-2">
+                <View>
+                  <Text className="text-gray-200 text-xs font-semibold">Peserta Booking</Text>
+                  <Text className="text-gray-400 text-[11px]">Termasuk kamu sebagai owner</Text>
+                </View>
+                <View className="px-2 py-1 rounded-full bg-[#2A2A2A] border border-[#444]">
+                  <Text className="text-gray-200 text-[10px]">{participantCount} orang</Text>
+                </View>
+              </View>
+
+              <View className="flex-row items-center py-2 px-2 rounded-lg bg-[#1F1F1F] mb-2 border border-[#2A2A2A]">
+                <View className="w-8 h-8 rounded-full bg-[#E7CA66]/20 items-center justify-center mr-3">
+                  <Ionicons name="person" size={16} color="#E7CA66" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-white text-xs font-semibold">Kamu (Owner)</Text>
+                  <Text className="text-gray-400 text-[11px]">
+                    {loadingOwnerCode ? "ID Customer: ..." : `ID Customer: ${ownerCustomerCode ?? "-"}`}
+                  </Text>
+                </View>
+              </View>
+
+              {loadingMembers ? (
+                <Text className="text-gray-400 text-[11px] mt-1">Memuat data peserta...</Text>
+              ) : memberDetails.length > 0 ? (
+                memberDetails.map((m) => (
+                  <View
+                    key={m.customerCode}
+                    className="flex-row items-center py-2 px-2 rounded-lg bg-[#1F1F1F] mb-2 border border-[#2A2A2A]"
+                  >
+                    <Image source={{ uri: m.avatar }} className="w-8 h-8 rounded-full mr-3 bg-[#333]" />
+                    <View className="flex-1">
+                      <Text className="text-white text-xs font-semibold">{m.name}</Text>
+                      <Text className="text-[#E7CA66] text-[11px]">ID Customer: {m.customerCode}</Text>
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <Text className="text-gray-400 text-[11px] mt-1">Belum ada anggota tambahan.</Text>
+              )}
+            </View>
+          )}
+
+          {sessions.length > 0 ? (
+            <>
+              <Text className="text-gray-300 text-sm mb-2">Sesi: {sessions.length} kali</Text>
+              {sessions.map((s, i) => (
+                <TouchableOpacity
+                  key={i}
+                  onPress={handleEditSessions}
+                  className="flex-row justify-between items-center bg-[#1B1B1B]/60 p-2 rounded-lg mb-1 border border-[#E7CA66]/20"
+                >
+                  <Text className="text-gray-400 text-xs">
+                    {s.date} — {s.time}
+                  </Text>
+                  <Ionicons name="create-outline" size={14} color="#E7CA66" />
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity onPress={handleEditSessions} className="mt-2">
+                <Text className="text-[#E7CA66] text-sm">✚ Tambah atau Edit Sesi</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <TouchableOpacity onPress={handleEditSessions}>
+              <Text className="text-[#E7CA66] text-sm mt-1">Tambahkan sesi & jadwal →</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <PaymentSummaryCard
           sessionsCount={sessions.length}
           isPackagePay={isPackagePay}
           isLoyaltyPay={isLoyaltyPay}
-          packageInfo={packageInfo}
-          packageAvailable={packageAvailable}
           serviceCategoryName={serviceCategoryName}
+          packageAvailable={packageAvailable}
           subtotal={subtotal}
+          taxRate={taxRate}
           tax={tax}
           serviceFeeApplied={serviceFeeApplied}
           total={total}
-          taxPercent={taxPercent}
           pointsNeeded={pointsNeeded}
         />
 
@@ -838,12 +777,7 @@ const BookingTrainer: React.FC = () => {
 
         <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />
 
-        <BookingTncModal
-          visible={tncVisible}
-          onClose={closeTnc}
-          onAccept={handleTncAccept}
-          onDecline={handleTncDecline}
-        />
+        <BookingTncModal visible={tncVisible} onClose={closeTnc} onAccept={handleTncAccept} onDecline={handleTncDecline} />
 
         <TouchableOpacity
           activeOpacity={0.9}
@@ -853,13 +787,15 @@ const BookingTrainer: React.FC = () => {
         >
           <LinearGradient colors={["#E7CA66", "#C79B44", "#B8860B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
             <View className="py-4 items-center">
-              <Text className="text-black font-semibold text-base">{processing ? "Processing..." : "Confirm Payment"}</Text>
+              <Text className="text-black font-semibold text-base">
+                {processing ? "Memproses..." : "Konfirmasi Pembayaran"}
+              </Text>
             </View>
           </LinearGradient>
         </TouchableOpacity>
       </ScrollView>
 
-      <DistanceNoticeModal visible={showDistanceModal} onClose={() => setShowDistanceModal(false)} />
+      <RemoteLocationModal visible={showDistanceModal} onClose={() => setShowDistanceModal(false)} />
 
       {currentBookingId && (
         <PaymentWebviewModal
@@ -874,14 +810,8 @@ const BookingTrainer: React.FC = () => {
             router.replace({ pathname: "/customer/booking/result", params: { bookingId } });
           }}
           onClose={() => {
-            if (currentBookingId) {
-              setPaymentVisible(false);
-              setPaymentUrl(null);
-              router.replace({ pathname: "/customer/booking/result", params: { bookingId: currentBookingId } });
-            } else {
-              setPaymentVisible(false);
-              setPaymentUrl(null);
-            }
+            setPaymentVisible(false);
+            setPaymentUrl(null);
           }}
         />
       )}

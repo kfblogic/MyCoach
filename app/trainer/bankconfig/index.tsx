@@ -28,7 +28,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
-import { useTrainerBankConfigRealtime } from "@hooks/useTrainerBankConfigRealtime";
+import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 
 /**
  * Final single-file component

@@ -10,7 +10,7 @@ import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
-import { useCustomerLocations } from "@hooks/useCustomerLocations";
+import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 
 const { width } = Dimensions.get("window");

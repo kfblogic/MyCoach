@@ -1,9 +1,8 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, Modal, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { XMarkIcon } from "react-native-heroicons/solid";
+import { XMarkIcon, CreditCardIcon } from "react-native-heroicons/solid";
 import { getPublicUrl } from "@lib/getBucketUrl";
-import { type SessionItem } from "@components/customer/history/SessionCard";
 
 type TrainingSessionReport = {
   booking_id: string;
@@ -15,6 +14,20 @@ type TrainingSessionReport = {
   needs?: string[] | null;
   feedback?: string | null;
   photo_path?: string[] | null;
+};
+
+export type SessionItem = {
+  id: string;
+  booking: any;
+  bookingId: string;
+  coach_name: string;
+  category_names: string[];
+  date: string;
+  times: string[];
+  sessions: { date: string; time: string; status?: string }[];
+  status_group: "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+  status_raw: string;
+  notes?: string | null;
 };
 
 type RescheduleDraft = {
@@ -84,18 +97,18 @@ const SessionDetailModal: React.FC<Props> = ({
     currentSessionStatus === "completed"
       ? "Training Summary"
       : currentSessionStatus === "ongoing"
-      ? "Ongoing Training"
-      : currentSessionStatus === "cancelled" || currentSessionStatus === "cancel_pending"
-      ? "Cancelled Training"
-      : showPayNow
-      ? "Payment Pending"
-      : "Upcoming Training";
+        ? "Ongoing Training"
+        : currentSessionStatus === "cancelled" || currentSessionStatus === "cancel_pending"
+          ? "Cancelled Training"
+          : showPayNow
+            ? "Payment Pending"
+            : "Upcoming Training";
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View className="flex-1 bg-black/70 justify-center items-center px-4">
         <View className="w-full max-w-3xl bg-[#0F0F0F] rounded-3xl border border-[#E7CA66]/20 p-6 max-h-[85%]">
-          <ScrollView showsVerticalScrollIndicator={true}>
+          <ScrollView showsVerticalScrollIndicator>
             <View className="flex-row justify-between items-start mb-3">
               <View className="flex-1 pr-6">
                 <Text className="text-[#E7CA66] text-2xl font-extrabold">{title}</Text>
@@ -159,8 +172,8 @@ const SessionDetailModal: React.FC<Props> = ({
                           currentSessionStatus === "completed"
                             ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
                             : currentSessionStatus === "cancelled" || currentSessionStatus === "cancel_pending"
-                            ? "bg-[#f87171]/15 border border-[#f87171]/40"
-                            : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
+                              ? "bg-[#f87171]/15 border border-[#f87171]/40"
+                              : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
                         }`}
                       >
                         <Text
@@ -168,8 +181,8 @@ const SessionDetailModal: React.FC<Props> = ({
                             currentSessionStatus === "completed"
                               ? "text-[#22c55e]"
                               : currentSessionStatus === "cancelled" || currentSessionStatus === "cancel_pending"
-                              ? "text-[#fca5a5]"
-                              : "text-[#E7CA66]"
+                                ? "text-[#fca5a5]"
+                                : "text-[#E7CA66]"
                           }`}
                         >
                           {(currentSessionStatus ?? "upcoming").toUpperCase()}
@@ -192,37 +205,59 @@ const SessionDetailModal: React.FC<Props> = ({
                   )}
                 </View>
 
+                {/* ✅ tombol bayar ulang hanya di modal, dan dibuat lebih bagus */}
                 {showPayNow && (
-                  <View className="mt-4 bg-[#161616] rounded-2xl border border-[#E7CA66]/20 p-3">
-                    <Text className="text-[#E7CA66] font-semibold mb-1">Pembayaran Pending</Text>
-                    <Text className="text-gray-300 text-xs">
-                      Kamu bisa melakukan pembayaran ulang untuk menyelesaikan booking ini.
-                    </Text>
-
-                    <TouchableOpacity
-                      className="w-full mt-3 rounded-full overflow-hidden"
-                      onPress={onPayNow}
-                      disabled={paying}
+                  <View className="mt-4 rounded-2xl overflow-hidden border border-[#E7CA66]/20">
+                    <LinearGradient
+                      colors={["rgba(231,202,102,0.14)", "rgba(199,155,68,0.06)", "rgba(0,0,0,0)"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={{ padding: 14 }}
                     >
-                      <LinearGradient
-                        colors={paying ? ["#A3A3A3", "#737373"] : ["#E7CA66", "#C79B44", "#B8860B"]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={{
-                          borderRadius: 9999,
-                          paddingVertical: 14,
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
+                      <View className="flex-row items-center justify-between">
+                        <View className="flex-1 pr-3">
+                          <Text className="text-[#E7CA66] font-semibold text-[15px]">Pembayaran Pending</Text>
+                          <Text className="text-gray-300 text-[12px] mt-1 leading-5">
+                            Lanjutkan pembayaran kamu. Kalau link sebelumnya sudah tidak aktif, sistem akan buat yang baru.
+                          </Text>
+                        </View>
+
+                        <View className="w-10 h-10 rounded-2xl bg-[#E7CA66]/15 border border-[#E7CA66]/25 items-center justify-center">
+                          <CreditCardIcon size={20} color="#E7CA66" />
+                        </View>
+                      </View>
+
+                      <TouchableOpacity
+                        activeOpacity={0.9}
+                        onPress={onPayNow}
+                        disabled={paying}
+                        className="mt-3 rounded-full overflow-hidden"
                       >
-                        <Text className={`font-semibold ${paying ? "text-[#222]" : "text-black"}`}>
-                          {paying ? "Memproses..." : "Bayar Sekarang"}
-                        </Text>
-                      </LinearGradient>
-                    </TouchableOpacity>
+                        <LinearGradient
+                          colors={paying ? ["#3f3f3f", "#262626"] : ["#E7CA66", "#C79B44", "#B8860B"]}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={{
+                            borderRadius: 9999,
+                            paddingVertical: 12,
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text className={`text-[13px] font-extrabold ${paying ? "text-gray-200" : "text-black"}`}>
+                            {paying ? "Memproses..." : "Bayar Ulang"}
+                          </Text>
+                        </LinearGradient>
+                      </TouchableOpacity>
+
+                      <Text className="text-[10px] text-gray-500 mt-2">
+                        Tips: jika baru saja bayar, tunggu beberapa detik lalu refresh.
+                      </Text>
+                    </LinearGradient>
                   </View>
                 )}
 
+                {/* laporan sesi dll tetap */}
                 <View className="mt-3">
                   {reportsLoading ? (
                     <Text className="text-gray-400 text-xs">Memuat laporan sesi…</Text>
@@ -239,8 +274,7 @@ const SessionDetailModal: React.FC<Props> = ({
                           Durasi: <Text className="text-white">{currentSessionReport.duration_minutes ?? "-"} menit</Text>
                         </Text>
                         <Text className="text-gray-300 text-xs mt-1">
-                          Kalori terbakar:{" "}
-                          <Text className="text-white">{currentSessionReport.calories_burned ?? "-"} kkal</Text>
+                          Kalori terbakar: <Text className="text-white">{currentSessionReport.calories_burned ?? "-"} kkal</Text>
                         </Text>
                       </View>
 
@@ -312,14 +346,9 @@ const SessionDetailModal: React.FC<Props> = ({
                       end={{ x: 1, y: 1 }}
                       style={{
                         borderRadius: 9999,
-                        paddingVertical: 16,
+                        paddingVertical: 14,
                         alignItems: "center",
                         justifyContent: "center",
-                        shadowColor: "#000",
-                        shadowOffset: { width: 1, height: 2 },
-                        shadowOpacity: 0.25,
-                        shadowRadius: 3.5,
-                        elevation: 5,
                       }}
                     >
                       <Text className="text-black font-semibold">Feedback</Text>
@@ -327,6 +356,7 @@ const SessionDetailModal: React.FC<Props> = ({
                   </TouchableOpacity>
                 )}
 
+                {/* reschedule block & manage booking (tetap) */}
                 {reschedDraft && item && reschedDraft.bookingId === item.bookingId && (
                   <View className="mt-5 bg-[#161616] rounded-2xl border border-[#E7CA66]/20 p-3">
                     <Text className="text-[#E7CA66] font-semibold mb-2">Confirm Reschedule</Text>
@@ -356,17 +386,17 @@ const SessionDetailModal: React.FC<Props> = ({
                         className="flex-1 rounded-full overflow-hidden"
                       >
                         <LinearGradient
-                          colors={confirmingReschedule ? ["#A3A3A3", "#737373"] : ["#E7CA66", "#C79B44", "#B8860B"]}
+                          colors={confirmingReschedule ? ["#3f3f3f", "#262626"] : ["#E7CA66", "#C79B44", "#B8860B"]}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}
                           style={{
                             borderRadius: 9999,
-                            paddingVertical: 14,
+                            paddingVertical: 12,
                             alignItems: "center",
                             justifyContent: "center",
                           }}
                         >
-                          <Text className={`font-semibold ${confirmingReschedule ? "text-[#222]" : "text-black"}`}>
+                          <Text className={`text-[13px] font-extrabold ${confirmingReschedule ? "text-gray-200" : "text-black"}`}>
                             {confirmingReschedule ? "Memproses..." : "Confirm Reschedule"}
                           </Text>
                         </LinearGradient>
@@ -378,9 +408,7 @@ const SessionDetailModal: React.FC<Props> = ({
                 {canManageUpcoming && currentSessionStatus === "upcoming" && (
                   <View className="mt-5 border-t border-neutral-800 pt-4">
                     <Text className="text-[#E7CA66] font-semibold text-lg mb-2">Manage Booking</Text>
-                    <Text className="text-gray-300 text-sm mb-4">
-                      Kamu bisa reschedule atau membatalkan sesi latihan ini.
-                    </Text>
+                    <Text className="text-gray-300 text-sm mb-4">Kamu bisa reschedule atau membatalkan sesi latihan ini.</Text>
 
                     <View className="flex-row justify-between gap-3">
                       <TouchableOpacity
@@ -404,11 +432,6 @@ const SessionDetailModal: React.FC<Props> = ({
                             paddingVertical: 14,
                             alignItems: "center",
                             justifyContent: "center",
-                            shadowColor: "#000",
-                            shadowOffset: { width: 0, height: 2 },
-                            shadowOpacity: 0.25,
-                            shadowRadius: 3.5,
-                            elevation: 5,
                           }}
                         >
                           <Text className="text-black font-semibold">Reschedule</Text>

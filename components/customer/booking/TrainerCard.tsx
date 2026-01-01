@@ -15,24 +15,25 @@ type Props = {
   coach: CoachSummary | null;
   serviceCategoryName?: string;
   durationMinutes?: number | null;
-  fallbackPrice: number;
-  shownPrice: number;
+  priceFallback: number;
 };
 
-const CoachCard: React.FC<Props> = ({
+export const CoachCard: React.FC<Props> = ({
   coach,
   serviceCategoryName,
   durationMinutes,
-  fallbackPrice,
-  shownPrice,
+  priceFallback,
 }) => {
-  const avatar =
-    coach?.avatar_url ||
-    "https://ui-avatars.com/api/?name=" + encodeURIComponent(coach?.name || "Coach");
-
   return (
     <View className="bg-[#1B1B1B] rounded-2xl p-4 mb-4 border border-[#2C2C2C] flex-row items-center">
-      <Image source={{ uri: avatar }} className="w-16 h-16 rounded-full bg-[#222]" />
+      <Image
+        source={{
+          uri:
+            coach?.avatar_url ||
+            "https://ui-avatars.com/api/?name=" + encodeURIComponent(coach?.name || "Coach"),
+        }}
+        className="w-16 h-16 rounded-full bg-[#222]"
+      />
       <View className="ml-4 flex-1">
         <Text className="text-white font-semibold text-base">{coach?.name || "Coach"}</Text>
         <Text className="text-gray-400 text-sm">{coach?.category_label || "Personal Coach"}</Text>
@@ -41,12 +42,9 @@ const CoachCard: React.FC<Props> = ({
           <View className="flex-row gap-2 mt-1">
             {serviceCategoryName ? (
               <View className="px-2 py-1 rounded-full bg-[#E7CA66]/15 border border-[#E7CA66]/30">
-                <Text className="text-[#E7CA66] text-[10px] font-semibold">
-                  {serviceCategoryName}
-                </Text>
+                <Text className="text-[#E7CA66] text-[10px] font-semibold">{serviceCategoryName}</Text>
               </View>
             ) : null}
-
             {durationMinutes ? (
               <View className="px-2 py-1 rounded-full bg-[#E7CA66]">
                 <Text className="text-black text-[10px] font-semibold">⏱ {durationMinutes} m</Text>
@@ -62,7 +60,7 @@ const CoachCard: React.FC<Props> = ({
       </View>
 
       <Text className="text-[#E7CA66] font-semibold text-lg">
-        Rp {(shownPrice || coach?.base_price || fallbackPrice).toLocaleString("id-ID")}
+        Rp {(coach?.base_price || priceFallback).toLocaleString("id-ID")}
       </Text>
     </View>
   );

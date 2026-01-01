@@ -318,10 +318,10 @@ export default function CustomerProfilePreview() {
             </Text>
 
             {/* Address */}
-            <Text className="text-gray-300 mb-2">
+            {/* <Text className="text-gray-300 mb-2">
               <Text className="text-[#d6b25e]">Address: </Text>
               {profile?.address || "-"}
-            </Text>
+            </Text> */}
 
             {/* Gender */}
             <Text className="text-gray-300 mb-2">

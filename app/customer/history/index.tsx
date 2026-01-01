@@ -1,6 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, Platform, KeyboardAvoidingView, Alert } from "react-native";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  Modal,
+  TextInput,
+  FlatList,
+  Platform,
+  KeyboardAvoidingView,
+  Alert,
+  InteractionManager
+} from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { MagnifyingGlassIcon, CalendarIcon, XMarkIcon } from "react-native-heroicons/solid";
+import { Calendar } from "react-native-calendars";
 import HeaderActions from "@ui/BackChatHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
@@ -10,17 +24,70 @@ import { useNotifications } from "@hooks/useNotifications";
 import { useFocusEffect, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
-
-import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
-import { createOnlinePayment } from "@lib/payment/createOnlinePayment";
-import { usePaymentSettings, computeTax } from "@hooks/usePaymentSettings";
 
-import HistoryFilters from "@components/customer/history/HistoryFilters";
-import DateRangePickerModal from "@components/customer/history/DateRangePickerModal";
-import SessionCard, { type SessionItem } from "@components/customer/history/SessionCard";
+import { useLatestBookingPayments } from "@hooks/useLatestBookingPayments";
+import { isPendingPaymentStatus } from "@lib/payment/paymentStatus";
+import { HistoryCard } from "@components/customer/history/HistoryCard";
+
+// ✅ jangan hilangkan
 import SessionDetailModal from "@components/customer/history/SessionDetailModal";
-import { type StatusGroup, parseDate, toDateTime, statusGroupFromBookingSessions, toISOLocal } from "@components/customer/history/historyTypes";
+import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
+
+type StatusGroup = "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const toDateTime = (date: string, time: string) => new Date(`${date}T${time.slice(0, 5)}:00`);
+
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+
+const parseDate = (s: string) => {
+  if (!s) return null;
+  const [y, m, d] = s.split("-").map((n) => Number(n));
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+};
+
+const toISOLocal = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+// base status dari sesi (tanpa payment)
+function statusGroupFromSessions(
+  sessions: { date: string; time: string; status?: string }[],
+): Exclude<StatusGroup, "pending_payment"> {
+  const today = todayStr();
+  const hasCompleted = sessions.some((s) => s.status === "completed");
+  const hasCancelled = sessions.some((s) => s.status === "cancelled" || s.status === "cancel_pending");
+  const hasActiveToday = sessions.some(
+    (s) => s.date === today && (!s.status || s.status === "upcoming" || s.status === "ongoing"),
+  );
+
+  if (hasCancelled && !hasCompleted && !hasActiveToday) return "cancelled";
+  if (hasActiveToday) return "ongoing";
+  if (hasCompleted) return "completed";
+  return "upcoming";
+}
+
+export type SessionItem = {
+  id: string;
+  booking: any; // EnrichedBooking
+  bookingId: string;
+  coach_name: string;
+  category_names: string[];
+  date: string;
+  times: string[];
+  sessions: { date: string; time: string; status?: string }[];
+  status_group: StatusGroup;
+  status_raw: string;
+  notes?: string | null;
+};
 
 type RescheduleDraft = {
   bookingId: string;
@@ -29,25 +96,27 @@ type RescheduleDraft = {
   sessions: { date: string; time: string }[];
 };
 
-const pricePerSessionFallback = 175000;
-
 const CustomerHistory: React.FC = () => {
   const router = useRouter();
   const { bookings, loading, reload } = useBookingsRealtime();
   const { unreadCount } = useNotifications();
-  const { taxRate, serviceFee } = usePaymentSettings();
 
+  const bookingIds = useMemo(() => (bookings || []).map((b: any) => String(b.id)), [bookings]);
+  const { map: latestPaymentMap, reload: reloadPayments } = useLatestBookingPayments(bookingIds);
+
+  // reschedule draft tetap ada (jangan dihapus)
   const [reschedDraft, setReschedDraft] = useState<RescheduleDraft | null>(null);
   const [confirmingReschedule, setConfirmingReschedule] = useState(false);
   const [cancellingSession, setCancellingSession] = useState(false);
 
+  // filter UI
   const [showRangePicker, setShowRangePicker] = useState(false);
   const [rangeStart, setRangeStart] = useState<string>("");
   const [rangeEnd, setRangeEnd] = useState<string>("");
 
   const { groups } = useCategoriesRealtime();
   const categoriesForFilter = useMemo(() => {
-    const names = groups.flatMap((g) => g.categories.map((c) => c.name));
+    const names = groups.flatMap((g: any) => g.categories.map((c: any) => c.name));
     return ["All", ...Array.from(new Set(names)).sort((a, b) => a.localeCompare(b))];
   }, [groups]);
 
@@ -55,6 +124,16 @@ const CustomerHistory: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
+
+  // Payment webview
+  const [paying, setPaying] = useState(false);
+  const [paymentVisible, setPaymentVisible] = useState(false);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [paymentBookingId, setPaymentBookingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    console.log("PAYMENT_STATE", { paymentVisible, paymentUrl, paymentBookingId });
+  }, [paymentVisible, paymentUrl, paymentBookingId]);
 
   const sessionItems: SessionItem[] = useMemo(() => {
     const items: SessionItem[] = [];
@@ -72,25 +151,29 @@ const CustomerHistory: React.FC = () => {
 
       Object.entries(byDate).forEach(([date, list]) => {
         const sorted = [...list].sort(
-          (a, c) => toDateTime(a.date, a.time).getTime() - toDateTime(c.date, c.time).getTime()
+          (a, bb) => toDateTime(a.date, a.time).getTime() - toDateTime(bb.date, bb.time).getTime(),
         );
         const times = sorted.map((s) => s.time.slice(0, 5));
-        const status_group = statusGroupFromBookingSessions(b.status, list);
-        const status_raw = status_group;
+
+        const baseGroup = statusGroupFromSessions(list);
+
+        // ✅ pending_payment lebih akurat: cek payment terakhir
+        const latest = latestPaymentMap[String(b.id)]?.status ?? null;
+        const status_group: StatusGroup =
+          baseGroup === "upcoming" && isPendingPaymentStatus(latest) ? "pending_payment" : baseGroup;
 
         items.push({
           id: `${b.id}-${date}`,
           booking: b,
-          bookingId: b.id,
+          bookingId: String(b.id),
           coach_name: b.coach_name,
-          category_names: b.category_names,
+          category_names: b.category_names ?? [],
           date,
           times,
           sessions: sorted,
           status_group,
-          status_raw,
+          status_raw: status_group,
           notes: b.notes,
-          booking_status: b.status ?? null,
         });
       });
     }
@@ -100,7 +183,7 @@ const CustomerHistory: React.FC = () => {
       const db = toDateTime(b.date, b.times[0] ?? "00:00").getTime();
       return db - da;
     });
-  }, [bookings]);
+  }, [bookings, latestPaymentMap]);
 
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -131,6 +214,7 @@ const CustomerHistory: React.FC = () => {
 
   const byGroup = (g: StatusGroup) => filteredSessions.filter((row) => row.status_group === g);
 
+  // Modal detail (jangan dihapus)
   const [sessionModalVisible, setSessionModalVisible] = useState(false);
   const [sessionModalItem, setSessionModalItem] = useState<SessionItem | null>(null);
   const [selectedSessionTime, setSelectedSessionTime] = useState<string | null>(null);
@@ -150,18 +234,17 @@ const CustomerHistory: React.FC = () => {
     const date = sessionModalItem.date;
     return (
       reports.find(
-        (r) =>
+        (r: any) =>
           r.booking_id === sessionModalItem.bookingId &&
           r.session_date === date &&
-          r.session_time.slice(0, 5) === selectedSessionTime
+          r.session_time.slice(0, 5) === selectedSessionTime,
       ) || null
     );
   }, [reports, sessionModalItem, selectedSessionTime]);
 
   const openBooking = (item: SessionItem) => {
     setSessionModalItem(item);
-    const firstTime = item.times[0] ?? null;
-    setSelectedSessionTime(firstTime);
+    setSelectedSessionTime(item.times[0] ?? null);
     setSessionModalVisible(true);
   };
 
@@ -171,6 +254,66 @@ const CustomerHistory: React.FC = () => {
     setSelectedSessionTime(null);
   };
 
+  const buildRangeMarks = (start?: string, end?: string) => {
+    const marks: Record<string, any> = {};
+    if (!start && !end) return marks;
+
+    const s = start ? parseDate(start) : null;
+    const e = end ? parseDate(end) : null;
+
+    if (s && !e) {
+      const k = toISOLocal(s);
+      marks[k] = { startingDay: true, endingDay: true, color: "#E7CA66", textColor: "#000" };
+      return marks;
+    }
+
+    if (!s || !e) return marks;
+
+    const startD = new Date(Math.min(s.getTime(), e.getTime()));
+    const endD = new Date(Math.max(s.getTime(), e.getTime()));
+
+    startD.setHours(12, 0, 0, 0);
+    endD.setHours(12, 0, 0, 0);
+
+    const cur = new Date(startD);
+    while (cur.getTime() <= endD.getTime()) {
+      const iso = toISOLocal(cur);
+      const isStart = iso === toISOLocal(startD);
+      const isEnd = iso === toISOLocal(endD);
+
+      marks[iso] = {
+        ...(isStart ? { startingDay: true } : {}),
+        ...(isEnd ? { endingDay: true } : {}),
+        color: "#E7CA66",
+        textColor: "#000",
+      };
+
+      cur.setDate(cur.getDate() + 1);
+      cur.setHours(12, 0, 0, 0);
+    }
+    return marks;
+  };
+
+  const onPickRangeDay = (day: { dateString: string }) => {
+    const picked = day.dateString;
+    if (!rangeStart || (rangeStart && rangeEnd)) {
+      setRangeStart(picked);
+      setRangeEnd("");
+      return;
+    }
+    if (rangeStart && !rangeEnd) {
+      const s = parseDate(rangeStart)!;
+      const p = parseDate(picked)!;
+      if (p.getTime() < s.getTime()) {
+        setRangeEnd(rangeStart);
+        setRangeStart(picked);
+      } else {
+        setRangeEnd(picked);
+      }
+    }
+  };
+
+  // load draft reschedule (tetap)
   const loadReschedDraft = useCallback(async () => {
     try {
       const raw = await AsyncStorage.getItem(RESCHEDULE_SESSIONS_KEY);
@@ -178,7 +321,6 @@ const CustomerHistory: React.FC = () => {
         setReschedDraft(null);
         return;
       }
-
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object" && parsed.bookingId && Array.isArray(parsed.sessions)) {
         setReschedDraft({
@@ -202,27 +344,9 @@ const CustomerHistory: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       loadReschedDraft();
-    }, [loadReschedDraft])
+      reloadPayments();
+    }, [loadReschedDraft, reloadPayments]),
   );
-
-  const onPickRangeDay = (day: { dateString: string }) => {
-    const picked = day.dateString;
-    if (!rangeStart || (rangeStart && rangeEnd)) {
-      setRangeStart(picked);
-      setRangeEnd("");
-      return;
-    }
-    if (rangeStart && !rangeEnd) {
-      const s = parseDate(rangeStart)!;
-      const p = parseDate(picked)!;
-      if (p.getTime() < s.getTime()) {
-        setRangeEnd(rangeStart);
-        setRangeStart(picked);
-      } else {
-        setRangeEnd(picked);
-      }
-    }
-  };
 
   const handleConfirmReschedule = async () => {
     if (!reschedDraft) return;
@@ -343,7 +467,7 @@ const CustomerHistory: React.FC = () => {
       try {
         const note = `Refund 1 sesi booking ${bookingId} (tanggal ${session.date} jam ${session.time.slice(0, 5)})`;
         await supabase.rpc("customer_refund_for_booking", { p_booking_id: bookingId, p_note: note });
-      } catch {}
+      } catch { }
 
       await supabase.from("notifications").insert({
         user_id: b.trainer_id,
@@ -368,114 +492,74 @@ const CustomerHistory: React.FC = () => {
     }
   };
 
-  const [paying, setPaying] = useState(false);
-  const [paymentVisible, setPaymentVisible] = useState(false);
-  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
-  const [paymentBookingId, setPaymentBookingId] = useState<string | null>(null);
-
-  const computeParticipants = (b: any) => {
-    const members = b.members;
-    if (members && typeof members.total_participants === "number") return members.total_participants;
-    if (members && Array.isArray(members.member_ids)) return 1 + members.member_ids.length;
-    return 1;
-  };
-
-  const getPricePerSessionForBooking = async (trainerId: string, serviceCategoryId?: string | null) => {
-    try {
-      const { data: specs } = await supabase
-        .from("trainer_specializations")
-        .select(
-          `
-            id,
-            status,
-            price,
-            service_categories (
-              id,
-              name
-            )
-          `
-        )
-        .eq("trainer_id", trainerId);
-
-      const approved =
-        (specs || []).filter((s: any) => s.status === "approved" && s.service_categories) ?? [];
-
-      const prices = approved
-        .map((s: any) => s.price)
-        .filter((p: any) => typeof p === "number");
-
-      let base = prices.length ? Math.min(...prices) : pricePerSessionFallback;
-
-      if (serviceCategoryId) {
-        const match = approved.find((s: any) => s.service_categories?.id === serviceCategoryId);
-        if (match?.price && typeof match.price === "number") base = match.price;
-      }
-
-      return base;
-    } catch {
-      return pricePerSessionFallback;
-    }
-  };
-
+  // ✅ BAYAR ULANG hanya dipanggil dari modal
   const startPayAgain = async (bookingId: string) => {
     try {
       setPaying(true);
 
-      try {
-        const { redirectUrl } = await createOnlinePayment({ bookingId });
-        setPaymentBookingId(bookingId);
-        setPaymentUrl(redirectUrl);
-        setPaymentVisible(true);
+      const latest = latestPaymentMap[bookingId];
+      if (!latest || !isPendingPaymentStatus(latest.status)) {
+        Alert.alert("Info", "Pembayaran tidak dalam status pending.");
         return;
-      } catch {}
+      }
 
-      const { data: b, error } = await supabase
-        .from("bookings")
-        .select("id, trainer_id, customer_id, service_category_id, sessions, address, members")
-        .eq("id", bookingId)
-        .maybeSingle();
-
-      if (error || !b) {
-        Alert.alert("Gagal", "Tidak bisa memuat data booking untuk pembayaran ulang.");
+      const total = Number(latest.total_amount ?? 0);
+      if (!Number.isFinite(total) || total <= 0) {
+        Alert.alert("Error", "Total pembayaran tidak valid.");
         return;
       }
 
       const { data: auth } = await supabase.auth.getUser();
       const user = auth?.user;
+      if (!user) {
+        Alert.alert("Error", "Silakan login ulang.");
+        return;
+      }
 
-      const participants = computeParticipants(b);
-      const sessionsCount = Array.isArray(b.sessions) ? b.sessions.length : 0;
+      const { data: b, error: bErr } = await supabase
+        .from("bookings")
+        .select("address")
+        .eq("id", bookingId)
+        .maybeSingle();
 
-      const pricePerSession = await getPricePerSessionForBooking(b.trainer_id, b.service_category_id);
+      if (bErr || !b) {
+        Alert.alert("Error", "Gagal memuat data booking.");
+        return;
+      }
 
-      const subtotal = sessionsCount * pricePerSession * participants;
-      const tax = computeTax(subtotal, taxRate);
-      const total = subtotal + tax + serviceFee;
+      const addr = (b as any).address || {};
+      const customerName = String(addr?.name ?? "Customer");
+      const customerPhone = String(addr?.phone ?? "+62");
 
-      const addr = b.address || {};
-      const customerName = String(addr.name || "Customer");
-      const customerPhone = String(addr.phone || "-");
-
-      const { redirectUrl } = await createOnlinePayment({
-        bookingId,
-        amount: total,
-        subtotal,
-        tax,
-        serviceFee,
-        total,
-        customer: {
-          id: b.customer_id,
-          name: customerName,
-          phone: customerPhone,
-          email: user?.email ?? undefined,
+      const { data: fnRes, error: fnErr } = await supabase.functions.invoke("create-pakasir-payment", {
+        body: {
+          booking_id: bookingId,
+          amount: total,
+          subtotal: Number(latest.subtotal_amount ?? 0),
+          tax: Number(latest.tax_amount ?? 0),
+          service_fee: Number(latest.service_fee ?? 0),
+          total: total,
+          customer: {
+            id: user.id,
+            name: customerName,
+            phone: customerPhone,
+            email: user.email ?? undefined,
+          },
         },
       });
 
+      if (fnErr || !fnRes?.redirect_url) {
+        console.log("pay_again_error", fnErr, fnRes);
+        Alert.alert("Error", "Gagal memulai pembayaran ulang. Silakan coba lagi.");
+        return;
+      }
+
       setPaymentBookingId(bookingId);
-      setPaymentUrl(redirectUrl);
-      setPaymentVisible(true);
+      setPaymentUrl(String(fnRes.redirect_url));
+      setTimeout(() => setPaymentVisible(true), 0);
+
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Gagal memulai pembayaran ulang.");
+      Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran ulang.");
     } finally {
       setPaying(false);
     }
@@ -493,7 +577,7 @@ const CustomerHistory: React.FC = () => {
       pathname: "/customer/feedback",
       params: {
         bookingId: sessionModalItem.bookingId,
-        trainerId: sessionModalItem.booking.coach_id,
+        trainerId: (sessionModalItem.booking as any)?.coach_id,
         category: sessionModalItem.category_names?.length
           ? sessionModalItem.category_names.join(" • ")
           : "Personal Coaching",
@@ -513,8 +597,8 @@ const CustomerHistory: React.FC = () => {
       params: {
         mode: "reschedule",
         bookingId: sessionModalItem.bookingId,
-        trainerId: sessionModalItem.booking.coach_id,
-        serviceCategoryId: sessionModalItem.booking.category_id,
+        trainerId: (sessionModalItem.booking as any)?.coach_id,
+        serviceCategoryId: (sessionModalItem.booking as any)?.category_id,
         originalCount: "1",
       },
     });
@@ -530,59 +614,231 @@ const CustomerHistory: React.FC = () => {
 
       <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, padding: 16 }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
-          <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-8 text-center">Training History</Text>
+          <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-8 text-center">
+            Training History
+          </Text>
 
-          <HistoryFilters
-            search={search}
-            onSearchChange={setSearch}
-            categories={categoriesForFilter}
-            categoryFilter={categoryFilter}
-            onCategoryChange={setCategoryFilter}
-            dateFrom={dateFrom}
-            dateTo={dateTo}
-            onOpenRangePicker={() => {
-              setRangeStart(dateFrom || "");
-              setRangeEnd(dateTo || "");
-              setShowRangePicker(true);
-            }}
-            onClearDate={() => {
-              setDateFrom("");
-              setDateTo("");
-            }}
-          />
+          {/* Filters */}
+          <View className="mb-4">
+            <View className="flex-row items-center space-x-2">
+              <View className="flex-row items-center bg-[#0F0F0F] rounded-full flex-1 px-3 py-2 border border-[#E7CA66]/10">
+                <MagnifyingGlassIcon size={18} color="#E7CA66" />
+                <TextInput
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search coach, category, status..."
+                  placeholderTextColor="#9a8b58"
+                  className="ml-2 text-sm text-gray-200 flex-1"
+                />
+              </View>
+            </View>
+
+            <View className="mt-3">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {categoriesForFilter.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    onPress={() => setCategoryFilter(c)}
+                    className={`px-3 py-1 rounded-full mr-2 border ${categoryFilter === c ? "bg-[#C79B44]/10 border-[#C79B44]" : "border-[#E7CA66]/12"
+                      }`}
+                  >
+                    <Text className={`text-sm ${categoryFilter === c ? "text-[#C79B44]" : "text-gray-300"}`}>
+                      {c}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+
+            <View className="mt-3">
+              <TouchableOpacity
+                onPress={() => {
+                  setRangeStart(dateFrom || "");
+                  setRangeEnd(dateTo || "");
+                  setShowRangePicker(true);
+                }}
+                activeOpacity={0.9}
+                className="flex-row items-center justify-between bg-[#0F0F0F] rounded-2xl px-4 py-3 border border-[#E7CA66]/10"
+              >
+                <View className="flex-row items-center">
+                  <CalendarIcon size={18} color="#E7CA66" />
+                  <Text className="text-gray-200 text-sm ml-2">
+                    {dateFrom && dateTo
+                      ? `${dateFrom}  →  ${dateTo}`
+                      : dateFrom
+                        ? `${dateFrom}  →  …`
+                        : "Filter by date range"}
+                  </Text>
+                </View>
+                <Text className="text-[#E7CA66] text-xs">Tap to pick</Text>
+              </TouchableOpacity>
+
+              {(dateFrom || dateTo) && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setDateFrom("");
+                    setDateTo("");
+                  }}
+                  className="self-start mt-2 px-3 py-1 rounded-full border border-[#E7CA66]/20 bg-[#141414]"
+                >
+                  <Text className="text-[#E7CA66] text-xs">Clear date filter</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
-            <Text className="text-[#E7CA66] text-lg font-semibold mb-2">Pending Payment</Text>
-            {byGroup("pending_payment").map((it) => (
-              <SessionCard key={it.id} item={it} onPress={openBooking} />
-            ))}
+            <Text className="text-[#FBBF24] text-lg font-semibold mb-2">Pending Payment</Text>
+            <FlatList
+              data={byGroup("pending_payment")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                // ✅ tombol bayar ulang tidak ada di card
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
 
             <Text className="text-[#E7CA66] text-lg font-semibold mb-2 mt-4">Completed</Text>
-            {byGroup("completed").map((it) => (
-              <SessionCard key={it.id} item={it} onPress={openBooking} />
-            ))}
+            <FlatList
+              data={byGroup("completed")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
 
             <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Ongoing</Text>
-            {byGroup("ongoing").map((it) => (
-              <SessionCard key={it.id} item={it} onPress={openBooking} />
-            ))}
+            <FlatList
+              data={byGroup("ongoing")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
 
             <Text className="text-[#B8860B] text-lg font-semibold mb-2 mt-4">Upcoming</Text>
-            {byGroup("upcoming").map((it) => (
-              <SessionCard key={it.id} item={it} onPress={openBooking} />
-            ))}
+            <FlatList
+              data={byGroup("upcoming")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
 
             <Text className="text-[#f87171] text-lg font-semibold mb-2 mt-4">Cancelled</Text>
-            {byGroup("cancelled").map((it) => (
-              <SessionCard key={it.id} item={it} onPress={openBooking} />
-            ))}
+            <FlatList
+              data={byGroup("cancelled")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
 
             {loading && <Text className="text-center text-neutral-400 mt-2 text-xs">Loading bookings…</Text>}
-            {!loading && bookings.length === 0 && (
+            {!loading && (bookings?.length ?? 0) === 0 && (
               <Text className="text-center text-neutral-500 mt-2 text-xs">Belum ada riwayat booking.</Text>
             )}
           </ScrollView>
 
+          {/* Date range picker */}
+          <Modal visible={showRangePicker} transparent animationType="slide" onRequestClose={() => setShowRangePicker(false)}>
+            <View className="flex-1 bg-black/70 justify-center items-center px-4">
+              <View className="bg-[#111111] rounded-2xl w-full max-w-md p-4 border border-[#E7CA66]/30">
+                <View className="flex-row justify-between items-center mb-3">
+                  <Text className="text-[#E7CA66] font-semibold">Pilih Rentang Tanggal</Text>
+                  <TouchableOpacity onPress={() => setShowRangePicker(false)}>
+                    <XMarkIcon color="#E7CA66" size={22} />
+                  </TouchableOpacity>
+                </View>
+
+                <Calendar
+                  markingType="period"
+                  markedDates={buildRangeMarks(rangeStart, rangeEnd)}
+                  onDayPress={onPickRangeDay}
+                  theme={{
+                    backgroundColor: "#111111",
+                    calendarBackground: "#111111",
+                    dayTextColor: "#E7CA66",
+                    monthTextColor: "#E7CA66",
+                    arrowColor: "#E7CA66",
+                    textDisabledColor: "#555555",
+                    todayTextColor: "#facc15",
+                  }}
+                />
+
+                <View className="flex-row mt-3 space-x-2">
+                  <TouchableOpacity
+                    onPress={() => {
+                      setRangeStart("");
+                      setRangeEnd("");
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-[#181818] border border-[#E7CA66]/30"
+                  >
+                    <Text className="text-center text-[#E7CA66] text-sm">Reset</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (!rangeStart) {
+                        setShowRangePicker(false);
+                        return;
+                      }
+                      const finalFrom = rangeStart;
+                      const finalTo = rangeEnd || rangeStart;
+                      setDateFrom(finalFrom);
+                      setDateTo(finalTo);
+                      setShowRangePicker(false);
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-[#E7CA66]"
+                  >
+                    <Text className="text-center text-black text-sm font-semibold">Terapkan</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </Modal>
+
+          {/* ✅ SessionDetailModal tetap ada */}
           <SessionDetailModal
             visible={sessionModalVisible}
             item={sessionModalItem}
@@ -609,54 +865,34 @@ const CustomerHistory: React.FC = () => {
             paying={paying}
             onPayNow={() => {
               if (!sessionModalItem) return;
-              startPayAgain(sessionModalItem.bookingId);
+              closeSessionModal();
+              setTimeout(() => startPayAgain(sessionModalItem.bookingId), 300);
             }}
           />
 
-          <DateRangePickerModal
-            visible={showRangePicker}
-            rangeStart={rangeStart}
-            rangeEnd={rangeEnd}
-            onClose={() => setShowRangePicker(false)}
-            onReset={() => {
-              setRangeStart("");
-              setRangeEnd("");
+          {/* Payment Webview */}
+          <PaymentWebviewModal
+            key={paymentUrl ?? "payment"} // force remount kalau url sama / reused
+            visible={paymentVisible}
+            redirectUrl={paymentUrl}
+            bookingId={paymentBookingId ?? ""} // aman
+            title="Pembayaran Online"
+            onFinish={(bookingId) => {
+              setPaymentVisible(false);
+              setPaymentUrl(null);
+              setPaymentBookingId(null);
+              closeSessionModal();
+              reload();
+              reloadPayments();
+              router.push({ pathname: "/customer/booking/result", params: { bookingId } });
             }}
-            onApply={() => {
-              if (!rangeStart) {
-                setShowRangePicker(false);
-                return;
-              }
-              const finalFrom = rangeStart;
-              const finalTo = rangeEnd || rangeStart;
-              setDateFrom(finalFrom);
-              setDateTo(finalTo);
-              setShowRangePicker(false);
+            onClose={() => {
+              setPaymentVisible(false);
+              setPaymentUrl(null);
+              setPaymentBookingId(null);
+              reloadPayments();
             }}
-            onPickDay={onPickRangeDay}
           />
-
-          {paymentBookingId && (
-            <PaymentWebviewModal
-              visible={paymentVisible}
-              redirectUrl={paymentUrl}
-              bookingId={paymentBookingId}
-              title="Pembayaran Online"
-              onFinish={async () => {
-                setPaymentVisible(false);
-                setPaymentUrl(null);
-                setPaymentBookingId(null);
-                closeSessionModal();
-                reload();
-              }}
-              onClose={() => {
-                setPaymentVisible(false);
-                setPaymentUrl(null);
-                setPaymentBookingId(null);
-                reload();
-              }}
-            />
-          )}
         </KeyboardAvoidingView>
       </LinearGradient>
     </SafeAreaView>

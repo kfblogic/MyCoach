@@ -25,7 +25,7 @@ import {
 import BackHeader from "@ui/BackHeader";
 import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
-import { MidtransWebviewModal } from "@components/modal/MidtransWebviewModal";
+import { PaymentWebviewModal  } from "@components/modal/PaymentWebviewModal";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -614,7 +614,7 @@ export default function PackagePage(): JSX.Element {
       </Modal>
 
       {/* MIDTRANS WEBVIEW MODAL */}
-      <MidtransWebviewModal
+      <PaymentWebviewModal
         visible={midtransVisible}
         redirectUrl={midtransRedirectUrl}
         bookingId={activeOrderId || ""} // kita pakai sebagai "orderId" di callback

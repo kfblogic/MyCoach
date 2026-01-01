@@ -14,7 +14,7 @@ import {
 } from "react-native-heroicons/solid";
 import { RESCHEDULE_SESSIONS_KEY, BOOKING_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 import { supabase } from "@lib/supabase";
-import { useTrainerAvailabilityRealtime } from "@hooks/useTrainerAvailabilityRealtime";
+import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 
 // === Konstanta baru ===
 const ROLLING_DAYS = 90;       // disable tanggal di luar 90 hari ke depan

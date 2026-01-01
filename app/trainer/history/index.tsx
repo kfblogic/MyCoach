@@ -1,834 +1,936 @@
-// app/trainer/history/index.tsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
   ScrollView,
-  TextInput,
   Modal,
+  TextInput,
   FlatList,
   Platform,
   KeyboardAvoidingView,
-  ActivityIndicator,
-  Image,
+  Alert,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  CheckBadgeIcon,
-  ClockIcon,
-  CalendarDaysIcon,
-  XMarkIcon,
-  MagnifyingGlassIcon,
-} from "react-native-heroicons/solid";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { MagnifyingGlassIcon, CalendarIcon, XMarkIcon } from "react-native-heroicons/solid";
+import { Calendar } from "react-native-calendars";
 import HeaderActions from "@ui/BackChatHeader";
-import { router } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
+import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
+import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
+import { useNotifications } from "@hooks/useNotifications";
+import { useFocusEffect, useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { supabase } from "@lib/supabase";
+import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 
-import {
-  useTrainerBookingsRealtime,
-  type HistoryGroup,
-} from "@hooks/useTrainerBookingsRealtime";
-import {
-  useTrainingSessionReportsRealtime,
-  type TrainingSessionReport,
-} from "@hooks/useTrainingSessionReportsRealtime";
-import { useProfile } from "@hooks/useProfile";
-import { getSignedUrl } from "@lib/getBucketUrl";
+import { useLatestBookingPayments } from "@hooks/useLatestBookingPayments";
+import { isPendingPaymentStatus } from "@lib/payment/paymentStatus";
+import { HistoryCard } from "@components/customer/history/HistoryCard";
 
-type Status = "completed" | "ongoing" | "upcoming" | "cancelled";
+// ✅ jangan hilangkan
+import SessionDetailModal from "@components/customer/history/SessionDetailModal";
+import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
 
-type SessionDetail = {
-  time: string;
-  status: Status;
-  report?: TrainingSessionReport | null; // report khusus sesi ini (bisa punya photo_path)
+type StatusGroup = "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const toDateTime = (date: string, time: string) => new Date(`${date}T${time.slice(0, 5)}:00`);
+
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 };
-
-type Training = {
-  id: string;
-  customer: string;
-  category: string;
-  sessionsSummary: string; // "3 Sessions"
-  sessionDetails: SessionDetail[];
-  price: string;
-  status: Status; // status gabungan utk card
-  date: string; // YYYY-MM-DD
-};
-
-const STORAGE_KEYS = {
-  SEARCH: "@trainer_history_search",
-  FILTER: "@trainer_history_filter",
-};
-
-// SESUAIKAN ini dengan nama bucket foto kamu di Supabase
-const TRAINING_PHOTO_BUCKET = "training-session-photos";
-
-const formatCurrency = (amount: number) =>
-  `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
 
 const parseDate = (s: string) => {
-  const parts = s.split("-");
-  if (parts.length !== 3) return null;
-  const [y, m, d] = parts.map(Number);
+  if (!s) return null;
+  const [y, m, d] = s.split("-").map((n) => Number(n));
+  if (!y || !m || !d) return null;
   return new Date(y, m - 1, d);
 };
 
-const TrainerHistory: React.FC = () => {
-  const { user } = useProfile();
-  const { bookings, loading } = useTrainerBookingsRealtime();
+const toISOLocal = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
 
-  // pakai hook reports berdasarkan trainerId
-  const { reports, loading: reportsLoading } =
-    useTrainingSessionReportsRealtime({
-      trainerId: user?.id ?? undefined,
-    });
-
-  const [selected, setSelected] = useState<Training | null>(null);
-  const [selectedSessionTime, setSelectedSessionTime] = useState<string | null>(
-    null
-  );
-  const [modalVisible, setModalVisible] = useState(false);
-
-  // filter & search
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("All");
-  const [statusFilter, setStatusFilter] = useState<Status | "All">("All");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-
-  // state untuk foto session report
-  const [photoSignedUrls, setPhotoSignedUrls] = useState<
-    Record<string, string>
-  >({});
-  const [photoLoading, setPhotoLoading] = useState(false);
-  const [photoModalVisible, setPhotoModalVisible] = useState(false);
-  const [selectedPhotoPath, setSelectedPhotoPath] = useState<string | null>(
-    null
+// base status dari sesi (tanpa payment)
+function statusGroupFromSessions(
+  sessions: { date: string; time: string; status?: string }[],
+): Exclude<StatusGroup, "pending_payment"> {
+  const today = todayStr();
+  const hasCompleted = sessions.some((s) => s.status === "completed");
+  const hasCancelled = sessions.some((s) => s.status === "cancelled" || s.status === "cancel_pending");
+  const hasActiveToday = sessions.some(
+    (s) => s.date === today && (!s.status || s.status === "upcoming" || s.status === "ongoing"),
   );
 
-  // ====== load & simpan filter di AsyncStorage ======
-  useEffect(() => {
-    (async () => {
-      const savedSearch = await AsyncStorage.getItem(STORAGE_KEYS.SEARCH);
-      const savedFilter = await AsyncStorage.getItem(STORAGE_KEYS.FILTER);
-      if (savedSearch) setSearch(savedSearch);
-      if (savedFilter) {
-        const parsed = JSON.parse(savedFilter);
-        setCategoryFilter(parsed.category ?? "All");
-        setStatusFilter(parsed.status ?? "All");
-        setDateFrom(parsed.from ?? "");
-        setDateTo(parsed.to ?? "");
-      }
-    })();
-  }, []);
+  if (hasCancelled && !hasCompleted && !hasActiveToday) return "cancelled";
+  if (hasActiveToday) return "ongoing";
+  if (hasCompleted) return "completed";
+  return "upcoming";
+}
+
+export type SessionItem = {
+  id: string;
+  booking: any; // EnrichedBooking
+  bookingId: string;
+  coach_name: string;
+  category_names: string[];
+  date: string;
+  times: string[];
+  sessions: { date: string; time: string; status?: string }[];
+  status_group: StatusGroup;
+  status_raw: string;
+  notes?: string | null;
+};
+
+type RescheduleDraft = {
+  bookingId: string;
+  trainerId: string | null;
+  serviceCategoryId: string | null;
+  sessions: { date: string; time: string }[];
+};
+
+type FnResult<T> = { data: T | null; error: any | null };
+
+function withTimeout<T>(p: Promise<T>, ms: number, label = "timeout"): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, rej) => {
+    t = setTimeout(() => rej(new Error(label)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => {
+    if (t) clearTimeout(t);
+  }) as Promise<T>;
+}
+
+
+const CustomerHistory: React.FC = () => {
+  const router = useRouter();
+  const { bookings, loading, reload } = useBookingsRealtime();
+  const { unreadCount } = useNotifications();
+
+  const bookingIds = useMemo(() => (bookings || []).map((b: any) => String(b.id)), [bookings]);
+  const { map: latestPaymentMap, reload: reloadPayments } = useLatestBookingPayments(bookingIds);
+
+  // reschedule draft tetap ada (jangan dihapus)
+  const [reschedDraft, setReschedDraft] = useState<RescheduleDraft | null>(null);
+  const [confirmingReschedule, setConfirmingReschedule] = useState(false);
+  const [cancellingSession, setCancellingSession] = useState(false);
+
+  // filter UI
+  const [showRangePicker, setShowRangePicker] = useState(false);
+  const [rangeStart, setRangeStart] = useState<string>("");
+  const [rangeEnd, setRangeEnd] = useState<string>("");
+
+  const { groups } = useCategoriesRealtime();
+  const categoriesForFilter = useMemo(() => {
+    const names = groups.flatMap((g: any) => g.categories.map((c: any) => c.name));
+    return ["All", ...Array.from(new Set(names)).sort((a, b) => a.localeCompare(b))];
+  }, [groups]);
+
+  const [search, setSearch] = useState<string>("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
+
+  // Payment webview
+  const [paying, setPaying] = useState(false);
+  const [paymentVisible, setPaymentVisible] = useState(false);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [paymentBookingId, setPaymentBookingId] = useState<string | null>(null);
 
   useEffect(() => {
-    AsyncStorage.setItem(STORAGE_KEYS.SEARCH, search);
-    const filters = {
-      category: categoryFilter,
-      status: statusFilter,
-      from: dateFrom,
-      to: dateTo,
-    };
-    AsyncStorage.setItem(STORAGE_KEYS.FILTER, JSON.stringify(filters));
-  }, [search, categoryFilter, statusFilter, dateFrom, dateTo]);
+  console.log("PAYMENT_STATE", { paymentVisible, paymentUrl, paymentBookingId });
+}, [paymentVisible, paymentUrl, paymentBookingId]);
 
-  // >>> mapping dari bookings realtime + reports → Training (view model)
-  const trainings: Training[] = useMemo(() => {
-    const list: Training[] = [];
 
-    bookings.forEach((b) => {
-      const sessions = Array.isArray(b.sessions) ? b.sessions : [];
+  const sessionItems: SessionItem[] = useMemo(() => {
+    const items: SessionItem[] = [];
 
-      // semua report utk booking ini
-      const reportsForBooking = reports.filter((r) => r.booking_id === b.id);
+    for (const b of bookings as any[]) {
+      const sessions = (b.sessions ?? []) as { date: string; time: string; status?: string }[];
+      if (!sessions.length) continue;
 
-      const rawPrice = Number(b.total_amount || 0);
-      const price =
-        rawPrice === 0 ? "Paid with points" : formatCurrency(rawPrice);
-
-      const category = b.category_name ?? "Personal Training";
-      const customer = b.customer_name;
-
-      // tanggal unik dalam sessions
-      const uniqueDates = Array.from(
-        new Set(
-          sessions
-            .map((s: any) => s.date)
-            .filter((d: any): d is string => !!d)
-        )
-      );
-
-      // kalau tidak ada date di sessions
-      if (uniqueDates.length === 0) {
-        const fallbackDate =
-          b.first_date ??
-          sessions[0]?.date ??
-          (b.created_at ? b.created_at.slice(0, 10) : "");
-
-        const count = sessions.length;
-        const sessionsSummary =
-          count > 0 ? `${count} Session${count > 1 ? "s" : ""}` : "No sessions";
-
-        list.push({
-          id: `${b.id}-${fallbackDate || "no-date"}`,
-          customer,
-          category,
-          sessionsSummary,
-          sessionDetails: [],
-          price,
-          status: (b.status_group as Status) ?? "upcoming",
-          date: fallbackDate,
-        });
-        return;
+      const byDate: Record<string, typeof sessions> = {};
+      for (const s of sessions) {
+        if (!s.date) continue;
+        if (!byDate[s.date]) byDate[s.date] = [];
+        byDate[s.date].push(s);
       }
 
-      // 1 card per tanggal
-      uniqueDates.forEach((dateStr) => {
-        const daySessions = sessions.filter((s: any) => s.date === dateStr);
+      Object.entries(byDate).forEach(([date, list]) => {
+        const sorted = [...list].sort(
+          (a, bb) => toDateTime(a.date, a.time).getTime() - toDateTime(bb.date, bb.time).getTime(),
+        );
+        const times = sorted.map((s) => s.time.slice(0, 5));
 
-        // sessionDetails dengan report per jam
-        const sessionDetails: SessionDetail[] = daySessions.map((s: any) => {
-          const time = String(s.time || "").slice(0, 5);
+        const baseGroup = statusGroupFromSessions(list);
 
-          const report = reportsForBooking.find(
-            (r) =>
-              r.session_date === dateStr &&
-              String(r.session_time).slice(0, 5) === time
-          );
+        // ✅ pending_payment lebih akurat: cek payment terakhir
+        const latest = latestPaymentMap[String(b.id)]?.status ?? null;
+        const status_group: StatusGroup =
+          baseGroup === "upcoming" && isPendingPaymentStatus(latest) ? "pending_payment" : baseGroup;
 
-          return {
-            time,
-            status: (s.status ?? "upcoming") as Status,
-            report: report ?? null,
-          };
-        });
-
-        const count = sessionDetails.length || 1;
-        const sessionsSummary = `${count} Session${count > 1 ? "s" : ""}`;
-
-        // status card dari kombinasi status sesi
-        let groupStatus: Status = "upcoming";
-        if (sessionDetails.some((sd) => sd.status === "completed")) {
-          groupStatus = "completed";
-        } else if (sessionDetails.some((sd) => sd.status === "ongoing")) {
-          groupStatus = "ongoing";
-        } else if (sessionDetails.some((sd) => sd.status === "cancelled")) {
-          groupStatus = "cancelled";
-        }
-
-        list.push({
-          id: `${b.id}-${dateStr}`,
-          customer,
-          category,
-          sessionsSummary,
-          sessionDetails,
-          price,
-          status: groupStatus,
-          date: dateStr,
+        items.push({
+          id: `${b.id}-${date}`,
+          booking: b,
+          bookingId: String(b.id),
+          coach_name: b.coach_name,
+          category_names: b.category_names ?? [],
+          date,
+          times,
+          sessions: sorted,
+          status_group,
+          status_raw: status_group,
+          notes: b.notes,
         });
       });
+    }
+
+    return items.sort((a, b) => {
+      const da = toDateTime(a.date, a.times[0] ?? "00:00").getTime();
+      const db = toDateTime(b.date, b.times[0] ?? "00:00").getTime();
+      return db - da;
     });
+  }, [bookings, latestPaymentMap]);
 
-    // terbaru duluan
-    return list.sort((a, b) => b.date.localeCompare(a.date));
-  }, [bookings, reports]);
-
-  const filtered = useMemo(() => {
+  const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();
     const from = parseDate(dateFrom);
     const to = parseDate(dateTo);
 
-    return trainings.filter((t) => {
-      if (categoryFilter !== "All" && t.category !== categoryFilter)
-        return false;
-      if (statusFilter !== "All" && t.status !== statusFilter) return false;
+    return sessionItems.filter((row) => {
+      if (categoryFilter !== "All") {
+        const match = row.category_names.some((nm) => nm.toLowerCase() === categoryFilter.toLowerCase());
+        if (!match) return false;
+      }
 
       if (q) {
-        const hay = `${t.customer} ${t.category} ${t.sessionsSummary}`.toLowerCase();
+        const hay = `${row.coach_name} ${row.category_names.join(" ")} ${row.status_group}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
 
       if (from || to) {
-        const td = parseDate(t.date);
-        if (!td) return false;
-        if (from && td < from) return false;
-        if (to && td > to) return false;
+        const d = parseDate(row.date);
+        if (!d) return false;
+        if (from && d < from) return false;
+        if (to && d > to) return false;
       }
+
       return true;
     });
-  }, [trainings, search, categoryFilter, statusFilter, dateFrom, dateTo]);
+  }, [sessionItems, search, categoryFilter, dateFrom, dateTo]);
 
-  const openTraining = (t: Training) => {
-    setSelected(t);
-    // default pilih sesi pertama (kalau ada)
-    const firstTime = t.sessionDetails[0]?.time ?? null;
-    setSelectedSessionTime(firstTime);
-    setModalVisible(true);
+  const byGroup = (g: StatusGroup) => filteredSessions.filter((row) => row.status_group === g);
+
+  // Modal detail (jangan dihapus)
+  const [sessionModalVisible, setSessionModalVisible] = useState(false);
+  const [sessionModalItem, setSessionModalItem] = useState<SessionItem | null>(null);
+  const [selectedSessionTime, setSelectedSessionTime] = useState<string | null>(null);
+
+  const { reports, loading: reportsLoading } = useTrainingSessionReportsRealtime({
+    bookingId: sessionModalItem?.bookingId ?? undefined,
+  });
+
+  const currentSessionStatus: string | null = useMemo(() => {
+    if (!sessionModalItem || !selectedSessionTime) return null;
+    const s = sessionModalItem.sessions.find((ss) => ss.time.slice(0, 5) === selectedSessionTime);
+    return s?.status ?? null;
+  }, [sessionModalItem, selectedSessionTime]);
+
+  const currentSessionReport: TrainingSessionReport | null = useMemo(() => {
+    if (!sessionModalItem || !selectedSessionTime) return null;
+    const date = sessionModalItem.date;
+    return (
+      reports.find(
+        (r: any) =>
+          r.booking_id === sessionModalItem.bookingId &&
+          r.session_date === date &&
+          r.session_time.slice(0, 5) === selectedSessionTime,
+      ) || null
+    );
+  }, [reports, sessionModalItem, selectedSessionTime]);
+
+  const openBooking = (item: SessionItem) => {
+    setSessionModalItem(item);
+    setSelectedSessionTime(item.times[0] ?? null);
+    setSessionModalVisible(true);
   };
 
-  const closeModal = () => {
-    setModalVisible(false);
-    setSelected(null);
+  const closeSessionModal = () => {
+    setSessionModalVisible(false);
+    setSessionModalItem(null);
     setSelectedSessionTime(null);
-    setPhotoModalVisible(false);
-    setSelectedPhotoPath(null);
   };
 
-  const categoriesForFilter = useMemo(
-    () => ["All", ...Array.from(new Set(trainings.map((t) => t.category)))],
-    [trainings]
-  );
+  const buildRangeMarks = (start?: string, end?: string) => {
+    const marks: Record<string, any> = {};
+    if (!start && !end) return marks;
 
-  const statusOptions: (Status | "All")[] = [
-    "All",
-    "completed",
-    "ongoing",
-    "upcoming",
-    "cancelled",
-  ];
+    const s = start ? parseDate(start) : null;
+    const e = end ? parseDate(end) : null;
 
-  const Card: React.FC<{ item: Training }> = ({ item }) => {
-    const statusStyles: Record<Status, { gradient: string; iconColor: string }> =
-      {
-        completed: {
-          gradient: "from-[#1A1A1A] via-[#262626] to-[#0D0D0D]",
-          iconColor: "#E7CA66",
-        },
-        ongoing: {
-          gradient: "from-[#1A1405] via-[#2A200C] to-[#0D0D0D]",
-          iconColor: "#C79B44",
-        },
-        upcoming: {
-          gradient: "from-[#1A1500] via-[#2D2405] to-[#0D0D0D]",
-          iconColor: "#B8860B",
-        },
-        cancelled: {
-          gradient: "from-[#2B0B0B] via-[#3A1010] to-[#0D0000]",
-          iconColor: "#F97373",
-        },
+    if (s && !e) {
+      const k = toISOLocal(s);
+      marks[k] = { startingDay: true, endingDay: true, color: "#E7CA66", textColor: "#000" };
+      return marks;
+    }
+
+    if (!s || !e) return marks;
+
+    const startD = new Date(Math.min(s.getTime(), e.getTime()));
+    const endD = new Date(Math.max(s.getTime(), e.getTime()));
+
+    startD.setHours(12, 0, 0, 0);
+    endD.setHours(12, 0, 0, 0);
+
+    const cur = new Date(startD);
+    while (cur.getTime() <= endD.getTime()) {
+      const iso = toISOLocal(cur);
+      const isStart = iso === toISOLocal(startD);
+      const isEnd = iso === toISOLocal(endD);
+
+      marks[iso] = {
+        ...(isStart ? { startingDay: true } : {}),
+        ...(isEnd ? { endingDay: true } : {}),
+        color: "#E7CA66",
+        textColor: "#000",
       };
 
-    const { gradient, iconColor } = statusStyles[item.status];
-
-    const StatusIcon =
-      item.status === "completed"
-        ? CheckBadgeIcon
-        : item.status === "ongoing"
-        ? ClockIcon
-        : item.status === "upcoming"
-        ? CalendarDaysIcon
-        : XMarkIcon;
-
-    const sessionsLabel = item.sessionDetails.length
-      ? item.sessionDetails
-          .map((s) => `${s.time} (${s.status})`)
-          .join(", ")
-      : item.sessionsSummary;
-
-    return (
-      <TouchableOpacity
-        onPress={() => openTraining(item)}
-        className="mb-3 rounded-2xl overflow-hidden border border-[#E7CA66]/15"
-      >
-        <View
-          className={`bg-gradient-to-r ${gradient} px-4 py-3 flex-row justify-between items-center`}
-        >
-          <View className="flex-1 pr-3">
-            <Text
-              className="text-[#E7CA66] font-semibold text-[15px]"
-              numberOfLines={1}
-            >
-              {item.category}
-            </Text>
-            <Text
-              className="text-gray-300 text-[12px] mt-1"
-              numberOfLines={1}
-            >
-              Customer: {item.customer}
-            </Text>
-            <Text className="text-gray-400 text-[12px] mt-[1px]">
-              {item.date}
-            </Text>
-            <Text
-              className="text-gray-400 text-[11px] mt-[2px]"
-              numberOfLines={2}
-            >
-              {item.sessionsSummary} • {sessionsLabel}
-            </Text>
-            <Text className="text-gray-400 text-[11px] mt-[2px]">
-              Price: {item.price}
-            </Text>
-          </View>
-          <View className="items-center justify-center w-[45px] h-[45px] rounded-2xl bg-[#E7CA66]/15">
-            <StatusIcon color={iconColor} size={22} />
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
+      cur.setDate(cur.getDate() + 1);
+      cur.setHours(12, 0, 0, 0);
+    }
+    return marks;
   };
 
-  // session yg lagi dipilih di modal
-  const activeSession = useMemo(() => {
-    if (!selected || !selected.sessionDetails.length) return null;
-    if (!selectedSessionTime) return selected.sessionDetails[0] ?? null;
-    return (
-      selected.sessionDetails.find((s) => s.time === selectedSessionTime) ??
-      selected.sessionDetails[0]
-    );
-  }, [selected, selectedSessionTime]);
+  const onPickRangeDay = (day: { dateString: string }) => {
+    const picked = day.dateString;
+    if (!rangeStart || (rangeStart && rangeEnd)) {
+      setRangeStart(picked);
+      setRangeEnd("");
+      return;
+    }
+    if (rangeStart && !rangeEnd) {
+      const s = parseDate(rangeStart)!;
+      const p = parseDate(picked)!;
+      if (p.getTime() < s.getTime()) {
+        setRangeEnd(rangeStart);
+        setRangeStart(picked);
+      } else {
+        setRangeEnd(picked);
+      }
+    }
+  };
 
-  const activeReport: TrainingSessionReport | null =
-    activeSession?.report ?? null;
-
-  const activePhotoPaths = activeReport?.photo_path ?? [];
-
-  // generate signed URL utk foto-foto di activeReport
-  useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      if (!activePhotoPaths || !activePhotoPaths.length) {
-        setPhotoSignedUrls({});
+  // load draft reschedule (tetap)
+  const loadReschedDraft = useCallback(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(RESCHEDULE_SESSIONS_KEY);
+      if (!raw) {
+        setReschedDraft(null);
         return;
       }
-      try {
-        setPhotoLoading(true);
-        const entries: [string, string][] = [];
-
-        for (const path of activePhotoPaths) {
-          try {
-            const url = await getSignedUrl(
-              path,
-              TRAINING_PHOTO_BUCKET,
-              60 * 15
-            );
-            if (!cancelled) {
-              entries.push([path, url]);
-            }
-          } catch (err) {
-            console.log("getSignedUrl error (photo):", path, err);
-          }
-        }
-
-        if (!cancelled) {
-          setPhotoSignedUrls(Object.fromEntries(entries));
-        }
-      } finally {
-        if (!cancelled) setPhotoLoading(false);
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && parsed.bookingId && Array.isArray(parsed.sessions)) {
+        setReschedDraft({
+          bookingId: String(parsed.bookingId),
+          trainerId: parsed.trainerId ?? null,
+          serviceCategoryId: parsed.serviceCategoryId ?? null,
+          sessions: parsed.sessions,
+        });
+      } else {
+        setReschedDraft(null);
       }
-    })();
+    } catch {
+      setReschedDraft(null);
+    }
+  }, []);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [activePhotoPaths.join("|")]); // simple dependency untuk array paths
+  useEffect(() => {
+    loadReschedDraft();
+  }, [loadReschedDraft]);
 
-  const selectedPhotoUrl = selectedPhotoPath
-    ? photoSignedUrls[selectedPhotoPath] ?? null
-    : null;
+  useFocusEffect(
+    useCallback(() => {
+      loadReschedDraft();
+      reloadPayments();
+    }, [loadReschedDraft, reloadPayments]),
+  );
+
+  // ✅ FULL LOGIC: CONFIRM RESCHEDULE (dari versi lama)
+  const handleConfirmReschedule = useCallback(async () => {
+    if (!reschedDraft) return;
+    setConfirmingReschedule(true);
+
+    try {
+      const { bookingId, sessions: newSessions } = reschedDraft;
+
+      const { data: b, error } = await supabase
+        .from("bookings")
+        .select("sessions, customer_id, trainer_id, service_category_id")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (error || !b) {
+        Alert.alert("Gagal", "Tidak bisa memuat data booking.");
+        return;
+      }
+
+      const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
+      if (!oldSessions.length) {
+        Alert.alert("Gagal", "Booking ini belum memiliki sesi.");
+        return;
+      }
+
+      let merged: { date: string; time: string; status?: string }[] = [];
+
+      // kalau reschedule 1 sesi dari modal detail (lebih presisi)
+      if (
+        newSessions.length === 1 &&
+        sessionModalItem &&
+        sessionModalItem.bookingId === bookingId &&
+        selectedSessionTime
+      ) {
+        const targetDate = sessionModalItem.date;
+        const targetTime = selectedSessionTime;
+        const replacement = newSessions[0];
+
+        merged = oldSessions.map((s) => {
+          const sTime = s.time.slice(0, 5);
+          if (s.date === targetDate && sTime === targetTime) {
+            return { ...s, date: replacement.date, time: replacement.time, status: "upcoming" as const };
+          }
+          return s;
+        });
+      } else {
+        // reschedule banyak sesi: pertahankan completed/cancelled/ongoing, replace upcoming
+        const preserved = oldSessions.filter((s) => {
+          const st = s.status ?? "";
+          return st === "completed" || st === "cancelled" || st === "ongoing";
+        });
+
+        const upcomingNew = newSessions.map((s) => ({ date: s.date, time: s.time, status: "upcoming" as const }));
+        merged = [...preserved, ...upcomingNew];
+      }
+
+      const { error: upErr } = await supabase.from("bookings").update({ sessions: merged }).eq("id", bookingId);
+      if (upErr) {
+        Alert.alert("Gagal", "Tidak bisa menyimpan perubahan jadwal.");
+        return;
+      }
+
+      // notif trainer
+      await supabase.from("notifications").insert({
+        user_id: b.trainer_id,
+        role: "trainer",
+        type: "rescheduled",
+        title: "Jadwal Diubah Customer",
+        message: "Customer mengubah jadwal sesi latihan.",
+        booking_id: bookingId,
+        data: { customer_id: b.customer_id, service_category_id: b.service_category_id, sessions: newSessions },
+      });
+
+      await AsyncStorage.removeItem(RESCHEDULE_SESSIONS_KEY);
+      setReschedDraft(null);
+
+      closeSessionModal();
+      Alert.alert("Berhasil", "Reschedule berhasil dikonfirmasi.");
+
+      reload();
+      reloadPayments();
+    } finally {
+      setConfirmingReschedule(false);
+    }
+  }, [reschedDraft, sessionModalItem, selectedSessionTime, reload, reloadPayments]);
+
+  // ✅ FULL LOGIC: CANCEL CURRENT SESSION (dari versi lama)
+  const handleCancelCurrentSession = useCallback(async () => {
+    if (!sessionModalItem || !selectedSessionTime) return;
+    setCancellingSession(true);
+
+    try {
+      const session = sessionModalItem.sessions.find((s) => s.time.slice(0, 5) === selectedSessionTime);
+      if (!session) {
+        Alert.alert("Gagal", "Sesi tidak ditemukan.");
+        return;
+      }
+
+      const bookingId = sessionModalItem.bookingId;
+
+      const { data: b, error } = await supabase
+        .from("bookings")
+        .select("sessions, customer_id, trainer_id, service_category_id")
+        .eq("id", bookingId)
+        .maybeSingle();
+
+      if (error || !b) {
+        Alert.alert("Gagal", "Gagal memuat data booking.");
+        return;
+      }
+
+      const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
+
+      const updatedSessions = oldSessions.map((s) => {
+        if (s.date === session.date && s.time.slice(0, 5) === session.time.slice(0, 5)) {
+          return { ...s, status: "cancelled" as const };
+        }
+        return s;
+      });
+
+      const { error: upErr } = await supabase.from("bookings").update({ sessions: updatedSessions }).eq("id", bookingId);
+      if (upErr) {
+        Alert.alert("Gagal", "Tidak bisa membatalkan sesi.");
+        return;
+      }
+
+      // refund (kalau ada)
+      try {
+        const note = `Refund 1 sesi booking ${bookingId} (tanggal ${session.date} jam ${session.time.slice(0, 5)})`;
+        await supabase.rpc("customer_refund_for_booking", { p_booking_id: bookingId, p_note: note });
+      } catch { }
+
+      // notif trainer
+      await supabase.from("notifications").insert({
+        user_id: b.trainer_id,
+        role: "trainer",
+        type: "canceled",
+        title: "Booking Dibatalkan",
+        message: "Customer membatalkan salah satu sesi latihan.",
+        booking_id: bookingId,
+        data: {
+          customer_id: b.customer_id,
+          service_category_id: b.service_category_id,
+          session_date: session.date,
+          session_time: session.time.slice(0, 5),
+        },
+      });
+
+      Alert.alert("Berhasil", "Sesi berhasil dibatalkan.");
+      closeSessionModal();
+
+      reload();
+      reloadPayments();
+    } finally {
+      setCancellingSession(false);
+    }
+  }, [sessionModalItem, selectedSessionTime, reload, reloadPayments]);
+
+  type PakasirPaymentResponse = { redirect_url?: string; order_id?: string; payment_id?: string };
+  const startPayAgain = useCallback(
+    async (bookingId: string) => {
+      if (paying) return;
+
+      try {
+        setPaying(true);
+
+        const latest = latestPaymentMap[bookingId];
+        if (!latest || !isPendingPaymentStatus(latest.status)) {
+          Alert.alert("Info", "Pembayaran tidak dalam status pending.");
+          return;
+        }
+
+        const total = Number(latest.total_amount ?? 0);
+        if (!Number.isFinite(total) || total <= 0) {
+          Alert.alert("Error", "Total pembayaran tidak valid.");
+          return;
+        }
+
+        const { data: auth } = await supabase.auth.getUser();
+        const user = auth?.user;
+        if (!user) {
+          Alert.alert("Error", "Silakan login ulang.");
+          return;
+        }
+
+        const { data: b, error: bErr } = await supabase
+          .from("bookings")
+          .select("address")
+          .eq("id", bookingId)
+          .maybeSingle();
+
+        if (bErr || !b) {
+          Alert.alert("Error", "Gagal memuat data booking.");
+          return;
+        }
+
+        const addr = (b as any).address || {};
+        const customerName = String(addr?.name ?? "Customer");
+        const customerPhone = String(addr?.phone ?? "+62");
+
+        // ✅ timeout supaya tidak stuck "Memprosess..."
+        const fnCall = supabase.functions.invoke<PakasirPaymentResponse>("create-pakasir-payment", {
+          body: {
+            booking_id: bookingId,
+            amount: total,
+            subtotal: Number(latest.subtotal_amount ?? 0),
+            tax: Number(latest.tax_amount ?? 0),
+            service_fee: Number(latest.service_fee ?? 0),
+            total: total,
+            customer: {
+              id: user.id,
+              name: customerName,
+              phone: customerPhone,
+              email: user.email ?? undefined,
+            },
+          },
+        });
+
+        const { data: fnRes, error: fnErr } = await withTimeout<FnResult<PakasirPaymentResponse>>(
+          fnCall as unknown as Promise<FnResult<PakasirPaymentResponse>>,
+          20000,
+          "Pembayaran timeout",
+        );
+
+        if (fnErr || !fnRes?.redirect_url) {
+          console.log("pay_again_error", fnErr, fnRes);
+          Alert.alert("Error", "Gagal memulai pembayaran ulang. Silakan coba lagi.");
+          return;
+        }
+
+        setPaymentBookingId(bookingId);
+        setPaymentUrl(String(fnRes.redirect_url));
+        requestAnimationFrame(() => {
+          setPaymentVisible(true);
+        });
+      } catch (e: any) {
+        Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran ulang.");
+      } finally {
+        setPaying(false);
+      }
+    },
+    [latestPaymentMap, paying],
+  );
+
+  const showPayNow = sessionModalItem?.status_group === "pending_payment";
+  const canManageUpcoming = !showPayNow;
+
+  const onGoFeedback = () => {
+    if (!sessionModalItem) return;
+    const time = selectedSessionTime ?? sessionModalItem.times[0] ?? "";
+    closeSessionModal();
+
+    router.push({
+      pathname: "/customer/feedback",
+      params: {
+        bookingId: sessionModalItem.bookingId,
+        trainerId: (sessionModalItem.booking as any)?.coach_id,
+        category: sessionModalItem.category_names?.length
+          ? sessionModalItem.category_names.join(" • ")
+          : "Personal Coaching",
+        coachName: sessionModalItem.coach_name,
+        date: sessionModalItem.date,
+        time,
+      },
+    });
+  };
+
+  const onRescheduleOne = () => {
+    if (!sessionModalItem) return;
+    closeSessionModal();
+
+    router.push({
+      pathname: "/customer/booking/calendarsessions",
+      params: {
+        mode: "reschedule",
+        bookingId: sessionModalItem.bookingId,
+        trainerId: (sessionModalItem.booking as any)?.coach_id,
+        serviceCategoryId: (sessionModalItem.booking as any)?.category_id,
+        originalCount: "1",
+      },
+    });
+  };
 
   return (
     <SafeAreaView className="flex-1 bg-[#000000]">
       <HeaderActions
-        backTo="/trainer/"
-        showChatDot={true}
-        onPressChat={() => router.push("/trainer/message/TrainerChatList")}
+        backTo="/customer"
+        showChatDot={unreadCount > 0}
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
-      <LinearGradient
-        colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-        style={{ flex: 1, padding: 16 }}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          className="flex-1"
-        >
-          <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-6 text-center">
-            Training History
-          </Text>
+
+      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, padding: 16 }}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
+          <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-8 text-center">Training History</Text>
 
           {/* Filters */}
           <View className="mb-4">
-            <View className="flex-row items-center bg-[#0F0F0F] rounded-full px-3 py-2 border border-[#E7CA66]/10">
-              <MagnifyingGlassIcon size={18} color="#E7CA66" />
-              <TextInput
-                value={search}
-                onChangeText={setSearch}
-                placeholder="Search customer or category..."
-                placeholderTextColor="#9a8b58"
-                className="ml-2 text-sm text-gray-200 flex-1"
-              />
+            <View className="flex-row items-center space-x-2">
+              <View className="flex-row items-center bg-[#0F0F0F] rounded-full flex-1 px-3 py-2 border border-[#E7CA66]/10">
+                <MagnifyingGlassIcon size={18} color="#E7CA66" />
+                <TextInput
+                  value={search}
+                  onChangeText={setSearch}
+                  placeholder="Search coach, category, status..."
+                  placeholderTextColor="#9a8b58"
+                  className="ml-2 text-sm text-gray-200 flex-1"
+                />
+              </View>
             </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              className="mt-3"
-            >
-              {categoriesForFilter.map((c) => (
-                <TouchableOpacity
-                  key={c}
-                  onPress={() => setCategoryFilter(c)}
-                  className={`px-3 py-1 mr-2 rounded-full border ${
-                    categoryFilter === c
-                      ? "bg-[#C79B44]/10 border-[#C79B44]"
-                      : "border-[#E7CA66]/12"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm ${
-                      categoryFilter === c
-                        ? "text-[#C79B44]"
-                        : "text-gray-300"
-                    }`}
+            <View className="mt-3">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {categoriesForFilter.map((c) => (
+                  <TouchableOpacity
+                    key={c}
+                    onPress={() => setCategoryFilter(c)}
+                    className={`px-3 py-1 rounded-full mr-2 border ${categoryFilter === c ? "bg-[#C79B44]/10 border-[#C79B44]" : "border-[#E7CA66]/12"
+                      }`}
                   >
-                    {c}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+                    <Text className={`text-sm ${categoryFilter === c ? "text-[#C79B44]" : "text-gray-300"}`}>
+                      {c}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              className="mt-3"
-            >
-              {statusOptions.map((s) => (
-                <TouchableOpacity
-                  key={s}
-                  onPress={() => setStatusFilter(s)}
-                  className={`px-3 py-1 mr-2 rounded-full border ${
-                    statusFilter === s
-                      ? "bg-[#C79B44]/10 border-[#C79B44]"
-                      : "border-[#E7CA66]/12"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm ${
-                      statusFilter === s
-                        ? "text-[#C79B44]"
-                        : "text-gray-300"
-                    }`}
-                  >
-                    {s === "All"
-                      ? "All Status"
-                      : s.charAt(0).toUpperCase() + s.slice(1)}
+            <View className="mt-3">
+              <TouchableOpacity
+                onPress={() => {
+                  setRangeStart(dateFrom || "");
+                  setRangeEnd(dateTo || "");
+                  setShowRangePicker(true);
+                }}
+                activeOpacity={0.9}
+                className="flex-row items-center justify-between bg-[#0F0F0F] rounded-2xl px-4 py-3 border border-[#E7CA66]/10"
+              >
+                <View className="flex-row items-center">
+                  <CalendarIcon size={18} color="#E7CA66" />
+                  <Text className="text-gray-200 text-sm ml-2">
+                    {dateFrom && dateTo ? `${dateFrom}  →  ${dateTo}` : dateFrom ? `${dateFrom}  →  …` : "Filter by date range"}
                   </Text>
+                </View>
+                <Text className="text-[#E7CA66] text-xs">Tap to pick</Text>
+              </TouchableOpacity>
+
+              {(dateFrom || dateTo) && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setDateFrom("");
+                    setDateTo("");
+                  }}
+                  className="self-start mt-2 px-3 py-1 rounded-full border border-[#E7CA66]/20 bg-[#141414]"
+                >
+                  <Text className="text-[#E7CA66] text-xs">Clear date filter</Text>
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
+              )}
+            </View>
           </View>
 
-          {/* List */}
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 36 }}
-          >
-            {(loading || reportsLoading) && trainings.length === 0 ? (
-              <View className="py-10 items-center justify-center">
-                <ActivityIndicator size="small" color="#E7CA66" />
-                <Text className="text-gray-400 text-xs mt-2">
-                  Loading bookings...
-                </Text>
-              </View>
-            ) : (
-              <FlatList
-                data={filtered}
-                keyExtractor={(it) => it.id.toString()}
-                renderItem={({ item }) => <Card item={item} />}
-                scrollEnabled={false}
-                nestedScrollEnabled
-              />
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
+            <Text className="text-[#FBBF24] text-lg font-semibold mb-2">Pending Payment</Text>
+            <FlatList
+              data={byGroup("pending_payment")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                // ✅ tombol bayar ulang tidak ada di card
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
+
+            <Text className="text-[#E7CA66] text-lg font-semibold mb-2 mt-4">Completed</Text>
+            <FlatList
+              data={byGroup("completed")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
+
+            <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Ongoing</Text>
+            <FlatList
+              data={byGroup("ongoing")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
+
+            <Text className="text-[#B8860B] text-lg font-semibold mb-2 mt-4">Upcoming</Text>
+            <FlatList
+              data={byGroup("upcoming")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
+
+            <Text className="text-[#f87171] text-lg font-semibold mb-2 mt-4">Cancelled</Text>
+            <FlatList
+              data={byGroup("cancelled")}
+              keyExtractor={(it) => it.id}
+              renderItem={({ item }) => (
+                <HistoryCard
+                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                  subtitle={item.coach_name}
+                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  statusGroup={item.status_group}
+                  onPress={() => openBooking(item)}
+                />
+              )}
+              scrollEnabled={false}
+              nestedScrollEnabled
+            />
+
+            {loading && <Text className="text-center text-neutral-400 mt-2 text-xs">Loading bookings…</Text>}
+            {!loading && (bookings?.length ?? 0) === 0 && (
+              <Text className="text-center text-neutral-500 mt-2 text-xs">Belum ada riwayat booking.</Text>
             )}
           </ScrollView>
 
-          {/* Modal detail (per sesi) */}
-          <Modal visible={modalVisible} transparent animationType="fade">
+          {/* Date range picker */}
+          <Modal visible={showRangePicker} transparent animationType="slide" onRequestClose={() => setShowRangePicker(false)}>
             <View className="flex-1 bg-black/70 justify-center items-center px-4">
-              <View className="w-full max-w-3xl bg-[#0F0F0F] rounded-3xl border border-[#E7CA66]/20 p-6">
-                <View className="flex-row justify-between items-start mb-3">
-                  <View className="flex-1 pr-6">
-                    <Text className="text-[#E7CA66] text-2xl font-extrabold">
-                      Training Detail
-                    </Text>
-                    <View className="mt-2">
-                      <Text className="text-gray-300 text-sm">
-                        <Text className="text-[#C79B44] font-semibold">
-                          {selected?.category}
-                        </Text>{" "}
-                        • Customer: {selected?.customer}
-                      </Text>
-                      <Text className="text-gray-400 text-xs mt-1">
-                        Date:{" "}
-                        <Text className="text-[#B8860B] font-semibold">
-                          {selected?.date}
-                        </Text>
-                      </Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    onPress={closeModal}
-                    className="p-2 bg-[#1C1B1B] rounded-full border border-[#E7CA66]/20"
-                  >
-                    <XMarkIcon size={20} color="#E7CA66" />
+              <View className="bg-[#111111] rounded-2xl w-full max-w-md p-4 border border-[#E7CA66]/30">
+                <View className="flex-row justify-between items-center mb-3">
+                  <Text className="text-[#E7CA66] font-semibold">Pilih Rentang Tanggal</Text>
+                  <TouchableOpacity onPress={() => setShowRangePicker(false)}>
+                    <XMarkIcon color="#E7CA66" size={22} />
                   </TouchableOpacity>
                 </View>
 
-                {/* Training summary */}
-                <View className="border-t border-neutral-800 pt-4">
-                  <Text className="text-[#E7CA66] font-semibold mb-2 text-lg">
-                    Training Details
-                  </Text>
-                  <Text className="text-gray-300 text-sm mb-2">
-                    Sessions: {selected?.sessionsSummary}
-                  </Text>
+                <Calendar
+                  markingType="period"
+                  markedDates={buildRangeMarks(rangeStart, rangeEnd)}
+                  onDayPress={onPickRangeDay}
+                  theme={{
+                    backgroundColor: "#111111",
+                    calendarBackground: "#111111",
+                    dayTextColor: "#E7CA66",
+                    monthTextColor: "#E7CA66",
+                    arrowColor: "#E7CA66",
+                    textDisabledColor: "#555555",
+                    todayTextColor: "#facc15",
+                  }}
+                />
 
-                  {/* List sesi (bisa di-tap) */}
-                  {selected?.sessionDetails?.length ? (
-                    <View className="mb-3">
-                      <Text className="text-gray-300 text-sm mb-1">
-                        Tap sesi untuk lihat detail laporan:
-                      </Text>
-                      <View className="flex-row flex-wrap gap-2">
-                        {selected.sessionDetails.map((s, idx) => {
-                          const isActive = s.time === activeSession?.time;
-                          return (
-                            <TouchableOpacity
-                              key={`${s.time}-${idx}`}
-                              onPress={() => setSelectedSessionTime(s.time)}
-                              className={`px-3 py-1 rounded-full border ${
-                                isActive
-                                  ? "bg-[#E7CA66]/15 border-[#E7CA66]"
-                                  : "bg-[#1A1A1A] border-[#E7CA66]/25"
-                              }`}
-                            >
-                              <Text
-                                className={`text-xs ${
-                                  isActive ? "text-[#E7CA66]" : "text-gray-300"
-                                }`}
-                              >
-                                {s.time} • {s.status}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  ) : null}
+                <View className="flex-row mt-3 space-x-2">
+                  <TouchableOpacity
+                    onPress={() => {
+                      setRangeStart("");
+                      setRangeEnd("");
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-[#181818] border border-[#E7CA66]/30"
+                  >
+                    <Text className="text-center text-[#E7CA66] text-sm">Reset</Text>
+                  </TouchableOpacity>
 
-                  <Text className="text-gray-300 text-sm mb-2">
-                    Price: {selected?.price}
-                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (!rangeStart) {
+                        setShowRangePicker(false);
+                        return;
+                      }
+                      const finalFrom = rangeStart;
+                      const finalTo = rangeEnd || rangeStart;
+                      setDateFrom(finalFrom);
+                      setDateTo(finalTo);
+                      setShowRangePicker(false);
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-[#E7CA66]"
+                  >
+                    <Text className="text-center text-black text-sm font-semibold">Terapkan</Text>
+                  </TouchableOpacity>
                 </View>
-
-                {/* Detail report per sesi */}
-                {selected?.status === "completed" && (
-                  <View className="mt-3">
-                    <Text className="text-[#E7CA66] font-semibold mb-2 text-lg">
-                      Session Report
-                    </Text>
-
-                    {activeSession && activeReport ? (
-                      <>
-                        <Text className="text-gray-300 text-sm mb-1">
-                          Session time: {activeSession.time} (
-                          {activeSession.status})
-                        </Text>
-                        <Text className="text-gray-300 text-sm mb-1">
-                          Duration:{" "}
-                          {activeReport.duration_minutes != null
-                            ? `${activeReport.duration_minutes} minutes`
-                            : "-"}
-                        </Text>
-                        <Text className="text-gray-300 text-sm mb-2">
-                          Calories burned:{" "}
-                          {activeReport.calories_burned != null
-                            ? activeReport.calories_burned
-                            : "-"}
-                        </Text>
-
-                        {/* Feedback */}
-                        <View className="mt-3">
-                          <Text className="text-[#E7CA66] font-semibold mb-2 text-base">
-                            Coach Feedback
-                          </Text>
-                          <Text className="text-gray-300 text-sm leading-6">
-                            {activeReport.feedback ?? "-"}
-                          </Text>
-                        </View>
-
-                        {/* Exercises */}
-                        <View className="mt-4">
-                          <Text className="text-[#E7CA66] font-semibold mb-2 text-base">
-                            Exercises Performed
-                          </Text>
-                          {activeReport.trainings?.length ? (
-                            activeReport.trainings.map((ex, i) => (
-                              <View
-                                key={i}
-                                className="flex-row items-center mb-2"
-                              >
-                                <View className="w-2 h-2 rounded-full bg-[#C79B44] mr-3" />
-                                <Text className="text-gray-300 text-sm flex-1">
-                                  {ex}
-                                </Text>
-                              </View>
-                            ))
-                          ) : (
-                            <Text className="text-gray-500 text-sm">-</Text>
-                          )}
-                        </View>
-
-                        {/* Needs / Notes */}
-                        <View className="mt-4">
-                          <Text className="text-[#E7CA66] font-semibold mb-2 text-base">
-                            Notes / Needs
-                          </Text>
-                          {activeReport.needs?.length ? (
-                            activeReport.needs.map((n, i) => (
-                              <View
-                                key={i}
-                                className="flex-row items-center mb-2"
-                              >
-                                <View className="w-2 h-2 rounded-full bg-[#B8860B] mr-3" />
-                                <Text className="text-gray-300 text-sm flex-1">
-                                  {n}
-                                </Text>
-                              </View>
-                            ))
-                          ) : (
-                            <Text className="text-gray-500 text-sm">-</Text>
-                          )}
-                        </View>
-
-                        {/* Session Photos */}
-                        {activePhotoPaths.length > 0 && (
-                          <View className="mt-4">
-                            <Text className="text-[#E7CA66] font-semibold mb-2 text-base">
-                              Session Photos
-                            </Text>
-
-                            {photoLoading && (
-                              <Text className="text-gray-500 text-xs mb-1">
-                                Preparing secure photos...
-                              </Text>
-                            )}
-
-                            <ScrollView
-                              horizontal
-                              showsHorizontalScrollIndicator={false}
-                            >
-                              {activePhotoPaths.map((path) => {
-                                const url = photoSignedUrls[path];
-                                return (
-                                  <TouchableOpacity
-                                    key={path}
-                                    className="mr-3"
-                                    activeOpacity={0.9}
-                                    disabled={!url}
-                                    onPress={() => {
-                                      setSelectedPhotoPath(path);
-                                      setPhotoModalVisible(true);
-                                    }}
-                                  >
-                                    {url ? (
-                                      <Image
-                                        source={{ uri: url }}
-                                        style={{
-                                          width: 100,
-                                          height: 100,
-                                          borderRadius: 12,
-                                        }}
-                                        className="border border-[#2a2a2a]"
-                                        resizeMode="cover"
-                                      />
-                                    ) : (
-                                      <View className="w-[100px] h-[100px] rounded-2xl bg-[#111] border border-[#2a2a2a] items-center justify-center">
-                                        <Text className="text-gray-500 text-[10px] text-center px-2">
-                                          Loading...
-                                        </Text>
-                                      </View>
-                                    )}
-                                  </TouchableOpacity>
-                                );
-                              })}
-                            </ScrollView>
-                          </View>
-                        )}
-                      </>
-                    ) : (
-                      <Text className="text-gray-500 text-sm">
-                        Belum ada laporan untuk sesi ini.
-                      </Text>
-                    )}
-                  </View>
-                )}
-
-                <TouchableOpacity onPress={closeModal} className="mt-6 py-2">
-                  <Text className="text-gray-400 text-center text-sm">
-                    Close
-                  </Text>
-                </TouchableOpacity>
               </View>
             </View>
           </Modal>
 
-          {/* Modal preview foto full-screen */}
-          <Modal
-            visible={photoModalVisible && !!selectedPhotoUrl}
-            transparent
-            animationType="fade"
-            onRequestClose={() => {
-              setPhotoModalVisible(false);
-              setSelectedPhotoPath(null);
+          {/* ✅ SessionDetailModal tetap ada */}
+          <SessionDetailModal
+            visible={sessionModalVisible}
+            item={sessionModalItem}
+            selectedTime={selectedSessionTime}
+            onSelectTime={setSelectedSessionTime}
+            onClose={closeSessionModal}
+            currentSessionStatus={currentSessionStatus}
+            reportsLoading={reportsLoading}
+            currentSessionReport={currentSessionReport}
+            notes={sessionModalItem?.notes ?? null}
+            onGoFeedback={onGoFeedback}
+            reschedDraft={reschedDraft}
+            confirmingReschedule={confirmingReschedule}
+            onCancelDraft={async () => {
+              await AsyncStorage.removeItem(RESCHEDULE_SESSIONS_KEY);
+              setReschedDraft(null);
             }}
-          >
-            <View className="flex-1 bg-black/90 justify-center items-center px-4">
-              <TouchableOpacity
-                className="absolute top-10 right-6 bg-[#111]/80 rounded-full p-2 border border-[#E7CA66]/40"
-                onPress={() => {
-                  setPhotoModalVisible(false);
-                  setSelectedPhotoPath(null);
-                }}
-              >
-                <XMarkIcon size={22} color="#E7CA66" />
-              </TouchableOpacity>
+            onConfirmReschedule={handleConfirmReschedule}
+            cancellingSession={cancellingSession}
+            onCancelSession={handleCancelCurrentSession}
+            onRescheduleOne={onRescheduleOne}
+            canManageUpcoming={canManageUpcoming}
+            showPayNow={!!showPayNow}
+            paying={paying}
+            onPayNow={() => {
+              if (!sessionModalItem) return;
+              startPayAgain(sessionModalItem.bookingId);
+            }}
+          />
 
-              {selectedPhotoUrl ? (
-                <ScrollView
-                  maximumZoomScale={3}
-                  minimumZoomScale={1}
-                  contentContainerStyle={{
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: 10,
-                  }}
-                >
-                  <Image
-                    source={{ uri: selectedPhotoUrl }}
-                    style={{
-                      width: "100%",
-                      height: 400,
-                      borderRadius: 16,
-                    }}
-                    resizeMode="contain"
-                  />
-                </ScrollView>
-              ) : (
-                <View className="items-center justify-center">
-                  <ActivityIndicator size="small" color="#E7CA66" />
-                  <Text className="text-gray-400 text-xs mt-2">
-                    Loading photo...
-                  </Text>
-                </View>
-              )}
-            </View>
-          </Modal>
+          {/* Payment Webview */}
+          {paymentBookingId && (
+            <PaymentWebviewModal
+              visible={paymentVisible}
+              redirectUrl={paymentUrl}
+              bookingId={paymentBookingId}
+              title="Pembayaran Online"
+              onFinish={(bookingId) => {
+                setPaymentVisible(false);
+                setPaymentUrl(null);
+                setPaymentBookingId(null);
+                closeSessionModal();
+                reload();
+                reloadPayments();
+                router.push({ pathname: "/customer/booking/result", params: { bookingId } });
+              }}
+              onClose={() => {
+                setPaymentVisible(false);
+                setPaymentUrl(null);
+                setPaymentBookingId(null);
+                reloadPayments();
+              }}
+            />
+          )}
         </KeyboardAvoidingView>
       </LinearGradient>
     </SafeAreaView>
   );
 };
 
-export default TrainerHistory;
+export default CustomerHistory;

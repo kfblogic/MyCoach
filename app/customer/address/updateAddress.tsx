@@ -4,7 +4,7 @@ import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressForm from "@forms/AddressForm";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCustomerLocations } from "@hooks/useCustomerLocations";
+import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
 
 const UpdateAddressScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();

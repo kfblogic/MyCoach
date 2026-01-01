@@ -15,8 +15,8 @@ import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, Buil
 import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
-import { useCoachesRealtime } from "@hooks/useCoachesRealtime";
-import { useCustomerLocations } from "@hooks/useCustomerLocations";
+import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
+import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
 
 const BOOKING_MODES = [
   { key: "single", title: "Single", min: 1, max: 1 },
@@ -47,7 +47,7 @@ export default function ListCoach() {
 
   const { defaultAddress } = useCustomerLocations();
 
-  const { coaches, loading } = useCoachesRealtime({
+  const { coaches, loading } = useTrainerRealtime({
     categoryId: params.categoryId as string | undefined,
     categoryName: params.category as string | undefined,
     search: (params.search as string | undefined) ?? "",
@@ -174,7 +174,7 @@ export default function ListCoach() {
   const handleSelectCoach = (coachId: string) => {
     if (bookingMode === "single") {
       router.push({
-        pathname: "/customer/coach/detail",
+        pathname: "/customer/trainer/detail",
         params: { id: coachId },
       });
       return;

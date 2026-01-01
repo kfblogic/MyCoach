@@ -19,8 +19,8 @@ import {
   PlusIcon,
   ChatBubbleLeftEllipsisIcon,
 } from "react-native-heroicons/solid";
-import { useTrainerChatList } from "@hooks/useTrainerChatList";
-import { useCustomerChatList } from "@hooks/useCustomerChatList";
+import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
+import { useCustomerChatList } from "@hooks/customer/useCustomerChatList";
 
 export type Role = "trainer" | "customer";
 

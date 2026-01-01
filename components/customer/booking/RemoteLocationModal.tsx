@@ -6,7 +6,7 @@ type Props = {
   onClose: () => void;
 };
 
-const DistanceNoticeModal: React.FC<Props> = ({ visible, onClose }) => {
+const RemoteLocationModal: React.FC<Props> = ({ visible, onClose }) => {
   return (
     <Modal visible={visible} transparent animationType="fade">
       <View className="flex-1 items-center justify-center bg-black/70 px-5">
@@ -24,4 +24,4 @@ const DistanceNoticeModal: React.FC<Props> = ({ visible, onClose }) => {
   );
 };
 
-export default DistanceNoticeModal;
+export default RemoteLocationModal;

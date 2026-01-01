@@ -19,8 +19,8 @@ import {
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import { router } from "expo-router";
 import { supabase } from "@lib/supabase";
-import { useTrainerBankConfigRealtime } from "@hooks/useTrainerBankConfigRealtime";
-import { useTrainerPinStatus } from "@hooks/useTrainerPinStatus";
+import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
+import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 
 
 // ========================================================

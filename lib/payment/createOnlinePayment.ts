@@ -17,7 +17,7 @@ type CreateOnlinePaymentArgs = {
   customer?: CustomerPayload;
 };
 
-export async function createOnlinePayment(args: CreateOnlinePaymentArgs) {
+export async function createOnlinePayment(args: CreateOnlinePaymentArgs, webhook: string) {
   const body: any = { booking_id: args.bookingId };
 
   if (
@@ -37,7 +37,7 @@ export async function createOnlinePayment(args: CreateOnlinePaymentArgs) {
   }
 
   const { data, error } = await supabase.functions.invoke(
-    "create-pakasir-payment",
+    webhook,
     { body }
   );
 

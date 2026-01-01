@@ -10,7 +10,7 @@ import { useCategoriesRealtime, type CategoryGroup } from "@hooks/useCategoriesR
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 import { useCertificatePreview } from "@hooks/useCertificatePreview";
 import { useAuthUserId } from "@hooks/useAuthUserId";
-import { useTrainerCertificates } from "@hooks/useTrainerCertificates";
+import { useTrainerCertificates } from "@hooks/trainer/useTrainerCertificates";
 
 import { resolveCategoryThumbnail } from "@utils/categories";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";

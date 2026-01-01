@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressList from "@ui/ListAddress";
-import { useTrainerLocations } from "@hooks/useTrainerLocations";
+import { useTrainerLocations } from "@hooks/trainer/useTrainerLocations";
 
 const TrainerAddressScreen = () => {
   const router = useRouter();

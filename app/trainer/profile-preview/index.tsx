@@ -27,7 +27,7 @@ import {
 
 import BackHeader from "my-coach/components/ui/BackHeader";
 import { useProfile } from "@hooks/useProfile";
-import { useTrainerBookingsRealtime } from "@hooks/useTrainerBookingsRealtime";
+import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";
 import {
   useSpecializationsRealtime,
   type TrainerCertificate,

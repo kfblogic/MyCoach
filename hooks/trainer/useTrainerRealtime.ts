@@ -2,18 +2,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@lib/supabase";
 
-export interface CoachCategoryInfo {
+export interface TrainerCategoryInfo {
   id: string;
   name: string;
 }
 
-export interface CoachLocation {
+export interface TrainerLocation {
   latitude: number;
   longitude: number;
   is_default?: boolean;
 }
 
-export interface Coach {
+export interface Trainer {
   max_people: number;
   id: string;
   name: string;
@@ -21,16 +21,16 @@ export interface Coach {
   rating: number;
   is_active: boolean;
   experience_years: number | null;
-  categories: CoachCategoryInfo[];
+  categories: TrainerCategoryInfo[];
   min_price: number | null;
   total_approved_services: number;
   created_at: string;
-  locations: CoachLocation[];
+  locations: TrainerLocation[];
   distanceKm?: number | null;
   booking_types?: string[]
 }
 
-export interface UseCoachesOptions {
+export interface UseTrainerOptions {
   categoryId?: string;
   categoryName?: string;
   search?: string;
@@ -94,8 +94,8 @@ const isWithin = (start: string, end: string, current: string) => {
   return c >= s || c < e;             // overnight 22:00-02:00
 };
 
-export function useCoachesRealtime(opts?: UseCoachesOptions) {
-  const [coaches, setCoaches] = useState<Coach[]>([]);
+export function useTrainerRealtime(opts?: UseTrainerOptions) {
+  const [trainers, setTrainers] = useState<Trainer[]>([]);
   const [loading, setLoading] = useState(true);
 
   // NEW: cache availability by trainer
@@ -115,14 +115,14 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
       if (tErr) {
         logErrorToServer({
           error: tErr,
-          tag: "useCoachesRealtime:load trainer"
+          tag: "useTrainerRealtime:load trainer"
         });
         return;
       }
 
       const trainerIds = (trainerRows ?? []).map((t) => t.id);
       if (!trainerIds.length) {
-        setCoaches([]);
+        setTrainers([]);
         setAvailabilityByTrainer({});
         return;
       }
@@ -135,7 +135,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
       if (pErr) {
         logErrorToServer({
           error: pErr,
-          tag: "useCoachesRealtime:load profiles"
+          tag: "useTrainerRealtime:load profiles"
         });
         return;
       }
@@ -157,7 +157,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
       if (sErr) {
         logErrorToServer({
           error: sErr,
-          tag: "useCoachesRealtime:load trainer_specialization"
+          tag: "useTrainerRealtime:load trainer_specialization"
         });
         return;
       }
@@ -170,7 +170,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
       if (aErr) {
         logErrorToServer({
           error: aErr,
-          tag: "useCoachesRealtime:load trainer_availability"
+          tag: "useTrainerRealtime:load trainer_availability"
         });
       }
 
@@ -208,7 +208,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
       const profilesById = new Map((profileRows ?? []).map((p) => [p.id, p]));
       const specsByTrainer = new Map<
         string,
-        { category: CoachCategoryInfo; status: string; price: number | null }[]
+        { category: TrainerCategoryInfo; status: string; price: number | null }[]
       >();
       (specRows ?? []).forEach((row: any) => {
         if (!row.trainer_id || !row.category) return;
@@ -221,7 +221,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         specsByTrainer.set(row.trainer_id, list);
       });
 
-      const mapped: Coach[] = (trainerRows ?? []).map((t: any) => {
+      const mapped: Trainer[] = (trainerRows ?? []).map((t: any) => {
         const profile = profilesById.get(t.id);
         const specs = specsByTrainer.get(t.id) ?? [];
         const approved = specs.filter((s) => s.status === "approved");
@@ -230,7 +230,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         const prices = approved.map((s) => s.price).filter((p): p is number => typeof p === "number");
         const min_price = prices.length ? Math.min(...prices) : null;
 
-        const locations: CoachLocation[] = Array.isArray(t.locations)
+        const locations: TrainerLocation[] = Array.isArray(t.locations)
           ? t.locations
             .filter((l: any) => typeof l.latitude === "number" && typeof l.longitude === "number")
             .map((l: any) => ({ latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default }))
@@ -254,7 +254,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
         };
       });
 
-      setCoaches(mapped);
+      setTrainers(mapped);
     } finally {
       setLoading(false);
     }
@@ -294,14 +294,14 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
   }, [load]);
 
   const filtered = useMemo(() => {
-    let result = coaches;
+    let result = trainers;
 
     // === AVAILABLE NOW filter (NEW) ===
     const now = new Date();
     const today = jsDayToIntMon1Sun7(now.getDay()); // 1..7
     const nowStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-    result = result.filter((coach) => {
-      const avs = availabilityByTrainer[coach.id] ?? [];
+    result = result.filter((trainer) => {
+      const avs = availabilityByTrainer[trainer.id] ?? [];
       if (!avs.length) return false; // tidak punya availability -> anggap tidak tersedia
       const catIdFilter = opts?.categoryId?.trim();
       const catFilterName = opts?.categoryName?.trim().toLowerCase();
@@ -388,7 +388,7 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
 
     return result;
   }, [
-    coaches,
+    trainers,
     opts?.categoryId,
     availabilityByTrainer,
     opts?.categoryName,
@@ -398,8 +398,8 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
   ]);
 
   const bestCoachOfWeek = useMemo(() => {
-    if (!coaches.length) return null;
-    const candidates = coaches.filter(
+    if (!trainers.length) return null;
+    const candidates = trainers.filter(
       (c) => c.is_active && c.total_approved_services > 0
     );
     if (!candidates.length) return null;
@@ -417,11 +417,11 @@ export function useCoachesRealtime(opts?: UseCoachesOptions) {
     });
 
     return sorted[0];
-  }, [coaches]);
+  }, [trainers]);
 
   return {
     coaches: filtered,
-    allCoaches: coaches,
+    allCoaches: trainers,
     bestCoachOfWeek,
     loading,
     reload: load,
