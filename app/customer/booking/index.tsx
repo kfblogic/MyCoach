@@ -73,6 +73,7 @@ const BookingTrainer: React.FC = () => {
   const router = useRouter();
   const params = useLocalSearchParams<{
     coachId?: string;
+    packageId?: string;
     selectedName?: string;
     selectedPhone?: string;
     selectedAddress?: string;
@@ -85,6 +86,7 @@ const BookingTrainer: React.FC = () => {
 
   const {
     coachId,
+    packageId,
     selectedName,
     selectedPhone,
     selectedAddress,
@@ -118,9 +120,6 @@ const BookingTrainer: React.FC = () => {
   const [ownerCustomerCode, setOwnerCustomerCode] = useState<string | null>(null);
   const [loadingOwnerCode, setLoadingOwnerCode] = useState(false);
 
-  const [maxSessionsAllowed, setMaxSessionsAllowed] = useState<number>(3);
-  const [packageInfo, setPackageInfo] = useState<PackageInfo | null>(null);
-
   const [payMode, setPayMode] = useState<PayMode>("online");
   const [packageAvailable, setPackageAvailable] = useState<number | null>(null);
   const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null);
@@ -131,6 +130,7 @@ const BookingTrainer: React.FC = () => {
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [paymentVisible, setPaymentVisible] = useState(false);
   const [currentBookingId, setCurrentBookingId] = useState<string | null>(null);
+  const [selectedPackage, setSelectedPackage] = useState<PackageInfo | null>(null);
 
   const [tncAccepted, setTncAccepted] = useState(false);
   const [tncVisible, setTncVisible] = useState(false);
@@ -160,10 +160,79 @@ const BookingTrainer: React.FC = () => {
   }, [isFar]);
 
   useEffect(() => {
-    if (participantCount > 1 && (payMode === "package" || payMode === "loyalty")) {
+    const isAllowedForPackage = bookingMode === "single" || bookingMode === "couple";
+    if (!isAllowedForPackage && payMode === "package") {
       setPayMode("online");
     }
-  }, [participantCount, payMode]);
+  }, [bookingMode, payMode]);
+
+
+  useEffect(() => {
+    let channel: any;
+
+    const run = async () => {
+      if (!packageId) {
+        setSelectedPackage(null);
+        setPackageAvailable(null);
+        return;
+      }
+
+      const { data: auth } = await supabase.auth.getUser();
+      const user = auth?.user;
+      if (!user) return;
+
+      const { data, error } = await supabase
+        .from("customer_package_session")
+        .select("id, package_sessions, remaining_sessions, service_category_id, trainer_id, customer_id, is_active, payment_status")
+        .eq("id", String(packageId))
+        .eq("customer_id", user.id)
+        .maybeSingle();
+
+      if (error || !data || !data.is_active || Number(data.remaining_sessions ?? 0) <= 0) {
+        setSelectedPackage(null);
+        setPackageAvailable(null);
+        return;
+      }
+
+      // ✅ pastikan paket ini memang untuk coach yang sama
+      if (coachId && String(data.trainer_id) !== String(coachId)) {
+        setSelectedPackage(null);
+        setPackageAvailable(null);
+        return;
+      }
+
+      setSelectedPackage({
+        id: String(data.id),
+        session_count: Number(data.package_sessions ?? 0),
+        service_category_id: data.service_category_id ? String(data.service_category_id) : null,
+      });
+
+      setPackageAvailable(Number(data.remaining_sessions ?? 0));
+      setPayMode("package"); // auto pilih payMode paket kalau datang dari halaman paket
+    };
+
+    run();
+
+    (async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      const user = auth?.user;
+      if (!user || !packageId) return;
+
+      channel = supabase
+        .channel(`rt_pkg_${packageId}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "customer_package_session", filter: `id=eq.${packageId}` },
+          () => run()
+        )
+        .subscribe();
+    })();
+
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [packageId, coachId]);
+
 
   const loadMemberDetails = async (codes: string[]) => {
     if (!codes?.length) {
@@ -245,60 +314,6 @@ const BookingTrainer: React.FC = () => {
     };
     loadPaymentSettings();
   }, []);
-
-  useEffect(() => {
-    const loadPackageAndPoints = async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      const userId = auth?.user?.id;
-      if (!userId) return;
-
-      const { data: customerRow } = await supabase
-        .from("customer")
-        .select("points")
-        .eq("id", userId)
-        .maybeSingle();
-
-      setLoyaltyPoints(Number(customerRow?.points ?? 0));
-
-      if (!serviceCategoryId) {
-        setPackageInfo(null);
-        setPackageAvailable(null);
-        setMaxSessionsAllowed(3);
-        return;
-      }
-
-      const { data: pkg } = await supabase
-        .from("v_customer_package_sessions")
-        .select(
-          "package_session_id, service_category_id, total_sessions, remaining_sessions, package_status, purchased_at"
-        )
-        .eq("customer_id", userId)
-        .eq("service_category_id", serviceCategoryId)
-        .gt("remaining_sessions", 0)
-        .in("package_status", ["paid", "active"])
-        .order("purchased_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (!pkg) {
-        setPackageInfo(null);
-        setPackageAvailable(null);
-        setMaxSessionsAllowed(3);
-        return;
-      }
-
-      setPackageInfo({
-        id: pkg.package_session_id,
-        session_count: pkg.total_sessions,
-        service_category_id: pkg.service_category_id,
-      });
-
-      setPackageAvailable(pkg.remaining_sessions);
-      setMaxSessionsAllowed(pkg.remaining_sessions);
-    };
-
-    loadPackageAndPoints();
-  }, [serviceCategoryId]);
 
   useEffect(() => {
     const loadOwnerCustomerCode = async () => {
@@ -454,12 +469,12 @@ const BookingTrainer: React.FC = () => {
   const total = isPackagePay ? 0 : subtotal + tax + serviceFeeApplied;
 
   const canUsePackage =
-    bookingMode === "single" &&
-    participantCount === 1 &&
+    (bookingMode === "single" || bookingMode === "couple") &&
     packageAvailable !== null &&
     packageAvailable > 0;
-
   const canUseLoyalty = false;
+
+  const fromPackagePage = !!packageId;
 
   const handleAddressPress = () => router.push("/customer/address");
 
@@ -534,10 +549,133 @@ const BookingTrainer: React.FC = () => {
       return;
     }
 
-    if (payMode === "package" || payMode === "loyalty") {
-      Alert.alert("Info", "Mode ini belum diaktifkan untuk flow ini.");
-      return;
+    if (payMode === "package") {
+      if (!packageId || !selectedPackage) {
+        Alert.alert("Paket tidak valid", "Pilih paket sesi terlebih dahulu.");
+        return;
+      }
+      if (!sessions.length) {
+        Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+        return;
+      }
+      if (!packageAvailable || packageAvailable <= 0) {
+        Alert.alert("Paket habis", "Sisa paket sesi kamu sudah habis.");
+        return;
+      }
+      if (sessions.length > packageAvailable) {
+        Alert.alert("Sesi melebihi sisa paket", `Sisa paket kamu ${packageAvailable} sesi. Kurangi jumlah sesi booking.`);
+        return;
+      }
     }
+
+
+    if (payMode === "package") {
+      try {
+        if (!tncAccepted) {
+          Alert.alert("Persetujuan diperlukan", "Silakan setujui Terms & Conditions.");
+          openTnc();
+          return;
+        }
+
+        if (!coach || !coachId) {
+          Alert.alert("Error", "Data coach tidak ditemukan.");
+          return;
+        }
+
+        if (!packageId) {
+          Alert.alert("Paket tidak dipilih", "Silakan pilih paket sesi dulu.");
+          return;
+        }
+
+        if (!sessions.length) {
+          Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+          return;
+        }
+
+        // ✅ validasi bentrok dll tetap jalan
+        await validateSessionsOrThrow(coachId, sessions);
+
+        // address payload
+        const bookingAddress = selectedAddress
+          ? { name: selectedName, phone: selectedPhone, address: selectedAddress }
+          : defaultAddress
+            ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
+            : null;
+
+        if (!bookingAddress) {
+          Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
+          return;
+        }
+
+        const { data: auth } = await supabase.auth.getUser();
+        const user = auth?.user;
+        if (!user) {
+          Alert.alert("Error", "Silakan login ulang.");
+          return;
+        }
+
+        // ✅ extra guard
+        if (!packageAvailable || sessions.length > packageAvailable) {
+          Alert.alert("Sesi melebihi sisa paket", `Sisa paket kamu ${packageAvailable ?? 0} sesi.`);
+          return;
+        }
+
+        setProcessing(true);
+
+        const membersPayload =
+          bookingMode === "single"
+            ? null
+            : {
+              mode: bookingMode,
+              owner_id: user.id,
+              member_ids: memberIds,
+              total_participants: participantCount,
+            };
+
+        // ✅ ATOMIC: create booking + minus remaining + insert usage
+        const { data: bookingId, error } = await supabase.rpc(
+          "consume_package_session_and_create_booking",
+          {
+            p_package_session_id: String(packageId),
+            p_customer_id: user.id,
+            p_trainer_id: coach.id,
+            p_service_category_id: serviceCategoryId ? String(serviceCategoryId) : null,
+            p_sessions: sessions,
+            p_address: bookingAddress,
+            p_booking_type: bookingMode,
+            p_members: membersPayload ?? null,
+          }
+        );
+
+        if (error) {
+          const msg = String(error.message || "");
+          if (msg.includes("INSUFFICIENT_SESSIONS")) {
+            Alert.alert("Paket tidak cukup", "Sisa paket kamu tidak cukup untuk jumlah sesi yang dipilih.");
+            return;
+          }
+          if (msg.includes("PACKAGE_NOT_FOUND_OR_INACTIVE")) {
+            Alert.alert("Paket tidak valid", "Paket tidak ditemukan / sudah tidak aktif.");
+            return;
+          }
+          Alert.alert("Error", "Gagal membuat booking dengan paket. Coba lagi.");
+          return;
+        }
+
+        // success
+        await AsyncStorage.removeItem("booking_sessions");
+        await AsyncStorage.removeItem("booking_members");
+
+        Alert.alert("Berhasil", "Booking berhasil dibuat menggunakan paket sesi.");
+        router.replace({ pathname: "/customer/booking/result", params: { bookingId: String(bookingId) } });
+        return;
+      } catch (e: any) {
+        Alert.alert("Error", e?.message || "Terjadi kesalahan.");
+        return;
+      } finally {
+        setProcessing(false);
+      }
+    }
+
 
     try {
       if (!coach || !coachId) {
@@ -555,8 +693,8 @@ const BookingTrainer: React.FC = () => {
       const bookingAddress = selectedAddress
         ? { name: selectedName, phone: selectedPhone, address: selectedAddress }
         : defaultAddress
-        ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
-        : null;
+          ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
+          : null;
 
       if (!bookingAddress) {
         Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
@@ -576,11 +714,12 @@ const BookingTrainer: React.FC = () => {
         bookingMode === "single"
           ? null
           : {
-              mode: bookingMode,
-              owner_id: user.id,
-              member_ids: memberIds,
-              total_participants: participantCount,
-            };
+            mode: bookingMode,
+            owner_id: user.id,
+            member_ids: memberIds,
+            total_participants: participantCount,
+          };
+
 
       const { data: booking, error: bErr } = await supabase
         .from("bookings")
@@ -773,6 +912,8 @@ const BookingTrainer: React.FC = () => {
           sessionsCount={sessions.length}
           loyaltyPoints={loyaltyPoints}
           pointsNeeded={pointsNeeded}
+          forcePackage={fromPackagePage}
+          disableOnline={fromPackagePage}
         />
 
         <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />

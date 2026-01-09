@@ -30,40 +30,7 @@ const BOOKING_MODES = [
 const SESSION_PACKAGES = [5, 10, 15, 20, 30];
 
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
-const DEMO_PACKAGE_COACHES: any[] = [
-  {
-    id: "demo_pkg_1",
-    name: "Nadia Arum",
-    avatar_url: "https://i.pravatar.cc/150?img=32",
-    rating: 4.9,
-    min_price: 175000,
-    categories: [{ name: "Strength" }, { name: "Mobility" }],
-    booking_types: ["single", "couple"],
-    // 🔥 penting: salah satu key yang dicek coachHasSessionPackage
-    session_packages: [5, 10, 20],
-  },
-  {
-    id: "demo_pkg_2",
-    name: "Raka Setiawan",
-    avatar_url: "https://i.pravatar.cc/150?img=59",
-    rating: 4.8,
-    min_price: 200000,
-    categories: [{ name: "HIIT" }, { name: "Fat Loss" }],
-    booking_types: ["single", "couple", "group"],
-    session_packages: [10, 15, 30],
-  },
-  {
-    id: "demo_pkg_3",
-    name: "Dewi Larasati",
-    avatar_url: "https://i.pravatar.cc/150?img=45",
-    rating: 4.7,
-    min_price: 150000,
-    categories: [{ name: "Yoga" }, { name: "Pilates" }],
-    booking_types: ["single"],
-    // contoh bentuk object (juga didukung oleh coachHasSessionPackage)
-    session_packages: [{ sessions: 5 }, { sessions: 10 }, { sessions: 20 }],
-  },
-];
+
 export default function ListCoach() {
   const params = useLocalSearchParams<{
     categoryId?: string;
@@ -153,23 +120,10 @@ export default function ListCoach() {
     return false;
   };
 
-  const coachesWithDemo = useMemo(() => {
-    const base = Array.isArray(coaches) ? coaches : [];
-
-    // anti duplikat ID
-    const existingIds = new Set(base.map((c: any) => String(c?.id)));
-
-    // kalau mau DEMO hanya muncul saat data kosong, pakai:
-    // if (base.length > 0) return base;
-
-    const demo = DEMO_PACKAGE_COACHES.filter((d) => !existingIds.has(String(d.id)));
-
-    return [...base, ...demo];
-  }, [coaches]);
   const filteredCoaches = React.useMemo(() => {
     const modeKey = bookingMode;
 
-    let list = coachesWithDemo.filter((c: any) => {
+    let list = coaches.filter((c: any) => {
       const types = (c.booking_types ?? []).map((t: string) => t.toLowerCase());
 
       if (modeKey === "single") {
@@ -197,7 +151,7 @@ export default function ListCoach() {
     });
 
     return list;
-  }, [coachesWithDemo, bookingMode, sessionFilterEnabled, selectedSessionPackage]);
+  }, [coaches, bookingMode, sessionFilterEnabled, selectedSessionPackage]);
   useEffect(() => {
     if (bookingMode !== "single" && bookingMode !== "couple") {
       setSessionFilterEnabled(false);
@@ -229,19 +183,18 @@ const handleSelectCoach = (coach: any) => {
   if (sessionFilterEnabled) {
     router.push({
       // kalau route kamu adalah "/booking/package", ganti string ini
-      pathname: "/customer/booking/package",
+      pathname: "/customer/booking/package-session",
       params: {
         coachId,
         mode: "single", // beli paket biasanya untuk personal (single)
         serviceCategoryId: params.categoryId,
         serviceCategoryName: params.category,
         selectedPackage: selectedSessionPackage ? String(selectedSessionPackage) : undefined,
-        demoCoach: buildDemoCoachParam(coach),
       },
     });
     return;
   }
-
+  
   // Default behaviour lama
   if (bookingMode === "single") {
     router.push({
@@ -270,28 +223,6 @@ const handleSelectCoach = (coach: any) => {
   const selectPackage = (pkg: number) => {
     // jika sudah terpilih, unselect
     setSelectedSessionPackage((prev) => (prev === pkg ? null : pkg));
-  };
-  const buildDemoCoachParam = (coach: any) => {
-    const coachId = String(coach?.id ?? "");
-    if (!coachId.startsWith("demo_pkg_")) return undefined;
-
-    return JSON.stringify({
-      id: coachId,
-      name: coach?.name ?? "Demo Coach",
-      avatar_url: coach?.avatar_url ?? null,
-      rating: coach?.rating ?? 4.8,
-      category_label: Array.isArray(coach?.categories)
-        ? coach.categories.map((c: any) => c?.name).filter(Boolean).join(" • ")
-        : "Personal Coach",
-      base_price: coach?.min_price ?? 175000,
-      price_per_session: coach?.min_price ?? 175000,
-      session_packages:
-        coach?.session_packages ??
-        coach?.packages ??
-        coach?.package_sessions ??
-        coach?.available_packages ??
-        [],
-    });
   };
 
   return (

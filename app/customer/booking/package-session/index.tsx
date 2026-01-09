@@ -1,4 +1,4 @@
-// app/customer/booking/package/index.tsx
+// app/customer/booking/package-session/index.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, Alert, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -34,6 +34,21 @@ const pricePerSessionFallback = 175000;
 const DEFAULT_TAX_RATE = 3.7;
 const DEFAULT_SERVICE_FEE = 22000;
 
+const toNumber = (v: any, fallback = 0) => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : fallback;
+  if (typeof v === "string") {
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  return fallback;
+};
+
+const pickMin = (arr: number[]) => {
+  const xs = arr.filter((n) => Number.isFinite(n) && n > 0);
+  return xs.length ? Math.min(...xs) : null;
+};
+
+
 const formatIDR = (n: number) => {
   const safe = Number.isFinite(n) ? n : 0;
   return `Rp ${safe.toLocaleString("id-ID")}`;
@@ -44,15 +59,6 @@ function getInitials(name: string) {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 1) return parts[0][0]?.toUpperCase() ?? "U";
   return ((parts[0][0] ?? "U") + (parts[1][0] ?? "U")).toUpperCase();
-}
-
-const FALLBACK_PACKS = [5, 10, 20, 30];
-
-// ✅ fallback total = sesi * harga per sesi (tanpa diskon)
-function calcFallbackPackageTotal(pricePerSession: number, sessions: number) {
-  const total = sessions * pricePerSession;
-  const rounded = Math.round(total / 1000) * 1000;
-  return { total: rounded };
 }
 
 // best value = per-session termurah
@@ -69,40 +75,6 @@ function pickBestValue(packs: PackageRow[]) {
   return best?.id ?? null;
 }
 
-function parseCountsFromCoachLike(session_packages: any): number[] {
-  if (!session_packages) return [];
-  if (!Array.isArray(session_packages)) return [];
-
-  const out: number[] = [];
-  for (const item of session_packages) {
-    if (typeof item === "number") out.push(item);
-    else if (typeof item === "string") {
-      const n = parseInt(item.replace(/[^0-9]/g, ""), 10);
-      if (!isNaN(n)) out.push(n);
-    } else if (typeof item === "object" && item) {
-      const candidates = [
-        (item as any).sessions,
-        (item as any).count,
-        (item as any).qty,
-        (item as any).session_count,
-        (item as any).sessions_count,
-        (item as any).total_sessions,
-      ];
-      for (const v of candidates) {
-        if (typeof v === "number") out.push(v);
-        if (typeof v === "string") {
-          const n = parseInt(v.replace(/[^0-9]/g, ""), 10);
-          if (!isNaN(n)) out.push(n);
-        }
-      }
-    }
-  }
-
-  return Array.from(new Set(out))
-    .filter((n) => Number.isFinite(n) && n > 0)
-    .sort((a, b) => a - b);
-}
-
 export default function BuyPackageScreen() {
   const router = useRouter();
 
@@ -112,21 +84,10 @@ export default function BuyPackageScreen() {
     serviceCategoryName?: string;
     serviceDuration?: string;
     mode?: BookingModeKey;
-
-    // demo/fallback
-    demoCoach?: string; // JSON string
+    selectedPackage?: string;
   }>();
 
   const { coachId, serviceCategoryId, serviceCategoryName, serviceDuration } = params;
-
-  const demoCoachParsed = useMemo(() => {
-    if (!params.demoCoach) return null;
-    try {
-      return JSON.parse(String(params.demoCoach));
-    } catch {
-      return null;
-    }
-  }, [params.demoCoach]);
 
   const [coach, setCoach] = useState<CoachSummary | null>(null);
   const [loadingCoach, setLoadingCoach] = useState(true);
@@ -171,219 +132,267 @@ export default function BuyPackageScreen() {
         .maybeSingle();
 
       if (!error && data) {
-        if (typeof data.tax === "number") setTaxRate(Number(data.tax));
-        if (typeof data.service_fee === "number") setServiceFee(Number(data.service_fee));
+        // tax = numeric (bisa string), service_fee = bigint (biasanya number)
+        const dbTax = toNumber(data.tax, DEFAULT_TAX_RATE);
+        const dbServiceFee = toNumber(data.service_fee, DEFAULT_SERVICE_FEE);
+
+        setTaxRate(dbTax);
+        setServiceFee(dbServiceFee);
       }
     };
     loadPaymentSettings();
   }, []);
+
+  function normalizeSessionPackages(input: any): { sessions: number; price?: number | null }[] {
+    if (!Array.isArray(input)) return [];
+    const out: { sessions: number; price?: number | null }[] = [];
+
+    for (const p of input) {
+      if (!p) continue;
+
+      if (typeof p === "number") {
+        out.push({ sessions: p, price: null });
+        continue;
+      }
+
+      if (typeof p === "string") {
+        const n = parseInt(p.replace(/[^0-9]/g, ""), 10);
+        if (!isNaN(n)) out.push({ sessions: n, price: null });
+        continue;
+      }
+
+      if (typeof p === "object") {
+        const sRaw = (p as any).sessions ?? (p as any).count ?? (p as any).qty;
+        const priceRaw = (p as any).price ?? (p as any).total_price ?? (p as any).amount;
+
+        const sessions =
+          typeof sRaw === "number"
+            ? sRaw
+            : typeof sRaw === "string"
+              ? parseInt(String(sRaw).replace(/[^0-9]/g, ""), 10)
+              : NaN;
+
+        const price =
+          typeof priceRaw === "number"
+            ? priceRaw
+            : typeof priceRaw === "string"
+              ? parseInt(String(priceRaw).replace(/[^0-9]/g, ""), 10)
+              : null;
+
+        if (Number.isFinite(sessions) && sessions > 0) out.push({ sessions, price });
+      }
+    }
+
+    // dedupe by sessions (keep cheapest)
+    const m = new Map<number, { sessions: number; price?: number | null }>();
+    for (const it of out) {
+      const prev = m.get(it.sessions);
+      if (!prev) m.set(it.sessions, it);
+      else {
+        const prevP = Number(prev.price ?? Infinity);
+        const curP = Number(it.price ?? Infinity);
+        if (curP < prevP) m.set(it.sessions, it);
+      }
+    }
+
+    return Array.from(m.values()).sort((a, b) => a.sessions - b.sessions);
+  }
+
 
   // ====== load coach ======
   useEffect(() => {
     (async () => {
       try {
         if (!coachId) {
+          setCoach(null);
           setLoadingCoach(false);
-          return;
-        }
-
-        // DEMO COACH: skip DB fetch
-        if (demoCoachParsed && String(coachId).startsWith("demo_pkg_")) {
-          setLoadingCoach(true);
-
-          const demo = demoCoachParsed;
-          const pps = Number(demo?.price_per_session ?? demo?.base_price ?? pricePerSessionFallback);
-
-          setPricePerSession(pps);
-          setCoach({
-            id: String(demo?.id ?? coachId),
-            name: String(demo?.name ?? "Demo Coach"),
-            avatar_url: demo?.avatar_url ?? null,
-            rating: Number(demo?.rating ?? 4.8),
-            category_label: String(demo?.category_label ?? "Personal Coach"),
-            base_price: Number(demo?.base_price ?? pps),
-          });
-
-          setLoadingCoach(false);
+          setPricePerSession(pricePerSessionFallback);
           return;
         }
 
         setLoadingCoach(true);
 
-        const { data: trainer } = await supabase
+        // 1) trainer (rating)
+        const { data: trainer, error: tErr } = await supabase
           .from("trainer")
           .select("id, rating")
           .eq("id", coachId)
           .maybeSingle();
 
-        if (!trainer) {
+        if (tErr || !trainer) {
           setCoach(null);
-          setLoadingCoach(false);
+          setPricePerSession(pricePerSessionFallback);
           return;
         }
 
+        // 2) profile (name + avatar)
         const { data: profile } = await supabase
           .from("profiles")
           .select("full_name, avatar_url")
           .eq("id", coachId)
           .maybeSingle();
 
+        // 3) specializations approved + join category (name + price_per_session)
         const { data: specs } = await supabase
           .from("trainer_specializations")
           .select(
             `
+          id,
+          status,
+          price,
+          service_categories (
             id,
-            status,
-            price,
-            service_categories ( id, name )
-          `
+            name,
+            price_per_session
+          )
+        `
           )
           .eq("trainer_id", coachId);
 
-        const approved =
-          (specs || []).filter((s: any) => s.status === "approved" && s.service_categories) ?? [];
+        const approved = (specs ?? []).filter(
+          (s: any) => s?.status === "approved" && s?.service_categories
+        );
 
-        const prices = approved.map((s: any) => s.price).filter((p: any) => typeof p === "number");
-        const base_price = prices.length ? Math.min(...prices) : pricePerSessionFallback;
+        // kumpulin label kategori untuk display
+        const categoryNames = Array.from(
+          new Set(
+            approved
+              .map((s: any) => String(s?.service_categories?.name ?? ""))
+              .filter(Boolean)
+          )
+        );
 
-        let activePrice = base_price;
+        // helper ambil price per sesi dari satu row spec
+        const specPricePerSession = (row: any) => {
+          // prioritas: trainer_specializations.price, fallback: service_categories.price_per_session
+          const p1 = toNumber(row?.price, 0);
+          if (p1 > 0) return p1;
+
+          const p2 = toNumber(row?.service_categories?.price_per_session, 0);
+          if (p2 > 0) return p2;
+
+          return null;
+        };
+
+        // tentukan active pricePerSession:
+        let activePrice: number | null = null;
+
         if (serviceCategoryId) {
-          const match = approved.find((s: any) => s.service_categories?.id === serviceCategoryId);
-          if (match?.price && typeof match.price === "number") activePrice = match.price;
+          // cari yang cocok kategori yang dipilih
+          const match = approved.find(
+            (s: any) => String(s?.service_categories?.id ?? "") === String(serviceCategoryId)
+          );
+          activePrice = match ? specPricePerSession(match) : null;
         }
+
+        if (!activePrice) {
+          // kalau tidak ada kategori dipilih / tidak ketemu match: pakai harga termurah dari semua kategori approved
+          const prices = approved
+            .map((s: any) => specPricePerSession(s))
+            .filter((n: any) => typeof n === "number" && n > 0) as number[];
+
+          activePrice = pickMin(prices);
+        }
+
+        // fallback terakhir
+        if (!activePrice) activePrice = pricePerSessionFallback;
+
         setPricePerSession(activePrice);
 
-        const categories = Array.from(new Set(approved.map((s: any) => s.service_categories.name as string)));
+        // base_price untuk “start from” (bisa sama activePrice atau termurah)
+        const allPrices = approved
+          .map((s: any) => specPricePerSession(s))
+          .filter((n: any) => typeof n === "number" && n > 0) as number[];
+        const base_price = pickMin(allPrices) ?? activePrice;
 
         setCoach({
-          id: trainer.id,
-          name: profile?.full_name || "Unknown Coach",
+          id: String(trainer.id),
+          name: String(profile?.full_name ?? "Unknown Coach"),
           avatar_url: profile?.avatar_url ?? null,
-          rating: Number(trainer.rating ?? 0),
-          category_label: categories.join(" • ") || "Personal Coach",
-          base_price,
+          rating: toNumber(trainer.rating, 0),
+          category_label: categoryNames.join(" • ") || "Personal Coach",
+          base_price: base_price,
         });
       } finally {
         setLoadingCoach(false);
       }
     })();
-  }, [coachId, serviceCategoryId, demoCoachParsed]);
+  }, [coachId, serviceCategoryId]);
 
-  // ====== load packages (tanpa diskon/hemat) ======
   useEffect(() => {
     const loadPackages = async () => {
       try {
         setLoadingPackages(true);
-
-        // 1) demoCoach membawa session_packages => opsi pembelian (total = sesi*pps)
-        const coachSessionCounts = demoCoachParsed?.session_packages
-          ? parseCountsFromCoachLike(demoCoachParsed.session_packages)
-          : [];
-
-        if (coachSessionCounts.length) {
-          const rows: PackageRow[] = coachSessionCounts.map((s) => {
-            const { total } = calcFallbackPackageTotal(pricePerSession, s);
-            return {
-              id: `coach-${s}`,
-              sessions: s,
-              total_price: total,
-              source: "coach",
-            };
-          });
-
-          const bestId = pickBestValue(rows);
-          const decorated = rows.map((r) => ({ ...r, recommended: r.id === bestId }));
-
-          setPackages(decorated);
-          setSelectedPackageId(bestId ?? decorated[0]?.id ?? null);
+        if (!coachId) {
+          setPackages([]);
+          setSelectedPackageId(null);
           return;
         }
 
-        // 2) coba dari tabel-tabel kandidat (kalau backend sudah punya)
-        const tableCandidates = [
-          "trainer_session_packages",
-          "trainer_packages",
-          "session_packages",
-          "package_sessions",
-          "service_packages",
-        ];
+        // ambil availability rows milik trainer ini
+        const { data: rows, error } = await supabase
+          .from("trainer_availability")
+          .select("id, trainer_id, service_category_id, session_packages")
+          .eq("trainer_id", coachId);
 
-        let loaded: PackageRow[] | null = null;
-
-        for (const table of tableCandidates) {
-          try {
-            if (!coachId) continue;
-
-            let q: any = supabase.from(table).select("*");
-
-            try {
-              q = q.eq("trainer_id", coachId);
-            } catch {}
-            try {
-              q = q.eq("coach_id", coachId);
-            } catch {}
-
-            if (serviceCategoryId) {
-              try {
-                q = q.eq("service_category_id", serviceCategoryId);
-              } catch {}
-            }
-
-            const { data, error } = await q;
-
-            if (error || !Array.isArray(data) || data.length === 0) continue;
-
-            const rows: PackageRow[] = [];
-            for (const row of data) {
-              const sessions =
-                Number(row?.session_count ?? row?.sessions ?? row?.qty ?? row?.total_sessions ?? 0) || 0;
-
-              const total_price =
-                Number(row?.total_price ?? row?.amount ?? row?.price ?? row?.package_price ?? 0) || 0;
-
-              if (!sessions || !total_price) continue;
-
-              rows.push({
-                id: String(row?.id ?? `${table}-${sessions}`),
-                sessions,
-                total_price,
-                source: "backend",
-              });
-            }
-
-            if (rows.length) {
-              rows.sort((a, b) => a.sessions - b.sessions);
-              const bestId = pickBestValue(rows);
-              loaded = rows.map((r) => ({ ...r, recommended: r.id === bestId }));
-              break;
-            }
-          } catch {
-            // ignore & try next table
-          }
-        }
-
-        if (loaded && loaded.length) {
-          setPackages(loaded);
-          setSelectedPackageId(pickBestValue(loaded) ?? loaded[0]?.id ?? null);
+        if (error) {
+          setPackages([]);
+          setSelectedPackageId(null);
           return;
         }
 
-        // 3) fallback default packs (UI-only)
-        const fallbackRows: PackageRow[] = FALLBACK_PACKS.map((s) => {
-          const { total } = calcFallbackPackageTotal(pricePerSession, s);
+        const arr = Array.isArray(rows) ? rows : [];
+
+        // prefer yang cocok category dulu
+        const preferred =
+          serviceCategoryId
+            ? arr.filter((r: any) => String(r.service_category_id ?? "") === String(serviceCategoryId))
+            : arr;
+
+        const sourceRows = preferred.length ? preferred : arr;
+
+        // merge semua session_packages
+        const merged: any[] = [];
+        sourceRows.forEach((r: any) => {
+          if (Array.isArray(r.session_packages)) merged.push(...r.session_packages);
+        });
+
+        const normalized = normalizeSessionPackages(merged);
+
+        // map ke PackageRow (total_price = price dari jsonb, kalau kosong → fallback)
+        const mapped: PackageRow[] = normalized.map((p) => {
+          const totalFromDb = typeof p.price === "number" && p.price > 0 ? p.price : null;
+          const total = totalFromDb ?? Math.round((p.sessions * (pricePerSession || pricePerSessionFallback)) / 1000) * 1000;
+
           return {
-            id: `fallback-${s}`,
-            sessions: s,
+            id: `pkg-${p.sessions}`,
+            sessions: p.sessions,
             total_price: total,
-            source: "fallback",
+            source: "backend",
           };
         });
 
-        const bestId = pickBestValue(fallbackRows);
-        const decorated = fallbackRows.map((r) => ({ ...r, recommended: r.id === bestId }));
+        if (!mapped.length) {
+          setPackages([]);
+          setSelectedPackageId(null);
+          return;
+        }
+
+        const bestId = pickBestValue(mapped);
+        const decorated = mapped.map((r) => ({ ...r, recommended: r.id === bestId }));
 
         setPackages(decorated);
-        setSelectedPackageId(bestId ?? decorated[0]?.id ?? null);
+
+        // auto select: param selectedPackage > best > first
+        const wantedSessions = params.selectedPackage ? parseInt(String(params.selectedPackage), 10) : NaN;
+        const wantedId = Number.isFinite(wantedSessions) ? `pkg-${wantedSessions}` : null;
+
+        const finalSelected =
+          (wantedId && decorated.some((d) => d.id === wantedId) ? wantedId : null) ??
+          bestId ??
+          decorated[0].id;
+
+        setSelectedPackageId(finalSelected);
       } finally {
         setLoadingPackages(false);
       }
@@ -391,7 +400,8 @@ export default function BuyPackageScreen() {
 
     loadPackages();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coachId, demoCoachParsed, pricePerSession, serviceCategoryId]);
+  }, [coachId, serviceCategoryId, pricePerSession, params.selectedPackage]);
+
 
   const selectedPkg = useMemo(() => packages.find((p) => p.id === selectedPackageId) ?? null, [
     packages,
@@ -441,74 +451,34 @@ export default function BuyPackageScreen() {
         return;
       }
 
-      const payload = {
-        coach_id: coachId,
-        trainer_id: coachId,
-        service_category_id: serviceCategoryId ?? null,
-        service_category_name: serviceCategoryName ?? null,
-        duration_minutes: serviceDuration ? Number(serviceDuration) : null,
+      const subtotal = selectedPkg.total_price;
+      const tax = Math.round((subtotal * taxRate) / 100);
+      const serviceFeeApplied = serviceFee;
+      const totalPay = subtotal + tax + serviceFeeApplied;
 
-        package: {
-          package_id: selectedPkg.id,
-          sessions: selectedPkg.sessions,
-          total_price: selectedPkg.total_price,
-          currency: "IDR",
+      const { data, error } = await supabase.functions.invoke("create-pakasir-package-payment", {
+        body: {
+          customer_id: user.id,
+          trainer_id: coachId,
+          service_category_id: serviceCategoryId ?? null,
+          package_sessions: selectedPkg.sessions,
+
+          subtotal,
+          tax,
+          service_fee: serviceFeeApplied,
+          total: totalPay,
         },
-
-        pricing: {
-          price_per_session: pricePerSession || pricePerSessionFallback,
-          tax: derived.tax,
-          service_fee: derived.serviceFeeApplied,
-          total_pay: derived.totalPay,
-        },
-
-        customer: {
-          id: user.id,
-          email: user.email ?? undefined,
-        },
-      };
-
-      const fnCandidates = [
-        "create-pakasir-package-payment",
-        "create-package-payment",
-        "create-package-pakasir-payment",
-      ];
-
-      let redirectUrl: string | null = null;
-      let purchaseId: string | null = null;
-
-      for (const fn of fnCandidates) {
-        try {
-          const { data, error } = await supabase.functions.invoke(fn, { body: payload });
-          if (error) continue;
-
-          const url = String((data as any)?.redirect_url ?? (data as any)?.payment_url ?? "");
-          if (url && url.startsWith("http")) {
-            redirectUrl = url;
-            purchaseId = String(
-              (data as any)?.purchase_id ??
-                (data as any)?.order_id ??
-                (data as any)?.package_order_id ??
-                `pkg_${Date.now()}`
-            );
-            break;
-          }
-        } catch {
-          // try next
-        }
-      }
-
-      if (!redirectUrl) {
-        Alert.alert(
-          "Endpoint paket belum tersedia",
-          "UI pembelian paket sudah siap. Backend perlu menyediakan edge function untuk membuat payment (misalnya: create-pakasir-package-payment) yang mengembalikan redirect_url."
-        );
+      });
+      console.log(error);
+      if (error || !data?.redirect_url || !data?.package_session_id) {
+        Alert.alert("Error", "Gagal memulai pembayaran paket. Silakan coba lagi.");
         return;
       }
 
-      setCurrentPurchaseId(purchaseId);
-      setPaymentUrl(redirectUrl);
+      setCurrentPurchaseId(String(data.package_session_id));
+      setPaymentUrl(String(data.redirect_url));
       setPaymentVisible(true);
+
     } catch (e: any) {
       Alert.alert("Error", e?.message || "Gagal memulai pembelian paket.");
     } finally {
@@ -561,7 +531,7 @@ export default function BuyPackageScreen() {
               <View className="flex-row items-center mt-1">
                 <Ionicons name="star" size={14} color="#E7CA66" />
                 <Text className="text-gray-300 text-[11px] ml-1">
-                  {coach?.rating ? coach.rating.toFixed(1) : "—"}
+                  {coach?.rating ? coach.rating.toFixed(1) : "0"}
                 </Text>
 
                 <View className="ml-3 px-2 py-1 rounded-full bg-white/5 border border-white/10">
@@ -597,16 +567,14 @@ export default function BuyPackageScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {packages.map((p) => {
                 const active = p.id === selectedPackageId;
-                const pps = p.total_price / Math.max(1, p.sessions);
 
                 return (
                   <TouchableOpacity
                     key={p.id}
                     activeOpacity={0.9}
                     onPress={() => setSelectedPackageId(p.id)}
-                    className={`mr-3 rounded-2xl border p-4 w-[210px] ${
-                      active ? "border-[#E7CA66] bg-[#E7CA66]/10" : "border-white/10 bg-[#131313]"
-                    }`}
+                    className={`mr-3 rounded-2xl border p-4 w-[210px] ${active ? "border-[#E7CA66] bg-[#E7CA66]/10" : "border-white/10 bg-[#131313]"
+                      }`}
                     style={{
                       shadowColor: active ? "#E7CA66" : "transparent",
                       shadowOpacity: active ? 0.2 : 0,
@@ -618,15 +586,13 @@ export default function BuyPackageScreen() {
                     <View className="flex-row items-center justify-between">
                       <View className="flex-row items-center">
                         <View
-                          className={`w-9 h-9 rounded-xl items-center justify-center border ${
-                            active ? "border-[#E7CA66]/40 bg-[#E7CA66]/20" : "border-white/10 bg-white/5"
-                          }`}
+                          className={`w-9 h-9 rounded-xl items-center justify-center border ${active ? "border-[#E7CA66]/40 bg-[#E7CA66]/20" : "border-white/10 bg-white/5"
+                            }`}
                         >
                           <Ionicons name="ticket" size={16} color={active ? "#E7CA66" : "#D1D5DB"} />
                         </View>
                         <View className="ml-3">
                           <Text className="text-white font-semibold text-[15px]">{p.sessions} sesi</Text>
-                          <Text className="text-gray-400 text-[11px]">{formatIDR(pps)}/sesi</Text>
                         </View>
                       </View>
 
@@ -639,7 +605,6 @@ export default function BuyPackageScreen() {
 
                     <View className="mt-3">
                       <Text className="text-[#E7CA66] font-semibold text-[16px]">{formatIDR(p.total_price)}</Text>
-                      <Text className="text-gray-500 text-[10px] mt-2">Sumber: {p.source ?? "—"}</Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -728,18 +693,40 @@ export default function BuyPackageScreen() {
         <PaymentWebviewModal
           visible={paymentVisible}
           redirectUrl={paymentUrl}
-          bookingId={currentPurchaseId}
+          bookingId={currentPurchaseId} // masih pakai prop yang sama
           onFinish={async () => {
-            setPaymentVisible(false);
-            setPaymentUrl(null);
-            Alert.alert("Berhasil", "Pembayaran paket selesai. Paket akan muncul di akun kamu (sesuai backend).");
-            router.replace("/customer");
+            try {
+              if (!currentPurchaseId) return;
+
+              // konfirmasi server-side (cek status payment di DB)
+              const { data, error } = await supabase.functions.invoke("confirm-package-payment", {
+                body: { package_session_id: currentPurchaseId },
+              });
+
+              if (error || !data?.ok) {
+                Alert.alert(
+                  "Menunggu Konfirmasi",
+                  "Pembayaran kamu sedang diproses. Jika sudah sukses, paket akan otomatis aktif."
+                );
+              } else {
+                Alert.alert("Berhasil", "Pembayaran paket selesai. Paket aktif di akun kamu.");
+              }
+
+              setPaymentVisible(false);
+              setPaymentUrl(null);
+              router.replace("/customer");
+            } catch {
+              setPaymentVisible(false);
+              setPaymentUrl(null);
+              router.replace("/customer");
+            }
           }}
           onClose={() => {
             setPaymentVisible(false);
             setPaymentUrl(null);
           }}
         />
+
       )}
     </LinearGradient>
   );

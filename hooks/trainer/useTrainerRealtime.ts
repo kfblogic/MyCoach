@@ -27,7 +27,8 @@ export interface Trainer {
   created_at: string;
   locations: TrainerLocation[];
   distanceKm?: number | null;
-  booking_types?: string[]
+  booking_types?: string[];
+  session_packages?: any[],
 }
 
 export interface UseTrainerOptions {
@@ -46,6 +47,7 @@ type AvailabilityRow = {
   start_time: string;          // "HH:mm:ss"
   end_time: string;            // "HH:mm:ss"
   booking_types?: string[] | null
+  session_packages?: any[] | null;
 };
 
 const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -165,7 +167,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
         .from("trainer_availability")
-        .select("id, trainer_id, service_category_id, days, start_time, booking_types, end_time")
+        .select("id, trainer_id, service_category_id, days, start_time, booking_types, session_packages, end_time")
         .in("trainer_id", trainerIds);
       if (aErr) {
         logErrorToServer({
@@ -185,6 +187,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
           start_time: String(r.start_time),
           end_time: String(r.end_time),
           booking_types: Array.isArray(r.booking_types) ? r.booking_types : null,
+          session_packages: Array.isArray(r.session_packages) ? r.session_packages : null,
         });
         availMap[r.trainer_id] = list;
       });
@@ -203,6 +206,68 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         });
         bookingTypesByTrainer[trainerId] = Array.from(set);
       });
+
+      const sessionPackagesByTrainer: Record<string, any[]> = {};
+
+Object.entries(availMap).forEach(([trainerId, avs]) => {
+  const merged: any[] = [];
+
+  avs.forEach((row) => {
+    const pkgs = Array.isArray(row.session_packages) ? row.session_packages : [];
+    pkgs.forEach((p) => {
+      if (!p) return;
+
+      // normalize: allow number "5" / object {sessions:5, price:...}
+      if (typeof p === "number") {
+        merged.push({ sessions: p });
+        return;
+      }
+      if (typeof p === "string") {
+        const n = parseInt(p.replace(/[^0-9]/g, ""), 10);
+        if (!isNaN(n)) merged.push({ sessions: n });
+        return;
+      }
+      if (typeof p === "object") {
+        const sessions =
+          typeof (p as any).sessions === "number"
+            ? (p as any).sessions
+            : typeof (p as any).sessions === "string"
+              ? parseInt(String((p as any).sessions).replace(/[^0-9]/g, ""), 10)
+              : null;
+
+        if (sessions && Number.isFinite(sessions)) {
+          merged.push({
+            sessions,
+            price: (p as any).price ?? (p as any).total ?? (p as any).amount ?? null,
+            ...p,
+          });
+        }
+      }
+    });
+  });
+
+  // dedupe by sessions (keep cheapest if multiple)
+  const mapBySessions = new Map<number, any>();
+  merged.forEach((p) => {
+    const s = Number(p.sessions);
+    if (!Number.isFinite(s)) return;
+
+    const prev = mapBySessions.get(s);
+    if (!prev) {
+      mapBySessions.set(s, p);
+      return;
+    }
+
+    const prevPrice = Number(prev.price ?? Infinity);
+    const curPrice = Number(p.price ?? Infinity);
+    if (curPrice < prevPrice) mapBySessions.set(s, p);
+  });
+
+  sessionPackagesByTrainer[trainerId] = Array.from(mapBySessions.values()).sort(
+    (a, b) => Number(a.sessions) - Number(b.sessions),
+  );
+});
+
 
       // === mapping coach objects ===
       const profilesById = new Map((profileRows ?? []).map((p) => [p.id, p]));
@@ -251,6 +316,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
           distanceKm: null,
           max_people: t.max_people ?? 1,
           booking_types: bookingTypesByTrainer[t.id] ?? [],
+          session_packages: sessionPackagesByTrainer[t.id] ?? [],
         };
       });
 

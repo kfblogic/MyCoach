@@ -33,15 +33,34 @@ export const PaymentWebviewModal = ({
 
   if (!visible || !redirectUrl) return null;
 
-  const maybeHandleFinish = (url: string) => {
-    if (handledFinishRef.current) return false;
+  const finishOnce = () => {
+    if (handledFinishRef.current) return;
+    handledFinishRef.current = true;
+    onFinish(bookingId);
+  };
 
-    if (url.startsWith(DEEP_LINK_PREFIX) || url.startsWith(WEB_FINISH_PREFIX)) {
-      handledFinishRef.current = true;
-      onFinish(bookingId);
+  const maybeHandleFinishUrl = (url: string) => {
+    // ✅ jangan full bergantung ke ini, hanya bonus trigger
+    if (!url) return false;
+
+    const u = String(url);
+
+    // selain prefix, kadang midtrans pakai callback/finish dengan query
+    if (u.startsWith(DEEP_LINK_PREFIX) || u.startsWith(WEB_FINISH_PREFIX)) {
+      finishOnce();
       return true;
     }
+
+    // BONUS: kalau kamu punya endpoint finish lain, bisa tambah pattern:
+    // if (u.includes("transaction_status=") || u.includes("/finish")) { ... }
+
     return false;
+  };
+
+  const handleClose = () => {
+    // ✅ saat user menutup modal, kita tetap verifikasi status pembayaran
+    finishOnce();
+    onClose();
   };
 
   return (
@@ -49,10 +68,10 @@ export const PaymentWebviewModal = ({
       visible={visible}
       transparent
       animationType="slide"
-      presentationStyle="overFullScreen"   // iOS
-      statusBarTranslucent                // Android
-      hardwareAccelerated                 // Android
-      onRequestClose={onClose}
+      presentationStyle="overFullScreen"
+      statusBarTranslucent
+      hardwareAccelerated
+      onRequestClose={handleClose}
     >
       <View className="flex-1 bg-black/80 justify-center items-center px-3">
         <View
@@ -63,7 +82,7 @@ export const PaymentWebviewModal = ({
             <Text className="text-[#E7CA66] font-semibold text-sm">{title}</Text>
 
             <TouchableOpacity
-              onPress={onClose}
+              onPress={handleClose}
               className="p-1.5 rounded-full bg-[#E7CA66]/10 border border-[#E7CA66]/40"
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
@@ -74,31 +93,23 @@ export const PaymentWebviewModal = ({
           <View className="flex-1">
             <WebView
               source={{ uri: redirectUrl }}
-              originWhitelist={["http://*", "https://*"]} // ✅ jangan allow *
+              originWhitelist={["http://*", "https://*"]}
               javaScriptEnabled
               domStorageEnabled
               setSupportMultipleWindows={false}
               onLoadStart={({ nativeEvent }) => {
-                // console.log("PAY_WEBVIEW_LOAD_START", nativeEvent.url);
-                if (maybeHandleFinish(nativeEvent.url)) return;
+                if (maybeHandleFinishUrl(nativeEvent.url)) return;
               }}
               onNavigationStateChange={(navState) => {
-                // console.log("PAY_WEBVIEW_NAV", navState.url);
-                if (maybeHandleFinish(navState.url)) return;
+                if (maybeHandleFinishUrl(navState.url)) return;
               }}
               onShouldStartLoadWithRequest={(req) => {
-                // console.log("PAY_WEBVIEW_REQ", req.url);
+                if (maybeHandleFinishUrl(req.url)) return false;
 
-                // ✅ jika finish url, stop & finish
-                if (maybeHandleFinish(req.url)) return false;
-
-                // ✅ kalau non-http(s), jangan bikin modal ketutup.
-                // Buka eksternal aja.
                 if (!req.url.startsWith("http://") && !req.url.startsWith("https://")) {
-                  Linking.openURL(req.url).catch(() => { });
+                  Linking.openURL(req.url).catch(() => {});
                   return false;
                 }
-
                 return true;
               }}
               onLoadEnd={() => setLoading(false)}
@@ -107,13 +118,9 @@ export const PaymentWebviewModal = ({
                 Alert.alert("Gagal memuat", "Halaman pembayaran error. Coba lagi atau gunakan metode lain.");
               }}
               onError={(e) => {
-                // ❌ PENTING: JANGAN panggil onFinish di sini!
                 setLoading(false);
                 console.log("PAY_WEBVIEW_ERROR", e.nativeEvent);
-                Alert.alert(
-                  "Tidak bisa membuka pembayaran",
-                  "WebView gagal memuat halaman pembayaran. Coba lagi.",
-                );
+                Alert.alert("Tidak bisa membuka pembayaran", "WebView gagal memuat halaman pembayaran. Coba lagi.");
               }}
             />
 

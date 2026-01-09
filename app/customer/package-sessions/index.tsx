@@ -15,56 +15,26 @@ import { ChevronRightIcon } from "react-native-heroicons/solid";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import HeaderActions from "@ui/BackChatHeader";
 
+import { ActivityIndicator } from "react-native";
+import { useCustomerPackageSessionsRealtime } from "@hooks/customer/useCustomerPackageSessionsRealtime";
+
 // ✅ import modal maintenance full screen (sesuaikan path file kamu)
-import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
 
 // palette
 const ACCENT_1 = "#E7CA66";
 const ACCENT_2 = "#C79B44";
 const ACCENT_3 = "#B8860B";
 
-// Type definitions
 type PackageSession = {
   id: string;
-  sessions: number; // jumlah paket sesi
-  coach: {
-    id: string;
-    name: string;
-    avatar_url?: string;
-  };
+  sessions: number;
+  remaining: number;
+  coach: { id: string; name: string; avatar_url?: string | null };
   training_name: string;
-  group_type: "single" | "couple" | "group" | "corporate"; // kita akan filter hanya single & couple
-  bought_at?: string; // optional (YYYY-MM-DD)
+  group_type: "single" | "couple";
+  bought_at?: string;
 };
 
-// NOTE:
-// replace this sample data with your real hook (eg. useCustomerPackages / API call)
-const SAMPLE_PACKAGES: PackageSession[] = [
-  {
-    id: "p_1",
-    sessions: 10,
-    coach: {
-      id: "c_1",
-      name: "Rendi Pratama",
-      avatar_url: "https://i.pravatar.cc/150?img=12",
-    },
-    training_name: "Strength & Conditioning",
-    group_type: "single",
-    bought_at: "2025-12-01",
-  },
-  {
-    id: "p_2",
-    sessions: 5,
-    coach: {
-      id: "c_2",
-      name: "Dewi Aulia",
-      avatar_url: "https://i.pravatar.cc/150?img=47",
-    },
-    training_name: "Yoga Flow",
-    group_type: "couple",
-    bought_at: "2025-11-20",
-  },
-];
 
 function safeDateLabel(iso?: string) {
   if (!iso) return null;
@@ -91,14 +61,10 @@ export default function PackageSessionsPage(): JSX.Element {
   const insets = useSafeAreaInsets();
   const { width: W, height: H } = useWindowDimensions();
 
-  // 🔧 ganti ke false kalau sudah live
-  const PACKAGE_SESSIONS_IS_MAINTENANCE = false;
-
   // data (ganti ke real data hook)
-  const packages = SAMPLE_PACKAGES;
+  const { packages, loading: loadingPackages } = useCustomerPackageSessionsRealtime();
 
   const [tab, setTab] = useState<FilterTab>("all");
-  const [maintenanceVisible, setMaintenanceVisible] = useState(false);
 
   // layout responsif (hp / tablet)
   const MAX_W = 920;
@@ -129,11 +95,6 @@ export default function PackageSessionsPage(): JSX.Element {
 
   const handleOpenBooking = useCallback(
     (pkg: PackageSession) => {
-      if (PACKAGE_SESSIONS_IS_MAINTENANCE) {
-        setMaintenanceVisible(true);
-        return;
-      }
-
       // arahkan ke halaman booking yang memakai paket
       router.push({
         pathname: "/customer/booking",
@@ -144,7 +105,7 @@ export default function PackageSessionsPage(): JSX.Element {
         },
       } as any);
     },
-    [PACKAGE_SESSIONS_IS_MAINTENANCE]
+    []
   );
 
   const Avatar = ({ name, url }: { name: string; url?: string }) => {
@@ -259,11 +220,11 @@ export default function PackageSessionsPage(): JSX.Element {
                 borderColor: "rgba(255,255,255,0.08)",
                 ...(Platform.OS === "ios"
                   ? {
-                      shadowColor: "#000",
-                      shadowOpacity: 0.25,
-                      shadowRadius: 14,
-                      shadowOffset: { width: 0, height: 10 },
-                    }
+                    shadowColor: "#000",
+                    shadowOpacity: 0.25,
+                    shadowRadius: 14,
+                    shadowOffset: { width: 0, height: 10 },
+                  }
                   : { elevation: 6 }),
               }}
             >
@@ -303,18 +264,22 @@ export default function PackageSessionsPage(): JSX.Element {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ color: ACCENT_1, fontSize: 24, fontWeight: "900", lineHeight: 28 }}>
-                    {item.sessions}
+                  <Text style={{ color: ACCENT_1, fontSize: 22, fontWeight: "900", lineHeight: 26 }}>
+                    {item.remaining}
                   </Text>
-                  <Text style={{ color: "rgba(255,255,255,0.70)", fontSize: 12, fontWeight: "700" }}>
-                    sesi
+                  <Text style={{ color: "rgba(255,255,255,0.70)", fontSize: 11, fontWeight: "800" }}>
+                    sisa
                   </Text>
+                  <Text style={{ color: "rgba(255,255,255,0.45)", fontSize: 10, marginTop: 4, fontWeight: "700" }}>
+                    dari {item.sessions}
+                  </Text>
+
                 </View>
 
                 {/* Middle */}
                 <View style={{ flex: 1, justifyContent: "center" }}>
                   <View style={{ flexDirection: "row", alignItems: "center" }}>
-                    <Avatar name={item.coach.name} url={item.coach.avatar_url} />
+                    <Avatar name={item.coach.name} url={item.coach.avatar_url ? item.coach.avatar_url : "https://i.pravatar.cc/150?img=15"} />
                     <View style={{ flex: 1, marginLeft: 12 }}>
                       <Text
                         numberOfLines={1}
@@ -377,8 +342,33 @@ export default function PackageSessionsPage(): JSX.Element {
           </LinearGradient>
         </Pressable>
       </View>
+
     );
   };
+
+  const LoadingState = () => (
+    <View style={{ paddingHorizontal: 22, paddingTop: 26 }}>
+      <View
+        style={{
+          borderRadius: 22,
+          padding: 18,
+          backgroundColor: "rgba(255,255,255,0.04)",
+          borderWidth: 1,
+          borderColor: "rgba(255,255,255,0.08)",
+          alignItems: "center",
+        }}
+      >
+        <ActivityIndicator />
+        <Text style={{ color: "rgba(255,255,255,0.85)", fontWeight: "800", marginTop: 10 }}>
+          Memuat paket sesi...
+        </Text>
+        <Text style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 12, textAlign: "center" }}>
+          Mohon tunggu sebentar.
+        </Text>
+      </View>
+    </View>
+  );
+
 
   const ListHeader = () => (
     <View style={{ paddingHorizontal: pagePad, paddingBottom: 10 }}>
@@ -390,6 +380,12 @@ export default function PackageSessionsPage(): JSX.Element {
         <Text style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 12, lineHeight: 16 }}>
           Pilih paket untuk mulai booking. Paket hanya tersedia untuk Single / Couple.
         </Text>
+
+        {loadingPackages && (
+          <Text style={{ color: "rgba(255,255,255,0.45)", marginTop: 6, fontSize: 11 }}>
+            Sinkronisasi paket sesi...
+          </Text>
+        )}
 
         {/* mini stats */}
         <View style={{ flexDirection: "row", marginTop: 12, gap: 10 }}>
@@ -447,12 +443,6 @@ export default function PackageSessionsPage(): JSX.Element {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
-      {/* ✅ FULL SCREEN MAINTENANCE MODAL */}
-      <FullScreenMaintenanceModal
-        visible={maintenanceVisible}
-        onClose={() => setMaintenanceVisible(false)}
-      />
-
       <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: Math.max(16, insets.bottom) }}>
         <HeaderActions
           backTo="/customer"
@@ -469,46 +459,49 @@ export default function PackageSessionsPage(): JSX.Element {
             paddingBottom: 40,
           }}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={() => (
-            <View style={{ paddingHorizontal: 22, paddingTop: 26 }}>
-              <View
-                style={{
-                  borderRadius: 22,
-                  padding: 18,
-                  backgroundColor: "rgba(255,255,255,0.04)",
-                  borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.08)",
-                }}
-              >
-                <Text style={{ color: "white", fontWeight: "900", fontSize: 15 }}>
-                  Belum ada paket sesi
-                </Text>
-                <Text style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 12, lineHeight: 16 }}>
-                  Kamu belum punya paket sesi yang aktif. Silakan beli paket sesi terlebih dahulu.
-                </Text>
-
-                <Pressable
-                  onPress={() => router.push("/customer/coach")}
-                  style={({ pressed }) => ({
-                    marginTop: 14,
-                    borderRadius: 999,
-                    overflow: "hidden",
-                    transform: [{ scale: pressed ? 0.99 : 1 }],
-                  })}
+          ListEmptyComponent={() =>
+            loadingPackages ? (
+              <LoadingState />
+            ) : (
+              <View style={{ paddingHorizontal: 22, paddingTop: 26 }}>
+                <View
+                  style={{
+                    borderRadius: 22,
+                    padding: 18,
+                    backgroundColor: "rgba(255,255,255,0.04)",
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.08)",
+                  }}
                 >
-                  <LinearGradient
-                    colors={[ACCENT_1, ACCENT_2, ACCENT_3]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
+                  <Text style={{ color: "white", fontWeight: "900", fontSize: 15 }}>
+                    Belum ada paket sesi
+                  </Text>
+                  <Text style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 12, lineHeight: 16 }}>
+                    Kamu belum punya paket sesi yang aktif. Silakan beli paket sesi terlebih dahulu.
+                  </Text>
+
+                  <Pressable
+                    onPress={() => router.push("/customer/coach")}
+                    style={({ pressed }) => ({
+                      marginTop: 14,
+                      borderRadius: 999,
+                      overflow: "hidden",
+                      transform: [{ scale: pressed ? 0.99 : 1 }],
+                    })}
                   >
-                    <View style={{ paddingVertical: 12, alignItems: "center" }}>
-                      <Text style={{ color: "black", fontWeight: "900" }}>Cari Coach & Beli Paket</Text>
-                    </View>
-                  </LinearGradient>
-                </Pressable>
+                    <LinearGradient
+                      colors={[ACCENT_1, ACCENT_2, ACCENT_3]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                    >
+                      <View style={{ paddingVertical: 12, alignItems: "center" }}>
+                        <Text style={{ color: "black", fontWeight: "900" }}>Cari Coach & Beli Paket</Text>
+                      </View>
+                    </LinearGradient>
+                  </Pressable>
+                </View>
               </View>
-            </View>
-          )}
+            )}
         />
       </View>
     </LinearGradient>
