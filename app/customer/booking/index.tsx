@@ -32,7 +32,13 @@ type CoachSummary = {
 
 type MemberPreview = { customerCode: string; name: string; avatar: string };
 
-type PackageInfo = { id: string; session_count: number; service_category_id: string | null };
+type PackageInfo = {
+  id: string;
+  session_count: number;
+  service_category_id: string | null;
+  booking_type: "single" | "couple";
+};
+
 
 function getInitials(name: string) {
   if (!name) return "User";
@@ -97,6 +103,7 @@ const BookingTrainer: React.FC = () => {
   } = params;
 
   const { defaultAddress } = useCustomerLocations();
+  
 
   const [showDistanceModal, setShowDistanceModal] = useState(false);
 
@@ -183,7 +190,7 @@ const BookingTrainer: React.FC = () => {
 
       const { data, error } = await supabase
         .from("customer_package_session")
-        .select("id, package_sessions, remaining_sessions, service_category_id, trainer_id, customer_id, is_active, payment_status")
+        .select("id, package_sessions, remaining_sessions, service_category_id, trainer_id, customer_id, is_active, payment_status, booking_type")
         .eq("id", String(packageId))
         .eq("customer_id", user.id)
         .maybeSingle();
@@ -202,13 +209,18 @@ const BookingTrainer: React.FC = () => {
       }
 
       setSelectedPackage({
-        id: String(data.id),
-        session_count: Number(data.package_sessions ?? 0),
-        service_category_id: data.service_category_id ? String(data.service_category_id) : null,
-      });
+  id: String(data.id),
+  session_count: Number(data.package_sessions ?? 0),
+  service_category_id: data.service_category_id ? String(data.service_category_id) : null,
+  booking_type: data.booking_type === "couple" ? "couple" : "single",
+});
 
-      setPackageAvailable(Number(data.remaining_sessions ?? 0));
-      setPayMode("package"); // auto pilih payMode paket kalau datang dari halaman paket
+setPackageAvailable(Number(data.remaining_sessions ?? 0));
+setPayMode("package");
+
+// ✅ pastikan bookingMode mengikuti paket
+setBookingMode((data.booking_type === "couple" ? "couple" : "single") as BookingModeKey);
+
     };
 
     run();
@@ -549,6 +561,11 @@ const BookingTrainer: React.FC = () => {
       return;
     }
 
+    const resolvedServiceCategoryId =
+  (serviceCategoryId ? String(serviceCategoryId) : null) ??
+  (selectedPackage?.service_category_id ?? null);
+
+
     if (payMode === "package") {
       if (!packageId || !selectedPackage) {
         Alert.alert("Paket tidak valid", "Pilih paket sesi terlebih dahulu.");
@@ -639,7 +656,7 @@ const BookingTrainer: React.FC = () => {
             p_package_session_id: String(packageId),
             p_customer_id: user.id,
             p_trainer_id: coach.id,
-            p_service_category_id: serviceCategoryId ? String(serviceCategoryId) : null,
+            p_service_category_id: resolvedServiceCategoryId,
             p_sessions: sessions,
             p_address: bookingAddress,
             p_booking_type: bookingMode,
@@ -726,7 +743,7 @@ const BookingTrainer: React.FC = () => {
         .insert({
           customer_id: user.id,
           trainer_id: coach.id,
-          service_category_id: serviceCategoryId || null,
+          service_category_id: resolvedServiceCategoryId,
           sessions,
           address: bookingAddress,
           booking_type: bookingMode,

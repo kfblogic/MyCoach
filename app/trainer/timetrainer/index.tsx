@@ -26,6 +26,7 @@ import {
   type OpenWork,
 } from "@lib/trainerAvailabilityUtils";
 
+
 const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
 
 const TrainerAvailabilityScreen: React.FC = () => {

@@ -60,22 +60,32 @@ type PackageUsageInfo = {
 const paymentStatusLabel = (status?: string) => {
   switch ((status || "").toLowerCase()) {
     case "paid":
-    case "settlement":   // jaga-jaga jika kamu langsung pakai provider_status
+    case "settlement":
+    case "success":
+    case "succeeded":
+    case "completed":
+    case "complete":
       return { label: "Pembayaran Berhasil", color: "#22c55e", kind: "success" };
+
     case "pending":
     case "pending_payment":
       return { label: "Menunggu Pembayaran", color: "#facc15", kind: "pending" };
+
     case "expired":
       return { label: "Pembayaran Kedaluwarsa", color: "#f97316", kind: "expired" };
+
     case "cancelled":
     case "canceled":
       return { label: "Pembayaran Dibatalkan", color: "#f97316", kind: "cancelled" };
+
     case "refunded":
       return { label: "Pembayaran Direfund", color: "#38bdf8", kind: "refunded" };
+
     default:
       return { label: status || "Status Tidak Dikenal", color: "#e5e5e5", kind: "unknown" };
   }
 };
+
 
 
 const isPayment = (v: any): v is Payment =>
@@ -138,24 +148,25 @@ export default function BookingResult() {
       if (pErr) throw pErr;
 
       // 2a) Kalau metode pembayaran = paket sesi, ambil info dari view usage history
-      let pkgUsage: PackageUsageInfo | null = null;
-      if (pData && pData.method === "package_sessions") {
-        const { data: uRow, error: uErr } = await supabase
-          .from("v_customer_package_usage_history")
-          .select("sessions_used, service_category_name, used_at")
-          .eq("booking_id", bookingId)
-          .order("used_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
+      // 2a) Ambil info paket (kalau ada) dari usage history (SELALU cek)
+let pkgUsage: PackageUsageInfo | null = null;
 
-        if (!uErr && uRow) {
-          pkgUsage = {
-            sessions_used: uRow.sessions_used ?? 0,
-            service_category_name: uRow.service_category_name ?? null,
-            used_at: uRow.used_at ?? null,
-          };
-        }
-      }
+const { data: uRow, error: uErr } = await supabase
+  .from("v_customer_package_usage_history")
+  .select("sessions_used, service_category_name, used_at")
+  .eq("booking_id", bookingId)
+  .order("used_at", { ascending: true })
+  .limit(1)
+  .maybeSingle();
+
+if (!uErr && uRow) {
+  pkgUsage = {
+    sessions_used: Number(uRow.sessions_used ?? 0),
+    service_category_name: uRow.service_category_name ?? null,
+    used_at: uRow.used_at ?? null,
+  };
+}
+
 
       // 3) Safety check
       if (pData && pData.booking_id !== bData.id) {
@@ -263,20 +274,28 @@ export default function BookingResult() {
   }
 
   // UTAMA: status dari payments (fallback: unknown kalau belum ada payment record)
-  const pStat = paymentStatusLabel(payment?.status || payment?.provider_status || "");
-  const isPackagePayment = payment?.method === "package_sessions";
+  const isPackagePayment =
+  payment?.method === "package_sessions" || !!packageUsage;
+
+const isZeroInternal =
+  payment?.provider === "internal" && (payment?.total_amount ?? 0) === 0;
+
+// ✅ kalau paket sesi (atau internal zero) → paksa status sukses
+const pStat = (isPackagePayment || isZeroInternal)
+  ? { label: "Booking Berhasil (Paket Sesi)", color: "#22c55e", kind: "success" as const }
+  : paymentStatusLabel(payment?.status || payment?.provider_status || "");
+
   const isLoyaltyPayment = payment?.method === "loyalty_points";
-  const isZeroInternal =
-    payment?.provider === "internal" && (payment?.total_amount ?? 0) === 0;
 
   const isSuccess = pStat.kind === "success";
   const isPending = pStat.kind === "pending";
 
   // nilai uang juga murni dari payments
-  const subtotal = payment?.subtotal_amount ?? 0;
-  const tax = payment?.tax_amount ?? 0;
-  const fee = payment?.service_fee ?? 0;
-  const total = payment?.total_amount ?? (subtotal + tax + fee);
+const subtotal = isPackagePayment || isZeroInternal ? 0 : (payment?.subtotal_amount ?? 0);
+const tax = isPackagePayment || isZeroInternal ? 0 : (payment?.tax_amount ?? 0);
+const fee = isPackagePayment || isZeroInternal ? 0 : (payment?.service_fee ?? 0);
+const total = isPackagePayment || isZeroInternal ? 0 : (payment?.total_amount ?? (subtotal + tax + fee));
+
 
 
 

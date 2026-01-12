@@ -93,8 +93,9 @@ async function fetchUserByCustomerCode(customerCode: string) {
 }
 
 export default function InviteMembers() {
-  const { coachId, mode } = useLocalSearchParams<{
+  const { coachId, mode, packageId } = useLocalSearchParams<{
     coachId: string;
+    packageId?: string;
     mode: "couple" | "group" | "corporate";
   }>();
 
@@ -226,6 +227,7 @@ export default function InviteMembers() {
       params: {
         coachId,
         mode,
+        ...(packageId ? { packageId: String(packageId) } : {}),
       },
     });
   };
@@ -237,7 +239,7 @@ export default function InviteMembers() {
       style={{ flex: 1 }}
     >
       <View style={{ flex: 1, paddingHorizontal: wp(4), paddingTop: hp(12) }}>
-        <HeaderActions backTo="/customer/trainer" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
+        <HeaderActions backTo="back" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
 
         <Text
           style={{

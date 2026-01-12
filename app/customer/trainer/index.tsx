@@ -1,5 +1,5 @@
 // customer/coach/index.tsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -11,7 +11,12 @@ import {
   TextInput,
   Switch,
   useWindowDimensions,
+  Modal,
+  Pressable,
+  Animated,
+  Easing,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
 import { Navbar } from "@ui/Navbar";
@@ -31,6 +36,176 @@ const SESSION_PACKAGES = [5, 10, 15, 20, 30];
 
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
+type CategoryPick = { id: string; name: string; startFrom?: number | null };
+
+
+function CategoryPickerModal(props: {
+  visible: boolean;
+  coachName: string;
+  categories: CategoryPick[];
+  onClose: () => void;
+  onPick: (cat: CategoryPick) => void;
+}) {
+  const { visible, coachName, categories, onClose, onPick } = props;
+
+  const anim = useRef(new Animated.Value(0)).current; // 0..1
+
+  useEffect(() => {
+    if (visible) {
+      Animated.timing(anim, {
+        toValue: 1,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    } else {
+      anim.setValue(0);
+    }
+  }, [visible, anim]);
+
+  const backdropOpacity = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 0.6],
+  });
+
+  const translateY = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [40, 0],
+  });
+
+  return (
+    <Modal transparent visible={visible} animationType="none" onRequestClose={onClose}>
+      {/* Backdrop */}
+      <Pressable onPress={onClose} style={{ flex: 1 }}>
+        <Animated.View
+          style={{
+            flex: 1,
+            backgroundColor: "#000",
+            opacity: backdropOpacity,
+          }}
+        />
+      </Pressable>
+
+      {/* Sheet */}
+      <Animated.View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          transform: [{ translateY }],
+        }}
+      >
+        <View className="rounded-t-[28px] bg-[#0F0F10] border border-white/10 overflow-hidden">
+          {/* Handle */}
+          <View className="items-center pt-3">
+            <View className="w-12 h-1.5 rounded-full bg-white/10" />
+          </View>
+
+          {/* Header */}
+          <View className="px-5 pt-4 pb-3 flex-row items-start">
+            <View className="w-11 h-11 rounded-2xl bg-[#E7CA66]/15 border border-[#E7CA66]/25 items-center justify-center mr-3">
+              <Ionicons name="grid-outline" size={18} color="#E7CA66" />
+            </View>
+
+            <View style={{ flex: 1 }}>
+              <Text className="text-white text-[16px] font-semibold">
+                Pilih Kategori Layanan
+              </Text>
+              <Text className="text-gray-400 text-[11px] mt-1">
+                {coachName} memiliki beberapa kategori. Pilih dulu kategori yang kamu mau.
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              onPress={onClose}
+              activeOpacity={0.8}
+              className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 items-center justify-center"
+            >
+              <Ionicons name="close" size={18} color="#E5E7EB" />
+            </TouchableOpacity>
+          </View>
+
+          {/* List */}
+          <ScrollView
+            style={{ maxHeight: 420 }}
+            contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 16 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {categories.map((cat) => (
+              <TouchableOpacity
+                key={cat.id}
+                activeOpacity={0.9}
+                onPress={() => onPick(cat)}
+                className="mb-3 rounded-2xl bg-[#141414] border border-white/10 overflow-hidden"
+                style={{
+                  shadowColor: "#E7CA66",
+                  shadowOpacity: 0.08,
+                  shadowRadius: 10,
+                  elevation: 2,
+                }}
+              >
+                <View className="px-4 py-4 flex-row items-center">
+                  <View className="w-10 h-10 rounded-2xl bg-[#E7CA66]/15 border border-[#E7CA66]/25 items-center justify-center mr-3">
+                    <Text className="text-[#E7CA66] font-bold">
+                      {(cat.name?.trim()?.[0] ?? "C").toUpperCase()}
+                    </Text>
+                  </View>
+
+                  <View style={{ flex: 1 }}>
+  <Text className="text-white font-semibold text-[14px]" numberOfLines={1}>
+    {cat.name}
+  </Text>
+
+  {typeof cat.startFrom === "number" ? (
+    <Text className="text-[#F8D64E] text-[11px] mt-0.5 font-semibold">
+      Start from Rp {cat.startFrom.toLocaleString("id-ID")}
+    </Text>
+  ) : (
+    <Text className="text-gray-500 text-[11px] mt-0.5">
+      Tap untuk pilih kategori ini
+    </Text>
+  )}
+</View>
+
+
+                  <View className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 items-center justify-center">
+                    <Ionicons name="chevron-forward" size={18} color="#E7CA66" />
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))}
+
+            {/* Footer hint */}
+            <View className="mt-1 p-3 rounded-2xl bg-white/5 border border-white/10">
+              <View className="flex-row items-start">
+                <View className="w-8 h-8 rounded-xl bg-[#E7CA66]/15 border border-[#E7CA66]/25 items-center justify-center mr-3 mt-0.5">
+                  <Ionicons name="information-circle-outline" size={16} color="#E7CA66" />
+                </View>
+                <Text className="text-gray-300 text-[11px] leading-4" style={{ flex: 1 }}>
+                  Kategori yang kamu pilih akan dipakai untuk proses berikutnya (lihat detail / beli paket / booking).
+                </Text>
+              </View>
+            </View>
+          </ScrollView>
+
+          {/* Bottom actions */}
+          <View className="px-5 pb-5 pt-2">
+            <TouchableOpacity
+              onPress={onClose}
+              activeOpacity={0.9}
+              className="rounded-full bg-[#1B1B1B] border border-white/10 py-3 items-center"
+            >
+              <Text className="text-gray-200 font-semibold">Batal</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Animated.View>
+    </Modal>
+  );
+}
+
+
 export default function ListCoach() {
   const params = useLocalSearchParams<{
     categoryId?: string;
@@ -46,6 +221,105 @@ export default function ListCoach() {
   const [bookingMode, setBookingMode] = useState<BookingModeKey>("single");
   const [sessionFilterEnabled, setSessionFilterEnabled] = useState(false);
   const [selectedSessionPackage, setSelectedSessionPackage] = useState<number | null>(null);
+
+  const [catModalVisible, setCatModalVisible] = useState(false);
+  const [catModalCoach, setCatModalCoach] = useState<any | null>(null);
+  const [catModalCats, setCatModalCats] = useState<CategoryPick[]>([]);
+
+  const openCategoryModal = (coach: any) => {
+  const cats = Array.isArray(coach?.categories) ? coach.categories : [];
+  const priceMap = (coach?.category_min_prices ?? {}) as Record<string, number | null>;
+
+  setCatModalCoach(coach);
+  setCatModalCats(
+    cats
+      .filter((c: any) => c?.id && c?.name)
+      .map((c: any) => {
+        const id = String(c.id);
+        return {
+          id,
+          name: String(c.name),
+          startFrom: typeof priceMap[id] === "number" ? priceMap[id] : null,
+        };
+      })
+      // optional: sort by cheapest first
+      .sort((a: { startFrom: any; }, b: { startFrom: any; }) => {
+        const ap = typeof a.startFrom === "number" ? a.startFrom : Number.POSITIVE_INFINITY;
+        const bp = typeof b.startFrom === "number" ? b.startFrom : Number.POSITIVE_INFINITY;
+        return ap - bp;
+      })
+  );
+
+  setCatModalVisible(true);
+};
+
+  const closeCategoryModal = () => {
+    setCatModalVisible(false);
+    setCatModalCoach(null);
+    setCatModalCats([]);
+  };
+
+  // satu pintu untuk lanjut navigasi dengan category terpilih
+  const proceedSelectCoach = (coach: any, pickedCategory?: CategoryPick | null) => {
+    const coachId = String(coach?.id ?? "");
+
+    const serviceCategoryId = pickedCategory?.id ?? (params.categoryId ? String(params.categoryId) : undefined);
+    const serviceCategoryName = pickedCategory?.name ?? (params.category ? String(params.category) : undefined);
+
+    // Mode non single/couple tetap ke flow invite-members
+    if (bookingMode !== "single" && bookingMode !== "couple") {
+      router.push({
+        pathname: "/customer/booking/invite-members",
+        params: {
+          coachId,
+          mode: bookingMode,
+          serviceCategoryId,
+          serviceCategoryName,
+        },
+      });
+      return;
+    }
+
+    // Jika filter paket sesi aktif => langsung ke halaman beli paket
+    if (sessionFilterEnabled) {
+      router.push({
+        pathname: "/customer/booking/package-session",
+        params: {
+          coachId,
+          mode: bookingMode, // ✅ single / couple
+          serviceCategoryId,
+          serviceCategoryName,
+          selectedPackage: selectedSessionPackage ? String(selectedSessionPackage) : undefined,
+        },
+      });
+      return;
+    }
+
+    // Default behaviour
+    if (bookingMode === "single") {
+      router.push({
+        pathname: "/customer/trainer/detail",
+        params: {
+          id: coachId,
+          serviceCategoryId,
+          serviceCategoryName,
+        },
+      });
+      return;
+    }
+
+    // couple tapi filter tidak aktif => invite-members
+    router.push({
+      pathname: "/customer/booking/invite-members",
+      params: {
+        coachId,
+        mode: bookingMode,
+        serviceCategoryId,
+        serviceCategoryName,
+      },
+    });
+  };
+
 
   const { defaultAddress } = useCustomerLocations();
 
@@ -167,49 +441,32 @@ export default function ListCoach() {
     return aP - bP;
   });
 
-const handleSelectCoach = (coach: any) => {
-  const coachId = String(coach?.id ?? "");
+  const handleSelectCoach = (coach: any) => {
+  const cats = Array.isArray(coach?.categories) ? coach.categories : [];
+  const hasManyCats = cats.length > 1;
 
-  // Mode non single/couple tetap ke flow invite-members
-  if (bookingMode !== "single" && bookingMode !== "couple") {
-    router.push({
-      pathname: "/customer/booking/invite-members",
-      params: { coachId, mode: bookingMode },
-    });
+  const usingPackageFilter =
+    sessionFilterEnabled && (bookingMode === "single" || bookingMode === "couple");
+
+  // ✅ modal hanya muncul saat filter paket sesi ON
+  // dan coach punya > 1 category, dan user belum mengunci params.categoryId
+  if (usingPackageFilter && hasManyCats && !params.categoryId) {
+    openCategoryModal(coach);
     return;
   }
 
-  // ✅ Jika filter paket sesi aktif => langsung ke halaman beli paket
-  if (sessionFilterEnabled) {
-    router.push({
-      // kalau route kamu adalah "/booking/package", ganti string ini
-      pathname: "/customer/booking/package-session",
-      params: {
-        coachId,
-        mode: "single", // beli paket biasanya untuk personal (single)
-        serviceCategoryId: params.categoryId,
-        serviceCategoryName: params.category,
-        selectedPackage: selectedSessionPackage ? String(selectedSessionPackage) : undefined,
-      },
-    });
-    return;
-  }
-  
-  // Default behaviour lama
-  if (bookingMode === "single") {
-    router.push({
-      pathname: "/customer/trainer/detail",
-      params: { id: coachId },
-    });
+  // ✅ kalau filter paket sesi ON tapi coach cuma punya 1 category
+  // dan params.categoryId kosong -> auto pakai category itu (biar flow package-session tetap bawa category)
+  if (usingPackageFilter && !params.categoryId && cats.length === 1) {
+    proceedSelectCoach(coach, { id: String(cats[0].id), name: String(cats[0].name) });
     return;
   }
 
-  // bookingMode couple tapi filter tidak aktif => tetap invite-members
-  router.push({
-    pathname: "/customer/booking/invite-members",
-    params: { coachId, mode: bookingMode },
-  });
+  // default
+  proceedSelectCoach(coach, null);
 };
+
+
 
 
   const MODE_ICONS: Record<BookingModeKey, any> = {
@@ -277,8 +534,8 @@ const handleSelectCoach = (coach: any) => {
                   onPress={() => setBookingMode(key)}
                   activeOpacity={0.9}
                   className={`mr-2 flex-row items-center rounded-full border px-4 py-2 ${selected
-                      ? "bg-[#F8D64E] border-[#F8D64E]"
-                      : "bg-[#1E1E1F] border-[#2C2C2E]"
+                    ? "bg-[#F8D64E] border-[#F8D64E]"
+                    : "bg-[#1E1E1F] border-[#2C2C2E]"
                     }`}
                   style={{
                     shadowColor: selected ? "#F8D64E" : "transparent",
@@ -355,8 +612,8 @@ const handleSelectCoach = (coach: any) => {
                         }}
                         activeOpacity={0.9}
                         className={`mr-2 rounded-full border px-4 py-2 ${active
-                            ? "bg-[#F8D64E] border-[#F8D64E]"
-                            : "bg-[#1E1E1F] border-[#2C2C2E]"
+                          ? "bg-[#F8D64E] border-[#F8D64E]"
+                          : "bg-[#1E1E1F] border-[#2C2C2E]"
                           }`}
                         style={{
                           transform: [{ scale: active ? 1.02 : 1 }],
@@ -381,7 +638,7 @@ const handleSelectCoach = (coach: any) => {
                     <TouchableOpacity
                       onPress={() => setSelectedSessionPackage(null)}
                       activeOpacity={0.9}
-                      className="mr-2 rounded-full border border-white/10 bg-white/5 px-3 py-2"
+                      className="mr-2 rounded-full border bg-[#1E1E1F] border-[#2C2C2E] px-4 py-2"
                       style={{ flexDirection: "row", alignItems: "center" }}
                     >
                       <Text className="ml-2 text-[12px] text-gray-200 font-semibold">
@@ -480,7 +737,17 @@ const handleSelectCoach = (coach: any) => {
         >
           <Navbar />
         </View>
-
+        <CategoryPickerModal
+          visible={catModalVisible}
+          coachName={String(catModalCoach?.name ?? "Coach")}
+          categories={catModalCats}
+          onClose={closeCategoryModal}
+          onPick={(cat) => {
+            const coach = catModalCoach;
+            closeCategoryModal();
+            if (coach) proceedSelectCoach(coach, cat);
+          }}
+        />
 
       </View>
     </LinearGradient>

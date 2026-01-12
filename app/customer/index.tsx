@@ -40,6 +40,8 @@ import {
   walkthroughable,
   useCopilot,
 } from "react-native-copilot";
+import { useCustomerPackageSessionsRealtime } from "@hooks/customer/useCustomerPackageSessionsRealtime";
+
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 const videos = [
@@ -105,6 +107,20 @@ const HomeScreen = () => {
   const CARD_WIDTH = Math.floor((SCREEN_WIDTH - CARD_GUTTER * 3) / 2);
 
   const { user, profile } = useProfile();
+  const { packages, loading: loadingPackages } = useCustomerPackageSessionsRealtime();
+  const activePackages = useMemo(() => {
+    return (packages ?? []).filter(
+      (p) =>
+        (p.booking_type === "single" || p.booking_type === "couple") &&
+        Number(p.remaining ?? 0) > 0
+    );
+  }, [packages]);
+
+  const totalPackages = useMemo(() => activePackages.length, [activePackages]);
+
+  const totalSessions = useMemo(() => {
+    return activePackages.reduce((sum, p) => sum + Number(p.remaining ?? 0), 0);
+  }, [activePackages]);
   const rawName =
     profile?.full_name || user?.user_metadata?.full_name || user?.email || "";
   const firstName = rawName?.split(" ")[0] || "Friend";
@@ -255,8 +271,6 @@ const HomeScreen = () => {
       params: {},
     } as any);
   };
-  const totalPackages = 0;
-const totalSessions = 0;
 
   return (
     <LinearGradient
@@ -421,6 +435,7 @@ const totalSessions = 0;
                   borderWidth: 1,
                   marginTop: 8,
                   borderColor: "rgba(231,202,102,0.14)",
+                  opacity: loadingPackages ? 0.75 : 1,
                 }}
                 accessibilityLabel="My package sessions"
               >
@@ -437,7 +452,7 @@ const totalSessions = 0;
                   }}
                 >
                   <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 14 }}>
-                    {totalSessions} 
+                    {loadingPackages ? "…" : totalSessions}
                   </Text>
                   <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 10 }}>sesi</Text>
                 </View>
@@ -446,7 +461,11 @@ const totalSessions = 0;
                 <View style={{ flex: 1, minWidth: 120 }}>
                   <Text className="text-white font-semibold text-[13px]">My Package Sessions</Text>
                   <Text className="text-white/60 text-[11px] mt-0.5">
-                    {totalPackages} paket aktif • {totalSessions} sesi total
+                    {loadingPackages
+                      ? "Memuat paket…"
+                      : totalPackages === 0
+                        ? "Belum ada paket aktif"
+                        : `${totalPackages} paket aktif • ${totalSessions} sesi total`}
                   </Text>
                 </View>
 

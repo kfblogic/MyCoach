@@ -29,6 +29,7 @@ export interface Trainer {
   distanceKm?: number | null;
   booking_types?: string[];
   session_packages?: any[],
+  category_min_prices?: Record<string, number | null>;
 }
 
 export interface UseTrainerOptions {
@@ -209,64 +210,64 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
 
       const sessionPackagesByTrainer: Record<string, any[]> = {};
 
-Object.entries(availMap).forEach(([trainerId, avs]) => {
-  const merged: any[] = [];
+      Object.entries(availMap).forEach(([trainerId, avs]) => {
+        const merged: any[] = [];
 
-  avs.forEach((row) => {
-    const pkgs = Array.isArray(row.session_packages) ? row.session_packages : [];
-    pkgs.forEach((p) => {
-      if (!p) return;
+        avs.forEach((row) => {
+          const pkgs = Array.isArray(row.session_packages) ? row.session_packages : [];
+          pkgs.forEach((p) => {
+            if (!p) return;
 
-      // normalize: allow number "5" / object {sessions:5, price:...}
-      if (typeof p === "number") {
-        merged.push({ sessions: p });
-        return;
-      }
-      if (typeof p === "string") {
-        const n = parseInt(p.replace(/[^0-9]/g, ""), 10);
-        if (!isNaN(n)) merged.push({ sessions: n });
-        return;
-      }
-      if (typeof p === "object") {
-        const sessions =
-          typeof (p as any).sessions === "number"
-            ? (p as any).sessions
-            : typeof (p as any).sessions === "string"
-              ? parseInt(String((p as any).sessions).replace(/[^0-9]/g, ""), 10)
-              : null;
+            // normalize: allow number "5" / object {sessions:5, price:...}
+            if (typeof p === "number") {
+              merged.push({ sessions: p });
+              return;
+            }
+            if (typeof p === "string") {
+              const n = parseInt(p.replace(/[^0-9]/g, ""), 10);
+              if (!isNaN(n)) merged.push({ sessions: n });
+              return;
+            }
+            if (typeof p === "object") {
+              const sessions =
+                typeof (p as any).sessions === "number"
+                  ? (p as any).sessions
+                  : typeof (p as any).sessions === "string"
+                    ? parseInt(String((p as any).sessions).replace(/[^0-9]/g, ""), 10)
+                    : null;
 
-        if (sessions && Number.isFinite(sessions)) {
-          merged.push({
-            sessions,
-            price: (p as any).price ?? (p as any).total ?? (p as any).amount ?? null,
-            ...p,
+              if (sessions && Number.isFinite(sessions)) {
+                merged.push({
+                  sessions,
+                  price: (p as any).price ?? (p as any).total ?? (p as any).amount ?? null,
+                  ...p,
+                });
+              }
+            }
           });
-        }
-      }
-    });
-  });
+        });
 
-  // dedupe by sessions (keep cheapest if multiple)
-  const mapBySessions = new Map<number, any>();
-  merged.forEach((p) => {
-    const s = Number(p.sessions);
-    if (!Number.isFinite(s)) return;
+        // dedupe by sessions (keep cheapest if multiple)
+        const mapBySessions = new Map<number, any>();
+        merged.forEach((p) => {
+          const s = Number(p.sessions);
+          if (!Number.isFinite(s)) return;
 
-    const prev = mapBySessions.get(s);
-    if (!prev) {
-      mapBySessions.set(s, p);
-      return;
-    }
+          const prev = mapBySessions.get(s);
+          if (!prev) {
+            mapBySessions.set(s, p);
+            return;
+          }
 
-    const prevPrice = Number(prev.price ?? Infinity);
-    const curPrice = Number(p.price ?? Infinity);
-    if (curPrice < prevPrice) mapBySessions.set(s, p);
-  });
+          const prevPrice = Number(prev.price ?? Infinity);
+          const curPrice = Number(p.price ?? Infinity);
+          if (curPrice < prevPrice) mapBySessions.set(s, p);
+        });
 
-  sessionPackagesByTrainer[trainerId] = Array.from(mapBySessions.values()).sort(
-    (a, b) => Number(a.sessions) - Number(b.sessions),
-  );
-});
+        sessionPackagesByTrainer[trainerId] = Array.from(mapBySessions.values()).sort(
+          (a, b) => Number(a.sessions) - Number(b.sessions),
+        );
+      });
 
 
       // === mapping coach objects ===
@@ -291,9 +292,32 @@ Object.entries(availMap).forEach(([trainerId, avs]) => {
         const specs = specsByTrainer.get(t.id) ?? [];
         const approved = specs.filter((s) => s.status === "approved");
 
-        const categories = approved.map((s) => s.category);
-        const prices = approved.map((s) => s.price).filter((p): p is number => typeof p === "number");
-        const min_price = prices.length ? Math.min(...prices) : null;
+        // ✅ min price per category
+        const categoryMinPrices: Record<string, number | null> = {};
+        approved.forEach((s) => {
+          const cid = String(s.category.id);
+          const price = typeof s.price === "number" ? s.price : null;
+
+          if (price === null) {
+            if (!(cid in categoryMinPrices)) categoryMinPrices[cid] = null;
+            return;
+          }
+
+          const prev = categoryMinPrices[cid];
+          if (typeof prev !== "number" || price < prev) categoryMinPrices[cid] = price;
+        });
+
+        // categories (unique)
+        const categoriesMap = new Map<string, TrainerCategoryInfo>();
+        approved.forEach((s) => {
+          categoriesMap.set(String(s.category.id), s.category);
+        });
+        const categories = Array.from(categoriesMap.values());
+
+        // ✅ overall min price (from all category mins)
+        const allMins = Object.values(categoryMinPrices).filter((v): v is number => typeof v === "number");
+        const min_price = allMins.length ? Math.min(...allMins) : null;
+
 
         const locations: TrainerLocation[] = Array.isArray(t.locations)
           ? t.locations
@@ -317,6 +341,7 @@ Object.entries(availMap).forEach(([trainerId, avs]) => {
           max_people: t.max_people ?? 1,
           booking_types: bookingTypesByTrainer[t.id] ?? [],
           session_packages: sessionPackagesByTrainer[t.id] ?? [],
+          category_min_prices: categoryMinPrices,
         };
       });
 

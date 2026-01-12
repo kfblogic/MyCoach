@@ -2,7 +2,7 @@
   "expo": {
     "name": "MyCoach",
     "slug": "my-coach",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/logo.png",
     "userInterfaceStyle": "dark",
@@ -30,10 +30,15 @@
       },
       "bundleIdentifier": "com.arkehil.mycoach",
       "config": {
-        "googleMapsApiKey": "AIzaSyD2p-brS-8kbcsBM6JZ0CwO0jlfc6vlaz0"
+        "googleMapsApiKey": "AIzaSyC4Wb9rFigejQ-d9ghKjYELksF5URdlO_A"
       }
     },
     "android": {
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyABFXlR5Sx7yTiG7yuo1LfE7UbVYALKcKk"
+        }
+      },
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -46,8 +51,6 @@
         "backgroundColor": "#090909"
       },
       "permissions": [
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT",
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
       ],
@@ -68,6 +71,14 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true
+          }
         }
       ],
       "expo-splash-screen",

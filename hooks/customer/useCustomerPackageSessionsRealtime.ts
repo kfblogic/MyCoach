@@ -12,6 +12,7 @@ export type PackageSessionRow = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  booking_type: string;
 };
 
 export type PackageSessionVM = {
@@ -20,7 +21,7 @@ export type PackageSessionVM = {
   remaining: number;
   coach: { id: string; name: string; avatar_url?: string | null };
   training_name: string;
-  group_type: "single" | "couple";
+  booking_type: string;
   bought_at?: string;
 };
 
@@ -49,7 +50,7 @@ export function useCustomerPackageSessionsRealtime() {
     // Phase 1 (FAST) — only package rows
     const { data: rows, error } = await supabase
       .from("customer_package_session")
-      .select("id, customer_id, trainer_id, service_category_id, package_sessions, remaining_sessions, payment_status, is_active, created_at, updated_at")
+      .select("id, customer_id, trainer_id, service_category_id, package_sessions, remaining_sessions, payment_status, is_active, created_at, updated_at, booking_type")
       .eq("customer_id", user.id)
       .order("created_at", { ascending: false });
 
@@ -70,7 +71,7 @@ export function useCustomerPackageSessionsRealtime() {
         remaining: Number(r.remaining_sessions ?? 0),
         coach: { id: String(r.trainer_id), name: "Coach", avatar_url: null },
         training_name: "Training",
-        group_type: "single", // default cepat, nanti di-enrich
+        booking_type: (r.booking_type === "couple" ? "couple" : "single"), // default cepat, nanti di-enrich
         bought_at: r.created_at,
       }));
 
@@ -84,20 +85,17 @@ export function useCustomerPackageSessionsRealtime() {
     );
 
     // fetch profiles + categories + availability PARALLEL
-    const [profilesRes, catsRes, avRes] = await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, full_name, avatar_url")
-        .in("id", trainerIds.length ? trainerIds : [DEAD_UUID]),
-      supabase
-        .from("service_categories")
-        .select("id, name")
-        .in("id", scIds.length ? scIds : [DEAD_UUID]),
-      supabase
-        .from("trainer_availability")
-        .select("trainer_id, service_category_id, booking_types")
-        .in("trainer_id", trainerIds.length ? trainerIds : [DEAD_UUID]),
-    ]);
+    const [profilesRes, catsRes] = await Promise.all([
+  supabase
+    .from("profiles")
+    .select("id, full_name, avatar_url")
+    .in("id", trainerIds.length ? trainerIds : [DEAD_UUID]),
+  supabase
+    .from("service_categories")
+    .select("id, name")
+    .in("id", scIds.length ? scIds : [DEAD_UUID]),
+]);
+
 
     if (seq !== loadSeq.current) return;
 
@@ -112,36 +110,26 @@ export function useCustomerPackageSessionsRealtime() {
     const catMap = new Map<string, string>();
     (catsRes.data ?? []).forEach((c: any) => catMap.set(String(c.id), asText(c.name) || "Training"));
 
-    const btMap = new Map<string, "single" | "couple">();
-    (avRes.data ?? []).forEach((a: any) => {
-      const key = `${String(a.trainer_id)}__${String(a.service_category_id ?? "")}`;
-      const arr = Array.isArray(a.booking_types) ? a.booking_types.map((x: any) => String(x)) : [];
-      // couple kalau ada couple, selain itu single
-      btMap.set(key, arr.includes("couple") ? "couple" : "single");
-    });
 
     setItems((prev) =>
-      prev.map((p) => {
-        const row = base.find((r) => String(r.id) === p.id);
-        if (!row) return p;
+  prev.map((p) => {
+    const row = base.find((r) => String(r.id) === p.id);
+    if (!row) return p;
 
-        const coach = profileMap.get(String(row.trainer_id)) ?? { name: "Coach", avatar_url: null };
-        const training_name = row.service_category_id
-          ? catMap.get(String(row.service_category_id)) ?? "Training"
-          : "Training";
+    const coach = profileMap.get(String(row.trainer_id)) ?? { name: "Coach", avatar_url: null };
+    const training_name = row.service_category_id
+      ? catMap.get(String(row.service_category_id)) ?? "Training"
+      : "Training";
 
-        const gt =
-          btMap.get(`${String(row.trainer_id)}__${String(row.service_category_id ?? "")}`) ??
-          "single";
+    return {
+      ...p,
+      coach: { id: String(row.trainer_id), name: coach.name, avatar_url: coach.avatar_url ?? null },
+      training_name,
+      booking_type: row.booking_type === "couple" ? "couple" : "single", // ✅
+    };
+  })
+);
 
-        return {
-          ...p,
-          coach: { id: String(row.trainer_id), name: coach.name, avatar_url: coach.avatar_url ?? null },
-          training_name,
-          group_type: gt,
-        };
-      })
-    );
   };
 
   useEffect(() => {

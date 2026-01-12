@@ -16,9 +16,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import HeaderActions from "@ui/BackChatHeader";
 
 import { ActivityIndicator } from "react-native";
-import { useCustomerPackageSessionsRealtime } from "@hooks/customer/useCustomerPackageSessionsRealtime";
-
-// ✅ import modal maintenance full screen (sesuaikan path file kamu)
+import AsyncStorage from "@react-native-async-storage/async-storage"; 
+import { useCustomerPackageSessionsRealtime, type PackageSessionVM } from "@hooks/customer/useCustomerPackageSessionsRealtime";
 
 // palette
 const ACCENT_1 = "#E7CA66";
@@ -31,7 +30,7 @@ type PackageSession = {
   remaining: number;
   coach: { id: string; name: string; avatar_url?: string | null };
   training_name: string;
-  group_type: "single" | "couple";
+  booking_type: "single" | "couple";
   bought_at?: string;
 };
 
@@ -73,40 +72,56 @@ export default function PackageSessionsPage(): JSX.Element {
   const cardH = Math.max(104, Math.min(156, Math.round(W * 0.24)));
 
   const visiblePackages = useMemo(() => {
-    const base = packages.filter((p) => p.group_type === "single" || p.group_type === "couple");
+  const base = packages.filter((p) => p.booking_type === "single" || p.booking_type === "couple");
 
-    const filtered =
-      tab === "all" ? base : base.filter((p) => p.group_type === tab);
+  const filtered = tab === "all" ? base : base.filter((p) => p.booking_type === tab);
 
-    // sort newest first (bought_at)
-    const sorted = [...filtered].sort((a, b) => {
-      const ad = a.bought_at ? new Date(a.bought_at).getTime() : 0;
-      const bd = b.bought_at ? new Date(b.bought_at).getTime() : 0;
-      return bd - ad;
-    });
+  const sorted = [...filtered].sort((a, b) => {
+    const ad = a.bought_at ? new Date(a.bought_at).getTime() : 0;
+    const bd = b.bought_at ? new Date(b.bought_at).getTime() : 0;
+    return bd - ad;
+  });
 
-    return sorted;
-  }, [packages, tab]);
+  return sorted;
+}, [packages, tab]);
+
 
   const totalCount = useMemo(() => {
-    const base = packages.filter((p) => p.group_type === "single" || p.group_type === "couple");
-    return base.length;
-  }, [packages]);
+  const base = packages.filter((p) => p.booking_type === "single" || p.booking_type === "couple");
+  return base.length;
+}, [packages]);
 
-  const handleOpenBooking = useCallback(
-    (pkg: PackageSession) => {
-      // arahkan ke halaman booking yang memakai paket
+
+  const handleOpenBooking = useCallback((pkg: PackageSessionVM ) => {
+  (async () => {
+    // ✅ bersihin anggota lama biar ga kebawa
+    try { await AsyncStorage.removeItem("booking_members"); } catch {}
+
+    // ✅ kalau couple, wajib invite member dulu
+    if (pkg.booking_type === "couple") {
       router.push({
-        pathname: "/customer/booking",
+        pathname: "/customer/booking/invite-members",
         params: {
           packageId: pkg.id,
           coachId: pkg.coach.id,
-          mode: pkg.group_type,
+          mode: "couple",
         },
       } as any);
-    },
-    []
-  );
+      return;
+    }
+
+    // ✅ single langsung ke checkout booking (pakai paket)
+    router.push({
+      pathname: "/customer/booking",
+      params: {
+        packageId: pkg.id,
+        coachId: pkg.coach.id,
+        mode: "single",
+      },
+    } as any);
+  })();
+}, []);
+
 
   const Avatar = ({ name, url }: { name: string; url?: string }) => {
     if (url) {
@@ -183,8 +198,8 @@ export default function PackageSessionsPage(): JSX.Element {
     );
   };
 
-  const renderItem = ({ item }: { item: PackageSession }) => {
-    const isSingle = item.group_type === "single";
+  const renderItem = ({ item }: { item: PackageSessionVM  }) => {
+    const isSingle = item.booking_type === "single";
     const badgeBg = isSingle ? "rgba(231,202,102,0.16)" : "rgba(199,155,68,0.14)";
     const badgeBorder = isSingle ? "rgba(231,202,102,0.26)" : "rgba(199,155,68,0.24)";
     const badgeText = isSingle ? ACCENT_1 : ACCENT_2;

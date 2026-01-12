@@ -87,6 +87,12 @@ export default function BuyPackageScreen() {
     selectedPackage?: string;
   }>();
 
+  const bookingMode: BookingModeKey = (params.mode as BookingModeKey) ?? "single";
+  const priceMultiplier = bookingMode === "couple" ? 2 : 1;
+
+  const multiplierLabel =
+    bookingMode === "couple" ? " (Couple x2)" : "";
+
   const { coachId, serviceCategoryId, serviceCategoryName, serviceDuration } = params;
 
   const [coach, setCoach] = useState<CoachSummary | null>(null);
@@ -411,18 +417,20 @@ export default function BuyPackageScreen() {
   // ✅ derived TANPA diskon/hemat
   const derived = useMemo(() => {
     if (!selectedPkg) {
-      return { tax: 0, serviceFeeApplied: 0, totalPay: 0, pps: 0 };
+      return { tax: 0, serviceFeeApplied: 0, totalPay: 0, pps: 0, subtotal: 0 };
     }
 
-    const totalPkg = selectedPkg.total_price;
-    const tax = Math.round((totalPkg * taxRate) / 100);
+    const subtotal = (selectedPkg.total_price * priceMultiplier);
+    const tax = Math.round((subtotal * taxRate) / 100);
     const serviceFeeApplied = serviceFee;
 
-    const totalPay = totalPkg + tax + serviceFeeApplied;
-    const pps = totalPkg / Math.max(1, selectedPkg.sessions);
+    const totalPay = subtotal + tax + serviceFeeApplied;
+    const pps = subtotal / Math.max(1, selectedPkg.sessions);
 
-    return { tax, serviceFeeApplied, totalPay, pps };
-  }, [selectedPkg, taxRate, serviceFee]);
+    return { tax, serviceFeeApplied, totalPay, pps, subtotal };
+  }, [selectedPkg, taxRate, serviceFee, priceMultiplier]);
+
+
 
   const startPurchase = async () => {
     if (!tncAccepted) {
@@ -451,10 +459,11 @@ export default function BuyPackageScreen() {
         return;
       }
 
-      const subtotal = selectedPkg.total_price;
+      const subtotal = selectedPkg.total_price * priceMultiplier; // ✅ couple x2
       const tax = Math.round((subtotal * taxRate) / 100);
       const serviceFeeApplied = serviceFee;
       const totalPay = subtotal + tax + serviceFeeApplied;
+      console.log(serviceCategoryId);
 
       const { data, error } = await supabase.functions.invoke("create-pakasir-package-payment", {
         body: {
@@ -463,12 +472,15 @@ export default function BuyPackageScreen() {
           service_category_id: serviceCategoryId ?? null,
           package_sessions: selectedPkg.sessions,
 
+          booking_type: bookingMode, // ✅ kirim mode (single/couple)
+
           subtotal,
           tax,
           service_fee: serviceFeeApplied,
           total: totalPay,
         },
       });
+
       console.log(error);
       if (error || !data?.redirect_url || !data?.package_session_id) {
         Alert.alert("Error", "Gagal memulai pembayaran paket. Silakan coba lagi.");
@@ -604,7 +616,16 @@ export default function BuyPackageScreen() {
                     </View>
 
                     <View className="mt-3">
-                      <Text className="text-[#E7CA66] font-semibold text-[16px]">{formatIDR(p.total_price)}</Text>
+                      <Text className="text-[#E7CA66] font-semibold text-[16px]">
+                        {formatIDR(p.total_price * priceMultiplier)}
+                      </Text>
+
+                      {bookingMode === "couple" && (
+                        <Text className="text-gray-500 text-[10px] mt-1">
+                          Harga Couple = x2
+                        </Text>
+                      )}
+
                     </View>
                   </TouchableOpacity>
                 );
@@ -643,8 +664,11 @@ export default function BuyPackageScreen() {
 
           <View className="mt-3">
             <View className="flex-row justify-between mb-2">
-              <Text className="text-gray-400 text-[12px]">Harga paket</Text>
-              <Text className="text-white text-[12px] font-semibold">{formatIDR(selectedPkg?.total_price ?? 0)}</Text>
+              <Text className="text-gray-400 text-[12px]">Harga paket{multiplierLabel}</Text>
+              <Text className="text-white text-[12px] font-semibold">
+                {formatIDR((selectedPkg?.total_price ?? 0) * priceMultiplier)}
+              </Text>
+
             </View>
 
             <View className="flex-row justify-between mb-2">
@@ -696,6 +720,7 @@ export default function BuyPackageScreen() {
           bookingId={currentPurchaseId} // masih pakai prop yang sama
           onFinish={async () => {
             try {
+              setPaymentVisible(false);
               if (!currentPurchaseId) return;
 
               // konfirmasi server-side (cek status payment di DB)
@@ -712,7 +737,6 @@ export default function BuyPackageScreen() {
                 Alert.alert("Berhasil", "Pembayaran paket selesai. Paket aktif di akun kamu.");
               }
 
-              setPaymentVisible(false);
               setPaymentUrl(null);
               router.replace("/customer");
             } catch {
