@@ -143,13 +143,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
                 </TouchableOpacity>
 
-                <TouchableOpacity
+                {/* <TouchableOpacity
                     activeOpacity={0.8}
                     className="relative bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
                     style={{ padding: wp(2.5) }}
                 >
                     <ChatBubbleOvalLeftEllipsisIcon size={wp(5)} color="#D6B24E" />
-                </TouchableOpacity>
+                </TouchableOpacity> */}
             </View>
 
             {/* CONTENT */}

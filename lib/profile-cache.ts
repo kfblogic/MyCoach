@@ -5,15 +5,22 @@ const KEY = (uid: string) => `profile_cache_${uid}`;
 
 export type Gender = "male" | "female";
 export type CachedProfile = {
-  id: string;
+id: string;
   full_name?: string | null;
   phone?: string | null;
   address?: string | null;
+  country?: string | null;
+  province?: string | null;
+  city?: string | null;
+  district?: string | null;
+  village?: string | null;
+  postal_code?: string | null;
+  address_detail?: string | null;
   weight?: number | null;
   height?: number | null;
   bio?: string | null;
-  gender?: Gender | null;
-  email?: string | null;      // simpan juga biar cepat
+  gender?: "male" | "female" | null;
+  email?: string | null;
   avatar_url?: string | null;
   updatedAt: number;
 };

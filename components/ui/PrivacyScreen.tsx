@@ -178,11 +178,11 @@ export default function PrivacyScreen({
         )}
 
         {/* Biometric (Face / Fingerprint) */}
-        <MenuItem
+        {/* <MenuItem
           icon={<BioIcon color="#d6b25e" size={iconSize} />}
           label={bioLabel}
           onPress={() => router.push(`${basePath}/fingerprint`)}
-        />
+        /> */}
 
         {/* Delete Account */}
         <MenuItem

@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { LogoMark } from "@ui/LogoMark";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
-import { FingerPrintIcon } from "react-native-heroicons/solid";
+// import { FingerPrintIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
 import { supabase } from "@lib/supabase";
@@ -1073,7 +1073,7 @@ export default function Login() {
 
             {/* Button + Fingerprint icon */}
             <AnimatedContainer style={btn}>
-              <View className="flex-row items-center justify-beetwen gap-6 " style={{ marginTop: hp("3%"), gap: wp("2%") }}>
+              <View className="flex-row items-center" style={{ marginTop: hp("3%"), gap: wp("2%") }}>
                 <TouchableOpacity activeOpacity={0.9} onPress={handleLogin} disabled={loading}>
                   <LinearGradient
                     colors={["#E7CA66", "#C79B44", "#B8860B"]}
@@ -1081,7 +1081,7 @@ export default function Login() {
                     end={{ x: 1, y: 1 }}
                     style={{
                       alignItems: "center",
-                      width: wp("65%"),
+                      width: wp("85%"),
                       paddingVertical: hp("1.8%"),
                       borderRadius: wp("8%"),
                       shadowColor: "#000",
@@ -1098,14 +1098,14 @@ export default function Login() {
                   </LinearGradient>
                 </TouchableOpacity>
 
-                <TouchableOpacity
+                {/* <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={handleBiometric}
                   disabled={!bioAvailable || !bioReady || loading}
                   style={{ opacity: bioAvailable && bioReady && !loading ? 1 : 0.45 }}
                 >
                   <FingerPrintIcon color="#C79B44" size={RFValue(36)} style={{ marginTop: hp("0.5%") }} />
-                </TouchableOpacity>
+                </TouchableOpacity> */}
               </View>
               {/* Divider OR */}
               <View

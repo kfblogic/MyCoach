@@ -156,7 +156,7 @@ const HomeScreen = () => {
   const handleSelectCategory = (catId: string, catName: string) => {
     setSelectedCategory((prev) => (prev === catId ? null : catId));
     router.push({
-      pathname: "/customer/trainer",
+      pathname: "/customer/location-picker",
       params: {
         categoryId: catId,
         category: catName,
@@ -271,7 +271,9 @@ const HomeScreen = () => {
       params: {},
     } as any);
   };
-
+  const openWorkoutLocationPicker = () => {
+    router.push("/customer/location-picker");
+  };
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}

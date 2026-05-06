@@ -496,7 +496,7 @@ export default function PackageSessionsPage(): JSX.Element {
                   </Text>
 
                   <Pressable
-                    onPress={() => router.push("/customer/coach")}
+                    onPress={() => router.push("/customer/trainer")}
                     style={({ pressed }) => ({
                       marginTop: 14,
                       borderRadius: 999,
