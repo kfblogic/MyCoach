@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as AppleAuthentication from "expo-apple-authentication";
+import * as Notifications from "expo-notifications";
 import { RFValue } from "react-native-responsive-fontsize";
 import {
   widthPercentageToDP as wp,
@@ -32,6 +33,15 @@ import AddressHierarchyPicker, {
 type AppRole = "customer" | "trainer";
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 const EyeIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -66,8 +76,13 @@ const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: s
 );
 
 export default function SignUpCustomer() {
-  const { role: roleParam } = useLocalSearchParams<{ role?: string }>();
+  const {
+    role: roleParam,
+    from,
+    provider,
+  } = useLocalSearchParams<{ role?: string; from?: string; provider?: string }>();
   const selectedRole: AppRole = roleParam === "trainer" ? "trainer" : "customer";
+  const isOAuthProfileCompletionFlow = from === "oauth";
 
   const emailRedirectTo = useMemo(() => {
     if (Platform.OS === "web") {
@@ -129,6 +144,24 @@ export default function SignUpCustomer() {
     setSuccessText(null);
   };
 
+  const sendSuccessNotification = async (title: string, body: string) => {
+    try {
+      const { status } = await Notifications.getPermissionsAsync();
+      if (status !== "granted") {
+        return;
+      }
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title,
+          body,
+        },
+        trigger: null, // tampilkan segera
+      });
+    } catch (e) {
+      console.log("Error scheduling notification", e);
+    }
+  };
+
   const validateStep1 = () => {
     if (!email.trim() || !password || !confirmPassword) {
       return "Email, password, dan konfirmasi password wajib diisi.";
@@ -146,16 +179,21 @@ export default function SignUpCustomer() {
   };
 
   const validateStep2 = () => {
-    if (
-      !fullName.trim() ||
-      !phone.trim() ||
-      !gender ||
-      !addressParts.provinceId ||
-      !addressParts.cityId ||
-      !addressParts.districtId ||
-      !addressParts.addressDetail.trim()
-    ) {
-      return "Full name, alamat bertingkat, alamat detail, nomor handphone, dan gender wajib diisi.";
+    const missing = [];
+    if (!fullName.trim()) missing.push("Full name");
+    if (!addressParts.provinceId || !addressParts.cityId || !addressParts.districtId) {
+      missing.push("Alamat bertingkat");
+    }
+    if (!addressParts.addressDetail.trim()) missing.push("Alamat detail");
+    if (!phone.trim()) missing.push("Nomor handphone");
+    if (!gender) missing.push("Gender");
+
+    if (missing.length > 0) {
+      if (missing.length === 1) {
+        return `${missing[0]} wajib diisi.`;
+      }
+      const last = missing.pop();
+      return `${missing.join(", ")} dan ${last} wajib diisi.`;
     }
     return null;
   };
@@ -200,12 +238,85 @@ export default function SignUpCustomer() {
     });
   };
 
+  const inferOAuthProvider = (user: any): SignupMode => {
+    if (provider === "apple" || provider === "google") {
+      return provider;
+    }
+
+    const identities = Array.isArray(user?.identities) ? user.identities : [];
+    const providerFromIdentity = identities
+      .map((item: any) => item?.provider)
+      .find((item: any) => item === "apple" || item === "google");
+
+    if (providerFromIdentity === "apple" || providerFromIdentity === "google") {
+      return providerFromIdentity;
+    }
+
+    const appProvider = user?.app_metadata?.provider;
+    if (appProvider === "apple" || appProvider === "google") {
+      return appProvider;
+    }
+
+    return "google";
+  };
+
+  useEffect(() => {
+    if (!isOAuthProfileCompletionFlow) return;
+
+    let cancelled = false;
+
+    (async () => {
+      clearMessages();
+
+      try {
+        setLoadingOAuth(true);
+
+        const { data: userData, error: userErr } = await supabase.auth.getUser();
+        if (userErr || !userData.user) {
+          await logErrorToServer({
+            error: userErr ?? new Error("User kosong saat melengkapi OAuth signup"),
+            tag: "signup:oauthCompletion:getUser",
+          });
+          if (!cancelled) {
+            setErrorText("Sesi login tidak ditemukan. Silakan login ulang.");
+          }
+          return;
+        }
+
+        if (cancelled) return;
+
+        await hydrateProfileFromUser(userData.user);
+
+        if (!cancelled) {
+          setSignupMode(inferOAuthProvider(userData.user));
+          setStep(2);
+        }
+      } catch (e: any) {
+        await logErrorToServer({
+          error: e,
+          tag: "signup:oauthCompletion:catch",
+        });
+        if (!cancelled) {
+          setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data OAuth.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingOAuth(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOAuthProfileCompletionFlow, provider]);
+
   const syncProfile = async (user: any) => {
     const meta: any = user?.user_metadata || {};
 
     const payload = {
       id: user.id,
-      email: user.email ?? meta.email ?? null,
+      email: user.email ?? meta.email ?? (email.trim() || null),
       full_name: fullName.trim(),
       phone: phone.trim() || null,
       gender: gender || null,
@@ -335,6 +446,8 @@ export default function SignUpCustomer() {
           await syncProfile(userData.user);
         }
 
+        await sendSuccessNotification("Pendaftaran Berhasil!", "Selamat datang di MyCoach. Akun kamu sudah aktif.");
+
         router.replace(selectedRole === "trainer" ? "/trainer" : "/customer");
         return;
       }
@@ -342,6 +455,8 @@ export default function SignUpCustomer() {
       setSuccessText(
         "Registrasi berhasil. Silakan cek email dan klik link verifikasi untuk mengaktifkan akun."
       );
+      
+      await sendSuccessNotification("Pendaftaran Berhasil!", "Silakan cek email untuk memverifikasi akun kamu.");
 
       setTimeout(() => {
         router.replace("/login");
@@ -666,6 +781,8 @@ export default function SignUpCustomer() {
       }
 
       await syncProfile(userData.user);
+
+      await sendSuccessNotification("Pendaftaran Berhasil!", "Profil kamu berhasil diperbarui.");
 
       router.replace(selectedRole === "trainer" ? "/trainer" : "/customer");
     } catch (e: any) {
@@ -1139,6 +1256,16 @@ export default function SignUpCustomer() {
               <TouchableOpacity
                 onPress={() => {
                   clearMessages();
+                  if (isOAuthProfileCompletionFlow) {
+                    router.replace({
+                      pathname: "/signup/role",
+                      params: {
+                        from: "oauth",
+                        ...(provider ? { provider } : {}),
+                      },
+                    });
+                    return;
+                  }
                   setStep(1);
                 }}
                 disabled={loading || loadingOAuth}

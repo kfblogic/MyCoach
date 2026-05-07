@@ -67,6 +67,7 @@
     "plugins": [
       "expo-font",
       "expo-router",
+      "expo-notifications",
       [
         "expo-local-authentication",
         {

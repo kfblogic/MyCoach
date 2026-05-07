@@ -8,6 +8,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
 import { View, StyleSheet, Alert, BackHandler, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import * as Notifications from "expo-notifications";
 
 import { attachRefreshTokenPersistence } from "@lib/auth/persist-refresh-listener";
 import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
@@ -46,6 +47,16 @@ export default function Layout() {
       detachRefresh?.();
       detachEnsureRole?.();
     };
+  }, []);
+
+  // ✅ Minta izin notifikasi secara global saat aplikasi pertama kali dibuka
+  useEffect(() => {
+    (async () => {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      if (existingStatus !== "granted") {
+        await Notifications.requestPermissionsAsync();
+      }
+    })();
   }, []);
 
   if (!loaded) return null;

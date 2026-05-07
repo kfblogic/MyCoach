@@ -47,6 +47,21 @@ type PostalRow = {
   village_id: string | null;
 };
 
+type GoogleAddressComponent = {
+  long_name: string;
+  short_name: string;
+  types: string[];
+};
+
+type GoogleGeocodeResult = {
+  address_components?: GoogleAddressComponent[];
+};
+
+type GoogleGeocodeResponse = {
+  status: string;
+  results?: GoogleGeocodeResult[];
+};
+
 type Props = {
   value: AddressParts;
   onChange: (next: AddressParts) => void;
@@ -68,6 +83,8 @@ const DEFAULT_VALUE: AddressParts = {
   formattedAddress: "",
 };
 
+const GOOGLE_KEY = (process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY as string) || "";
+
 function normalizeText(s: string) {
   return s.toLowerCase().trim();
 }
@@ -86,6 +103,49 @@ function composeAddress(parts: AddressParts) {
   ]
     .filter(Boolean)
     .join(", ");
+}
+
+function serializeAddress(parts: AddressParts) {
+  return JSON.stringify(parts);
+}
+
+function pickGoogleComponent(comps: GoogleAddressComponent[], type: string) {
+  return comps.find((item) => item.types.includes(type))?.long_name;
+}
+
+async function resolvePostalCodeWithGoogle(parts: AddressParts) {
+  if (!GOOGLE_KEY) return null;
+
+  const query = [
+    parts.villageName,
+    parts.districtName,
+    parts.cityName,
+    parts.provinceName,
+    "Indonesia",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  if (!query.trim()) return null;
+
+  const url =
+    "https://maps.googleapis.com/maps/api/geocode/json" +
+    `?address=${encodeURIComponent(query)}` +
+    `&key=${encodeURIComponent(GOOGLE_KEY)}` +
+    `&language=id&region=id`;
+
+  const res = await fetch(url);
+  const json = (await res.json()) as GoogleGeocodeResponse;
+  if (json.status !== "OK" || !json.results?.length) return null;
+
+  for (const result of json.results) {
+    const postalCode = pickGoogleComponent(result.address_components ?? [], "postal_code");
+    if (/^\d{5}$/.test(postalCode ?? "")) {
+      return postalCode ?? null;
+    }
+  }
+
+  return null;
 }
 
 function FieldCard({
@@ -422,6 +482,8 @@ async function fetchJson(url: string) {
 export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: Props) {
   const base = apiBaseUrl ?? "https://api-regional-indonesia.vercel.app";
   const [draft, setDraft] = useState<AddressParts>(value ?? DEFAULT_VALUE);
+  const draftRef = useRef<AddressParts>(value ?? DEFAULT_VALUE);
+  const lastEmittedRef = useRef(serializeAddress(value ?? DEFAULT_VALUE));
 
   const [provinceOptions, setProvinceOptions] = useState<RegionItem[]>([]);
   const [cityOptions, setCityOptions] = useState<RegionItem[]>([]);
@@ -448,8 +510,24 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
   const villageCache = useRef<Record<string, RegionItem[]>>({});
 
   useEffect(() => {
-    setDraft(value ?? DEFAULT_VALUE);
+    const incoming = value ?? DEFAULT_VALUE;
+    const incomingKey = serializeAddress(incoming);
+    if (incomingKey === serializeAddress(draftRef.current)) return;
+
+    lastEmittedRef.current = incomingKey;
+    draftRef.current = incoming;
+    setDraft(incoming);
   }, [value]);
+
+  useEffect(() => {
+    draftRef.current = draft;
+
+    const draftKey = serializeAddress(draft);
+    if (draftKey === lastEmittedRef.current) return;
+
+    lastEmittedRef.current = draftKey;
+    onChange(draft);
+  }, [draft, onChange]);
 
   const updateDraft = (patch: Partial<AddressParts>) => {
     setDraft((prev) => {
@@ -458,7 +536,7 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
         ...patch,
       };
       next.formattedAddress = composeAddress(next);
-      onChange(next);
+      draftRef.current = next;
       return next;
     });
   };
@@ -510,9 +588,10 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
         return;
       }
       const json = await fetchJson(`${base}/api/provinces?sort=name`);
-      const items: RegionItem[] = Array.isArray(json?.data)
+      let items: RegionItem[] = Array.isArray(json?.data)
         ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
         : [];
+      items.sort((a, b) => a.name.localeCompare(b.name));
       provinceCache.current.all = items;
       setProvinceOptions(items);
     } catch (e) {
@@ -531,9 +610,10 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
         return;
       }
       const json = await fetchJson(`${base}/api/cities/${provinceId}?sort=name`);
-      const items: RegionItem[] = Array.isArray(json?.data)
+      let items: RegionItem[] = Array.isArray(json?.data)
         ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
         : [];
+      items.sort((a, b) => a.name.localeCompare(b.name));
       cityCache.current[provinceId] = items;
       setCityOptions(items);
     } catch (e) {
@@ -552,9 +632,10 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
         return;
       }
       const json = await fetchJson(`${base}/api/districts/${cityId}?sort=name`);
-      const items: RegionItem[] = Array.isArray(json?.data)
+      let items: RegionItem[] = Array.isArray(json?.data)
         ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
         : [];
+      items.sort((a, b) => a.name.localeCompare(b.name));
       districtCache.current[cityId] = items;
       setDistrictOptions(items);
     } catch (e) {
@@ -573,9 +654,10 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
         return;
       }
       const json = await fetchJson(`${base}/api/villages/${districtId}?sort=name`);
-      const items: RegionItem[] = Array.isArray(json?.data)
+      let items: RegionItem[] = Array.isArray(json?.data)
         ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
         : [];
+      items.sort((a, b) => a.name.localeCompare(b.name));
       villageCache.current[districtId] = items;
       setVillageOptions(items);
     } catch (e) {
@@ -586,81 +668,38 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
     }
   };
 
-  const resolvePostalCode = async (scope: {
-    provinceId: string;
-    cityId: string;
-    districtId: string;
-    villageId?: string;
-  }) => {
+  const resolvePostalCode = async (villageName: string, districtName: string) => {
     try {
       setLoadingPostal(true);
       setPostalNote("Mendeteksi kode pos otomatis...");
 
-      const baseSelect = "postal_code, province_id, city_id, district_id, village_id";
+      // Mengambil parameter query langsung dari nama desa
+      const res = await fetch(`https://kodepos.vercel.app/search?q=${encodeURIComponent(villageName.trim())}`);
+      const json = await res.json();
+      console.log(json);
 
-      const attempts = [];
-
-      if (scope.villageId) {
-        attempts.push(
-          supabase
-            .from("address_postal_codes")
-            .select(baseSelect)
-            .eq("province_id", scope.provinceId)
-            .eq("city_id", scope.cityId)
-            .eq("district_id", scope.districtId)
-            .eq("village_id", scope.villageId)
-        );
-      }
-
-      attempts.push(
-        supabase
-          .from("address_postal_codes")
-          .select(baseSelect)
-          .eq("province_id", scope.provinceId)
-          .eq("city_id", scope.cityId)
-          .eq("district_id", scope.districtId)
-          .is("village_id", null)
-      );
-
-      attempts.push(
-        supabase
-          .from("address_postal_codes")
-          .select(baseSelect)
-          .eq("province_id", scope.provinceId)
-          .eq("city_id", scope.cityId)
-          .is("district_id", null)
-      );
-
-      attempts.push(
-        supabase
-          .from("address_postal_codes")
-          .select(baseSelect)
-          .eq("province_id", scope.provinceId)
-          .is("city_id", null)
-      );
-
-      for (const req of attempts) {
-        const { data, error } = await req;
-        if (error) throw error;
-
-        const rows = (data ?? []) as PostalRow[];
-        if (rows.length > 0) {
-          const best = rows.sort((a, b) => {
-            const scoreA = [a.village_id, a.district_id, a.city_id, a.province_id].filter(Boolean).length;
-            const scoreB = [b.village_id, b.district_id, b.city_id, b.province_id].filter(Boolean).length;
-            return scoreB - scoreA;
-          })[0];
-
-          updateDraft({ postalCode: best.postal_code });
-          setPostalNote("Kode pos terdeteksi otomatis.");
-          setManualPostalMode(false);
-          return;
+      if (json.statusCode === 200 && Array.isArray(json.data) && json.data.length > 0) {
+        const targetDistrict = districtName.toLowerCase().replace(/kecamatan\s+/i, '').trim();
+        let bestMatch = json.data[0];
+        
+        // Memastikan hasilnya benar-benar berada di kecamatan (district) yang sama
+        for (const item of json.data) {
+          if (item.district && item.district.toLowerCase().includes(targetDistrict)) {
+            bestMatch = item;
+            break;
+          }
         }
+
+        // Mengambil `code` yang berisi kode pos[cite: 1]
+        updateDraft({ postalCode: String(bestMatch.code) });
+        setPostalNote("Kode pos terdeteksi otomatis.");
+        setManualPostalMode(false);
+      } else {
+        updateDraft({ postalCode: "" });
+        setPostalNote("Kode pos belum ditemukan. Silakan isi manual.");
+        setManualPostalMode(true);
       }
 
-      updateDraft({ postalCode: "" });
-      setPostalNote("Kode pos belum ditemukan. Silakan isi manual.");
-      setManualPostalMode(true);
     } catch (e) {
       await logErrorToServer({ error: e, tag: "address-picker:resolvePostalCode" });
       updateDraft({ postalCode: "" });
@@ -723,12 +762,7 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
 
     setVillageOpen(false);
 
-    await resolvePostalCode({
-      provinceId: draft.provinceId,
-      cityId: draft.cityId,
-      districtId: draft.districtId,
-      villageId: item.id,
-    });
+    await resolvePostalCode(item.name, draft.districtName);
   };
 
   const addressSummary = [

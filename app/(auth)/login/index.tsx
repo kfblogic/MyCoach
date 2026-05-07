@@ -156,8 +156,12 @@ export default function Login() {
   async function routeByRole(
     userId: string,
     fallbackRole: "customer" | "trainer" = "customer",
-    from: "login" | "oauth" = "login"
+    from: "login" | "oauth" = "login",
+    provider?: "google" | "apple"
   ): Promise<string> {
+    const signupRolePath = () =>
+      `/signup/role?from=${from}${provider ? `&provider=${provider}` : ""}`;
+
     function withTimeout<T>(p: PromiseLike<T>, ms = 6000): Promise<T> {
       return new Promise<T>((resolve, reject) => {
         const t = setTimeout(() => reject(new Error("Timeout role")), ms);
@@ -245,7 +249,7 @@ export default function Login() {
         // Tidak ada profile, tidak ada metaRole, dan tidak terdeteksi di trainer/customer → benar2 user baru
         if (!metaRole && !detectedRole) {
           console.log("[routeByRole] redirect -> /signup/role?from=", from);
-          return `/signup/role?from=${from}`;
+          return signupRolePath();
         }
 
         // Ada metaRole atau detectedRole → pakai salah satu
@@ -337,7 +341,7 @@ export default function Login() {
           console.log(
             "[routeByRole] profile ada tapi role kosong & meta kosong → /signup/role"
           );
-          return `/signup/role?from=${from}`;
+          return signupRolePath();
         }
       }
     } catch (e) {
@@ -346,7 +350,7 @@ export default function Login() {
       // Kalau tetap gagal baca profiles:
       // - jika tidak ada role di metadata → paksa pilih role
       if (!metaRole) {
-        return `/signup/role?from=${from}`;
+        return signupRolePath();
       }
 
       // - kalau metadata punya role → pakai metaRole & coba sync profiles (best effort)
@@ -413,6 +417,22 @@ export default function Login() {
       console.log("[routeByRole] ensureRoleRecord err:", e);
     }
 
+    // Cek apakah profil sudah lengkap (minimal phone & gender)
+    // Jika belum, arahkan ke halaman profil completion (step 2)
+    try {
+      const { data: profCheck } = await supabase
+        .from("profiles")
+        .select("phone, gender")
+        .eq("id", userId)
+        .maybeSingle();
+      if (!profCheck?.phone || !profCheck?.gender) {
+        console.log("[routeByRole] Profile incomplete, redirecting to completion");
+        return `/signup?role=${role}&from=oauth`;
+      }
+    } catch (e) {
+      console.log("[routeByRole] Profile completion check error:", e);
+    }
+
     return role === "trainer" ? "/trainer" : "/customer";
   }
 
@@ -434,8 +454,6 @@ export default function Login() {
               AppleAuthentication.AppleAuthenticationScope.EMAIL,
             ],
           });
-
-          console.log("Credential Iphone:", credential);
 
           if (!credential.identityToken) {
             throw new Error("Tidak ada identityToken dari Apple.");
@@ -500,7 +518,7 @@ export default function Login() {
           await keepOnlyActiveUserSlice();
 
           // from='oauth' supaya kalau belum punya role → /signup/role?from=oauth
-          const path = await routeByRole(user.id, "customer", "oauth");
+          const path = await routeByRole(user.id, "customer", "oauth", "apple");
           safeNavigate(path);
           return;
         } catch (e: any) {
@@ -629,7 +647,7 @@ export default function Login() {
 
       await keepOnlyActiveUserSlice();
 
-      const path = await routeByRole(user.id, "customer", "oauth");
+      const path = await routeByRole(user.id, "customer", "oauth", "apple");
       safeNavigate(path);
     } catch (e: any) {
       if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {
@@ -776,7 +794,7 @@ export default function Login() {
       await keepOnlyActiveUserSlice();
 
       // ⚠️ Di sini source='oauth' → kalau belum ada role, diarahkan ke /signup/role?from=oauth
-      const path = await routeByRole(user.id, "customer", "oauth");
+      const path = await routeByRole(user.id, "customer", "oauth", "google");
       safeNavigate(path);
     } catch (e: any) {
       if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {
