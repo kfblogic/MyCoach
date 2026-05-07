@@ -95,11 +95,13 @@ function compactLabel(value?: string | null) {
 
 function composeAddress(parts: AddressParts) {
   return [
-    parts.country,
-    parts.provinceName,
-    parts.cityName,
-    parts.districtName,
+    parts.addressDetail,
     parts.villageName,
+    parts.districtName,
+    parts.cityName,
+    parts.provinceName,
+    parts.country ?? "Indonesia",
+    parts.postalCode ? `Kode Pos ${parts.postalCode}` : "",
   ]
     .filter(Boolean)
     .join(", ");
@@ -868,6 +870,7 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
             draft.districtName,
             draft.cityName,
             draft.provinceName,
+            draft.country ?? "Indonesia",
             draft.postalCode ? `Kode Pos ${draft.postalCode}` : "",
           ]
             .filter(Boolean)

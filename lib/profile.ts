@@ -17,6 +17,13 @@ export type ProfileRow = {
   full_name: string | null;
   phone: string | null;
   address?: string | null;
+  country?: string | null;
+  province?: string | null;
+  city?: string | null;
+  district?: string | null;
+  village?: string | null;
+  postal_code?: string | null;
+  address_detail?: string | null;
   bio?: string | null;
   weight?: number | null;
   height?: number | null;
@@ -43,7 +50,7 @@ export async function updateProfile(userId: string, row: Partial<ProfileRow>) {
 export async function getProfile(userId: string) {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, address, weight, height, gender, bio, role, email, avatar_url, created_at")
+    .select("id, full_name, phone, address, country, province, city, district, village, postal_code, address_detail, weight, height, gender, bio, role, email, avatar_url, created_at")
     .eq("id", userId)
     .maybeSingle<ProfileRow>();
   if (error) throw error;

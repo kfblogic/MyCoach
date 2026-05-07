@@ -15,6 +15,7 @@ import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
+import { ensureRoleRecord } from "@lib/profile";
 
 type AppRole = "customer" | "trainer";
 
@@ -179,6 +180,17 @@ export default function AuthCallback() {
                   id: user.id,
                   email,
                   full_name: fullName,
+                  avatar_url: meta.avatar_url ?? meta.picture ?? null,
+                  phone: meta.phone ?? null,
+                  gender: meta.gender ?? null,
+                  country: meta.country ?? null,
+                  province: meta.province ?? null,
+                  city: meta.city ?? null,
+                  district: meta.district ?? null,
+                  village: meta.village ?? null,
+                  postal_code: meta.postal_code ?? null,
+                  address_detail: meta.address_detail ?? null,
+                  address: meta.address ?? null,
                 },
                 { onConflict: "id" }
               );
@@ -203,8 +215,37 @@ export default function AuthCallback() {
             return;
           }
 
-          // Di titik ini role sudah jelas → biarkan attachEnsureRoleOnSignIn
-          // yang mengurus create/update profile + ensureRoleRecord di background.
+          // Di titik ini role sudah jelas → pastikan seluruh data profil disinkronkan ke tabel profiles
+          try {
+            await supabase.from("profiles").upsert(
+              {
+                id: user.id,
+                email,
+                full_name: fullName,
+                role: role,
+                avatar_url: meta.avatar_url ?? meta.picture ?? null,
+                phone: meta.phone ?? null,
+                gender: meta.gender ?? null,
+                country: meta.country ?? null,
+                province: meta.province ?? null,
+                city: meta.city ?? null,
+                district: meta.district ?? null,
+                village: meta.village ?? null,
+                postal_code: meta.postal_code ?? null,
+                address_detail: meta.address_detail ?? null,
+                address: meta.address ?? null,
+              },
+              { onConflict: "id" }
+            );
+            
+            await ensureRoleRecord(user.id, role === "trainer" ? "trainer" : "customer");
+          } catch (upErr: any) {
+            await logErrorToServer({
+              error: upErr,
+              tag: "AuthCallback:profilesUpsert(hasRole)",
+            });
+          }
+
           await keepOnlyActiveUserSlice();
 
           const finalRole: AppRole = role === "trainer" ? "trainer" : "customer";

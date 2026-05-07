@@ -227,11 +227,13 @@ export default function SignUpCustomer() {
       postalCode: profile?.postal_code ?? meta.postal_code ?? "",
       addressDetail: profile?.address_detail ?? meta.address_detail ?? "",
       formattedAddress: [
-        profile?.country ?? meta.country ?? "Indonesia",
-        profile?.province ?? meta.province,
-        profile?.city ?? meta.city,
-        profile?.district ?? meta.district,
+        profile?.address_detail ?? meta.address_detail,
         profile?.village ?? meta.village,
+        profile?.district ?? meta.district,
+        profile?.city ?? meta.city,
+        profile?.province ?? meta.province,
+        profile?.country ?? meta.country ?? "Indonesia",
+        (profile?.postal_code ?? meta.postal_code) ? `Kode Pos ${profile?.postal_code ?? meta.postal_code}` : "",
       ]
         .filter(Boolean)
         .join(", "),
@@ -313,6 +315,7 @@ export default function SignUpCustomer() {
 
   const syncProfile = async (user: any) => {
     const meta: any = user?.user_metadata || {};
+    console.log(addressParts);
 
     const payload = {
       id: user.id,

@@ -359,24 +359,21 @@ export default function TrainerPreview() {
             About Trainer
           </Text>
 
-          <Text className="text-gray-300 mb-2">
-            <Text className="text-[#d6b25e]">Email: </Text>
-            {email}
+          <Text className="text-[#d6b25e]">
+            Email: 
+            <Text className="text-gray-300 mb-2"> {email}</Text>
           </Text>
-
-          <Text className="text-gray-300 mb-2">
-            <Text className="text-[#d6b25e]">Phone: </Text>
-            {phone}
+          <Text className="text-[#d6b25e]">
+            Phone: 
+            <Text className="text-gray-300 mb-2"> {phone}</Text>
           </Text>
-
-          <Text className="text-gray-300 mb-2">
-            <Text className="text-[#d6b25e]">Gender: </Text>
-            {gender}
+          <Text className="text-[#d6b25e]">
+            Gender: 
+            <Text className="text-gray-300 mb-2"> {gender}</Text>
           </Text>
-
-          <Text className="text-gray-300 leading-6 mt-2">
-            <Text className="text-[#d6b25e]">Bio: </Text>
-            {bio}
+          <Text className="text-[#d6b25e]">
+            Bio: 
+            <Text className="text-gray-300 mb-2"> {bio}</Text>
           </Text>
         </View>
 

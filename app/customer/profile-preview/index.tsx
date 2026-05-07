@@ -195,6 +195,12 @@ export default function CustomerProfilePreview() {
     );
   }
 
+  const phone = profile?.phone || "-";
+  const gender = profile?.gender || "-";
+  const bio =
+    profile?.bio ||
+    "No bio added yet";
+
   return (
     <LinearGradient
       colors={["#000000", "#1C1B1B", "#0D0D0D"]}
@@ -311,28 +317,17 @@ export default function CustomerProfilePreview() {
               Member Information
             </Text>
 
-            {/* Phone */}
-            <Text className="text-gray-300 mb-2">
-              <Text className="text-[#d6b25e]">Phone: </Text>
-              {profile?.phone || "No phone provided"}
+            <Text className="text-[#d6b25e]">
+              Phone: 
+              <Text className="text-gray-300 mb-2"> {phone}</Text>
             </Text>
-
-            {/* Address */}
-            {/* <Text className="text-gray-300 mb-2">
-              <Text className="text-[#d6b25e]">Address: </Text>
-              {profile?.address || "-"}
-            </Text> */}
-
-            {/* Gender */}
-            <Text className="text-gray-300 mb-2">
-              <Text className="text-[#d6b25e]">Gender: </Text>
-              {profile?.gender || "-"}
+            <Text className="text-[#d6b25e]">
+              Gender: 
+              <Text className="text-gray-300 mb-2"> {gender}</Text>
             </Text>
-
-            {/* Bio */}
-            <Text className="text-gray-300 leading-6">
-              <Text className="text-[#d6b25e]">Bio: </Text>
-              {profile?.bio || "No bio added yet."}
+            <Text className="text-[#d6b25e]">
+              Bio: 
+              <Text className="text-gray-300 mb-2"> {bio}</Text>
             </Text>
           </View>
 

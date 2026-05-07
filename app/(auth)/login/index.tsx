@@ -199,7 +199,7 @@ export default function Login() {
       const profRes = await withTimeout(
         supabase
           .from("profiles")
-          .select("id, role, email, full_name, avatar_url")
+          .select("id, role, email, full_name, avatar_url, phone, gender, country, province, city, district, village, postal_code, address_detail, address")
           .eq("id", userId)
           .maybeSingle()
           .then((res) => res)
@@ -220,6 +220,16 @@ export default function Login() {
           email?: string | null;
           full_name?: string | null;
           avatar_url?: string | null;
+          phone?: string | null;
+          gender?: string | null;
+          country?: string | null;
+          province?: string | null;
+          city?: string | null;
+          district?: string | null;
+          village?: string | null;
+          postal_code?: string | null;
+          address_detail?: string | null;
+          address?: string | null;
         }
         | null;
 
@@ -264,6 +274,16 @@ export default function Login() {
           meta.given_name ??
           null;
         const avatar_url = meta.avatar_url ?? meta.picture ?? null;
+        const phone = meta.phone ?? null;
+        const gender = meta.gender ?? null;
+        const address = meta.address ?? null;
+        const country = meta.country ?? null;
+        const province = meta.province ?? null;
+        const city = meta.city ?? null;
+        const district = meta.district ?? null;
+        const village = meta.village ?? null;
+        const postal_code = meta.postal_code ?? null;
+        const address_detail = meta.address_detail ?? null;
 
         console.log("[routeByRole] insert profile row (resolved role):", role);
 
@@ -288,6 +308,16 @@ export default function Login() {
             email,
             full_name,
             avatar_url,
+            phone,
+            gender,
+            address,
+            country,
+            province,
+            city,
+            district,
+            village,
+            postal_code,
+            address_detail,
           },
           { onConflict: "id" }
         );
@@ -301,6 +331,32 @@ export default function Login() {
           // ✅ Sudah punya role jelas di profiles → PAKAI INI (ini case kamu)
           role = profileRole!;
           console.log("[routeByRole] pakai role dari profiles:", role);
+
+          // Cek apakah data profile kurang lengkap tapi ada di metadata
+          const needsSync = 
+            (!profileRow.province && meta.province) ||
+            (!profileRow.city && meta.city) ||
+            (!profileRow.phone && meta.phone) ||
+            (!profileRow.gender && meta.gender);
+
+          if (needsSync) {
+            console.log("[routeByRole] sync missing profile data from meta");
+            await supabase
+              .from("profiles")
+              .update({
+                phone: profileRow.phone ?? meta.phone ?? null,
+                gender: profileRow.gender ?? meta.gender ?? null,
+                country: profileRow.country ?? meta.country ?? null,
+                province: profileRow.province ?? meta.province ?? null,
+                city: profileRow.city ?? meta.city ?? null,
+                district: profileRow.district ?? meta.district ?? null,
+                village: profileRow.village ?? meta.village ?? null,
+                postal_code: profileRow.postal_code ?? meta.postal_code ?? null,
+                address_detail: profileRow.address_detail ?? meta.address_detail ?? null,
+                address: profileRow.address ?? meta.address ?? null,
+              })
+              .eq("id", userId);
+          }
         } else if (metaRole) {
           // Profile ada tapi role null, metadata punya role → sinkronkan
           role = metaRole;
@@ -334,6 +390,16 @@ export default function Login() {
               email,
               full_name,
               avatar_url,
+              phone: meta.phone ?? null,
+              gender: meta.gender ?? null,
+              address: meta.address ?? null,
+              country: meta.country ?? null,
+              province: meta.province ?? null,
+              city: meta.city ?? null,
+              district: meta.district ?? null,
+              village: meta.village ?? null,
+              postal_code: meta.postal_code ?? null,
+              address_detail: meta.address_detail ?? null,
             })
             .eq("id", userId);
         } else {
