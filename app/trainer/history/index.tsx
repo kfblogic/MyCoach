@@ -17,7 +17,7 @@ import { Calendar } from "react-native-calendars";
 import HeaderActions from "@ui/BackChatHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
-import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
+import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useNotifications } from "@hooks/useNotifications";
 import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
@@ -108,10 +108,10 @@ function withTimeout<T>(p: Promise<T>, ms: number, label = "timeout"): Promise<T
 }
 
 
-const CustomerHistory: React.FC = () => {
+const TrainerHistory: React.FC = () => {
   const router = useRouter();
   const params = useLocalSearchParams<{ openBookingId?: string }>();
-  const { bookings, loading, reload } = useBookingsRealtime();
+  const { bookings, loading, reload } = useTrainerBookingsRealtime();
   const { unreadCount } = useNotifications();
 
   const bookingIds = useMemo(() => (bookings || []).map((b: any) => String(b.id)), [bookings]);
@@ -190,8 +190,8 @@ const CustomerHistory: React.FC = () => {
           id: `${b.id}-${date}`,
           booking: b,
           bookingId: String(b.id),
-          coach_name: b.coach_name,
-          category_names: b.category_names ?? [],
+          coach_name: b.customer_name || "Customer", // Dipetakan ke coach_name agar Modal/Card UI lama tidak error
+          category_names: b.category_name ? [b.category_name] : [],
           date,
           times,
           sessions: sorted,
@@ -961,4 +961,4 @@ const CustomerHistory: React.FC = () => {
   );
 };
 
-export default CustomerHistory;
+export default TrainerHistory;

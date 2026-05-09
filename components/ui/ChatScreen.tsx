@@ -11,6 +11,8 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
+  Modal,
+  ScrollView,
 } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -24,6 +26,7 @@ import {
   SparklesIcon,
   StarIcon,
   CheckIcon,
+  XMarkIcon,
 } from "react-native-heroicons/solid";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
@@ -272,9 +275,19 @@ const MessageBubble: React.FC<{
   trainerId: string | null;
   customerId: string | null;
   onRefreshSignedUrl?: (path: string) => void;
-}> = ({ item, meRole, convMeta, myUserId, trainerId, customerId, onRefreshSignedUrl }) => {
+  onImagePress?: (url: string) => void;
+}> = ({
+  item,
+  meRole,
+  convMeta,
+  myUserId,
+  trainerId,
+  customerId,
+  onRefreshSignedUrl,
+  onImagePress,
+}) => {
   const isMe = item.role === meRole;
-  const bubbleColor = isMe ? "#E7CA66" : "#1C1B1B";
+  const bubbleColor = isMe ? "#C79B44" : "#1F1F1F";
   const textColor = isMe ? "#000" : "#EDEDED";
 
   const timeStr = new Date(item.createdAt).toLocaleTimeString("id-ID", {
@@ -310,8 +323,8 @@ const MessageBubble: React.FC<{
           backgroundColor: bubbleColor,
           padding: 12,
           borderRadius: 16,
-          borderBottomRightRadius: isMe ? 2 : 16,
-          borderBottomLeftRadius: isMe ? 16 : 2,
+          borderBottomRightRadius: isMe ? 4 : 16,
+          borderBottomLeftRadius: !isMe ? 4 : 16,
           shadowColor: "#000",
           shadowOpacity: 0.18,
           shadowRadius: 6,
@@ -336,7 +349,8 @@ const MessageBubble: React.FC<{
         {/* IMAGE / NSFW PLACEHOLDER */}
         {!item.imageFlagged && item.imageSignedUrl ? (
   <View style={{ marginTop: 8 }}>
-    <Image
+    <TouchableOpacity activeOpacity={0.9} onPress={() => onImagePress?.(item.imageSignedUrl!)}>
+      <Image
       source={{ uri: item.imageSignedUrl }} // bisa local file:// atau signed url
       style={{
         width: wp(60),
@@ -349,6 +363,7 @@ const MessageBubble: React.FC<{
         if (item.imagePath) onRefreshSignedUrl?.(item.imagePath);
       }}
     />
+    </TouchableOpacity>
 
     {item.uploading && (
       <View
@@ -449,11 +464,12 @@ const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick })
   ];
 
   return (
-    <View style={{ flexDirection: "row", gap: 8, paddingVertical: 8 }}>
+    <View style={{ paddingVertical: 8 }}>
       <FlatList
         horizontal
         data={templates}
         showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 16 }}
         keyExtractor={(t) => t.key}
         renderItem={({ item }) => (
           <TouchableOpacity
@@ -479,7 +495,9 @@ const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick })
 const ChatInput: React.FC<{
   onSend: (msg: Partial<Message>) => Promise<void> | void;
   role: Role;
-}> = ({ onSend }) => {
+  insetsBottom?: number;
+  onTyping?: () => void;
+}> = ({ onSend, onTyping }) => {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendingKind, setSendingKind] = useState<"text" | "image" | "location" | null>(null);
@@ -552,14 +570,17 @@ const ChatInput: React.FC<{
   };
 
   return (
-    <View style={{ paddingVertical: 8 }}>
+    <View style={{ paddingVertical: 8, paddingBottom: 12 }}>
       <TemplatePicker onPick={(t) => setText(t)} />
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
         <View style={{ flex: 1 }}>
           <TextInput
             value={text}
-            onChangeText={setText}
+            onChangeText={(val) => {
+              setText(val);
+              onTyping?.();
+            }}
             placeholder="Type a message..."
             placeholderTextColor="#999"
             style={{
@@ -637,6 +658,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const effectiveRole: Role = (params.meRole as Role) || meRole || "customer";
+  const displayOtherName = params.otherName || otherName;
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [convMeta, setConvMeta] = useState<ConvMeta | null>(null);
@@ -649,6 +671,12 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   const [conversationId, setConversationId] = useState<string | null>(
     (params.conversationId as string) || null
   );
+  const [viewerImage, setViewerImage] = useState<string | null>(null);
+
+  const [isOtherTyping, setIsOtherTyping] = useState(false);
+  const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const lastTypingTimeRef = useRef(0);
 
   const [signedByPath, setSignedByPath] = useState<Record<string, string>>({});
 
@@ -922,6 +950,49 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
     if (messages.length > 0) flatRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
 
+  // ---------------------- Typing Indicator ----------------------
+  useEffect(() => {
+    if (!conversationId) return;
+
+    const channel = supabase.channel(`typing-${conversationId}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel
+      .on("broadcast", { event: "typing" }, () => {
+        setIsOtherTyping(true);
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        // Indikator typing otomatis hilang setelah 3 detik tidak ada respon ketikan lagi
+        typingTimeoutRef.current = setTimeout(() => {
+          setIsOtherTyping(false);
+        }, 3000);
+      })
+      .subscribe();
+
+    typingChannelRef.current = channel;
+
+    return () => {
+      supabase.removeChannel(channel);
+      typingChannelRef.current = null;
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    };
+  }, [conversationId]);
+
+  const handleTyping = useCallback(() => {
+    const now = Date.now();
+    // Batasi pengiriman broadcast maksimal 1x setiap 2 detik agar irit koneksi database
+    if (now - lastTypingTimeRef.current > 2000) {
+      lastTypingTimeRef.current = now;
+      if (typingChannelRef.current && userId) {
+        typingChannelRef.current.send({
+          type: "broadcast",
+          event: "typing",
+          payload: { userId },
+        });
+      }
+    }
+  }, [userId]);
+
   // ---------------------- Send Message ----------------------
   const handleSend = useCallback(async (payload: Partial<Message>) => {
   if (!userId || !trainerId || !customerId) {
@@ -1157,43 +1228,92 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        {/* Messages */}
-        <FlatList
-          ref={flatRef}
-          data={messages.map((m) => {
-            // inject signed url dari cache (PRIVATE bucket)
-            if (m.imageFlagged) return m;
-            if (m.imagePath && signedByPath[m.imagePath]) {
-              return { ...m, imageSignedUrl: signedByPath[m.imagePath] };
-            }
-            return m;
-          })}
-          keyExtractor={(m) => m.id}
-          contentContainerStyle={{ paddingTop: 0, paddingBottom: insets.bottom + 140, }}
-          renderItem={({ item }) => (
-            <MessageBubble
-              item={item}
-              meRole={effectiveRole}
-              convMeta={convMeta}
-              myUserId={userId}
-              trainerId={trainerId}
-              customerId={customerId}
-              onRefreshSignedUrl={refreshSignedUrl}
-            />
-          )}
-        />
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: "#000" }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+        <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+          {/* Messages */}
+          <FlatList
+            ref={flatRef}
+            style={{ flex: 1 }}
+            data={messages.map((m) => {
+              // inject signed url dari cache (PRIVATE bucket)
+              if (m.imageFlagged) return m;
+              if (m.imagePath && signedByPath[m.imagePath]) {
+                return { ...m, imageSignedUrl: signedByPath[m.imagePath] };
+              }
+              return m;
+            })}
+            keyExtractor={(m) => m.id}
+            contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 16, paddingBottom: 16 }}
+            renderItem={({ item }) => (
+              <MessageBubble
+                item={item}
+                meRole={effectiveRole}
+                convMeta={convMeta}
+                myUserId={userId}
+                trainerId={trainerId}
+                customerId={customerId}
+                onRefreshSignedUrl={refreshSignedUrl}
+                onImagePress={(url) => setViewerImage(url)}
+              />
+            )}
+          />
 
-        {/* Input area */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 80 : 70}
-        >
-          <ChatInput onSend={handleSend} role={effectiveRole} />
-        </KeyboardAvoidingView>
-      </LinearGradient>
-    </SafeAreaView>
+          {isOtherTyping && (
+            <Animated.View
+              entering={FadeIn.duration(200)}
+              exiting={FadeOut.duration(200)}
+              style={{ paddingHorizontal: 16, paddingBottom: 8, alignSelf: "flex-start" }}
+            >
+              <View
+                style={{
+                  backgroundColor: "#1F1F1F",
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 16,
+                  borderBottomLeftRadius: 4,
+                  flexDirection: "row",
+                  alignItems: "center",
+                }}
+              >
+                <ActivityIndicator size="small" color="#E7CA66" />
+                <Text style={{ color: "#999", fontSize: 11, marginLeft: 6, fontStyle: "italic" }}>
+                  {displayOtherName} sedang mengetik...
+                </Text>
+              </View>
+            </Animated.View>
+          )}
+
+          {/* Input area */}
+          <ChatInput onSend={handleSend} role={effectiveRole} insetsBottom={insets.bottom} onTyping={handleTyping} />
+        </LinearGradient>
+      </SafeAreaView>
+
+      {/* Image Viewer Modal */}
+      <Modal visible={!!viewerImage} transparent animationType="fade" onRequestClose={() => setViewerImage(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.9)", justifyContent: "center", alignItems: "center" }}>
+          <TouchableOpacity
+            style={{ position: "absolute", top: insets.top + 20, right: 20, zIndex: 10, padding: 8, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 999 }}
+            onPress={() => setViewerImage(null)}
+          >
+            <XMarkIcon color="white" size={28} />
+          </TouchableOpacity>
+          {viewerImage && (
+            <ScrollView
+              maximumZoomScale={4}
+              minimumZoomScale={1}
+              contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center" }}
+              style={{ width: "100%", height: "100%" }}
+            >
+              <Image source={{ uri: viewerImage }} style={{ width: wp(100), height: wp(150) }} resizeMode="contain" />
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
   );
 };
 

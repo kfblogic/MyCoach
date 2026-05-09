@@ -44,12 +44,12 @@ const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
   <TouchableOpacity
     activeOpacity={0.85}
     onPress={onPress}
-    className="flex-row items-center p-4 mb-3 rounded-2xl bg-[#121212] border border-[#E7CA66]/15"
+    className="flex-row items-center p-4 mb-3 rounded-2xl bg-[#161616] border border-[#2a2a2a]"
     style={{
-      shadowColor: "#E7CA66",
+      shadowColor: "#000",
       shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 3,
+      shadowOpacity: 0.3,
+      shadowRadius: 4,
       elevation: 3,
     }}
   >
@@ -57,7 +57,8 @@ const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
     <View>
       <Image
         source={{ uri: item.avatar }}
-        className="w-14 h-14 rounded-full border border-[#E7CA66]/40"
+        className="w-14 h-14 rounded-full bg-[#222]"
+        style={{ borderWidth: 1.5, borderColor: item.unread && item.unread > 0 ? "#E7CA66" : "#333" }}
       />
       {item.online && (
         <View className="absolute bottom-1 right-1 w-3.5 h-3.5 bg-green-500 border-2 border-[#121212] rounded-full" />
@@ -69,7 +70,7 @@ const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
       <View className="flex-row justify-between items-center">
         <Text
           numberOfLines={1}
-          className="text-[#E7CA66] font-semibold text-[15px]"
+          className={`font-semibold text-[16px] ${item.unread && item.unread > 0 ? "text-[#E7CA66]" : "text-white"}`}
         >
           {item.name}
         </Text>
@@ -77,7 +78,7 @@ const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
       </View>
       <Text
         numberOfLines={1}
-        className="text-gray-300 text-[13px] opacity-80 mt-1"
+        className={`${item.unread && item.unread > 0 ? "text-gray-200 font-medium" : "text-gray-400"} text-[13px] mt-1`}
       >
         {item.lastMessage}
       </Text>
@@ -85,8 +86,8 @@ const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
 
     {/* Right Section */}
     {item.unread && item.unread > 0 ? (
-      <View className="ml-2 bg-[#E7CA66] rounded-full px-2 py-0.5">
-        <Text className="text-black text-[11px] font-bold">
+      <View className="ml-3 bg-[#E7CA66] rounded-full min-w-[22px] h-[22px] justify-center items-center px-1.5">
+        <Text className="text-black text-[11px] font-extrabold">
           {item.unread}
         </Text>
       </View>

@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import {
@@ -50,6 +50,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const insets = useSafeAreaInsets();
 
   // Template pertanyaan berdasarkan role
   const questionTemplates =
@@ -144,7 +145,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
   // ====== Upload gambar ======
   const sendImage = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
       quality: 0.7,
     });
     if (!res.canceled) {
@@ -191,16 +192,15 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
 
   // ====== UI ======
   return (
-    <SafeAreaView className="flex-1 bg-black">
-      <LinearGradient
-        colors={["#000000", "#1B1B1B", "#0D0D0D"]}
-        style={{ flex: 1 }}
-      >
-  <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"} // iOS pakai padding, Android height
-      keyboardVerticalOffset={Platform.OS === "ios" ? wp("10%") : 0} // offset biar tidak ketutup navbar iOS
-      className="bg-[#0D0D0D] flex-1"
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={{ flex: 1, backgroundColor: "#000" }}
     >
+      <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+        <LinearGradient
+          colors={["#000000", "#1B1B1B", "#0D0D0D"]}
+          style={{ flex: 1 }}
+        >
           {/* ================= SELECT MODE ================= */}
           {chatMode === "select" && (
             <View className="flex-1 justify-center items-center px-8">
@@ -271,7 +271,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                 ref={scrollRef}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
-                  paddingBottom: hp("15%"),
+                  paddingBottom: hp("2%"),
                   paddingHorizontal: wp("4%"),
                 }}
               >
@@ -352,7 +352,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
               </ScrollView>
 
               {/* INPUT */}
-              <View className="absolute bottom-0 left-0 right-0 bg-[#0D0D0D]/90 border-t border-[#E7CA66]/20 px-4 py-3 flex-row items-center">
+              <View style={{ paddingBottom: Math.max(insets.bottom, 12) }} className="bg-[#0D0D0D]/90 border-t border-[#E7CA66]/20 px-4 pt-3 flex-row items-center">
                 <TouchableOpacity onPress={sendImage} className="mr-3">
                   <PhotoIcon color="#E7CA66" size={wp("6%")} />
                 </TouchableOpacity>
@@ -408,7 +408,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                 ref={scrollRef}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
-                  paddingBottom: hp("15%"),
+                  paddingBottom: hp("2%"),
                   paddingHorizontal: wp("4%"),
                 }}
               >
@@ -440,7 +440,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                 ))}
               </ScrollView>
 
-              <View className="absolute bottom-0 left-0 right-0 bg-[#0D0D0D]/90 border-t border-[#E7CA66]/20 px-4 py-3 flex-row items-center">
+              <View style={{ paddingBottom: Math.max(insets.bottom, 12) }} className="bg-[#0D0D0D]/90 border-t border-[#E7CA66]/20 px-4 pt-3 flex-row items-center">
                 <TouchableOpacity onPress={sendImage} className="mr-3">
                   <PhotoIcon color="#E7CA66" size={wp("6%")} />
                 </TouchableOpacity>
@@ -474,9 +474,9 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
               </View>
             </View>
           )}
-        </KeyboardAvoidingView>
-      </LinearGradient>
-    </SafeAreaView>
+        </LinearGradient>
+      </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 };
 

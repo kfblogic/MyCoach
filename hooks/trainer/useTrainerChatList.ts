@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { supabase } from "@lib/supabase";
+import * as Notifications from "expo-notifications";
 
 export type TrainerChatPreview = {
   id: string; // conversation id atau "new-<customer_id>"
@@ -41,6 +42,7 @@ export function useTrainerChatList() {
   const [chats, setChats] = useState<TrainerChatPreview[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const myIdRef = useRef<string | null>(null);
 
   const load = useCallback(
     async (opts?: LoadOptions) => {
@@ -54,6 +56,7 @@ export function useTrainerChatList() {
           setChats([]);
           return;
         }
+        myIdRef.current = trainerId;
 
         // 1) bookings milik trainer ini, filter di sisi client berdasarkan sessions[].status
         const { data: bRows, error: bErr } = await supabase
@@ -227,7 +230,22 @@ export function useTrainerChatList() {
           schema: "public",
           table: "conversations",
         },
-        () => {
+        (payload) => {
+          const newRow = payload.new as any;
+          const oldRow = payload.old as any;
+          if (
+            payload.eventType === "UPDATE" &&
+            newRow &&
+            oldRow &&
+            myIdRef.current &&
+            newRow.last_sender_id !== myIdRef.current &&
+            (newRow.unread_for_trainer || 0) > (oldRow.unread_for_trainer || 0)
+          ) {
+            Notifications.scheduleNotificationAsync({
+              content: { title: "Pesan Baru", body: newRow.last_message || "Kamu mendapat pesan baru." },
+              trigger: null,
+            });
+          }
           load({ showSpinner: false });
         }
       )

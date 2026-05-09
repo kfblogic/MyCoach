@@ -274,7 +274,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
       style={{ flex: 1, paddingHorizontal: 20, paddingTop: 60 }}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
         <ScrollView

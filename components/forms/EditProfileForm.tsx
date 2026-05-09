@@ -22,6 +22,7 @@ import { router } from "expo-router";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import { useProfile } from "@hooks/useProfile";
 import { uploadAvatar, updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
@@ -166,6 +167,7 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    console.log(status)
     if (status !== "granted") {
       Alert.alert("Permission Required", "Please allow gallery access.");
       return;
@@ -173,11 +175,25 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
       quality: 0.85,
     });
+    console.log(result);
 
     if (!result.canceled && result.assets?.[0]?.uri) {
-      setLocalAvatarUri(result.assets[0].uri);
+      const originalUri = result.assets[0].uri;
+      try {
+        const manipResult = await ImageManipulator.manipulateAsync(
+          originalUri,
+          [{ resize: { width: 800 } }], // Resize gambar ke lebar max 800px
+          { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
+        );
+        setLocalAvatarUri(manipResult.uri);
+      } catch (error) {
+        console.error("Error manipulating image:", error);
+        setLocalAvatarUri(originalUri); // Fallback ke uri asli jika gagal
+      }
     }
   };
 
@@ -298,7 +314,7 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={{ flex: 1 }}
     >
       <LinearGradient
