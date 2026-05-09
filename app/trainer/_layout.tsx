@@ -1,6 +1,6 @@
 //app/trainer/_layout.tsx
 import React, { useEffect } from "react";
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
 import { View, StyleSheet } from "react-native";
@@ -11,6 +11,7 @@ import { attachRefreshTokenPersistence } from "@lib/auth/persist-refresh-listene
 import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
 import { useUserPresence } from "@hooks/useUserPresence";
 import { CopilotProvider } from "react-native-copilot";
+import * as Notifications from "expo-notifications";
 
 export default function Layout() {
   useUserPresence();
@@ -21,9 +22,20 @@ export default function Layout() {
     const detachRefresh = attachRefreshTokenPersistence();
     const detachEnsureRole = attachEnsureRoleOnSignIn();
 
+    // Handle push notification tap for trainer
+    const responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data;
+      if (data?.booking_id) {
+        router.push({ pathname: "/trainer/history", params: { openBookingId: String(data.booking_id) } });
+      } else {
+        router.push("/trainer/notification");
+      }
+    });
+
     return () => {
       detachRefresh?.();
       detachEnsureRole?.();
+      responseListener.remove();
     };
   }, []);
 

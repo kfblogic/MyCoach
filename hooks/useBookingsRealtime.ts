@@ -195,8 +195,9 @@ export function useBookingsRealtime() {
     load();
 
     // Realtime channel: dengarkan semua perubahan bookings milik user
+    const channelName = `rt-customer-bookings-${Math.random()}`;
     const ch = supabase
-      .channel("realtime-customer-bookings")
+      .channel(channelName)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "bookings" },

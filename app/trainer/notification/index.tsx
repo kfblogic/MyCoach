@@ -45,6 +45,8 @@ type DisplayNotification = {
   customer: string;
   category: string;
   dateLabel: string;
+  booking_id?: string;
+  is_read: boolean;
 };
 
 function getIcon(type: NotificationType) {
@@ -113,6 +115,8 @@ export default function TrainerNotificationScreen() {
           customer: data.customer_name || "Customer",
           category: data.service_category_name || "Personal Coaching",
           dateLabel: buildDateLabel(n),
+          booking_id: n.booking_id || data.booking_id,
+          is_read: n.is_read,
         };
       }),
     [notifications]
@@ -301,13 +305,29 @@ export default function TrainerNotificationScreen() {
               rightThreshold={ACTION_WIDTH / 2}
               renderRightActions={() => renderRightActions(item.id)}
             >
-              <TouchableWithoutFeedback>
+              <TouchableWithoutFeedback onPress={() => {
+                // Set status menjadi sudah dibaca di database
+                if (!item.is_read) {
+                  supabase.from("notifications")
+                    .update({ is_read: true })
+                    .eq("id", item.id)
+                    .then(); // kita jalankan asinkron tanpa menahan navigasi
+                }
+
+                if (item.booking_id) {
+                  router.push({ pathname: "/trainer/history", params: { openBookingId: item.booking_id } });
+                } else {
+                  router.push("/trainer/history");
+                }
+              }}>
                 <View
                   style={{
                     paddingVertical: hp(1.6),
                     paddingHorizontal: wp(3.2),
                     borderRadius: wp(2.5),
                     marginBottom: hp(1.1),
+                    // Notifikasi yang sudah dibaca sedikit diredam opacity-nya
+                    opacity: item.is_read ? 0.6 : 1,
                   }}
                   className="bg-[#0F0F0F] border border-neutral-800"
                 >

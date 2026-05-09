@@ -1,5 +1,5 @@
 //app/trainer/index.tsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   ScrollView,
   Dimensions,
+  RefreshControl,
+  Animated,
 } from "react-native";
 import {
   UserGroupIcon,
@@ -36,12 +38,15 @@ import {
   useTrainerBookingsRealtime,
   type TrainerHistoryBooking,
 } from "@hooks/trainer/useTrainerBookingsRealtime";
+import { useNotifications } from "@hooks/useNotifications";
 import {
   CopilotStep,
   walkthroughable,
   useCopilot,
 } from "react-native-copilot";
 import TrainerAgreementModal from "@components/ui/TrainerAgreementModal";
+import SkeletonLoader from "@components/ui/SkeletonLoader";
+import Reanimated, { FadeIn } from "react-native-reanimated";
 
 type VerificationStatus = "approved" | "pending" | "unverified";
 
@@ -137,15 +142,17 @@ const HomeScreen = () => {
     TrainerPointHistory[]
   >([]);
   const [pointsLoading, setPointsLoading] = React.useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const { loading, user, profile } = useProfile();
 
   const [verificationStatus, setVerificationStatus] =
     React.useState<VerificationStatus>("unverified");
   const [verifLoading, setVerifLoading] = React.useState<boolean>(true);
+  const { unreadCount } = useNotifications({ role: "trainer" });
 
   // ==== BOOKINGS REALTIME (income, sessions, customers, today) ====
-  const { bookings, loading: bookingsLoading } = useTrainerBookingsRealtime();
+  const { bookings, loading: bookingsLoading, reload: reloadBookings } = useTrainerBookingsRealtime();
 
   const today = todayStr();
 
@@ -177,7 +184,9 @@ const HomeScreen = () => {
   // jumlah customer unik
   const customersCount = useMemo(() => {
     const set = new Set<string>();
-    bookings.forEach((b) => set.add(b.customer_id));
+    bookings
+      .filter((b) => ["completed", "ongoing", "upcoming"].includes(b.status_group))
+      .forEach((b) => set.add(b.customer_id));
     return set.size;
   }, [bookings]);
 
@@ -293,68 +302,99 @@ const HomeScreen = () => {
     };
   }, [bookings]);
 
+  const loadTrainerPoints = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      // ambil saldo total_points & total_income dari trainer
+      const { data: trainerRow, error: trainerErr } = await supabase
+        .from("trainer")
+        .select("total_points, total_income")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (trainerErr) {
+        logErrorToServer({
+          error: trainerErr,
+          tag: "TrainerHomeScreen:load trainerpoints"
+        });
+      }
+
+      if (trainerRow) {
+        setTrainerPoints(trainerRow.total_points ?? 0);
+        setTrainerIncome(trainerRow.total_income ?? 0);
+      }
+
+      // ambil history poin
+      const { data: historyRows, error: histErr } = await supabase
+        .from("trainer_points_history")
+        .select("id, points, amount, status, type, note, created_at")
+        .eq("trainer_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(20);
+
+      if (histErr) {
+        logErrorToServer({
+          error: histErr,
+          tag: "TrainerHomeScreen:load trainer_points_history"
+        });
+      }
+
+      if (historyRows) {
+        setPointsHistory(historyRows as TrainerPointHistory[]);
+      }
+    } catch (e) {
+      logErrorToServer({
+        error: e,
+        tag: "TrainerHomeScreen:loadTrainerPoints(catch)"
+      });
+    } finally {
+      setPointsLoading(false);
+    }
+  }, [user?.id]);
+
   React.useEffect(() => {
     if (!user?.id) return;
 
-    let cancelled = false;
-
-    const loadTrainerPoints = async () => {
-      try {
-        // ambil saldo total_points & total_income dari trainer
-        const { data: trainerRow, error: trainerErr } = await supabase
-          .from("trainer")
-          .select("total_points, total_income")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (trainerErr) {
-          logErrorToServer({
-            error: trainerErr,
-            tag: "TrainerHomeScreen:load trainerpoints"
-          })
-        }
-
-        if (!cancelled && trainerRow) {
-          setTrainerPoints(trainerRow.total_points ?? 0);
-          setTrainerIncome(trainerRow.total_income ?? 0);
-        }
-
-        // ambil history poin
-        const { data: historyRows, error: histErr } = await supabase
-          .from("trainer_points_history")
-          .select("id, points, amount, status, type, note, created_at")
-          .eq("trainer_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(20);
-
-        if (histErr) {
-          logErrorToServer({
-            error: histErr,
-            tag: "TrainerHomeScreen:load trainer_points_history"
-          })
-        }
-
-        if (!cancelled && historyRows) {
-          setPointsHistory(historyRows as TrainerPointHistory[]);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          logErrorToServer({
-            error: e,
-            tag: "TrainerHomeScreen:loadTrainerPoints(catch)"
-          })
-        }
-      } finally {
-        if (!cancelled) setPointsLoading(false);
-      }
-    };
-
     loadTrainerPoints();
 
+    // DENGARKAN PERUBAHAN POIN & INCOME SECARA REALTIME
+    const channel = supabase
+      .channel(`rt-trainer-points-${user.id}-${Math.random()}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "trainer",
+          filter: `id=eq.${user.id}`,
+        },
+        () => { loadTrainerPoints(); }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "trainer_points_history",
+          filter: `trainer_id=eq.${user.id}`,
+        },
+        () => { loadTrainerPoints(); }
+      )
+      .subscribe();
+
     return () => {
-      cancelled = true;
+      supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [user?.id, loadTrainerPoints]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([
+      loadTrainerPoints(),
+      reloadBookings()
+    ]);
+    setRefreshing(false);
+  }, [loadTrainerPoints, reloadBookings]);
 
   // ==== FETCH + REALTIME VERIFICATION STATUS (sama seperti sebelumnya) ====
   React.useEffect(() => {
@@ -453,25 +493,44 @@ const HomeScreen = () => {
   const gender = profile?.gender || "-";
   const bio = profile?.bio || "Belum ada bio.";
 
-  const pointsDisplay = pointsLoading ? "..." : String(points);
-  const sessionsDisplay = bookingsLoading ? "..." : String(sessionsToday);
-  const customersDisplay = bookingsLoading ? "..." : String(customersCount);
+  const pointsDisplay = pointsLoading ? (
+    <SkeletonLoader width={50} height={24} />
+  ) : (
+    <Reanimated.View entering={FadeIn.duration(400)}>
+      <Text className="text-[#d6b25e] text-[20px] font-bold">{points}</Text>
+    </Reanimated.View>
+  );
+  const sessionsDisplay = bookingsLoading ? (
+    <SkeletonLoader width={30} height={24} />
+  ) : (
+    <Reanimated.View entering={FadeIn.duration(400)}>
+      <Text className="text-[#d6b25e] text-[20px] font-bold">{sessionsToday}</Text>
+    </Reanimated.View>
+  );
+  const customersDisplay = bookingsLoading ? (
+    <SkeletonLoader width={30} height={24} />
+  ) : (
+    <Reanimated.View entering={FadeIn.duration(400)}>
+      <Text className="text-[#d6b25e] text-[20px] font-bold">{customersCount}</Text>
+    </Reanimated.View>
+  );
+
   const items = [
     {
       label: "Points",
-      value: pointsDisplay,
+      valueDisplay: pointsDisplay,
       icon: StarIcon,
       route: "/trainer/withdraw",
     },
     {
       label: "Sessions",
-      value: sessionsDisplay,
+      valueDisplay: sessionsDisplay,
       icon: ClockIcon,
       route: "/trainer/trainercalendar",
     },
     {
       label: "Customers",
-      value: customersDisplay,
+      valueDisplay: customersDisplay,
       icon: UserGroupIcon,
       route: "/trainer/history",
     },
@@ -484,7 +543,17 @@ const HomeScreen = () => {
       colors={["#000000", "#0D0D0D", "#1A1A1A"]}
       style={{ flex: 1, paddingTop: 50 }}
     >
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#E7CA66"
+            colors={["#E7CA66"]}
+          />
+        }
+      >
         {/* HEADER */}
         <View className="flex-row items-center justify-between px-6 mb-10 mt-2">
           {/* Text Section */}
@@ -531,17 +600,19 @@ const HomeScreen = () => {
                 }}
               >
                 <BellIcon color="#d6b25e" size={24} />
-                <View
-                  style={{
-                    position: "absolute",
-                    top: 8,
-                    right: 8,
-                    width: 10,
-                    height: 10,
-                    backgroundColor: "red",
-                    borderRadius: 9999,
-                  }}
-                />
+            {unreadCount > 0 && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 8,
+                  right: 8,
+                  width: 10,
+                  height: 10,
+                  backgroundColor: "red",
+                  borderRadius: 9999,
+                }}
+              />
+            )}
               </WalkthroughableTouchable>
             </CopilotStep>
             <TouchableOpacity
@@ -629,9 +700,7 @@ const HomeScreen = () => {
                     <Icon color="#d6b25e" size={22} />
                   </View>
 
-                  <Text className="text-[#d6b25e] text-[20px] font-bold">
-                    {item.value}
-                  </Text>
+                  {item.valueDisplay}
 
                   <Text className="text-gray-400 text-[12px] mt-1 tracking-wide">
                     {item.label}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@lib/supabase";
 
-export type HistoryGroup = "completed" | "ongoing" | "upcoming" | "cancelled";
+export type HistoryGroup = "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
 
 export type TrainerHistoryBooking = {
   id: string;
@@ -38,6 +38,11 @@ const minSessionDate = (sessions: { date: string }[]) => {
     .filter(Boolean)
     .sort(); // YYYY-MM-DD aman
   return sorted[0] ?? null;
+};
+
+const isPendingPaymentStatus = (status?: string | null) => {
+  if (!status) return false;
+  return ["pending", "pending_payment", "authorize", "challenge"].includes(status.toLowerCase());
 };
 
 const groupFromSessions = (
@@ -180,8 +185,9 @@ export function useTrainerBookingsRealtime() {
       const bookingIds = rows.map((b: any) => b.id);
       const { data: payRows, error: payErr } = await supabase
         .from("payments")
-        .select("booking_id, total_amount")
-        .in("booking_id", bookingIds);
+        .select("booking_id, total_amount, status, created_at")
+        .in("booking_id", bookingIds)
+        .order("created_at", { ascending: false });
 
       if (payErr) {
         logErrorToServer({
@@ -190,9 +196,11 @@ export function useTrainerBookingsRealtime() {
         });
       }
 
-      const amountByBooking = new Map<string, number>();
+      const latestPaymentByBooking = new Map<string, any>();
       (payRows ?? []).forEach((p: any) => {
-        amountByBooking.set(p.booking_id, Number(p.total_amount ?? 0));
+        if (!latestPaymentByBooking.has(p.booking_id)) {
+          latestPaymentByBooking.set(p.booking_id, p);
+        }
       });
 
       // mapping akhir
@@ -203,10 +211,28 @@ export function useTrainerBookingsRealtime() {
           status?: string;
         }[];
         const first = minSessionDate(sessions);
-        const statusGroup = groupFromSessions(sessions);
+        const baseGroup = groupFromSessions(sessions);
+
+        // Cek status pembayaran terbaru
+        const latestPayment = latestPaymentByBooking.get(b.id);
+        const paymentStatus = latestPayment?.status ?? null;
+        
+        let isExpired = false;
+        if (latestPayment && isPendingPaymentStatus(paymentStatus)) {
+          const diffMs = new Date().getTime() - new Date(latestPayment.created_at).getTime();
+          if (diffMs >= 60 * 60 * 1000) { // 1 jam
+            isExpired = true;
+          }
+        }
+
+        const statusGroup: HistoryGroup =
+          baseGroup === "upcoming" && isPendingPaymentStatus(paymentStatus)
+            ? (isExpired ? "cancelled" : "pending_payment")
+            : baseGroup;
+
         const catId: string | null = b.service_category_id ?? null;
         const catName = catId ? catNameMap.get(catId) ?? null : null;
-        const total = amountByBooking.get(b.id) ?? 0;
+        const total = Number(latestPayment?.total_amount ?? 0);
 
         return {
           id: b.id,
@@ -236,8 +262,9 @@ export function useTrainerBookingsRealtime() {
   useEffect(() => {
     load();
 
+    const channelName = `rt-trainer-bookings-${Math.random()}`;
     const ch = supabase
-      .channel("realtime-trainer-bookings")
+      .channel(channelName)
       .on(
         "postgres_changes",
         {
@@ -246,6 +273,15 @@ export function useTrainerBookingsRealtime() {
           table: "bookings",
           // NB: filter pakai trainer_id di server, userId di luar bisa aja undefined,
           // kalau mau aman, bisa diisi setelah getUser juga.
+        },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "payments", // Dengarkan juga perubahan dari pembayaran
         },
         () => load()
       )
@@ -269,6 +305,10 @@ export function useTrainerBookingsRealtime() {
     () => bookings.filter((b) => b.status_group === "upcoming"),
     [bookings]
   );
+  const pending_payment = useMemo(
+    () => bookings.filter((b) => b.status_group === "pending_payment"),
+    [bookings]
+  );
   const cancelled = useMemo(
     () => bookings.filter((b) => b.status_group === "cancelled"),
     [bookings]
@@ -279,6 +319,7 @@ export function useTrainerBookingsRealtime() {
     completed,
     ongoing,
     upcoming,
+    pending_payment,
     cancelled,
     loading,
     reload: load,

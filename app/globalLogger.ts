@@ -2,7 +2,7 @@
 import { logErrorToServer as _logErrorToServer } from "@lib/errorLogger";
 
 // Pasang ke global (React Native pakai "global")
-(global as any).logErrorToServer = _logErrorToServer;
+(globalThis as any).logErrorToServer = _logErrorToServer;
 
 // TypeScript: deklarasi global biar ga merah
 declare global {

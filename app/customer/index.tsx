@@ -1,5 +1,5 @@
 // customer/index.tsx
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Image,
   TouchableOpacity,
   Dimensions,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
@@ -41,6 +42,7 @@ import {
   useCopilot,
 } from "react-native-copilot";
 import { useCustomerPackageSessionsRealtime } from "@hooks/customer/useCustomerPackageSessionsRealtime";
+import SkeletonLoader from "@components/ui/SkeletonLoader";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -97,6 +99,7 @@ const HomeScreen = () => {
   const [showCategories, setShowCategories] = useState(false);
   const [points, setPoints] = useState<number>(0);
   const [loadingPoints, setLoadingPoints] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const filteredVideos = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -133,6 +136,13 @@ const HomeScreen = () => {
   const [showComingSoon, setShowComingSoon] = useState(false);
   const activeGroup =
     groups.find((g) => g.id === selectedMainCategory) || groups[0];
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    // Simulasi memuat ulang data realtime (memberi waktu tunggu agar UX loading terasa)
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    setRefreshing(false);
+  }, []);
 
   const handleSearchChange = (text: string) => {
     setSearch(text);
@@ -332,9 +342,15 @@ const HomeScreen = () => {
                       }}
                     >
                       <GiftIcon size={16} color="#E7CA66" />
-                      <Text className="text-white ml-2 font-semibold text-[12px]">
-                        {loadingPoints ? "Loading..." : `${points} Points`}
-                      </Text>
+                    {loadingPoints ? (
+                      <SkeletonLoader width={60} height={16} borderRadius={4} style={{ marginLeft: 8 }} />
+                    ) : (
+                      <Animated.View entering={FadeIn.duration(400)}>
+                        <Text className="text-white ml-2 font-semibold text-[12px]">
+                          {points} Points
+                        </Text>
+                      </Animated.View>
+                    )}
                       <ChevronRightIcon
                         size={14}
                         color="#aaa"
@@ -453,22 +469,32 @@ const HomeScreen = () => {
                     backgroundColor: "rgba(231,202,102,0.12)",
                   }}
                 >
-                  <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 14 }}>
-                    {loadingPackages ? "…" : totalSessions}
-                  </Text>
+                  {loadingPackages ? (
+                    <SkeletonLoader width={20} height={18} borderRadius={4} />
+                  ) : (
+                    <Animated.View entering={FadeIn.duration(400)}>
+                      <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 14 }}>
+                        {totalSessions}
+                      </Text>
+                    </Animated.View>
+                  )}
                   <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 10 }}>sesi</Text>
                 </View>
 
                 {/* Middle: text */}
                 <View style={{ flex: 1, minWidth: 120 }}>
                   <Text className="text-white font-semibold text-[13px]">My Package Sessions</Text>
-                  <Text className="text-white/60 text-[11px] mt-0.5">
-                    {loadingPackages
-                      ? "Memuat paket…"
-                      : totalPackages === 0
-                        ? "Belum ada paket aktif"
-                        : `${totalPackages} paket aktif • ${totalSessions} sesi total`}
-                  </Text>
+                  {loadingPackages ? (
+                    <SkeletonLoader width={120} height={14} borderRadius={4} style={{ marginTop: 4 }} />
+                  ) : (
+                    <Animated.View entering={FadeIn.duration(400)}>
+                      <Text className="text-white/60 text-[11px] mt-0.5">
+                        {totalPackages === 0
+                          ? "Belum ada paket aktif"
+                          : `${totalPackages} paket aktif • ${totalSessions} sesi total`}
+                      </Text>
+                    </Animated.View>
+                  )}
                 </View>
 
                 {/* chevron */}
@@ -543,6 +569,14 @@ const HomeScreen = () => {
           className="flex-1 px-5 pt-0"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 140 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#E7CA66"
+              colors={["#E7CA66"]}
+            />
+          }
         >
           {/* ======================================================
               CATEGORY TYPE — Premium Tabs

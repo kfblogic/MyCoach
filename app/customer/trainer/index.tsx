@@ -322,7 +322,6 @@ export default function ListCoach() {
 
 
   const { defaultAddress } = useCustomerLocations();
-
   const { coaches, loading } = useTrainerRealtime({
     categoryId: params.categoryId as string | undefined,
     categoryName: params.category as string | undefined,
@@ -333,7 +332,7 @@ export default function ListCoach() {
         longitude: defaultAddress.raw.longitude,
       }
       : undefined,
-    maxDistanceKm: defaultAddress ? 15 : undefined,
+    maxDistanceKm: defaultAddress ? 20 : undefined,
   });
 
   const handleSearchChange = (text: string) => {
@@ -396,7 +395,6 @@ export default function ListCoach() {
 
   const filteredCoaches = React.useMemo(() => {
     const modeKey = bookingMode;
-
     let list = coaches.filter((c: any) => {
       const types = (c.booking_types ?? []).map((t: string) => t.toLowerCase());
 
@@ -497,9 +495,9 @@ export default function ListCoach() {
         {/* TITLE */}
         <Text className="text-white text-xl font-semibold mb-3 tracking-wide mt-3">
           {params.category
-            ? `Coach ${params.category} (≤15 km)`
+            ? `Coach ${params.category} (≤50 km)`
             : defaultAddress
-              ? "Coach dekat kamu (≤15 km)"
+              ? "Coach dekat kamu (≤50 km)"
               : "Semua Coach"}
         </Text>
 

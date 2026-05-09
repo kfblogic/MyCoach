@@ -682,6 +682,25 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         await AsyncStorage.removeItem("booking_sessions");
         await AsyncStorage.removeItem("booking_members");
 
+        // ✅ Insert notification for trainer
+        // try {
+        //   await supabase.from("notifications").insert({
+        //     user_id: coach.id,
+        //     role: "trainer",
+        //     type: "upcoming",
+        //     title: "Booking Baru (Paket)",
+        //     message: `${bookingAddress.name} membuat booking baru menggunakan paket sesi.`,
+        //     booking_id: String(bookingId),
+        //     data: {
+        //       customer_name: bookingAddress.name,
+        //       service_category_name: serviceCategoryName || "Personal Coaching",
+        //       sessions: sessions
+        //     }
+        //   });
+        // } catch (e) {
+        //   console.log("Failed to insert notification", e);
+        // }
+
         Alert.alert("Berhasil", "Booking berhasil dibuat menggunakan paket sesi.");
         router.replace({ pathname: "/customer/booking/result", params: { bookingId: String(bookingId) } });
         return;

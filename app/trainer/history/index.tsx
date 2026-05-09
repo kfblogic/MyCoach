@@ -20,7 +20,7 @@ import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useNotifications } from "@hooks/useNotifications";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
@@ -110,6 +110,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label = "timeout"): Promise<T
 
 const CustomerHistory: React.FC = () => {
   const router = useRouter();
+  const params = useLocalSearchParams<{ openBookingId?: string }>();
   const { bookings, loading, reload } = useBookingsRealtime();
   const { unreadCount } = useNotifications();
 
@@ -171,9 +172,19 @@ const CustomerHistory: React.FC = () => {
         const baseGroup = statusGroupFromSessions(list);
 
         // ✅ pending_payment lebih akurat: cek payment terakhir
-        const latest = latestPaymentMap[String(b.id)]?.status ?? null;
+        const latest = latestPaymentMap[String(b.id)];
+        const latestStatus = latest?.status ?? null;
+
+        let isExpired = false;
+        if (latest && isPendingPaymentStatus(latestStatus)) {
+          const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
+          if (diffMs >= 60 * 60 * 1000) { // 1 jam
+            isExpired = true;
+          }
+        }
+
         const status_group: StatusGroup =
-          baseGroup === "upcoming" && isPendingPaymentStatus(latest) ? "pending_payment" : baseGroup;
+          baseGroup === "upcoming" && isPendingPaymentStatus(latestStatus) ? (isExpired ? "cancelled" : "pending_payment") : baseGroup;
 
         items.push({
           id: `${b.id}-${date}`,
@@ -266,6 +277,17 @@ const CustomerHistory: React.FC = () => {
     setSessionModalItem(null);
     setSelectedSessionTime(null);
   };
+
+  // Handle buka booking dari notifikasi (openBookingId param)
+  useEffect(() => {
+    if (params.openBookingId && sessionItems.length > 0 && !sessionModalVisible) {
+      const targetItem = sessionItems.find(item => item.bookingId === params.openBookingId);
+      if (targetItem) {
+        openBooking(targetItem);
+        router.setParams({ openBookingId: "" });
+      }
+    }
+  }, [params.openBookingId, sessionItems]);
 
   const buildRangeMarks = (start?: string, end?: string) => {
     const marks: Record<string, any> = {};
@@ -533,6 +555,12 @@ const CustomerHistory: React.FC = () => {
           return;
         }
 
+        const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
+        if (diffMs >= 60 * 60 * 1000) {
+          Alert.alert("Info", "Waktu pembayaran telah habis (lebih dari 1 jam).");
+          return;
+        }
+
         const total = Number(latest.total_amount ?? 0);
         if (!Number.isFinite(total) || total <= 0) {
           Alert.alert("Error", "Total pembayaran tidak valid.");
@@ -647,9 +675,9 @@ const CustomerHistory: React.FC = () => {
   return (
     <SafeAreaView className="flex-1 bg-[#000000]">
       <HeaderActions
-        backTo="/customer"
+        backTo="/trainer"
         showChatDot={unreadCount > 0}
-        onPressChat={() => router.push("/customer/message/CustomerChatList")}
+        onPressChat={() => router.push("/trainer/message/CustomerChatList")}
       />
 
       <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, padding: 16 }}>

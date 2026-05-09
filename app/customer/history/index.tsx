@@ -158,9 +158,19 @@ const CustomerHistory: React.FC = () => {
         const baseGroup = statusGroupFromSessions(list);
 
         // ✅ pending_payment lebih akurat: cek payment terakhir
-        const latest = latestPaymentMap[String(b.id)]?.status ?? null;
+        const latest = latestPaymentMap[String(b.id)];
+        const latestStatus = latest?.status ?? null;
+
+        let isExpired = false;
+        if (latest && isPendingPaymentStatus(latestStatus)) {
+          const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
+          if (diffMs >= 60 * 60 * 1000) { // 1 jam
+            isExpired = true;
+          }
+        }
+
         const status_group: StatusGroup =
-          baseGroup === "upcoming" && isPendingPaymentStatus(latest) ? "pending_payment" : baseGroup;
+          baseGroup === "upcoming" && isPendingPaymentStatus(latestStatus) ? (isExpired ? "cancelled" : "pending_payment") : baseGroup;
 
         items.push({
           id: `${b.id}-${date}`,
@@ -500,6 +510,12 @@ const CustomerHistory: React.FC = () => {
       const latest = latestPaymentMap[bookingId];
       if (!latest || !isPendingPaymentStatus(latest.status)) {
         Alert.alert("Info", "Pembayaran tidak dalam status pending.");
+        return;
+      }
+
+      const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
+      if (diffMs >= 60 * 60 * 1000) {
+        Alert.alert("Info", "Waktu pembayaran telah habis (lebih dari 1 jam). Silakan buat booking baru.");
         return;
       }
 

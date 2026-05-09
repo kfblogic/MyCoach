@@ -56,6 +56,17 @@ export default function Layout() {
       if (existingStatus !== "granted") {
         await Notifications.requestPermissionsAsync();
       }
+
+      // Konfigurasi agar notifikasi muncul saat app sedang dibuka
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowAlert: true,
+          shouldPlaySound: true,
+          shouldSetBadge: true,
+          shouldShowBanner: true,
+          shouldShowList: true,
+        }),
+      });
     })();
   }, []);
 
