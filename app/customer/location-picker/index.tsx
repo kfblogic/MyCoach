@@ -213,7 +213,7 @@ function MapPanel({
       <View className={minimized ? "h-48" : "h-80"}>
         <MapView
           style={{ flex: 1 }}
-          provider={Platform.OS === "android" ? PROVIDER_GOOGLE : undefined}
+          provider={PROVIDER_GOOGLE}
           initialRegion={INITIAL_REGION}
           showsUserLocation={false}
           showsMyLocationButton={false}
