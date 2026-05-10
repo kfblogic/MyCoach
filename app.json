@@ -29,14 +29,14 @@
         "backgroundColor": "#090909"
       },
       "bundleIdentifier": "com.mycoachid.app",
-      "__config__": {
-        "googleMapsApiKey": "AIzaSyC4Wb9rFigejQ-d9ghKjYELksF5URdlO_A"
+      "config": {
+        "googleMapsApiKey": "AIzaSyDFBlK4n7VYVUBfJ6y64aNSdg1Z3y2rY8I"
       }
     },
     "android": {
-      "__config__": {
+      "config": {
         "googleMaps": {
-          "apiKey": "AIzaSyABFXlR5Sx7yTiG7yuo1LfE7UbVYALKcKk"
+          "apiKey": "AIzaSyD5Px-C7xanq0KlSwRU9AJb16S2ukLh_cc"
         }
       },
       "softwareKeyboardLayoutMode": "resize",
