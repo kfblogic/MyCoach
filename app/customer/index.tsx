@@ -43,6 +43,11 @@ import {
 } from "react-native-copilot";
 import { useCustomerPackageSessionsRealtime } from "@hooks/customer/useCustomerPackageSessionsRealtime";
 import SkeletonLoader from "@components/ui/SkeletonLoader";
+import BannerSlider from "@components/customer/BannerSlider";
+import SupportSection from "@components/customer/SupportSection";
+import TutorialOverlay from "@components/customer/TutorialOverlay";
+import TNCModal from "@components/customer/TNCModal";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -100,6 +105,31 @@ const HomeScreen = () => {
   const [points, setPoints] = useState<number>(0);
   const [loadingPoints, setLoadingPoints] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [tncType, setTncType] = useState<"training" | "payment">("training");
+  const [showTNC, setShowTNC] = useState(false);
+
+  // Check first launch for tutorial
+  useEffect(() => {
+    (async () => {
+      try {
+        const seen = await AsyncStorage.getItem("mycoach_tutorial_seen_v1");
+        if (!seen) setShowTutorial(true);
+      } catch { }
+    })();
+  }, []);
+
+  const handleTutorialComplete = async () => {
+    setShowTutorial(false);
+    try {
+      await AsyncStorage.setItem("mycoach_tutorial_seen_v1", "true");
+    } catch { }
+  };
+
+  const handleOpenTNC = (type: "training" | "payment") => {
+    setTncType(type);
+    setShowTNC(true);
+  };
 
   const filteredVideos = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -286,7 +316,7 @@ const HomeScreen = () => {
   };
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={["#08080A", "#111113", "#0A0A0C"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
@@ -342,15 +372,15 @@ const HomeScreen = () => {
                       }}
                     >
                       <GiftIcon size={16} color="#E7CA66" />
-                    {loadingPoints ? (
-                      <SkeletonLoader width={60} height={16} borderRadius={4} style={{ marginLeft: 8 }} />
-                    ) : (
-                      <Animated.View entering={FadeIn.duration(400)}>
-                        <Text className="text-white ml-2 font-semibold text-[12px]">
-                          {points} Points
-                        </Text>
-                      </Animated.View>
-                    )}
+                      {loadingPoints ? (
+                        <SkeletonLoader width={60} height={16} borderRadius={4} style={{ marginLeft: 8 }} />
+                      ) : (
+                        <Animated.View entering={FadeIn.duration(400)}>
+                          <Text className="text-white ml-2 font-semibold text-[12px]">
+                            {points} Points
+                          </Text>
+                        </Animated.View>
+                      )}
                       <ChevronRightIcon
                         size={14}
                         color="#aaa"
@@ -578,6 +608,7 @@ const HomeScreen = () => {
             />
           }
         >
+
           {/* ======================================================
               CATEGORY TYPE — Premium Tabs
           ======================================================= */}
@@ -741,6 +772,10 @@ const HomeScreen = () => {
             </Animated.View>
           )}
           {/* ======================================================
+              BANNER SLIDER — Auto-sliding Carousel
+          ======================================================= */}
+          <BannerSlider />
+          {/* ======================================================
               BEST COACH — Hero Highlight Card
           ======================================================= */}
           <Animated.View
@@ -862,6 +897,11 @@ const HomeScreen = () => {
               ))}
             </View>
           </Animated.View>
+
+          {/* ======================================================
+              SUPPORT & CONNECT — Website + Instagram
+          ======================================================= */}
+          <SupportSection onOpenTNC={handleOpenTNC} />
         </ScrollView>
         {showComingSoon && (
           <Animated.View
@@ -1013,6 +1053,18 @@ const HomeScreen = () => {
         <View className="absolute bottom-2 left-0 right-0">
           <Navbar />
         </View>
+
+        {/* TUTORIAL OVERLAY */}
+        {showTutorial && (
+          <TutorialOverlay onComplete={handleTutorialComplete} />
+        )}
+
+        {/* TNC MODAL */}
+        <TNCModal
+          visible={showTNC}
+          type={tncType}
+          onClose={() => setShowTNC(false)}
+        />
       </SafeAreaView>
     </LinearGradient>
   );
