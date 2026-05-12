@@ -69,13 +69,6 @@
       "expo-router",
       "expo-notifications",
       [
-        "react-native-maps",
-        {
-          "androidGoogleMapsApiKey": "AIzaSyD5Px-C7xanq0KlSwRU9AJb16S2ukLh_cc",
-          "iosGoogleMapsApiKey": "AIzaSyDFBlK4n7VYVUBfJ6y64aNSdg1Z3y2rY8I"
-        }
-      ],
-      [
         "expo-local-authentication",
         {
           "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID."
