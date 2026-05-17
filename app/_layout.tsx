@@ -60,7 +60,6 @@ export default function Layout() {
       // Konfigurasi agar notifikasi muncul saat app sedang dibuka
       Notifications.setNotificationHandler({
         handleNotification: async () => ({
-          shouldShowAlert: true,
           shouldPlaySound: true,
           shouldSetBadge: true,
           shouldShowBanner: true,

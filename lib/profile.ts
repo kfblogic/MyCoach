@@ -224,9 +224,7 @@ export async function handleLogout(opts?: LogoutOptions) {
       console.log("[handleLogout] Failed to clear AsyncStorage", e);
     }
 
-    // ============================
-    // 6. Redirect ke login
-    // ============================
+0
     router.replace("/login");
   } catch (e: any) {
     const msg = e?.message ?? "";

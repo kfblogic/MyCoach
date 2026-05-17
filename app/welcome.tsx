@@ -16,7 +16,7 @@ export default function Welcome() {
   const router = useRouter();
 
   const head = useFadeSlide(0, 14, 420);
-  const btn  = useFadeSlide(120, 22, 420);
+  const btn = useFadeSlide(120, 22, 420);
   const link = useFadeSlide(200, 26, 420);
 
   return (

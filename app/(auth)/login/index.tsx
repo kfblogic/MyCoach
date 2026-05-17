@@ -28,7 +28,7 @@ import Svg, { Path } from "react-native-svg";
 import * as AppleAuthentication from "expo-apple-authentication";
 
 /* ====== ICONS ====== */
-const EyeIcon = ({ size = 22, color = "#F3E8C9" }: { size?: number; color?: string }) => (
+const EyeIcon = ({ size = 22, color = "#6B7280" }: { size?: number; color?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
       d="M1.5 12s3.5-6.5 10.5-6.5S22.5 12 22.5 12s-3.5 6.5-10.5 6.5S1.5 12 1.5 12z"
@@ -45,7 +45,7 @@ const EyeIcon = ({ size = 22, color = "#F3E8C9" }: { size?: number; color?: stri
 );
 
 
-const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
+const EyeOffIcon = ({ size = 22, color = "#9CA3AF" }: { size?: number; color?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
       d="M3 3l18 18"
@@ -333,7 +333,7 @@ export default function Login() {
           console.log("[routeByRole] pakai role dari profiles:", role);
 
           // Cek apakah data profile kurang lengkap tapi ada di metadata
-          const needsSync = 
+          const needsSync =
             (!profileRow.province && meta.province) ||
             (!profileRow.city && meta.city) ||
             (!profileRow.phone && meta.phone) ||
@@ -1051,7 +1051,7 @@ export default function Login() {
 
 
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }}>
+    <LinearGradient colors={["#FFFFFF", "#F7F7F7", "#EFEFEF"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View className="justify-center items-center" style={{ paddingHorizontal: wp("7%"), paddingVertical: hp("5%") }}>
@@ -1064,7 +1064,7 @@ export default function Login() {
 
             {/* Error inline */}
             {errorText && (
-              <Text className="text-red-400 mb-2" style={{ width: wp("85%") }}>
+              <Text className="text-red-500 mb-2" style={{ width: wp("85%") }}>
                 {errorText}
               </Text>
             )}
@@ -1095,16 +1095,18 @@ export default function Login() {
             <AnimatedContainer style={f1}>
               <TextInput
                 placeholder="Enter your email"
-                placeholderTextColor="#d3c49c"
-                className="text-[#F3E8C9]"
+                placeholderTextColor="#9CA3AF"
+                className="text-[#1F2937]"
                 style={{
-                  backgroundColor: "#7A6430",
+                  backgroundColor: "#F3F4F6",
                   borderRadius: wp("3%"),
                   paddingHorizontal: wp("4%"),
                   paddingVertical: hp("1.8%"),
                   fontSize: RFValue(15),
                   marginBottom: hp("2%"),
                   width: wp("85%"),
+                  borderWidth: 1,
+                  borderColor: "#E5E7EB",
                 }}
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -1119,17 +1121,19 @@ export default function Login() {
               <View className="relative w-[100%]">
                 <TextInput
                   placeholder="Enter your password"
-                  placeholderTextColor="#d3c49c"
+                  placeholderTextColor="#9CA3AF"
                   secureTextEntry={!visible}
-                  className="text-[#F3E8C9]"
+                  className="text-[#1F2937]"
                   style={{
-                    backgroundColor: "#7A6430",
+                    backgroundColor: "#F3F4F6",
                     borderRadius: wp("3%"),
                     paddingHorizontal: wp("4%"),
                     paddingVertical: hp("1.8%"),
                     fontSize: RFValue(15),
                     marginBottom: hp("1%"),
                     width: "100%",
+                    borderWidth: 1,
+                    borderColor: "#E5E7EB",
                   }}
                   value={password}
                   onChangeText={setPassword}
@@ -1146,7 +1150,7 @@ export default function Login() {
 
               <TouchableOpacity onPress={() => router.push("/forgotpassword")}>
                 <Text
-                  className="text-right text-[#C79B44]"
+                  className="text-right text-[#92700E]"
                   style={{ fontSize: RFValue(12), width: wp("85%") }}
                 >
                   Forgot Password?
@@ -1160,7 +1164,7 @@ export default function Login() {
               <View className="flex-row items-center" style={{ marginTop: hp("3%"), gap: wp("2%") }}>
                 <TouchableOpacity activeOpacity={0.9} onPress={handleLogin} disabled={loading}>
                   <LinearGradient
-                    colors={["#E7CA66", "#C79B44", "#B8860B"]}
+                    colors={["#FFD700", "#DAA520", "#B8860B"]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={{
@@ -1181,15 +1185,6 @@ export default function Login() {
                     </Text>
                   </LinearGradient>
                 </TouchableOpacity>
-
-                {/* <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={handleBiometric}
-                  disabled={!bioAvailable || !bioReady || loading}
-                  style={{ opacity: bioAvailable && bioReady && !loading ? 1 : 0.45 }}
-                >
-                  <FingerPrintIcon color="#C79B44" size={RFValue(36)} style={{ marginTop: hp("0.5%") }} />
-                </TouchableOpacity> */}
               </View>
               {/* Divider OR */}
               <View
@@ -1201,18 +1196,18 @@ export default function Login() {
                   alignSelf: "center",
                 }}
               >
-                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
+                <View style={{ flex: 1, height: 1, backgroundColor: "#D1D5DB" }} />
                 <Text
                   style={{
                     marginHorizontal: 10,
-                    color: "#C79B44",
+                    color: "#92700E",
                     fontSize: RFValue(12),
                     letterSpacing: 1,
                   }}
                 >
                   OR
                 </Text>
-                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
+                <View style={{ flex: 1, height: 1, backgroundColor: "#D1D5DB" }} />
               </View>
 
               {Platform.OS === "android" && (
@@ -1228,8 +1223,8 @@ export default function Login() {
                       paddingVertical: hp("1.6%"),
                       borderRadius: wp("8%"),
                       borderWidth: 1,
-                      borderColor: "#C79B44",
-                      backgroundColor: "#1C1B1B",
+                      borderColor: "#D1D5DB",
+                      backgroundColor: "#FFFFFF",
                       opacity: loading ? 0.7 : 1,
                     }}
                   >
@@ -1250,7 +1245,7 @@ export default function Login() {
 
                     <Text
                       style={{
-                        color: "#F3E8C9",
+                        color: "#374151",
                         fontSize: RFValue(14),
                         fontWeight: "600",
                       }}
@@ -1279,7 +1274,7 @@ export default function Login() {
                       paddingVertical: hp("1.6%"),
                       borderRadius: wp("8%"),
                       borderWidth: 1,
-                      borderColor: "#C79B44",
+                      borderColor: "#1F2937",
                       backgroundColor: "#000", // Apple style
                       opacity: loading ? 0.7 : 1,
                     }}
@@ -1317,9 +1312,9 @@ export default function Login() {
 
             {/* Footer */}
             <View className="items-center" style={{ marginTop: hp("5%") }}>
-              <Text className="text-[#C79B44] text-center" style={{ fontSize: RFValue(12) }}>
+              <Text className="text-[#6B7280] text-center" style={{ fontSize: RFValue(12) }}>
                 Don’t have an account?{" "}
-                <Text onPress={() => router.replace("/signup/role")} className="text-[#E5C880] font-semibold">Register here</Text>
+                <Text onPress={() => router.replace("/signup/role")} className="text-[#92700E] font-semibold">Register here</Text>
               </Text>
             </View>
           </View>

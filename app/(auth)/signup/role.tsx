@@ -204,10 +204,10 @@ export default function RoleSelect() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+    colors={["#000000", "#1C1B1B", "#0D0D0D"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      style={{ flex: 1 }}
+      style={{ flex: 1 }} 
     >
       <View
         className="flex-1 justify-between"
@@ -248,7 +248,7 @@ export default function RoleSelect() {
               disabled={!!submittingRole}
               className="justify-center items-center"
               style={{
-                backgroundColor: "#7A6430",
+                // backgroundColor: "#0D0D0D",
                 width: wp("35%"),
                 height: wp("35%"),
                 borderRadius: wp("5%"),
@@ -260,11 +260,23 @@ export default function RoleSelect() {
                 opacity: submittingRole && submittingRole !== "customer" ? 0.6 : 1,
               }}
             >
+              <LinearGradient
+      colors={["#E7CA66", "#C79B44", "#B8860B"]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{
+        width: "100%",
+        height: "100%",
+        justifyContent: "center",
+        alignItems: "center",
+        borderRadius: wp("5%"),
+      }}
+    >
               {isBusy("customer") ? (
                 <ActivityIndicator color="#F3E8C9" />
               ) : (
                 <>
-                  <UserIcon size={RFValue(46)} color="#C79B44" />
+                  <UserIcon size={RFValue(46)} color="#fff" />
                   <Text
                     className="text-white text-center font-medium"
                     style={{
@@ -276,6 +288,7 @@ export default function RoleSelect() {
                   </Text>
                 </>
               )}
+              </LinearGradient>
             </TouchableOpacity>
           </AnimatedContainer>
 

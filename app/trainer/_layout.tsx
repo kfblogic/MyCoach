@@ -25,7 +25,17 @@ export default function Layout() {
     // Handle push notification tap for trainer
     const responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data;
-      if (data?.booking_id) {
+      if (data?.type === "chat" && data?.customerId) {
+        router.push({
+          pathname: "/trainer/message",
+          params: {
+            otherName: String(data.otherName || "Customer"),
+            meRole: "trainer",
+            customerId: String(data.customerId),
+            conversationId: String(data.conversationId || ""),
+          },
+        });
+      } else if (data?.booking_id) {
         router.push({ pathname: "/trainer/history", params: { openBookingId: String(data.booking_id) } });
       } else {
         router.push("/trainer/notification");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { supabase } from "@lib/supabase";
 import * as Notifications from "expo-notifications";
+import { registerPushToken } from "@lib/auth/registerPushToken";
 
 export type CustomerChatPreview = {
   id: string; // conversation id atau "new-<trainer_id>"
@@ -43,6 +44,7 @@ export function useCustomerChatList() {
   const [loading, setLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const myIdRef = useRef<string | null>(null);
+  const chatsRef = useRef<CustomerChatPreview[]>([]);
 
   const load = useCallback(
     async (opts?: LoadOptions) => {
@@ -191,6 +193,7 @@ export function useCustomerChatList() {
         const finalList = withTs.map(({ lastTs, ...rest }) => rest);
 
         setChats(finalList);
+        chatsRef.current = finalList;
       } finally {
         if (!hasLoadedOnce) setHasLoadedOnce(true);
         if (opts?.showSpinner ?? !hasLoadedOnce) {
@@ -204,6 +207,9 @@ export function useCustomerChatList() {
   useEffect(() => {
     // first load
     load({ showSpinner: true });
+
+    // Register push token untuk background notifications
+    registerPushToken();
 
     const channel = supabase
       .channel("customer-chat-list")
@@ -236,10 +242,62 @@ export function useCustomerChatList() {
             newRow.last_sender_id !== myIdRef.current &&
             (newRow.unread_for_customer || 0) > (oldRow.unread_for_customer || 0)
           ) {
-            Notifications.scheduleNotificationAsync({
-              content: { title: "Pesan Baru", body: newRow.last_message || "Kamu mendapat pesan baru dari pelatih." },
-              trigger: null,
-            });
+            console.log("Pesan baru:", payload);
+
+            // Cari nama coach dari chats state & kategori dari booking
+            const trainerId = newRow.trainer_id as string | undefined;
+            const currentChats = chatsRef.current;
+            const coachChat = trainerId
+              ? currentChats.find((c) => c.trainerId === trainerId)
+              : undefined;
+            const coachName = coachChat?.name || "Coach";
+
+            // Fetch category name dari booking terkait
+            (async () => {
+              let categoryName = "";
+              try {
+                if (trainerId && myIdRef.current) {
+                  const { data: bookingRow } = await supabase
+                    .from("bookings")
+                    .select("service_category_id")
+                    .eq("customer_id", myIdRef.current)
+                    .eq("trainer_id", trainerId)
+                    .order("created_at", { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                  if (bookingRow?.service_category_id) {
+                    const { data: catRow } = await supabase
+                      .from("service_categories")
+                      .select("name")
+                      .eq("id", bookingRow.service_category_id)
+                      .maybeSingle();
+
+                    categoryName = catRow?.name || "";
+                  }
+                }
+              } catch (e) {
+                console.log("[useCustomerChatList] fetch category for notif error:", e);
+              }
+
+              const title = categoryName
+                ? `Pesan baru dari ${coachName} - ${categoryName}`
+                : `Pesan baru dari ${coachName}`;
+
+              Notifications.scheduleNotificationAsync({
+                content: {
+                  title,
+                  body: newRow.last_message || "Kamu mendapat pesan baru dari pelatih.",
+                  data: {
+                    type: "chat",
+                    trainerId: trainerId || "",
+                    otherName: coachName,
+                    conversationId: newRow.id || "",
+                  },
+                },
+                trigger: null,
+              });
+            })();
           }
           load({ showSpinner: false });
         }

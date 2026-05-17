@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -37,10 +37,9 @@ type ChatPreview = {
   isNew?: boolean;
 };
 
-const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
-  item,
-  onPress,
-}) => (
+const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = React.memo((
+  { item, onPress }
+) => (
   <TouchableOpacity
     activeOpacity={0.85}
     onPress={onPress}
@@ -94,7 +93,7 @@ const ChatCard: React.FC<{ item: ChatPreview; onPress: () => void }> = ({
     ) : null}
 
   </TouchableOpacity>
-);
+));
 
 const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
   const router = useRouter();
@@ -305,6 +304,10 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
             )}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 130 }}
+            initialNumToRender={10}
+            maxToRenderPerBatch={5}
+            windowSize={5}
+            removeClippedSubviews
           />
         )}
 

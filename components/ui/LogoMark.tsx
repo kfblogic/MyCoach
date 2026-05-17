@@ -56,7 +56,7 @@ export const LogoMark = ({ size = 80 }) => {
             fontFamily: "Moul_400Regular",
             fontSize: RFValue(isTablet ? 16 : 12),
             letterSpacing: 2 * scale,
-            marginTop: hp("0.3%"),
+            marginTop: hp("-1%"),
           }}
         >
           INDONESIA

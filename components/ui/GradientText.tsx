@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const GradientText = ({ children, style }: Props) => {
-  const gradientColors = ["#E7CA66", "#C79B44", "#BA8D3A"];
+  const gradientColors = ["#FFD700", "#DAA520", "#B8860B"];
 
   if (Platform.OS === "web") {
     return (
@@ -47,7 +47,7 @@ export const GradientText = ({ children, style }: Props) => {
         }
       >
         <LinearGradient
-          colors={["#E7CA66", "#C79B44", "#BA8D3A"]}
+          colors={["#FFD700", "#DAA520", "#B8860B"]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
         >
