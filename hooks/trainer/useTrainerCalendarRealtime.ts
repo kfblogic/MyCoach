@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 
-// ===== Helpers waktu =====
+// ===== Helpers =====
 const todayStr = () => {
   const d = new Date();
   const y = d.getFullYear();
@@ -20,56 +20,76 @@ const normalizeHM = (s: string) => {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
   }
   const [h, m] = s.split(":");
-  return `${String(parseInt(h || "0", 10)).toString().padStart(2, "0")}:${String(
+  return `${String(parseInt(h || "0", 10)).padStart(2, "0")}:${String(
     parseInt((m || "0").slice(0, 2), 10)
-  )
-    .toString()
-    .padStart(2, "0")}`;
+  ).padStart(2, "0")}`;
 };
 const toDateTime = (date: string, time: string) =>
   new Date(`${date}T${normalizeHM(time)}:00`);
 
-// Di dalam file useTrainerCalendarRealtime.ts, dekat type Session
+// ===== Status Types =====
+export type SessionStatus =
+  | "pending_confirmation"
+  | "upcoming"
+  | "ongoing"
+  | "in_progress"
+  | "waiting_customer_confirm"
+  | "completed"
+  | "cancelled"
+  | "cancel_pending"
+  | string;
+
+export type StatusGroup =
+  | "pending_confirmation"
+  | "ongoing"
+  | "upcoming"
+  | "in_progress"
+  | "waiting_customer_confirm";
+
+type Session = {
+  date: string;
+  time: string;
+  status?: SessionStatus;
+  started_at?: string;
+};
+
 const isSessionActive = (s: Session) => {
   const st = (s.status ?? "upcoming").toString();
   return !["completed", "cancelled", "cancel_pending"].includes(st);
 };
 
-
-type Session = {
-  date: string;
-  time: string;
-  status?: "upcoming" | "ongoing" | "completed" | "cancelled" | "cancel_pending" | string;
+const computeStatusGroup = (sessions: Session[], today: string): StatusGroup => {
+  const active = sessions.filter(isSessionActive);
+  if (active.some((s) => s.status === "in_progress")) return "in_progress";
+  if (active.some((s) => s.date === today && s.status === "ongoing")) return "ongoing";
+  if (active.some((s) => s.status === "waiting_customer_confirm")) return "waiting_customer_confirm";
+  if (active.some((s) => s.status === "pending_confirmation")) return "pending_confirmation";
+  return "upcoming";
 };
 
 export type TrainerCalendarRow = {
   id: string;
   status_raw: string;
-  status_group: "ongoing" | "upcoming";
+  status_group: StatusGroup;
   customer_id: string;
   customer_name: string;
   trainer_id: string;
   category_id: string | null;
   category_name: string | null;
-  service_category_session_minutes?: number | null; // ⬅️ baru
+  service_category_session_minutes?: number | null;
   sessions: Session[];
   first_date: string | null;
   next_at: number;
+  has_pending_sessions: boolean;
 };
 
-
-// helper: apakah booking punya sesi aktif (upcoming/ongoing) dari hari ini ke depan
 const hasActiveFutureSessions = (sessions: Session[]): boolean => {
   if (!Array.isArray(sessions) || !sessions.length) return false;
   const t = todayStr();
   return sessions.some((s) => {
-    const date = s.date;
-    const st = s.status ?? "upcoming";
-    if (!date) return false;
-    if (date < t) return false;
-    // anggap aktif kalau bukan cancelled / cancel_pending / completed
-    if (st === "cancelled" || st === "cancel_pending" || st === "completed") return false;
-    return true;
+    if (!s.date) return false;
+    if (["completed", "cancelled", "cancel_pending"].includes(s.status ?? "upcoming")) return false;
+    return s.date >= t;
   });
 };
 
@@ -80,23 +100,17 @@ export function useTrainerCalendar() {
 
   const ensureOngoingIfToday = useCallback(async (bookings: any[]) => {
     const t = todayStr();
-
     const toUpdate = bookings.filter((b) => {
       const sessions: Session[] = Array.isArray(b.sessions) ? b.sessions : [];
       if (!sessions.length) return false;
-
-      const hasTodayNotCompleted = sessions.some(
-        (s) =>
-          s.date === t &&
-          (s.status ?? "upcoming") !== "completed" &&
-          (s.status ?? "upcoming") !== "cancelled"
+      // Only convert "upcoming" sessions (not pending_confirmation or in_progress)
+      const hasTodayUpcoming = sessions.some(
+        (s) => s.date === t && s.status === "upcoming"
       );
-
       const hasTodayOngoing = sessions.some(
-        (s) => s.date === t && (s.status ?? "upcoming") === "ongoing"
+        (s) => s.date === t && s.status === "ongoing"
       );
-
-      return hasTodayNotCompleted && !hasTodayOngoing;
+      return hasTodayUpcoming && !hasTodayOngoing;
     });
 
     if (!toUpdate.length) return;
@@ -105,19 +119,11 @@ export function useTrainerCalendar() {
       toUpdate.map((b) => {
         const sessions: Session[] = Array.isArray(b.sessions) ? b.sessions : [];
         const newSessions = sessions.map((s) =>
-          s.date === t &&
-            (s.status ?? "upcoming") !== "completed" &&
-            (s.status ?? "upcoming") !== "cancelled"
-            ? { ...s, status: "ongoing" }
-            : s
+          s.date === t && s.status === "upcoming" ? { ...s, status: "ongoing" } : s
         );
-
         return supabase
           .from("bookings")
-          .update({
-            sessions: newSessions,
-            updated_at: new Date().toISOString(),
-          })
+          .update({ sessions: newSessions, updated_at: new Date().toISOString() })
           .eq("id", b.id)
           .eq("trainer_id", trainerIdRef.current);
       })
@@ -129,17 +135,11 @@ export function useTrainerCalendar() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-
-      // siapa trainer yang login
       const { data: auth } = await supabase.auth.getUser();
       const trainerId = auth.user?.id ?? null;
       trainerIdRef.current = trainerId;
-      if (!trainerId) {
-        setRows([]);
-        return;
-      }
+      if (!trainerId) { setRows([]); return; }
 
-      // ambil booking milik trainer (tanpa kolom status)
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
         .select("id, customer_id, trainer_id, service_category_id, sessions, created_at")
@@ -147,113 +147,56 @@ export function useTrainerCalendar() {
         .order("created_at", { ascending: false });
 
       if (bErr) {
-        logErrorToServer({
-          error: bErr,
-          tag: "useTrainerCalendar: load trainer bookings",
-        });
+        logErrorToServer({ error: bErr, tag: "useTrainerCalendar: load trainer bookings" });
         setRows([]);
         return;
       }
 
       const rowsRaw = bRows ?? [];
-
-      // hanya bookings yang punya sesi aktif (upcoming/ongoing) dari hari ini ke depan
       const onlyActive = rowsRaw.filter((b: any) =>
         hasActiveFutureSessions((Array.isArray(b.sessions) ? b.sessions : []) as Session[])
       );
 
-      // Auto-switch ke 'ongoing' pada sesi hari ini bila belum
       await ensureOngoingIfToday(onlyActive);
 
-      // join customer names & kategori
-      // join customer names & kategori
-      const customerIds = Array.from(
-        new Set(onlyActive.map((b: any) => b.customer_id))
-      ).filter(Boolean) as string[];
-
-      const catIds = Array.from(
-        new Set(
-          onlyActive
-            .map((b: any) => b.service_category_id)
-            .filter(Boolean)
-        )
-      ) as string[];
+      const customerIds = Array.from(new Set(onlyActive.map((b: any) => b.customer_id))).filter(Boolean) as string[];
+      const catIds = Array.from(new Set(onlyActive.map((b: any) => b.service_category_id).filter(Boolean))) as string[];
 
       const [{ data: profiles }, { data: cats }] = await Promise.all([
         customerIds.length
-          ? supabase
-            .from("profiles")
-            .select("id, full_name")
-            .in("id", customerIds)
+          ? supabase.from("profiles").select("id, full_name").in("id", customerIds)
           : Promise.resolve({ data: [] as any[] }),
         catIds.length
-          ? supabase
-            .from("service_categories")
-            .select("id, name, session_minutes") // ⬅️ ambil durasi
-            .in("id", catIds)
+          ? supabase.from("service_categories").select("id, name, session_minutes").in("id", catIds)
           : Promise.resolve({ data: [] as any[] }),
       ]);
 
       const nameByCustomer = new Map<string, string>(
         (profiles ?? []).map((p: any) => [p.id, p.full_name || "Customer"])
       );
-
-      const catById = new Map<
-        string,
-        { name: string; session_minutes: number | null }
-      >(
+      const catById = new Map<string, { name: string; session_minutes: number | null }>(
         (cats ?? []).map((c: any) => [
           c.id,
-          {
-            name: c.name || "Category",
-            session_minutes:
-              typeof c.session_minutes === "number" ? c.session_minutes : null,
-          },
+          { name: c.name || "Category", session_minutes: typeof c.session_minutes === "number" ? c.session_minutes : null },
         ])
       );
 
       const t = todayStr();
       const mapped: TrainerCalendarRow[] = (onlyActive ?? [])
         .map((b: any) => {
-          const sessions: Session[] = Array.isArray(b.sessions)
-            ? b.sessions
-            : [];
-
+          const sessions: Session[] = Array.isArray(b.sessions) ? b.sessions : [];
           const firstDate = sessions.length
-            ? [...sessions]
-              .map((s) => s.date)
-              .filter(Boolean)
-              .sort()[0] ?? null
+            ? [...sessions].map((s) => s.date).filter(Boolean).sort()[0] ?? null
             : null;
-
-          const hasToday = sessions.some((s) => s.date === t);
-
-          const hasTodayActive = sessions.some(
-            (s) =>
-              s.date === t &&
-              (s.status ?? "upcoming") !== "completed" &&
-              (s.status ?? "upcoming") !== "cancelled"
-          );
-
-          const status_group: "ongoing" | "upcoming" =
-            hasToday && hasTodayActive ? "ongoing" : "upcoming";
-
-          const futureCandidates = sessions
-            .filter((s) => s.date >= t)
-            .map((s) => toDateTime(s.date, s.time).getTime());
-
+          const status_group = computeStatusGroup(sessions, t);
+          const futureCandidates = sessions.filter((s) => s.date >= t).map((s) => toDateTime(s.date, s.time).getTime());
           const next_at = futureCandidates.length
             ? Math.min(...futureCandidates)
             : firstDate
-              ? toDateTime(
-                firstDate,
-                sessions.find((s) => s.date === firstDate)?.time || "00:00"
-              ).getTime()
-              : Number.MAX_VALUE;
-
-          const catInfo = b.service_category_id
-            ? catById.get(b.service_category_id)
-            : undefined;
+            ? toDateTime(firstDate, sessions.find((s) => s.date === firstDate)?.time || "00:00").getTime()
+            : Number.MAX_VALUE;
+          const catInfo = b.service_category_id ? catById.get(b.service_category_id) : undefined;
+          const has_pending_sessions = sessions.some((s) => s.status === "pending_confirmation");
 
           return {
             id: b.id,
@@ -264,17 +207,16 @@ export function useTrainerCalendar() {
             customer_name: nameByCustomer.get(b.customer_id) || "Customer",
             category_id: b.service_category_id ?? null,
             category_name: catInfo ? catInfo.name : null,
-            service_category_session_minutes:
-              catInfo?.session_minutes ?? null, // ⬅️ properti baru DIISI
+            service_category_session_minutes: catInfo?.session_minutes ?? null,
             sessions,
             first_date: firstDate,
             next_at,
+            has_pending_sessions,
           };
         })
         .sort((a, b) => a.next_at - b.next_at);
 
       setRows(mapped);
-
     } finally {
       setLoading(false);
     }
@@ -282,83 +224,249 @@ export function useTrainerCalendar() {
 
   useEffect(() => {
     load();
-
-    // realtime untuk booking milik trainer ini
     let channel: ReturnType<typeof supabase.channel> | null = null;
-
     (async () => {
       const { data: auth } = await supabase.auth.getUser();
       const trainerId = auth.user?.id;
       if (!trainerId) return;
-
       channel = supabase
         .channel("realtime-trainer-calendar")
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "bookings",
-            filter: `trainer_id=eq.${trainerId}`,
-          },
-          () => load()
-        )
+        .on("postgres_changes", { event: "*", schema: "public", table: "bookings", filter: `trainer_id=eq.${trainerId}` }, () => load())
         .subscribe();
     })();
-
-    return () => {
-      if (channel) supabase.removeChannel(channel);
-    };
+    return () => { if (channel) supabase.removeChannel(channel); };
   }, [load]);
 
-  // Marking untuk kalender (hijau ongoing, emas upcoming)
   const markedDates = useMemo(() => {
-  const t = todayStr();
-  const marks: Record<string, any> = {};
-
-  rows.forEach((r) => {
-    (r.sessions || [])
-      .filter(isSessionActive) // ⬅️ hanya sesi yang masih aktif
-      .forEach((s) => {
+    const t = todayStr();
+    const marks: Record<string, any> = {};
+    rows.forEach((r) => {
+      (r.sessions || []).filter(isSessionActive).forEach((s) => {
         const isToday = s.date === t;
-        const color = isToday ? "#22c55e" : "#E7CA66";
-
-        marks[s.date] = {
-          ...(marks[s.date] || {}),
-          marked: true,
-          dotColor: color,
-        };
+        const isPending = s.status === "pending_confirmation";
+        const color = isToday ? "#22c55e" : isPending ? "#F59E0B" : "#E7CA66";
+        marks[s.date] = { ...(marks[s.date] || {}), marked: true, dotColor: color };
       });
-  });
+    });
+    return marks;
+  }, [rows]);
 
-  return marks;
-}, [rows]);
+  // ===== ACTIONS =====
 
-
-  const requestCancel = useCallback(async (bookingId: string) => {
+  const confirmBooking = useCallback(async (bookingId: string) => {
     const { data: auth } = await supabase.auth.getUser();
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    // Ambil sessions lalu set semua sesi yg belum completed/cancelled jadi cancel_pending
+    const { data: booking, error: bErr } = await supabase
+      .from("bookings")
+      .select("sessions, customer_id")
+      .eq("id", bookingId)
+      .eq("trainer_id", trainerId)
+      .maybeSingle();
+    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+
+    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
+    const newSessions = sessions.map((s) =>
+      s.status === "pending_confirmation" ? { ...s, status: "upcoming" } : s
+    );
+
+    const { error } = await supabase
+      .from("bookings")
+      .update({ sessions: newSessions, updated_at: new Date().toISOString() })
+      .eq("id", bookingId);
+    if (error) return { ok: false, error: error.message };
+
+    if (booking.customer_id) {
+      try {
+      await supabase.from("notifications").insert({
+        user_id: booking.customer_id,
+        type: "booking_confirmed",
+        subject: "Booking Dikonfirmasi",
+        message: "Trainer telah mengkonfirmasi sesi latihan Anda.",
+        data: { booking_id: bookingId, trainer_id: trainerId },
+        is_read: false,
+      });
+      } catch (_) {}
+    }
+    return { ok: true };
+  }, []);
+
+  const rejectBooking = useCallback(async (bookingId: string) => {
+    const { data: auth } = await supabase.auth.getUser();
+    const trainerId = auth.user?.id;
+    if (!trainerId) return { ok: false, error: "Not authenticated" };
+
+    const { data: booking, error: bErr } = await supabase
+      .from("bookings")
+      .select("sessions, customer_id")
+      .eq("id", bookingId)
+      .eq("trainer_id", trainerId)
+      .maybeSingle();
+    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+
+    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
+    const newSessions = sessions.map((s) =>
+      s.status === "pending_confirmation" ? { ...s, status: "cancelled" } : s
+    );
+
+    const { error } = await supabase
+      .from("bookings")
+      .update({ sessions: newSessions, updated_at: new Date().toISOString() })
+      .eq("id", bookingId);
+    if (error) return { ok: false, error: error.message };
+
+    if (booking.customer_id) {
+      try {
+      await supabase.from("notifications").insert({
+        user_id: booking.customer_id,
+        type: "booking_rejected",
+        subject: "Booking Ditolak Trainer",
+        message: "Trainer tidak dapat menerima sesi latihan ini.",
+        data: { booking_id: bookingId },
+        is_read: false,
+      });
+      } catch (_) {}
+    }
+    return { ok: true };
+  }, []);
+
+  const startSession = useCallback(async (bookingId: string, sessionDate: string, sessionTime: string) => {
+    const { data: auth } = await supabase.auth.getUser();
+    const trainerId = auth.user?.id;
+    if (!trainerId) return { ok: false, error: "Not authenticated" };
+
     const { data: booking, error: bErr } = await supabase
       .from("bookings")
       .select("sessions")
       .eq("id", bookingId)
       .eq("trainer_id", trainerId)
       .maybeSingle();
+    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
 
-    if (bErr || !booking) {
-      return { ok: false, error: bErr?.message || "Booking not found" };
+    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
+    const normTime = normalizeHM(sessionTime);
+    const newSessions = sessions.map((s) =>
+      s.date === sessionDate && normalizeHM(s.time) === normTime && s.status === "ongoing"
+        ? { ...s, status: "in_progress", started_at: new Date().toISOString() }
+        : s
+    );
+
+    const { error } = await supabase
+      .from("bookings")
+      .update({ sessions: newSessions, updated_at: new Date().toISOString() })
+      .eq("id", bookingId);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  }, []);
+
+  const cancelWithin1Hour = useCallback(async (bookingId: string, sessionDate: string, sessionTime: string) => {
+    const sessionDT = toDateTime(sessionDate, sessionTime);
+    const now = new Date();
+    const diffMs = sessionDT.getTime() - now.getTime();
+    if (diffMs <= 60 * 60 * 1000) {
+      return { ok: false, error: "Pembatalan hanya dapat dilakukan lebih dari 1 jam sebelum pelatihan" };
     }
 
-    const sessions: Session[] = Array.isArray(booking.sessions)
-      ? booking.sessions
-      : [];
+    const { data: auth } = await supabase.auth.getUser();
+    const trainerId = auth.user?.id;
+    if (!trainerId) return { ok: false, error: "Not authenticated" };
 
+    const { data: booking, error: bErr } = await supabase
+      .from("bookings")
+      .select("sessions, customer_id")
+      .eq("id", bookingId)
+      .eq("trainer_id", trainerId)
+      .maybeSingle();
+    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+
+    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
+    const normTime = normalizeHM(sessionTime);
+    const newSessions = sessions.map((s) =>
+      s.date === sessionDate && normalizeHM(s.time) === normTime ? { ...s, status: "cancelled" } : s
+    );
+
+    const { error } = await supabase
+      .from("bookings")
+      .update({
+        sessions: newSessions,
+        notes: `Dibatalkan trainer pada ${new Date().toISOString()}`,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", bookingId);
+    if (error) return { ok: false, error: error.message };
+
+    if (booking.customer_id) {
+      try {
+      await supabase.from("notifications").insert({
+        user_id: booking.customer_id,
+        type: "canceled",
+        subject: "Sesi Dibatalkan Trainer",
+        message: `Sesi ${sessionDate} ${sessionTime} dibatalkan oleh trainer.`,
+        data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
+        is_read: false,
+      });
+      } catch (_) {}
+    }
+    return { ok: true };
+  }, []);
+
+  const confirmAdditionalSessions = useCallback(async (bookingId: string) => {
+    const { data: auth } = await supabase.auth.getUser();
+    const trainerId = auth.user?.id;
+    if (!trainerId) return { ok: false, error: "Not authenticated" };
+
+    const { data: booking, error: bErr } = await supabase
+      .from("bookings")
+      .select("sessions, customer_id")
+      .eq("id", bookingId)
+      .eq("trainer_id", trainerId)
+      .maybeSingle();
+    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+
+    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
+    const newSessions = sessions.map((s) =>
+      s.status === "pending_confirmation" ? { ...s, status: "upcoming" } : s
+    );
+
+    const { error } = await supabase
+      .from("bookings")
+      .update({ sessions: newSessions, updated_at: new Date().toISOString() })
+      .eq("id", bookingId);
+    if (error) return { ok: false, error: error.message };
+
+    if (booking.customer_id) {
+      try {
+      await supabase.from("notifications").insert({
+        user_id: booking.customer_id,
+        type: "upcoming",
+        subject: "Tambahan Sesi Dikonfirmasi",
+        message: "Trainer telah mengkonfirmasi sesi tambahan Anda.",
+        data: { booking_id: bookingId },
+        is_read: false,
+      });
+      } catch (_) {}
+    }
+    return { ok: true };
+  }, []);
+
+  const requestCancel = useCallback(async (bookingId: string) => {
+    const { data: auth } = await supabase.auth.getUser();
+    const trainerId = auth.user?.id;
+    if (!trainerId) return { ok: false, error: "Not authenticated" };
+
+    const { data: booking, error: bErr } = await supabase
+      .from("bookings")
+      .select("sessions")
+      .eq("id", bookingId)
+      .eq("trainer_id", trainerId)
+      .maybeSingle();
+    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+
+    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const newSessions = sessions.map((s) => {
       const st = s.status ?? "upcoming";
-      if (st === "completed" || st === "cancelled") return s;
+      if (["completed", "cancelled"].includes(st)) return s;
       return { ...s, status: "cancel_pending" };
     });
 
@@ -366,7 +474,7 @@ export function useTrainerCalendar() {
       .from("bookings")
       .update({
         sessions: newSessions,
-        notes: `Cancel requested by trainer at ${new Date().toISOString()}`,
+        notes: `Cancel diminta trainer pada ${new Date().toISOString()}`,
         updated_at: new Date().toISOString(),
       })
       .eq("id", bookingId)
@@ -376,5 +484,16 @@ export function useTrainerCalendar() {
     return { ok: true };
   }, []);
 
-  return { rows, markedDates, loading, reload: load, requestCancel };
+  return {
+    rows,
+    markedDates,
+    loading,
+    reload: load,
+    requestCancel,
+    confirmBooking,
+    rejectBooking,
+    startSession,
+    cancelWithin1Hour,
+    confirmAdditionalSessions,
+  };
 }

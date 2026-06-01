@@ -1,42 +1,34 @@
 // trainer/trainercalendar/index.tsx
 import React, { useMemo, useState, useRef, useEffect } from "react";
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  Modal,
-  Pressable,
-  Platform,
-  KeyboardAvoidingView,
-  Alert,
+  View, Text, TextInput, TouchableOpacity, ScrollView,
+  Modal, Pressable, Platform, KeyboardAvoidingView,
+  Alert, ActivityIndicator, Dimensions,
 } from "react-native";
 import { Calendar } from "react-native-calendars";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  ClockIcon,
-  XMarkIcon,
-  AdjustmentsHorizontalIcon,
-  MagnifyingGlassIcon,
-  ChevronDownIcon,
-  UserCircleIcon,
+  XMarkIcon, MagnifyingGlassIcon, UserCircleIcon,
+  CheckCircleIcon, PlayCircleIcon, ClockIcon,
+  ExclamationCircleIcon, CalendarDaysIcon, AdjustmentsHorizontalIcon,
+  ChevronDownIcon, BellAlertIcon, ArrowRightIcon,
 } from "react-native-heroicons/solid";
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from "react-native-responsive-screen";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions from "@ui/BackChatHeader";
 import { router } from "expo-router";
+import { supabase } from "@lib/supabase";
+import { ScrollView as RNScrollView } from "react-native";
 
-import { useTrainerCalendar } from "@hooks/trainer/useTrainerCalendarRealtime";
+import { useTrainerCalendar, StatusGroup } from "@hooks/trainer/useTrainerCalendarRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
+import { useTheme } from "@hooks/useTheme";
+import CustomerHealthModal from "./CustomerHealthModal";
 
-// =================== Utils ===================
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
-function normalizeHM(s: string) {
+const { width: SW } = Dimensions.get("window");
+
+// ─── Utils ────────────────────────────────────────────────────────────────────
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const normalizeHM = (s: string) => {
   if (!s) return "00:00";
   const up = s.trim().toUpperCase();
   if (up.endsWith("AM") || up.endsWith("PM")) {
@@ -47,979 +39,856 @@ function normalizeHM(s: string) {
     return `${pad2(h)}:${pad2(m)}`;
   }
   const [h, m] = s.split(":");
-  return `${pad2(parseInt(h || "0", 10))}:${pad2(
-    parseInt((m || "0").slice(0, 2), 10)
-  )}`;
-}
-function toDateTime(date: string, time: string) {
-  return new Date(`${date}T${normalizeHM(time)}:00`);
-}
-function todayStr() {
+  return `${pad2(parseInt(h || "0", 10))}:${pad2(parseInt((m || "0").slice(0, 2), 10))}`;
+};
+const toDateTime = (date: string, time: string) => new Date(`${date}T${normalizeHM(time)}:00`);
+const todayStr = () => {
   const d = new Date();
-  const y = d.getFullYear();
-  const m = pad2(d.getMonth() + 1);
-  const day = pad2(d.getDate());
-  return `${y}-${m}-${day}`;
-}
-const INDO_DAYS = [
-  "Minggu",
-  "Senin",
-  "Selasa",
-  "Rabu",
-  "Kamis",
-  "Jumat",
-  "Sabtu",
-];
-function dayNameFromYMD(ymd: string) {
-  const d = new Date(`${ymd}T12:00:00`);
-  return INDO_DAYS[d.getDay()];
-}
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+const INDO_DAYS = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const dayName = (ymd: string) => INDO_DAYS[new Date(`${ymd}T12:00:00`).getDay()];
 const timeText = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
-// setelah INDO_DAYS / sebelum WheelPicker, tambahkan:
-function isSessionActive(s: any) {
+const isSessionActive = (s: any) => {
   const st = (s?.status ?? "upcoming").toString();
-  // yang dianggap tidak aktif
-  if (st === "completed" || st === "cancelled" || st === "cancel_pending") {
-    return false;
-  }
-  return true;
-}
-
-// ============== WheelPicker (snap + center line, tanpa flicker) ==============
-import { ScrollView as RNScrollView } from "react-native";
-
-type WheelPickerProps<T extends number | string> = {
-  data: T[];
-  value: T;
-  onChange: (v: T) => void;
-  itemHeight?: number; // default 40
-  visibleCount?: number; // default 5 (ganjil supaya ada tengah)
+  return !["completed", "cancelled", "cancel_pending"].includes(st);
 };
+const canCancel = (date: string, time: string) =>
+  toDateTime(date, time).getTime() - Date.now() > 60 * 60 * 1000;
 
-function WheelPicker<T extends number | string>({
-  data,
-  value,
-  onChange,
-  itemHeight = 40,
-  visibleCount = 5,
-}: WheelPickerProps<T>) {
+// ─── WheelPicker ─────────────────────────────────────────────────────────────
+type WPProps<T extends number | string> = { data: T[]; value: T; onChange: (v: T) => void; itemHeight?: number; visibleCount?: number };
+function WheelPicker<T extends number | string>({ data, value, onChange, itemHeight = 40, visibleCount = 5 }: WPProps<T>) {
   const ref = useRef<RNScrollView>(null);
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  const indexOfValue = useMemo(() => {
-    const i = data.findIndex((d) => d === value);
-    return i >= 0 ? i : 0;
-  }, [data, value]);
-
-  const padSpace = useMemo(() => {
-    const half = Math.floor(visibleCount / 2);
-    return half * itemHeight;
-  }, [itemHeight, visibleCount]);
-
-  // Sinkronisasi awal/eksternal (tanpa animasi) — tidak dipanggil saat user scroll
-  useEffect(() => {
-    setCurrentIndex(indexOfValue);
-    requestAnimationFrame(() => {
-      ref.current?.scrollTo({ y: indexOfValue * itemHeight, animated: false });
-    });
-  }, [indexOfValue, itemHeight]);
-
-  // Handler momentum (satu-satunya tempat hitung index). Tidak ada scrollTo di sini.
-  const handleMomentumEnd = (y: number) => {
-    let idx = Math.round(y / itemHeight);
-    if (idx < 0) idx = 0;
-    if (idx > data.length - 1) idx = data.length - 1;
-    if (idx !== currentIndex) {
-      setCurrentIndex(idx);
-      onChange(data[idx]);
-    }
-  };
-
+  const [idx, setIdx] = useState(0);
+  const valIdx = useMemo(() => { const i = data.findIndex((d) => d === value); return i >= 0 ? i : 0; }, [data, value]);
+  const pad = Math.floor(visibleCount / 2) * itemHeight;
+  useEffect(() => { setIdx(valIdx); requestAnimationFrame(() => ref.current?.scrollTo({ y: valIdx * itemHeight, animated: false })); }, [valIdx, itemHeight]);
   return (
     <View style={{ width: 80, height: itemHeight * visibleCount }}>
-      <RNScrollView
-        ref={ref}
-        showsVerticalScrollIndicator={false}
-        snapToInterval={itemHeight}
-        decelerationRate="fast"
-        overScrollMode="never"
-        contentContainerStyle={{
-          paddingTop: padSpace,
-          paddingBottom: padSpace,
-        }}
-        onMomentumScrollEnd={(e) =>
-          handleMomentumEnd(e.nativeEvent.contentOffset.y)
-        }
-        scrollEventThrottle={16}
-      >
+      <RNScrollView ref={ref} showsVerticalScrollIndicator={false} snapToInterval={itemHeight} decelerationRate="fast" overScrollMode="never"
+        contentContainerStyle={{ paddingTop: pad, paddingBottom: pad }}
+        onMomentumScrollEnd={(e) => { let i = Math.round(e.nativeEvent.contentOffset.y / itemHeight); i = Math.max(0, Math.min(i, data.length - 1)); if (i !== idx) { setIdx(i); onChange(data[i]); } }}
+        scrollEventThrottle={16}>
         {data.map((d, i) => (
-          <View
-            key={`${d}-${i}`}
-            style={{
-              height: itemHeight,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text
-              className={
-                i === currentIndex
-                  ? "text-[#E7CA66] font-bold text-xl"
-                  : "text-white/60"
-              }
-            >
+          <View key={`${d}-${i}`} style={{ height: itemHeight, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: i === idx ? "#E7CA66" : "#555", fontWeight: i === idx ? "800" : "400", fontSize: i === idx ? 20 : 14 }}>
               {typeof d === "number" ? pad2(d) : String(d)}
             </Text>
           </View>
         ))}
       </RNScrollView>
-
-      {/* Garis indikator tengah — selalu tepat di tengah WheelPicker */}
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: (itemHeight * (visibleCount - 1)) / 2,
-          height: itemHeight,
-          borderTopWidth: 1,
-          borderBottomWidth: 1,
-          borderColor: "#E7CA66",
-          opacity: 0.7,
-        }}
-      />
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: (itemHeight * (visibleCount - 1)) / 2, height: itemHeight, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#E7CA66", opacity: 0.5 }} />
     </View>
   );
 }
 
-// =================== Main Screen ===================
-const TrainerCalendar = () => {
-  // ===== UI state umum =====
+// ─── Status Config ────────────────────────────────────────────────────────────
+type StatusCfg = { label: string; color: string; bg: string; desc: string };
+const STATUS_CFG: Record<StatusGroup, StatusCfg> = {
+  pending_confirmation:      { label: "Perlu Konfirmasi",    color: "#F59E0B", bg: "#F59E0B", desc: "Customer menunggu konfirmasi Anda" },
+  upcoming:                  { label: "Terjadwal",           color: "#3b82f6", bg: "#3b82f6", desc: "Sesi sudah dikonfirmasi" },
+  ongoing:                   { label: "Hari Ini",            color: "#22c55e", bg: "#22c55e", desc: "Sesi hari ini siap dimulai" },
+  in_progress:               { label: "Sedang Latihan",      color: "#a855f7", bg: "#a855f7", desc: "Sesi sedang berlangsung" },
+  waiting_customer_confirm:  { label: "Menunggu Customer",   color: "#E7CA66", bg: "#E7CA66", desc: "Menunggu konfirmasi customer" },
+};
+
+function StatusPill({ group }: { group: StatusGroup }) {
+  const c = STATUS_CFG[group];
+  return (
+    <View style={{
+      paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20,
+      backgroundColor: c.color + "18", borderWidth: 1, borderColor: c.color + "50",
+    }}>
+      <Text style={{ color: c.color, fontSize: 10, fontWeight: "800" }}>{c.label}</Text>
+    </View>
+  );
+}
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
+export default function TrainerCalendar() {
+  const { colors } = useTheme();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [filterVisible, setFilterVisible] = useState(false);
   const [search, setSearch] = useState("");
-
-  // ====== Filter lama (JAM, KATEGORI dropdown, HARI) ======
-  const [selectedTraining, setSelectedTraining] = useState(""); // nama kategori
+  const [selectedTraining, setSelectedTraining] = useState("");
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
-  const [activeTimeField, setActiveTimeField] = useState<"start" | "end">(
-    "start"
-  );
-  const [startFilterTime, setStartFilterTime] = useState(
-    new Date(2025, 1, 1, 0, 0)
-  );
-  const [endFilterTime, setEndFilterTime] = useState(
-    new Date(2025, 1, 1, 23, 59)
-  );
-  const [showTimeDropdown, setShowTimeDropdown] = useState(false);
-  const [tempHour, setTempHour] = useState(0);
-  const [tempMinute, setTempMinute] = useState(0);
+  const [activeTimeField, setActiveTimeField] = useState<"start" | "end">("start");
+  const [startFilter, setStartFilter] = useState(new Date(2025, 0, 1, 0, 0));
+  const [endFilter, setEndFilter] = useState(new Date(2025, 0, 1, 23, 59));
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [tempH, setTempH] = useState(0);
+  const [tempM, setTempM] = useState(0);
 
-  // ====== Detail modal ======
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [detailVisible, setDetailVisible] = useState(false);
-  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(
-    null
-  );
+  const [actionLoading, setActionLoading] = useState(false);
 
-  // ====== Data realtime ======
-  const { rows, markedDates, loading, requestCancel } = useTrainerCalendar();
+  const [healthVisible, setHealthVisible] = useState(false);
+  const [pendingStart, setPendingStart] = useState<{
+    bookingId: string; sessionDate: string; sessionTime: string;
+    customerId: string; customerName: string;
+  } | null>(null);
+  const [trainerId, setTrainerId] = useState("");
+  const [trainerName, setTrainerName] = useState("Trainer");
+
+  const {
+    rows, markedDates, loading,
+    confirmBooking, rejectBooking, startSession,
+    cancelWithin1Hour, confirmAdditionalSessions, reload,
+  } = useTrainerCalendar();
   const { groups } = useCategoriesRealtime();
 
-  // List kategori untuk dropdown lama
+  useEffect(() => {
+    (async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user?.id) return;
+      setTrainerId(auth.user.id);
+      const { data } = await supabase.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle();
+      if (data?.full_name) setTrainerName(data.full_name);
+    })();
+  }, []);
+
   const trainings = useMemo(() => {
-    const names = groups
-      .flatMap((g) => g.categories.map((c) => c.name))
-      .sort((a, b) => a.localeCompare(b));
-    return names.length
-      ? names
-      : ["Yoga", "HIIT", "Zumba", "Pilates", "Cardio Strength"]; // fallback
+    const names = groups.flatMap((g) => g.categories.map((c) => c.name)).sort((a, b) => a.localeCompare(b));
+    return names.length ? names : ["Yoga", "HIIT", "Gym", "Pilates", "Cardio"];
   }, [groups]);
 
-  const daysList = [
-    "Senin",
-    "Selasa",
-    "Rabu",
-    "Kamis",
-    "Jumat",
-    "Sabtu",
-    "Minggu",
-  ];
+  const DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 
-  // Tandai tanggal + highlight selectedDate
   const markedWithSelect = useMemo(() => {
     if (!selectedDate) return markedDates;
-    return {
-      ...markedDates,
-      [selectedDate]: {
-        ...(markedDates[selectedDate] || {}),
-        selected: true,
-        selectedColor: "#C79B44",
-      },
-    };
+    return { ...markedDates, [selectedDate]: { ...(markedDates[selectedDate] || {}), selected: true, selectedColor: "#C79B44" } };
   }, [markedDates, selectedDate]);
 
-  const statusGroupForView = (
-    r: any,
-    baseDate?: string | null
-  ): "ongoing" | "upcoming" => {
-    const today = todayStr();
-    const target = baseDate || today;
+  const ALL_GROUPS: StatusGroup[] = ["pending_confirmation", "ongoing", "upcoming", "in_progress", "waiting_customer_confirm"];
+
+  const nextOf = (r: any, base?: string | null) => {
     const sessions = (r.sessions || []) as any[];
-
-    // Kalau user pilih tanggal selain hari ini → label selalu UPCOMING
-    if (target !== today) {
-      return "upcoming";
+    const active = sessions.filter(isSessionActive);
+    if (base) {
+      const onDay = active.filter((s) => s.date === base).sort((a, b) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime());
+      if (onDay[0]) return onDay[0];
     }
-
-    // Hari ini: ongoing hanya kalau ADA sesi hari ini yang masih aktif
-    const hasActiveToday = sessions.some(
-      (s) => s.date === today && isSessionActive(s)
-    );
-
-    return hasActiveToday ? "ongoing" : "upcoming";
+    const now = new Date(), today = todayStr();
+    const future = active.filter((s) => toDateTime(s.date, s.time) >= now || s.date >= today)
+      .sort((a, b) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime());
+    return future[0] || active.sort((a, b) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime())[0] || null;
   };
 
-  const inTimeRange = (hm: string, start: Date, end: Date) => {
-    const [h, m] = normalizeHM(hm)
-      .split(":")
-      .map((n) => parseInt(n, 10));
-    const v = h * 60 + m;
-    const s = start.getHours() * 60 + start.getMinutes();
-    const e = end.getHours() * 60 + end.getMinutes();
-    return v >= s && v <= e;
-  };
-
-  const nextSessionOf = (r: any, baseDate?: string | null) => {
-    const sessions = (r.sessions || []) as Array<{
-      date: string;
-      time: string;
-      status?: string;
-    }>;
-
-    // Hanya sesi yang masih aktif (bukan completed/cancelled/cancel_pending)
-    const activeSessions = sessions.filter(isSessionActive);
-
-    // Kalau user pilih tanggal di kalender: ambil sesi aktif di tanggal itu
-    if (baseDate) {
-      const onSelectedDate = activeSessions
-        .filter((s) => s.date === baseDate)
-        .sort(
-          (a, b) =>
-            toDateTime(a.date, a.time).getTime() -
-            toDateTime(b.date, b.time).getTime()
-        );
-
-      if (onSelectedDate[0]) return onSelectedDate[0];
-    }
-
-    // Fallback: next active session dari sekarang / hari ini
-    const now = new Date();
-    const today = todayStr();
-    const futureOrToday = activeSessions
-      .filter((s) => toDateTime(s.date, s.time) >= now || s.date >= today)
-      .sort(
-        (a, b) =>
-          toDateTime(a.date, a.time).getTime() -
-          toDateTime(b.date, b.time).getTime()
-      );
-    if (futureOrToday[0]) return futureOrToday[0];
-
-    const all = [...activeSessions].sort(
-      (a, b) =>
-        toDateTime(a.date, a.time).getTime() -
-        toDateTime(b.date, b.time).getTime()
-    );
-    return all[0] || null;
-  };
-
-  // ================== Filtering ==================
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-
-    let list = rows.filter((r: any) =>
-      ["ongoing", "upcoming"].includes(r.status_group)
-    );
-
-    if (selectedDate) {
-      list = list.filter((r: any) =>
-        (r.sessions || []).some(
-          (s: any) => s.date === selectedDate && isSessionActive(s)
-        )
-      );
-    }
-
-    if (selectedTraining) {
-      list = list.filter(
-        (r: any) =>
-          (r.category_name || "").toLowerCase() ===
-          selectedTraining.toLowerCase()
-      );
-    }
-
-    if (selectedDays.length > 0) {
-      list = list.filter((r: any) =>
-        (r.sessions || []).some((s: any) =>
-          selectedDays.includes(dayNameFromYMD(s.date))
-        )
-      );
-    }
-
-    if (startFilterTime || endFilterTime) {
-      list = list.filter((r: any) =>
-        (r.sessions || []).some((s: any) =>
-          inTimeRange(s.time, startFilterTime, endFilterTime)
-        )
-      );
-    }
-
-    if (q) {
-      list = list.filter(
-        (r: any) =>
-          (r.customer_name || "").toLowerCase().includes(q) ||
-          (r.category_name || "").toLowerCase().includes(q)
-      );
-    }
-
-    list = [...list].sort((a: any, b: any) => {
-      const na = nextSessionOf(a, selectedDate);
-      const nb = nextSessionOf(b, selectedDate);
-      if (!na && !nb) return 0;
-      if (!na) return 1;
-      if (!nb) return -1;
-      return (
-        toDateTime(na.date, na.time).getTime() -
-        toDateTime(nb.date, nb.time).getTime()
-      );
+    let list = rows.filter((r: any) => ALL_GROUPS.includes(r.status_group));
+    if (selectedDate) list = list.filter((r: any) => (r.sessions || []).some((s: any) => s.date === selectedDate && isSessionActive(s)));
+    if (selectedTraining && selectedTraining !== "open") list = list.filter((r: any) => (r.category_name || "").toLowerCase() === selectedTraining.toLowerCase());
+    if (selectedDays.length) list = list.filter((r: any) => (r.sessions || []).some((s: any) => selectedDays.includes(dayName(s.date))));
+    if (q) list = list.filter((r: any) => (r.customer_name || "").toLowerCase().includes(q) || (r.category_name || "").toLowerCase().includes(q));
+    return [...list].sort((a: any, b: any) => {
+      const na = nextOf(a, selectedDate), nb = nextOf(b, selectedDate);
+      if (!na) return 1; if (!nb) return -1;
+      return toDateTime(na.date, na.time).getTime() - toDateTime(nb.date, nb.time).getTime();
     });
+  }, [rows, selectedDate, selectedTraining, selectedDays, search]);
 
-    return list;
-  }, [
-    rows,
-    selectedDate,
-    selectedTraining,
-    selectedDays,
-    startFilterTime,
-    endFilterTime,
-    search,
-  ]);
+  const selected = useMemo(() => filtered.find((r: any) => r.id === detailId) || null, [filtered, detailId]);
 
-  const selected = useMemo(
-    () => filtered.find((r: any) => r.id === selectedBookingId) || null,
-    [filtered, selectedBookingId]
-  );
+  const openDetail = (id: string) => { setDetailId(id); setDetailVisible(true); };
+  const closeDetail = () => { setDetailVisible(false); setDetailId(null); };
 
-  const openDetail = (id: string) => {
-    setSelectedBookingId(id);
-    setDetailVisible(true);
-  };
-  const closeDetail = () => {
-    setDetailVisible(false);
-    setSelectedBookingId(null);
+  // counts for tab-like display
+  const pendingCount = rows.filter((r: any) => r.status_group === "pending_confirmation").length;
+
+  // ─── Actions ────────────────────────────────────────────────────────────────
+  const doConfirm = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    const res = await confirmBooking(selected.id);
+    setActionLoading(false);
+    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa konfirmasi."); return; }
+    Alert.alert("Dikonfirmasi", "Booking dikonfirmasi. Customer sudah diberitahu.");
+    closeDetail();
   };
 
-  const toggleDay = (day: string) => {
-    setSelectedDays((prev) =>
-      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+  const doReject = async () => {
+    if (!selected) return;
+    const ok = await new Promise<boolean>((res) =>
+      Alert.alert("Tolak Booking", "Yakin menolak booking ini? Customer akan diberitahu.", [
+        { text: "Batal", style: "cancel", onPress: () => res(false) },
+        { text: "Tolak", style: "destructive", onPress: () => res(true) },
+      ])
     );
-  };
-  const filterInfoText = () => {
-    const infos: string[] = [];
-    if (startFilterTime.getHours() !== 0 || endFilterTime.getHours() !== 23)
-      infos.push(`${timeText(startFilterTime)} - ${timeText(endFilterTime)}`);
-    if (selectedTraining) infos.push(selectedTraining);
-    if (selectedDays.length > 0) infos.push(selectedDays.join(", "));
-    return infos.length > 0 ? infos.join(" • ") : null;
-  };
-  const resetFilter = () => {
-    setSelectedTraining("");
-    setSelectedDays([]);
-    setStartFilterTime(new Date(2025, 1, 1, 0, 0));
-    setEndFilterTime(new Date(2025, 1, 1, 23, 59));
-    setShowTimeDropdown(false);
+    if (!ok) return;
+    setActionLoading(true);
+    const result = await rejectBooking(selected.id);
+    setActionLoading(false);
+    if (!result.ok) { Alert.alert("Gagal", result.error || "Tidak bisa menolak."); return; }
+    Alert.alert("Ditolak", "Booking ditolak. Customer sudah diberitahu.");
+    closeDetail();
   };
 
-  // ================== Render ==================
+  const doStart = async () => {
+    if (!selected) return;
+    const today = todayStr();
+    const base = selectedDate || today;
+    const sessions = (selected.sessions || []).filter((s: any) => s.date === base && s.status === "ongoing")
+      .sort((a: any, b: any) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime());
+    const target = sessions[0] || (selected.sessions || []).find((s: any) => s.status === "ongoing");
+    if (!target) { Alert.alert("Info", "Tidak ada sesi aktif hari ini untuk dimulai."); return; }
+    setPendingStart({ bookingId: selected.id, sessionDate: target.date, sessionTime: target.time, customerId: selected.customer_id, customerName: selected.customer_name });
+    closeDetail();
+    setTimeout(() => setHealthVisible(true), 250);
+  };
+
+  const doHealthChecked = async () => {
+    setHealthVisible(false);
+    if (!pendingStart) return;
+    const res = await startSession(pendingStart.bookingId, pendingStart.sessionDate, pendingStart.sessionTime);
+    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa memulai sesi."); }
+    else { Alert.alert("Pelatihan Dimulai! 💪", `Sesi ${pendingStart.sessionDate} pukul ${normalizeHM(pendingStart.sessionTime)} sudah dimulai.`); }
+    setPendingStart(null);
+  };
+
+  const doDone = () => {
+    if (!selected) return;
+    const today = todayStr();
+    const base = selectedDate || today;
+    const inProgress = (selected.sessions || []).filter((s: any) => s.status === "in_progress");
+    const target = inProgress[0] || (selected.sessions || []).find((s: any) => ["in_progress", "ongoing"].includes(s.status ?? ""));
+    const startHM = target ? normalizeHM(target.time) : "00:00";
+    const mins = selected.service_category_session_minutes ?? 60;
+    let endHM = startHM;
+    if (target) {
+      const dt = toDateTime(target.date, target.time);
+      dt.setMinutes(dt.getMinutes() + mins);
+      endHM = timeText(dt);
+    }
+    const finalDate = target?.date || base;
+    closeDetail();
+    setTimeout(() => router.push({
+      pathname: "/trainer/TrainingFinish",
+      params: {
+        bookingId: selected.id,
+        customerName: selected.customer_name,
+        category: selected.category_name ?? "Personal Coaching",
+        date: finalDate, startHour: startHM, endHour: endHM,
+        day: dayName(finalDate),
+        session: target ? `Sesi ${(selected.sessions || []).indexOf(target) + 1}` : undefined,
+        customerId: selected.customer_id,
+      },
+    }), 200);
+  };
+
+  const doCancel = async () => {
+    if (!selected) return;
+    const next = nextOf(selected, selectedDate);
+    if (!next) return;
+    if (!canCancel(next.date, next.time)) {
+      Alert.alert("Tidak Dapat Dibatalkan", "Pembatalan hanya bisa dilakukan lebih dari 1 jam sebelum jadwal pelatihan.");
+      return;
+    }
+    const ok = await new Promise<boolean>((res) =>
+      Alert.alert("Batalkan Sesi", `Batalkan sesi ${next.date} pukul ${normalizeHM(next.time)}?`, [
+        { text: "Tidak", style: "cancel", onPress: () => res(false) },
+        { text: "Batalkan", style: "destructive", onPress: () => res(true) },
+      ])
+    );
+    if (!ok) return;
+    setActionLoading(true);
+    const result = await cancelWithin1Hour(selected.id, next.date, next.time);
+    setActionLoading(false);
+    if (!result.ok) { Alert.alert("Gagal", result.error || "Tidak bisa membatalkan."); return; }
+    Alert.alert("Sesi Dibatalkan", "Customer sudah diberitahu.");
+    closeDetail();
+  };
+
+  const doConfirmAdditional = async () => {
+    if (!selected) return;
+    const ok = await new Promise<boolean>((res) =>
+      Alert.alert("Konfirmasi Sesi Tambahan", "Setujui semua sesi tambahan yang diminta customer?", [
+        { text: "Batal", style: "cancel", onPress: () => res(false) },
+        { text: "Konfirmasi", onPress: () => res(true) },
+      ])
+    );
+    if (!ok) return;
+    setActionLoading(true);
+    const result = await confirmAdditionalSessions(selected.id);
+    setActionLoading(false);
+    if (!result.ok) { Alert.alert("Gagal", result.error || "Tidak bisa konfirmasi."); return; }
+    Alert.alert("Sesi Tambahan Dikonfirmasi", "Customer sudah diberitahu.");
+    closeDetail();
+  };
+
+  // ─── Render ──────────────────────────────────────────────────────────────────
   return (
-    <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-      style={{ flex: 1, paddingTop: hp(4), paddingHorizontal: wp(5) }}
-    >
-      <View className="text-center items-center pt-[35px] mb-8">
-        <Text className="text-[#E7CA66] text-2xl font-bold">
-          Trainer Calendar
-        </Text>
-      </View>
+    <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
 
-      <HeaderActions
-        backTo="/trainer"
-        showChatDot={true}
-        onPressChat={() => router.push("/trainer/message/TrainerChatList")}
-      />
-
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-      >
-        {/* Search + Filter Button */}
-        <View className="flex-row gap-3 mb-5">
-          <View className="flex-row flex-1 items-center bg-[#1B1B1B] rounded-xl border border-[#E7CA66]/30 px-4 py-3">
-            <MagnifyingGlassIcon color="#E7CA66" size={18} />
-            <TextInput
-              placeholder="Cari customer / kategori..."
-              placeholderTextColor="#888"
-              value={search}
-              onChangeText={setSearch}
-              className="ml-2 flex-1 text-white"
-            />
+        {/* Header */}
+        <View style={{ paddingTop: hp("5.5%"), paddingHorizontal: wp("5%"), marginBottom: 16 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <View>
+              <Text style={{ color: "#E7CA66", fontWeight: "900", fontSize: wp("6%") }}>Jadwal Saya</Text>
+              <Text style={{ color: "#555", fontSize: 11, marginTop: 2 }}>Kelola semua booking & sesi latihan</Text>
+            </View>
+            {pendingCount > 0 && (
+              <View style={{
+                backgroundColor: "#F59E0B18", borderWidth: 1, borderColor: "#F59E0B40",
+                borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6,
+                flexDirection: "row", alignItems: "center", gap: 5,
+              }}>
+                <BellAlertIcon size={13} color="#F59E0B" />
+                <Text style={{ color: "#F59E0B", fontSize: 11, fontWeight: "700" }}>
+                  {pendingCount} perlu konfirmasi
+                </Text>
+              </View>
+            )}
           </View>
-          <TouchableOpacity
-            onPress={() => setFilterVisible(true)}
-            className="bg-[#1B1B1B] w-14 rounded-xl border border-[#E7CA66]/30 items-center justify-center"
-          >
-            <AdjustmentsHorizontalIcon color="#E7CA66" size={22} />
-          </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
-          {/* Info filter aktif */}
-          {filterInfoText() && (
-            <View className="bg-[#E7CA66]/10 border border-[#E7CA66]/30 rounded-xl p-3 mb-4">
-              <Text className="text-[#E7CA66] text-sm font-semibold">
-                Filter Aktif: {filterInfoText()}
-              </Text>
-            </View>
-          )}
+        <HeaderActions backTo="/trainer" showChatDot onPressChat={() => router.push("/trainer/message/TrainerChatList")} />
 
-          {/* Kalender */}
-          <View className="rounded-2xl overflow-hidden border border-[#E7CA66]/20 mb-6">
+        <ScrollView contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: wp("5%") }}>
+
+          {/* Search + filter */}
+          <View style={{ flexDirection: "row", gap: 10, marginBottom: 16, marginTop: 8 }}>
+            <View style={{
+              flex: 1, flexDirection: "row", alignItems: "center",
+              backgroundColor: "#141414", borderRadius: 14,
+              borderWidth: 1, borderColor: "#E7CA6620", paddingHorizontal: 14, paddingVertical: 11,
+            }}>
+              <MagnifyingGlassIcon size={16} color="#E7CA66" />
+              <TextInput
+                placeholder="Cari customer atau kategori..."
+                placeholderTextColor="#444"
+                value={search} onChangeText={setSearch}
+                style={{ flex: 1, marginLeft: 10, color: "#fff", fontSize: 13 }}
+              />
+            </View>
+            <TouchableOpacity
+              onPress={() => setFilterVisible(true)}
+              style={{
+                width: 48, backgroundColor: "#141414", borderRadius: 14,
+                borderWidth: 1, borderColor: "#E7CA6620",
+                alignItems: "center", justifyContent: "center",
+              }}
+            >
+              <AdjustmentsHorizontalIcon size={20} color="#E7CA66" />
+            </TouchableOpacity>
+          </View>
+
+          {/* Calendar */}
+          <View style={{ borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: "#E7CA6615", marginBottom: 20 }}>
             <Calendar
               theme={{
-                backgroundColor: "#1B1B1B",
-                calendarBackground: "#1B1B1B",
-                dayTextColor: "#E7CA66",
-                monthTextColor: "#C79B44",
-                arrowColor: "#E7CA66",
+                backgroundColor: "#141414", calendarBackground: "#141414",
+                dayTextColor: "#E7CA66", monthTextColor: "#C79B44",
+                arrowColor: "#E7CA66", todayTextColor: "#22c55e",
+                textDayFontWeight: "600",
               }}
               onDayPress={(day) => setSelectedDate(day.dateString)}
               markedDates={markedWithSelect as any}
             />
+            {/* Legend */}
+            <View style={{
+              backgroundColor: "#0E0E0E", padding: 12,
+              flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center",
+            }}>
+              {[
+                { color: "#F59E0B", label: "Perlu konfirmasi" },
+                { color: "#22c55e", label: "Hari ini" },
+                { color: "#E7CA66", label: "Upcoming" },
+                { color: "#a855f7", label: "Latihan aktif" },
+              ].map((l) => (
+                <View key={l.label} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: l.color }} />
+                  <Text style={{ color: "#666", fontSize: 10 }}>{l.label}</Text>
+                </View>
+              ))}
+            </View>
             {selectedDate && (
-              <TouchableOpacity
-                onPress={() => setSelectedDate(null)}
-                activeOpacity={0.8}
-                className="p-3 bg-[#E7CA66]/20 items-center"
-              >
-                <Text className="text-[#E7CA66] font-semibold">
-                  Reset Tanggal
-                </Text>
+              <TouchableOpacity onPress={() => setSelectedDate(null)} style={{ padding: 10, backgroundColor: "#E7CA6615", alignItems: "center" }}>
+                <Text style={{ color: "#E7CA66", fontSize: 12, fontWeight: "600" }}>✕ Reset Tanggal</Text>
               </TouchableOpacity>
             )}
           </View>
 
-          {/* List booking */}
-          <Text className="text-[#E7CA66] mb-3 text-lg font-semibold">
-            {selectedDate
-              ? `Jadwal — ${selectedDate}`
-              : "Semua Jadwal (terdekat)"}
+          {/* Section label */}
+          <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("4.5%"), marginBottom: 12 }}>
+            {selectedDate ? `Jadwal — ${selectedDate}` : "Semua Jadwal"}
+            {loading && <Text style={{ color: "#555", fontSize: 12 }}> · Memuat...</Text>}
           </Text>
 
-          {loading && (
-            <Text className="text-neutral-400 text-xs mb-2">Loading…</Text>
-          )}
-
-          {filtered.length > 0 ? (
+          {/* Booking cards */}
+          {filtered.length === 0 ? (
+            <View style={{
+              backgroundColor: "#141414", borderRadius: 20, padding: 32, alignItems: "center",
+              borderWidth: 1, borderColor: "#ffffff08", borderStyle: "dashed",
+            }}>
+              <CalendarDaysIcon size={40} color="#333" />
+              <Text style={{ color: "#555", fontSize: 13, marginTop: 14, fontWeight: "600" }}>
+                {loading ? "Memuat data..." : "Tidak ada jadwal"}
+              </Text>
+            </View>
+          ) : (
             filtered.map((r: any) => {
-              const viewStatus = statusGroupForView(r, selectedDate);
-              const next = nextSessionOf(r, selectedDate);
+              const next = nextOf(r, selectedDate);
+              const cfg = STATUS_CFG[r.status_group as StatusGroup] || STATUS_CFG.upcoming;
               return (
                 <TouchableOpacity
                   key={r.id}
                   onPress={() => openDetail(r.id)}
-                  className="bg-[#1B1B1B] p-5 rounded-2xl border border-[#E7CA66]/20 mb-3"
-                  activeOpacity={0.9}
+                  activeOpacity={0.85}
+                  style={{
+                    backgroundColor: "#141414", borderRadius: 18, marginBottom: 12,
+                    borderWidth: 1,
+                    borderColor: r.status_group === "pending_confirmation" ? "#F59E0B30"
+                      : r.status_group === "in_progress" ? "#a855f730"
+                      : r.status_group === "waiting_customer_confirm" ? "#E7CA6630"
+                      : "#ffffff0A",
+                    overflow: "hidden",
+                  }}
                 >
-                  <View className="flex-row justify-between items-start">
-                    <View className="flex-1 pr-3">
-                      <Text
-                        className="text-white font-bold text-lg"
-                        numberOfLines={1}
-                      >
-                        {r.customer_name}
-                      </Text>
-                      <Text
-                        className="text-gray-400 text-sm mt-1"
-                        numberOfLines={1}
-                      >
-                        {r.category_name ?? "Personal Coaching"}
-                      </Text>
-                      <Text className="text-gray-400 text-sm mt-1">
-                        {next
-                          ? `${next.date} • ${normalizeHM(next.time)}`
-                          : "-"}
-                      </Text>
+                  {/* Top bar */}
+                  <View style={{ height: 3, backgroundColor: cfg.color + "80" }} />
+
+                  <View style={{ padding: wp("4.5%") }}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                      <View style={{ flex: 1, marginRight: 10 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                          <View style={{
+                            width: 32, height: 32, borderRadius: 16,
+                            backgroundColor: cfg.color + "20",
+                            borderWidth: 1, borderColor: cfg.color + "40",
+                            alignItems: "center", justifyContent: "center",
+                          }}>
+                            <Text style={{ color: cfg.color, fontWeight: "800", fontSize: 13 }}>
+                              {r.customer_name[0]?.toUpperCase() || "C"}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ color: "#fff", fontWeight: "700", fontSize: wp("3.8%") }} numberOfLines={1}>
+                              {r.customer_name}
+                            </Text>
+                            <Text style={{ color: "#666", fontSize: 11, marginTop: 1 }} numberOfLines={1}>
+                              {r.category_name || "Personal Coaching"}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                      <StatusPill group={r.status_group} />
                     </View>
 
-                    {/* Badge status */}
-                    <View
-                      className={`px-3 py-1 rounded-full ${
-                        viewStatus === "ongoing"
-                          ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
-                          : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
-                      }`}
-                    >
-                      <Text
-                        className={`${
-                          viewStatus === "ongoing"
-                            ? "text-[#22c55e]"
-                            : "text-[#E7CA66]"
-                        } text-[11px] font-bold`}
-                      >
-                        {viewStatus.toUpperCase()}
-                      </Text>
+                    <View style={{
+                      flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+                      marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#ffffff08",
+                    }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <CalendarDaysIcon size={13} color="#666" />
+                        <Text style={{ color: "#777", fontSize: 11 }}>
+                          {next ? `${next.date} • ${normalizeHM(next.time)}` : "—"}
+                        </Text>
+                      </View>
+
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        {r.has_pending_sessions && r.status_group !== "pending_confirmation" && (
+                          <View style={{
+                            backgroundColor: "#F59E0B18", paddingHorizontal: 8, paddingVertical: 2,
+                            borderRadius: 8, borderWidth: 1, borderColor: "#F59E0B30",
+                            flexDirection: "row", alignItems: "center", gap: 4,
+                          }}>
+                            <ExclamationCircleIcon size={10} color="#F59E0B" />
+                            <Text style={{ color: "#F59E0B", fontSize: 9 }}>Sesi tambahan</Text>
+                          </View>
+                        )}
+                        <ArrowRightIcon size={14} color="#333" />
+                      </View>
                     </View>
                   </View>
                 </TouchableOpacity>
               );
             })
-          ) : (
-            <Text className="text-gray-400 italic">Tidak ada jadwal.</Text>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* ===== Filter Modal (LAMA, dipertahankan) ===== */}
-      <Modal
-        visible={filterVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFilterVisible(false)}
-      >
-        <View className="flex-1 bg-black/60 justify-end">
-          <View className="bg-[#1B1B1B] p-6 rounded-t-3xl border border-[#E7CA66]/20 max-h-[85%]">
-            {/* Header */}
-            <View className="flex-row justify-between items-center mb-4">
-              <Text className="text-[#E7CA66] font-bold text-xl">Filter</Text>
-              <Pressable onPress={() => setFilterVisible(false)}>
-                <XMarkIcon color="#E7CA66" size={26} />
+      {/* ── Filter Modal ── */}
+      <Modal visible={filterVisible} transparent animationType="fade" onRequestClose={() => setFilterVisible(false)}>
+        <View style={{ flex: 1, backgroundColor: "#000000BB", justifyContent: "flex-end" }}>
+          <View style={{
+            backgroundColor: "#141414", borderTopLeftRadius: 28, borderTopRightRadius: 28,
+            padding: wp("6%"), paddingBottom: hp("4%"),
+            borderTopWidth: 1, borderTopColor: "#E7CA6620", maxHeight: hp("80%"),
+          }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+              <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("5%") }}>Filter</Text>
+              <Pressable onPress={() => setFilterVisible(false)} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: "#1F1F1F", alignItems: "center", justifyContent: "center" }}>
+                <XMarkIcon size={16} color="#888" />
               </Pressable>
             </View>
 
-            <View>
-              {/* TIME */}
-              <Text className="text-[#E7CA66] font-semibold mb-2">Jam</Text>
-
-              <View className="flex-row gap-3 mb-2">
-                <TouchableOpacity
-                  onPress={() => {
-                    setActiveTimeField("start");
-                    setTempHour(startFilterTime.getHours());
-                    setTempMinute(
-                      Math.round(startFilterTime.getMinutes() / 5) * 5
-                    );
-                    setShowTimeDropdown(true);
-                  }}
-                  className="flex-1 bg-[#0D0D0D] p-4 rounded-xl border border-[#E7CA66]/30 flex-row justify-between items-center"
-                >
-                  <Text className="text-[#E7CA66]">
-                    {timeText(startFilterTime)}
-                  </Text>
-                  <ClockIcon color="#E7CA66" size={20} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => {
-                    setActiveTimeField("end");
-                    setTempHour(endFilterTime.getHours());
-                    setTempMinute(
-                      Math.round(endFilterTime.getMinutes() / 5) * 5
-                    );
-                    setShowTimeDropdown(true);
-                  }}
-                  className="flex-1 bg-[#0D0D0D] p-4 rounded-xl border border-[#E7CA66]/30 flex-row justify-between items-center"
-                >
-                  <Text className="text-[#E7CA66]">
-                    {timeText(endFilterTime)}
-                  </Text>
-                  <ClockIcon color="#E7CA66" size={20} />
-                </TouchableOpacity>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {/* Time filter */}
+              <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 10 }}>Rentang Jam</Text>
+              <View style={{ flexDirection: "row", gap: 10, marginBottom: showTimePicker ? 0 : 20 }}>
+                {(["start", "end"] as const).map((field) => {
+                  const t = field === "start" ? startFilter : endFilter;
+                  return (
+                    <TouchableOpacity
+                      key={field}
+                      onPress={() => {
+                        setActiveTimeField(field);
+                        setTempH(t.getHours());
+                        setTempM(Math.round(t.getMinutes() / 5) * 5);
+                        setShowTimePicker(true);
+                      }}
+                      style={{
+                        flex: 1, backgroundColor: "#1A1A1A", borderRadius: 12,
+                        borderWidth: 1, borderColor: "#E7CA6620",
+                        padding: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+                      }}
+                    >
+                      <Text style={{ color: "#E7CA66", fontSize: 16, fontWeight: "700" }}>
+                        {timeText(t)}
+                      </Text>
+                      <ClockIcon size={16} color="#E7CA66" />
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
-              {/* Time Dropdown (WHEEL stabil, tanpa kedap-kedip) */}
-              {showTimeDropdown && (
-                <View className="bg-[#0D0D0D] py-4 rounded-xl border border-[#E7CA66]/30 mb-6">
-                  <Text className="text-center text-[#E7CA66] font-bold mb-3">
-                    Pilih Jam
+              {showTimePicker && (
+                <View style={{ backgroundColor: "#1A1A1A", borderRadius: 16, padding: 16, marginBottom: 20, borderWidth: 1, borderColor: "#E7CA6620" }}>
+                  <Text style={{ color: "#E7CA66", fontWeight: "700", textAlign: "center", marginBottom: 14 }}>
+                    Pilih {activeTimeField === "start" ? "Jam Mulai" : "Jam Selesai"}
                   </Text>
-
-                  {/* Container relatif untuk garis tengah bawaan WheelPicker */}
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "center",
-                      alignItems: "center",
-                      gap: 8,
-                    }}
-                  >
-                    <WheelPicker
-                      data={Array.from({ length: 24 }, (_, h) => h)}
-                      value={tempHour}
-                      onChange={setTempHour}
-                    />
-                    <Text className="text-[#E7CA66] text-3xl px-2">:</Text>
-                    <WheelPicker
-                      data={[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]}
-                      value={tempMinute}
-                      onChange={setTempMinute}
-                    />
+                  <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 }}>
+                    <WheelPicker data={Array.from({ length: 24 }, (_, h) => h)} value={tempH} onChange={setTempH} />
+                    <Text style={{ color: "#E7CA66", fontSize: 32, fontWeight: "700" }}>:</Text>
+                    <WheelPicker data={[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]} value={tempM} onChange={setTempM} />
                   </View>
-
-                  <View className="flex-row px-4 mt-4">
-                    <TouchableOpacity
-                      onPress={() => setShowTimeDropdown(false)}
-                      className="flex-1 py-3 bg-[#0D0D0D] rounded-xl border border-[#E7CA66]/40 mr-2"
-                    >
-                      <Text className="text-center text-[#E7CA66] font-semibold">
-                        Batal
-                      </Text>
+                  <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
+                    <TouchableOpacity onPress={() => setShowTimePicker(false)} style={{ flex: 1, padding: 12, borderRadius: 12, backgroundColor: "#252525", alignItems: "center" }}>
+                      <Text style={{ color: "#888", fontWeight: "600" }}>Batal</Text>
                     </TouchableOpacity>
-
                     <TouchableOpacity
                       onPress={() => {
-                        const base = new Date(
-                          activeTimeField === "start"
-                            ? startFilterTime
-                            : endFilterTime
-                        );
-                        base.setHours(tempHour);
-                        base.setMinutes(tempMinute);
-                        base.setSeconds(0);
-                        base.setMilliseconds(0);
-
-                        if (activeTimeField === "start")
-                          setStartFilterTime(base);
-                        else setEndFilterTime(base);
-
-                        setShowTimeDropdown(false);
+                        const base = new Date(activeTimeField === "start" ? startFilter : endFilter);
+                        base.setHours(tempH); base.setMinutes(tempM); base.setSeconds(0);
+                        if (activeTimeField === "start") setStartFilter(base); else setEndFilter(base);
+                        setShowTimePicker(false);
                       }}
-                      className="flex-1 py-3 bg-[#E7CA66] rounded-xl ml-2"
+                      style={{ flex: 1, padding: 12, borderRadius: 12, backgroundColor: "#E7CA66", alignItems: "center" }}
                     >
-                      <Text className="text-black text-center font-bold">
-                        Simpan
-                      </Text>
+                      <Text style={{ color: "#000", fontWeight: "800" }}>Simpan</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
               )}
 
-              {/* CATEGORY (Dropdown lama) */}
-              <Text className="text-[#E7CA66] font-semibold mb-2">
-                Kategori
-              </Text>
-              <View className="bg-[#0D0D0D] rounded-xl border border-[#E7CA66]/30 mb-5">
+              {/* Category */}
+              <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 10 }}>Kategori</Text>
+              <View style={{ backgroundColor: "#1A1A1A", borderRadius: 12, borderWidth: 1, borderColor: "#E7CA6620", marginBottom: 20 }}>
                 <TouchableOpacity
-                  className="px-4 py-4 flex-row justify-between items-center"
-                  onPress={() =>
-                    setSelectedTraining(selectedTraining ? "" : "open")
-                  }
+                  style={{ padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+                  onPress={() => setSelectedTraining((p) => p === "open" ? "" : "open")}
                 >
-                  <Text className="text-white">
-                    {selectedTraining || "Pilih kategori"}
+                  <Text style={{ color: selectedTraining && selectedTraining !== "open" ? "#E7CA66" : "#666", fontSize: 14 }}>
+                    {selectedTraining && selectedTraining !== "open" ? selectedTraining : "Semua kategori"}
                   </Text>
-                  <ChevronDownIcon color="#E7CA66" size={20} />
+                  <ChevronDownIcon size={18} color="#E7CA66" />
                 </TouchableOpacity>
-
                 {selectedTraining === "open" && (
-                  <View className="border-t border-[#E7CA66]/20">
+                  <View style={{ borderTopWidth: 1, borderTopColor: "#E7CA6615" }}>
                     {trainings.map((t, i) => (
-                      <TouchableOpacity
-                        key={i}
-                        onPress={() => setSelectedTraining(t)}
-                        className="px-4 py-3"
-                      >
-                        <Text className="text-white">{t}</Text>
+                      <TouchableOpacity key={i} onPress={() => setSelectedTraining(t)} style={{ padding: 14, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: "#ffffff08" }}>
+                        <Text style={{ color: "#ccc", fontSize: 14 }}>{t}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
                 )}
               </View>
 
-              {/* DAY FILTER (chips lama) */}
-              <Text className="text-[#E7CA66] font-semibold mb-2">Hari</Text>
-              <View className="flex-row flex-wrap gap-2 mb-5">
-                {daysList.map((day) => (
-                  <TouchableOpacity
-                    key={day}
-                    onPress={() => toggleDay(day)}
-                    className={`px-4 py-2 rounded-xl border ${
-                      selectedDays.includes(day)
-                        ? "bg-[#E7CA66] border-[#E7CA66]"
-                        : "bg-[#0D0D0D] border-[#E7CA66]/30"
-                    }`}
-                  >
-                    <Text
-                      className={`text-sm ${
-                        selectedDays.includes(day) ? "text-black" : "text-white"
-                      }`}
+              {/* Day chips */}
+              <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 10 }}>Hari</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
+                {DAYS.map((d) => {
+                  const active = selectedDays.includes(d);
+                  return (
+                    <TouchableOpacity
+                      key={d}
+                      onPress={() => setSelectedDays((p) => p.includes(d) ? p.filter((x) => x !== d) : [...p, d])}
+                      style={{
+                        paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
+                        backgroundColor: active ? "#E7CA66" : "#1A1A1A",
+                        borderWidth: 1, borderColor: active ? "#E7CA66" : "#333",
+                      }}
                     >
-                      {day}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text style={{ color: active ? "#000" : "#888", fontWeight: "600", fontSize: 12 }}>{d}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
-            </View>
+            </ScrollView>
 
-            {/* APPLY */}
-            <View className="flex-row gap-3 mt-3">
+            <View style={{ flexDirection: "row", gap: 10 }}>
               <TouchableOpacity
-                onPress={resetFilter}
-                className="flex-1 py-4 bg-[#0D0D0D] border border-[#E7CA66]/40 rounded-xl"
+                onPress={() => { setSelectedTraining(""); setSelectedDays([]); setStartFilter(new Date(2025, 0, 1, 0, 0)); setEndFilter(new Date(2025, 0, 1, 23, 59)); }}
+                style={{ flex: 1, padding: 14, borderRadius: 14, backgroundColor: "#1F1F1F", alignItems: "center" }}
               >
-                <Text className="text-center text-[#E7CA66] font-semibold">
-                  Reset
-                </Text>
+                <Text style={{ color: "#888", fontWeight: "700" }}>Reset</Text>
               </TouchableOpacity>
-
               <TouchableOpacity
-                onPress={() => {
-                  // Validasi kecil: start > end -> swap + alert
-                  const s =
-                    startFilterTime.getHours() * 60 +
-                    startFilterTime.getMinutes();
-                  const e =
-                    endFilterTime.getHours() * 60 + endFilterTime.getMinutes();
-                  if (s > e) {
-                    const newStart = new Date(endFilterTime);
-                    const newEnd = new Date(startFilterTime);
-                    setStartFilterTime(newStart);
-                    setEndFilterTime(newEnd);
-                    Alert.alert(
-                      "Rentang Jam Disesuaikan",
-                      "Jam mulai lebih besar dari jam akhir, rentang jam dibalik otomatis."
-                    );
-                  }
-                  setFilterVisible(false);
-                }}
-                className="flex-1 py-4 bg-[#E7CA66] rounded-xl"
+                onPress={() => setFilterVisible(false)}
+                style={{ flex: 2, padding: 14, borderRadius: 14, backgroundColor: "#E7CA66", alignItems: "center" }}
               >
-                <Text className="text-black font-bold text-center">
-                  Terapkan
-                </Text>
+                <Text style={{ color: "#000", fontWeight: "800" }}>Terapkan</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* ===== Detail Modal ===== */}
-      <Modal
-        visible={detailVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={closeDetail}
-      >
-        <View className="flex-1 bg-black/60 justify-center items-center px-5">
-          <View className="bg-[#1B1B1B] w-full max-w-3xl rounded-2xl p-6 border border-[#E7CA66]/30">
-            <View className="flex-row justify-between items-center mb-4">
-              <Text className="text-[#E7CA66] font-semibold text-lg">
-                Detail Booking
-              </Text>
-              <Pressable onPress={closeDetail}>
-                <XMarkIcon color="#E7CA66" size={22} />
-              </Pressable>
+      {/* ── Detail Modal ── */}
+      <Modal visible={detailVisible} transparent animationType="slide" onRequestClose={closeDetail}>
+        <View style={{ flex: 1, backgroundColor: "#000000AA", justifyContent: "flex-end" }}>
+          <View style={{
+            backgroundColor: "#141414", borderTopLeftRadius: 28, borderTopRightRadius: 28,
+            maxHeight: hp("88%"), borderTopWidth: 1, borderTopColor: "#E7CA6620",
+          }}>
+            {/* Handle bar */}
+            <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 4 }}>
+              <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: "#333" }} />
             </View>
 
-            {selected ? (
-              <>
-                <Text className="text-white text-xl font-bold">
-                  {selected.customer_name}
-                </Text>
-                <Text className="text-gray-400">
-                  {selected.category_name ?? "Personal Coaching"}
-                </Text>
-                <View className="mt-2 self-start">
-                  <TouchableOpacity
-                    onPress={() => {
-                      setTimeout(() => {
-                        closeDetail();
-                        router.push({
-                          pathname: "/customer/profile-preview",
-                          params: { customerId: selected.customer_id },
-                        });
-                      }, 200);
-                    }}
-                    className="flex-row items-center gap-2 px-3 py-2 rounded-full border border-[#E7CA66]/40 bg-[#E7CA66]/10"
-                  >
-                    <UserCircleIcon size={18} color="#E7CA66" />
-                    <Text className="text-[#E7CA66] font-semibold text-[13px]">
-                      Lihat Profil Customer
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                <View className="mt-3">
-                  <Text className="text-[#E7CA66] font-semibold mb-1">
-                    Jadwal Sesi
-                  </Text>
-                  {selected.sessions.map((s: any, i: number) => (
-                    <Text key={i} className="text-gray-300 text-sm">
-                      • {s.date} — {normalizeHM(s.time)}
-                    </Text>
-                  ))}
-                </View>
-
-                {(() => {
-                  const vs = statusGroupForView(selected, selectedDate);
-                  return (
-                    <View
-                      className={`self-start mt-3 px-3 py-1 rounded-full ${
-                        vs === "ongoing"
-                          ? "bg-[#22c55e]/15 border border-[#22c55e]/40"
-                          : "bg-[#E7CA66]/15 border border-[#E7CA66]/40"
-                      }`}
-                    >
-                      <Text
-                        className={`${
-                          vs === "ongoing" ? "text-[#22c55e]" : "text-[#E7CA66]"
-                        } text-[11px] font-bold`}
-                      >
-                        {vs.toUpperCase()}
+            <ScrollView contentContainerStyle={{ padding: wp("5.5%"), paddingTop: 12, paddingBottom: hp("3%") }}>
+              {selected ? (
+                <>
+                  {/* Customer info */}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 20 }}>
+                    <View style={{
+                      width: 52, height: 52, borderRadius: 26,
+                      backgroundColor: (STATUS_CFG[selected.status_group]?.color || "#E7CA66") + "20",
+                      borderWidth: 2, borderColor: (STATUS_CFG[selected.status_group]?.color || "#E7CA66") + "50",
+                      alignItems: "center", justifyContent: "center",
+                    }}>
+                      <Text style={{ color: STATUS_CFG[selected.status_group]?.color || "#E7CA66", fontWeight: "900", fontSize: 20 }}>
+                        {selected.customer_name[0]?.toUpperCase()}
                       </Text>
                     </View>
-                  );
-                })()}
-
-                <View className="mt-5 gap-3">
-                  {statusGroupForView(selected, selectedDate) ===
-                    "upcoming" && (
-                    <TouchableOpacity
-                      onPress={async () => {
-                        const ok = await new Promise<boolean>((resolve) => {
-                          Alert.alert(
-                            "Request Cancel",
-                            "Ajukan pembatalan booking ini? (akan ditinjau admin)",
-                            [
-                              {
-                                text: "Batal",
-                                style: "cancel",
-                                onPress: () => resolve(false),
-                              },
-                              {
-                                text: "Ajukan",
-                                style: "destructive",
-                                onPress: () => resolve(true),
-                              },
-                            ]
-                          );
-                        });
-                        if (!ok) return;
-
-                        const res = await requestCancel(selected.id);
-                        if (!res.ok) {
-                          Alert.alert(
-                            "Gagal",
-                            res.error || "Tidak bisa mengajukan pembatalan."
-                          );
-                        } else {
-                          Alert.alert(
-                            "Terkirim",
-                            "Permintaan pembatalan telah diajukan."
-                          );
-                          closeDetail();
-                        }
-                      }}
-                      className="py-3 rounded-xl bg-[#E60404]"
-                    >
-                      <Text className="text-white font-bold text-center">
-                        Request Cancel Booking
-                      </Text>
-                    </TouchableOpacity>
-                  )}
-
-                  {statusGroupForView(selected, selectedDate) === "ongoing" && (
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp("4.5%") }}>{selected.customer_name}</Text>
+                      <Text style={{ color: "#888", fontSize: 12, marginTop: 2 }}>{selected.category_name || "Personal Coaching"}</Text>
+                    </View>
                     <TouchableOpacity
                       onPress={() => {
-                        const baseDate = selectedDate || todayStr();
-
-                        const sessionsForDay = (selected.sessions || [])
-                          .filter(
-                            (s: any) =>
-                              s.date === baseDate && isSessionActive(s)
-                          )
-                          .sort(
-                            (a: any, b: any) =>
-                              toDateTime(a.date, a.time).getTime() -
-                              toDateTime(b.date, b.time).getTime()
-                          );
-
-                        // fallback: cari sesi aktif pertama di seluruh booking
-                        const targetSession =
-                          sessionsForDay[0] ||
-                          (selected.sessions || []).find((s: any) =>
-                            isSessionActive(s)
-                          );
-
-                        const startHM = targetSession
-                          ? normalizeHM(targetSession.time)
-                          : "00:00";
-
-                        const sessionMinutes: number =
-                          selected.service_category_session_minutes ?? 60;
-
-                        let endHM = startHM;
-                        if (targetSession) {
-                          const dt = toDateTime(
-                            targetSession.date,
-                            targetSession.time
-                          );
-                          dt.setMinutes(dt.getMinutes() + sessionMinutes);
-                          endHM = timeText(dt);
-                        }
-
-                        const finalDate = targetSession?.date || baseDate;
-                        const day = dayNameFromYMD(finalDate);
-
                         closeDetail();
-                        setTimeout(() => {
-                          router.push({
-                            pathname: "/trainer/TrainingFinish",
-                            params: {
-                              bookingId: selected.id,
-                              customerName: selected.customer_name,
-                              category:
-                                selected.category_name ?? "Personal Coaching",
-                              date: finalDate,
-                              startHour: startHM,
-                              endHour: endHM,
-                              day,
-                              session: targetSession
-                                ? `Sesi ${
-                                    (selected.sessions || []).indexOf(
-                                      targetSession
-                                    ) + 1
-                                  }`
-                                : undefined,
-                            },
-                          });
-                        }, 200);
+                        setTimeout(() => router.push({ pathname: "/customer/profile-preview", params: { customerId: selected.customer_id } }), 200);
                       }}
-                      className="py-3 rounded-xl bg-[#E7CA66]"
+                      style={{ backgroundColor: "#E7CA6615", padding: 8, borderRadius: 12, borderWidth: 1, borderColor: "#E7CA6625" }}
                     >
-                      <Text className="text-black font-bold text-center">
-                        Selesaikan Pelatihan
-                      </Text>
+                      <UserCircleIcon size={20} color="#E7CA66" />
                     </TouchableOpacity>
+                  </View>
+
+                  {/* Status */}
+                  <View style={{
+                    backgroundColor: (STATUS_CFG[selected.status_group]?.color || "#E7CA66") + "10",
+                    borderWidth: 1, borderColor: (STATUS_CFG[selected.status_group]?.color || "#E7CA66") + "30",
+                    borderRadius: 14, padding: 14, marginBottom: 20,
+                    flexDirection: "row", alignItems: "center", gap: 10,
+                  }}>
+                    <View style={{
+                      width: 36, height: 36, borderRadius: 18,
+                      backgroundColor: (STATUS_CFG[selected.status_group]?.color || "#E7CA66") + "20",
+                      alignItems: "center", justifyContent: "center",
+                    }}>
+                      {selected.status_group === "pending_confirmation" && <ExclamationCircleIcon size={18} color="#F59E0B" />}
+                      {selected.status_group === "upcoming" && <ClockIcon size={18} color="#3b82f6" />}
+                      {selected.status_group === "ongoing" && <PlayCircleIcon size={18} color="#22c55e" />}
+                      {selected.status_group === "in_progress" && <PlayCircleIcon size={18} color="#a855f7" />}
+                      {selected.status_group === "waiting_customer_confirm" && <CheckCircleIcon size={18} color="#E7CA66" />}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: STATUS_CFG[selected.status_group]?.color || "#E7CA66", fontWeight: "700", fontSize: 14 }}>
+                        {STATUS_CFG[selected.status_group]?.label}
+                      </Text>
+                      <Text style={{ color: "#888", fontSize: 11, marginTop: 2 }}>
+                        {STATUS_CFG[selected.status_group]?.desc}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Sessions list */}
+                  <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 10 }}>Jadwal Sesi</Text>
+                  <View style={{ backgroundColor: "#1A1A1A", borderRadius: 14, overflow: "hidden", marginBottom: 20 }}>
+                    {selected.sessions.map((s: any, i: number) => {
+                      const statusColor: Record<string, string> = {
+                        pending_confirmation: "#F59E0B",
+                        upcoming: "#3b82f6", ongoing: "#22c55e",
+                        in_progress: "#a855f7", waiting_customer_confirm: "#E7CA66",
+                        completed: "#10B981", cancelled: "#EF4444", cancel_pending: "#EF4444",
+                      };
+                      const st = s.status || "upcoming";
+                      const col = statusColor[st] || "#888";
+                      return (
+                        <View key={i} style={{
+                          flexDirection: "row", alignItems: "center", padding: 12,
+                          borderBottomWidth: i < selected.sessions.length - 1 ? 1 : 0,
+                          borderBottomColor: "#ffffff08",
+                        }}>
+                          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: col, marginRight: 10 }} />
+                          <Text style={{ color: "#ccc", fontSize: 12, flex: 1 }}>
+                            {s.date} — {normalizeHM(s.time)}
+                          </Text>
+                          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: col + "20" }}>
+                            <Text style={{ color: col, fontSize: 9, fontWeight: "700" }}>{st.replace(/_/g, " ").toUpperCase()}</Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {/* Additional sessions notice */}
+                  {selected.has_pending_sessions && selected.status_group !== "pending_confirmation" && (
+                    <View style={{
+                      backgroundColor: "#1A1000", borderRadius: 14, padding: 14, marginBottom: 20,
+                      borderWidth: 1, borderColor: "#F59E0B25",
+                      flexDirection: "row", gap: 10, alignItems: "flex-start",
+                    }}>
+                      <ExclamationCircleIcon size={16} color="#F59E0B" style={{ marginTop: 1 }} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: "#FDE68A", fontWeight: "700", fontSize: 13 }}>Sesi Tambahan Menunggu</Text>
+                        <Text style={{ color: "#A89060", fontSize: 11, marginTop: 3, lineHeight: 16 }}>
+                          Customer meminta sesi tambahan. Konfirmasi untuk menambahkan ke jadwal.
+                        </Text>
+                      </View>
+                    </View>
                   )}
+
+                  {/* Action buttons */}
+                  <View style={{ gap: 10 }}>
+
+                    {/* PENDING CONFIRMATION */}
+                    {selected.status_group === "pending_confirmation" && (
+                      <>
+                        <TouchableOpacity
+                          onPress={doConfirm} disabled={actionLoading}
+                          style={{ borderRadius: 14, overflow: "hidden" }}
+                        >
+                          <LinearGradient colors={["#22c55e", "#16a34a"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                            style={{ padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                            {actionLoading ? <ActivityIndicator color="#fff" size="small" /> : <CheckCircleIcon size={18} color="#fff" />}
+                            <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>Konfirmasi Booking</Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={doReject} disabled={actionLoading}
+                          style={{ padding: 16, borderRadius: 14, backgroundColor: "#EF444415", borderWidth: 1, borderColor: "#EF444440", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+                        >
+                          <XMarkIcon size={16} color="#EF4444" />
+                          <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 15 }}>Tolak Booking</Text>
+                        </TouchableOpacity>
+                      </>
+                    )}
+
+                    {/* ADDITIONAL SESSIONS */}
+                    {selected.has_pending_sessions && selected.status_group !== "pending_confirmation" && (
+                      <TouchableOpacity
+                        onPress={doConfirmAdditional} disabled={actionLoading}
+                        style={{ padding: 15, borderRadius: 14, backgroundColor: "#F59E0B15", borderWidth: 1, borderColor: "#F59E0B40", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+                      >
+                        <CheckCircleIcon size={16} color="#F59E0B" />
+                        <Text style={{ color: "#F59E0B", fontWeight: "700", fontSize: 14 }}>Konfirmasi Sesi Tambahan</Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {/* UPCOMING — Cancel option */}
+                    {selected.status_group === "upcoming" && (() => {
+                      const next = nextOf(selected, selectedDate);
+                      return next && canCancel(next.date, next.time) ? (
+                        <TouchableOpacity
+                          onPress={doCancel} disabled={actionLoading}
+                          style={{ padding: 15, borderRadius: 14, backgroundColor: "#EF444415", borderWidth: 1, borderColor: "#EF444440", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+                        >
+                          <XMarkIcon size={16} color="#EF4444" />
+                          <Text style={{ color: "#EF4444", fontWeight: "700" }}>Batalkan Sesi</Text>
+                        </TouchableOpacity>
+                      ) : next ? (
+                        <View style={{ padding: 14, borderRadius: 14, backgroundColor: "#EF444408", borderWidth: 1, borderColor: "#EF444420" }}>
+                          <Text style={{ color: "#EF4444", fontSize: 12, textAlign: "center" }}>
+                            Pembatalan tidak tersedia — kurang dari 1 jam sebelum sesi
+                          </Text>
+                        </View>
+                      ) : null;
+                    })()}
+
+                    {/* ONGOING — Start */}
+                    {selected.status_group === "ongoing" && (
+                      <TouchableOpacity
+                        onPress={doStart} disabled={actionLoading}
+                        style={{ borderRadius: 14, overflow: "hidden" }}
+                      >
+                        <LinearGradient colors={["#22c55e", "#15803d"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                          style={{ padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                          <PlayCircleIcon size={20} color="#fff" />
+                          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>Mulai Pelatihan</Text>
+                        </LinearGradient>
+                      </TouchableOpacity>
+                    )}
+
+                    {/* IN_PROGRESS — Done */}
+                    {selected.status_group === "in_progress" && (
+                      <TouchableOpacity
+                        onPress={doDone} disabled={actionLoading}
+                        style={{ borderRadius: 14, overflow: "hidden" }}
+                      >
+                        <LinearGradient colors={["#E7CA66", "#C79B44"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                          style={{ padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+                          <CheckCircleIcon size={20} color="#000" />
+                          <Text style={{ color: "#000", fontWeight: "800", fontSize: 15 }}>Selesaikan Pelatihan</Text>
+                        </LinearGradient>
+                      </TouchableOpacity>
+                    )}
+
+                    {/* WAITING CUSTOMER */}
+                    {selected.status_group === "waiting_customer_confirm" && (
+                      <View style={{
+                        padding: 16, borderRadius: 14, backgroundColor: "#E7CA6610",
+                        borderWidth: 1, borderColor: "#E7CA6630",
+                        flexDirection: "row", alignItems: "center", gap: 10,
+                      }}>
+                        <ClockIcon size={18} color="#E7CA66" />
+                        <Text style={{ color: "#E7CA66", fontWeight: "600", fontSize: 13, flex: 1 }}>
+                          Laporan terkirim. Menunggu customer konfirmasi selesai.
+                        </Text>
+                      </View>
+                    )}
+
+                  </View>
+                </>
+              ) : (
+                <View style={{ alignItems: "center", padding: 32 }}>
+                  <ActivityIndicator color="#E7CA66" />
                 </View>
-              </>
-            ) : (
-              <Text className="text-neutral-400">Memuat…</Text>
-            )}
+              )}
+            </ScrollView>
           </View>
         </View>
       </Modal>
+
+      {/* ── Health Modal ── */}
+      {pendingStart && (
+        <CustomerHealthModal
+          visible={healthVisible}
+          customerId={pendingStart.customerId}
+          customerName={pendingStart.customerName}
+          trainerId={trainerId}
+          trainerName={trainerName}
+          onClose={() => { setHealthVisible(false); setPendingStart(null); }}
+          onHealthChecked={doHealthChecked}
+        />
+      )}
     </LinearGradient>
   );
-};
-
-export default TrainerCalendar;
+}

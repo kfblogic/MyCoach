@@ -757,13 +757,19 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           };
 
 
+      // Sessions mulai dengan pending_confirmation, trainer harus konfirmasi dulu
+      const sessionsWithStatus = (sessions as Session[]).map((s) => ({
+        ...s,
+        status: "pending_confirmation",
+      }));
+
       const { data: booking, error: bErr } = await supabase
         .from("bookings")
         .insert({
           customer_id: user.id,
           trainer_id: coach.id,
           service_category_id: resolvedServiceCategoryId,
-          sessions,
+          sessions: sessionsWithStatus,
           address: bookingAddress,
           booking_type: bookingMode,
           members: membersPayload,
@@ -797,6 +803,20 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         Alert.alert("Error", "Gagal memulai pembayaran. Silakan coba lagi.");
         return;
       }
+
+      // Notifikasi ke trainer untuk konfirmasi booking baru
+      supabase.from("notifications").insert({
+        user_id: coach.id,
+        type: "upcoming",
+        subject: "Booking Baru — Konfirmasi Diperlukan",
+        message: `${bookingAddress?.name || "Customer"} membuat booking baru. Silakan konfirmasi.`,
+        data: {
+          booking_id: booking.id,
+          customer_id: user.id,
+          service_category_name: serviceCategoryName || "Personal Coaching",
+        },
+        is_read: false,
+      }).then(undefined, () => {});
 
       setCurrentBookingId(booking.id);
       setPaymentUrl(String(fnRes.redirect_url));

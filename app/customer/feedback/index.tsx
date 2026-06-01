@@ -32,6 +32,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
     coachName?: string;
     date?: string;
     time?: string;
+    sessionTime?: string;
   }>();
 
   const [trainerRating, setTrainerRating] = useState(0);
@@ -220,6 +221,42 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
           error: e2,
           tag: "FeedBack:update trainer_rating(catch)"
         })
+      }
+
+      // Konfirmasi selesai: update session ke completed + panggil RPC complete_booking_session
+      const sessionTimeVal = (params.time || params.sessionTime || "").slice(0, 5);
+      if (params.bookingId && params.date && sessionTimeVal) {
+        try {
+          const { data: bk } = await supabase
+            .from("bookings")
+            .select("sessions, trainer_id")
+            .eq("id", params.bookingId)
+            .maybeSingle();
+
+          if (bk?.sessions) {
+            const updatedSessions = (bk.sessions as any[]).map((s: any) => {
+              const sTime = String(s.time ?? "").slice(0, 5);
+              if (s.date === params.date && sTime === sessionTimeVal && s.status === "waiting_customer_confirm") {
+                return { ...s, status: "completed", confirmed_at: new Date().toISOString() };
+              }
+              return s;
+            });
+            await supabase
+              .from("bookings")
+              .update({ sessions: updatedSessions, updated_at: new Date().toISOString() })
+              .eq("id", params.bookingId);
+          }
+
+          // Panggil RPC untuk income trainer + poin
+          await supabase.rpc("complete_booking_session", {
+            p_trainer_id: bk?.trainer_id ?? params.trainerId,
+            p_booking_id: params.bookingId,
+            p_session_date: params.date,
+            p_session_time: sessionTimeVal,
+          });
+        } catch (completeErr) {
+          logErrorToServer({ error: completeErr, tag: "FeedBack:complete_booking_session" });
+        }
       }
 
       await AsyncStorage.removeItem("feedback_draft");

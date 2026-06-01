@@ -1,761 +1,754 @@
-import React, { useEffect, useMemo, useState } from "react";
+// app/customer/activity/index.tsx
+import React, { useCallback, useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  FlatList,
-  SafeAreaView,
-  Alert,
-  TextInput,
-  Dimensions,
-  KeyboardAvoidingView,
-  Platform,
+  View, Text, TouchableOpacity, ScrollView, Modal,
+  Pressable, Alert, ActivityIndicator, TextInput, RefreshControl,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { router } from "expo-router";
 import {
-  MagnifyingGlassIcon,
-  ArrowPathIcon,
-  ArrowRightIcon,
-  CalendarDaysIcon,
-  CheckCircleIcon,
-  ExclamationCircleIcon,
-  PlayCircleIcon,
-  ClockIcon,
-  XMarkIcon,
+  ClockIcon, CheckCircleIcon, ExclamationCircleIcon,
+  CalendarDaysIcon, PlayCircleIcon, XMarkIcon, PlusCircleIcon,
+  ChevronRightIcon, ArrowPathIcon, UserCircleIcon,
+  BellAlertIcon, StarIcon,
 } from "react-native-heroicons/solid";
-import Animated, { FadeInDown } from "react-native-reanimated";
-import CardHistory, { Training, Status } from "@ui/CardHistory";
-import HeaderActions from "my-coach/components/ui/BackChatHeader";
-import { useNotifications } from "my-coach/hooks/useNotifications";
-import LiveTrainingCard from "@components/customer/LiveTrainingCard";
-import ActivityChart from "@components/customer/ActivityChart";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime";
+import HeaderActions from "@ui/BackChatHeader";
+import { useNotifications } from "@hooks/useNotifications";
+import { supabase } from "@lib/supabase";
 
-type PeriodMode = "week" | "month";
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+const normalizeHM = (s: string) => {
+  if (!s) return "00:00";
+  const [h, m] = s.split(":");
+  return `${pad2(parseInt(h || "0", 10))}:${pad2(parseInt((m || "0").slice(0, 2), 10))}`;
+};
+const formatDateID = (d: string) => {
+  try {
+    return new Date(`${d}T00:00:00`).toLocaleDateString("id-ID", {
+      day: "numeric", month: "short", year: "numeric",
+    });
+  } catch { return d; }
+};
 
-const STORAGE_KEY = "mycoach_my_activity_storage_v3";
-const SCREEN_W = Dimensions.get("window").width;
+type FlowStatus =
+  | "pending_payment"
+  | "pending_confirmation"
+  | "upcoming_confirmed"
+  | "ongoing_today"
+  | "in_progress"
+  | "waiting_confirm"
+  | "completed"
+  | "cancelled";
 
-const seedData: Training[] = [
-  {
-    id: 1,
-    coach: "Coach Andi",
-    category: "Strength Foundation",
-    sessions: "12 Sessions",
-    price: "Rp 1.250.000",
-    status: "completed",
-    date: "2026-05-10",
-    location: "Studio A",
-    progress: 100,
-    flow: "completed",
-    trainerStartedAt: "2026-05-10T08:00:00",
-    trainerDoneAt: "2026-05-10T09:30:00",
-    customerConfirmedAt: "2026-05-10T10:00:00",
-    feedback:
-      "Konsistensi sangat baik. Teknik dasar dan postur squat meningkat signifikan.",
-    suggestion: "Lanjutkan progressive overload secara bertahap.",
-    exercisesDone: ["Warm up mobility", "Squat", "Deadlift", "Core session"],
-    nutrition: ["Protein intake after training", "Water 2L+", "Balanced meal"],
-  },
-  {
-    id: 2,
-    coach: "Coach Sinta",
-    category: "Cardio Burn Session",
-    sessions: "8 Sessions",
-    price: "Rp 950.000",
-    status: "ongoing",
-    date: "2026-05-12",
-    location: "Studio B",
-    progress: 60,
-    flow: "training_in_progress",
-    trainerStartedAt: "2026-05-12T16:30:00",
-    notes: "Fokus pada heart rate zone 2 dan recovery napas.",
-  },
-  {
-    id: 3,
-    coach: "Coach Raka",
-    category: "Beginner Core Program",
-    sessions: "10 Sessions",
-    price: "Rp 1.100.000",
-    status: "upcoming",
-    date: "2026-05-14",
-    location: "Studio C",
-    progress: 0,
-    flow: "waiting_trainer_start",
-  },
-  {
-    id: 4,
-    coach: "Coach Dimas",
-    category: "Private Boxing Drill",
-    sessions: "6 Sessions",
-    price: "Rp 850.000",
-    status: "pending_payment",
-    date: "2026-05-15",
-    location: "Studio D",
-    progress: 0,
-    flow: "waiting_trainer_start",
-  },
-  {
-    id: 5,
-    coach: "Coach Nia",
-    category: "Mobility Recovery",
-    sessions: "4 Sessions",
-    price: "Rp 600.000",
-    status: "cancelled",
-    date: "2026-05-03",
-    location: "Studio A",
-    progress: 0,
-    flow: "cancelled",
-    notes: "Dibatalkan karena jadwal bentrok.",
-  },
-  {
-    id: 6,
-    coach: "Coach Joko",
-    category: "Hypertrophy Push Day",
-    sessions: "12 Sessions",
-    price: "Rp 1.500.000",
-    status: "ongoing",
-    date: "2026-05-12",
-    location: "Studio A",
-    progress: 25,
-    flow: "waiting_customer_confirm",
-    trainerStartedAt: "2026-05-12T07:30:00",
-    trainerDoneAt: "2026-05-12T08:30:00",
-    notes: "Trainer sudah selesai. Customer tinggal konfirmasi.",
-  },
+type Session = { date: string; time: string; status?: string };
+
+function deriveFlow(booking: EnrichedBooking): FlowStatus {
+  if (booking.status_group === "pending_payment") return "pending_payment";
+  if (booking.status_group === "cancelled") return "cancelled";
+
+  const sessions = (booking.sessions || []) as Session[];
+  const active = sessions.filter(
+    (s) => !["completed", "cancelled", "cancel_pending"].includes(s.status || "upcoming")
+  );
+
+  if (sessions.every((s) => s.status === "completed")) return "completed";
+  if (active.some((s) => s.status === "waiting_customer_confirm")) return "waiting_confirm";
+  if (active.some((s) => s.status === "in_progress")) return "in_progress";
+
+  const today = todayStr();
+  if (active.some((s) => s.date === today && s.status === "ongoing")) return "ongoing_today";
+  if (active.every((s) => s.status === "pending_confirmation")) return "pending_confirmation";
+  if (active.some((s) => s.status === "pending_confirmation")) return "pending_confirmation";
+
+  return "upcoming_confirmed";
+}
+
+function nextSession(sessions: Session[]): Session | null {
+  const today = todayStr();
+  const active = sessions.filter(
+    (s) => !["completed", "cancelled", "cancel_pending"].includes(s.status || "upcoming")
+  );
+  const future = active
+    .filter((s) => s.date >= today)
+    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+  return future[0] || active[0] || null;
+}
+
+function canAddSession(sessions: Session[]): boolean {
+  const hasLate = sessions.some((s) =>
+    ["in_progress", "waiting_customer_confirm"].includes(s.status || "")
+  );
+  return !hasLate;
+}
+
+// ─── Flow Step Indicator ───────────────────────────────────────────────────────
+const FLOW_STEPS = [
+  { key: "book", label: "Booking" },
+  { key: "confirm", label: "Konfirmasi" },
+  { key: "train", label: "Latihan" },
+  { key: "done", label: "Selesai" },
 ];
 
-function safeArray<T>(value: unknown): T[] {
-  return Array.isArray(value) ? (value as T[]) : [];
+function stepIndexFromFlow(flow: FlowStatus): number {
+  if (flow === "pending_payment" || flow === "pending_confirmation") return 0;
+  if (flow === "upcoming_confirmed") return 1;
+  if (flow === "ongoing_today" || flow === "in_progress") return 2;
+  if (flow === "waiting_confirm") return 3;
+  if (flow === "completed") return 4;
+  return 0;
 }
 
-function formatDateLabel(date: string) {
-  try {
-    const d = new Date(`${date}T00:00:00`);
-    return d.toLocaleDateString("id-ID", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return date;
-  }
-}
+function FlowIndicator({ flow }: { flow: FlowStatus }) {
+  if (flow === "cancelled") return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
+      <XMarkIcon size={14} color="#EF4444" />
+      <Text style={{ color: "#EF4444", fontSize: 11, fontWeight: "600" }}>Dibatalkan</Text>
+    </View>
+  );
 
-function toISODate(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
-
-function getCompletedWeekBuckets(items: Training[]) {
-  const now = new Date();
-  const buckets = Array.from({ length: 7 }).map((_, idx) => {
-    const d = new Date(now);
-    d.setDate(now.getDate() - (6 - idx));
-    const key = toISODate(d);
-    const label = d.toLocaleDateString("id-ID", { weekday: "short" });
-    return { key, label, completed: 0 };
-  });
-
-  for (const item of items ?? []) {
-    if (item.status !== "completed") continue;
-    const found = buckets.find((b) => b.key === item.date);
-    if (found) found.completed += 1;
-  }
-
-  return buckets;
-}
-
-function getCompletedMonthBuckets(items: Training[]) {
-  const now = new Date();
-  const year = now.getFullYear();
-
-  const buckets = Array.from({ length: 12 }).map((_, idx) => {
-    const month = idx + 1;
-    const key = `${year}-${String(month).padStart(2, "0")}`;
-    const label = new Date(year, idx, 1).toLocaleDateString("id-ID", { month: "short" });
-    return { key, label, completed: 0 };
-  });
-
-  for (const item of items ?? []) {
-    if (item.status !== "completed") continue;
-    const found = buckets.find((b) => b.key === item.date.slice(0, 7));
-    if (found) found.completed += 1;
-  }
-
-  return buckets;
-}
-
-function groupByDate(items: Training[]) {
-  const map: Record<string, Training[]> = {};
-  (items ?? []).forEach((item) => {
-    if (!item?.date) return;
-    if (!map[item.date]) map[item.date] = [];
-    map[item.date].push(item);
-  });
-
-  return Object.entries(map)
-    .map(([date, list]) => ({
-      date,
-      list: [...list].sort((a, b) => {
-        const aa = `${a.date} ${a.sessions}`;
-        const bb = `${b.date} ${b.sessions}`;
-        return aa < bb ? 1 : -1;
-      }),
-    }))
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
-}
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  accent,
-  subtitle,
-}: {
-  label: string;
-  value: number | string;
-  icon: React.ComponentType<any>;
-  accent: string;
-  subtitle: string;
-}) {
+  const activeStep = stepIndexFromFlow(flow);
   return (
-    <View className="flex-1 rounded-3xl border border-white/10 bg-white/5 p-4">
-      <View className="flex-row items-center justify-between">
-        <View className={`h-11 w-11 items-center justify-center rounded-2xl ${accent}`}>
-          <Icon size={20} color="#fff" />
+    <View style={{ marginTop: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {FLOW_STEPS.map((step, i) => {
+          const done = i < activeStep;
+          const current = i === activeStep - 1 || (activeStep === 0 && i === 0);
+          const isCurrent = i === Math.max(0, activeStep - 1);
+          const dotColor = done || activeStep > i + 1 ? "#22c55e"
+            : isCurrent && flow !== "completed" ? "#E7CA66"
+            : "#333";
+          return (
+            <React.Fragment key={step.key}>
+              <View style={{ alignItems: "center" }}>
+                <View style={{
+                  width: 22, height: 22, borderRadius: 11,
+                  backgroundColor: activeStep > i ? "#22c55e20" : i === activeStep - 1 ? "#E7CA6620" : "#1A1A1A",
+                  borderWidth: 1.5,
+                  borderColor: activeStep > i ? "#22c55e" : i === Math.max(0, activeStep - 1) ? "#E7CA66" : "#333",
+                  alignItems: "center", justifyContent: "center",
+                }}>
+                  {activeStep > i ? (
+                    <CheckCircleIcon size={12} color="#22c55e" />
+                  ) : (
+                    <Text style={{
+                      color: i === Math.max(0, activeStep - 1) ? "#E7CA66" : "#555",
+                      fontSize: 9, fontWeight: "700",
+                    }}>{i + 1}</Text>
+                  )}
+                </View>
+                <Text style={{
+                  fontSize: 8,
+                  color: activeStep > i ? "#22c55e" : i === Math.max(0, activeStep - 1) ? "#E7CA66" : "#444",
+                  marginTop: 3, fontWeight: "600",
+                }}>{step.label}</Text>
+              </View>
+              {i < FLOW_STEPS.length - 1 && (
+                <View style={{
+                  flex: 1, height: 1.5,
+                  backgroundColor: activeStep > i + 1 ? "#22c55e" : "#2A2A2A",
+                  marginBottom: 10, marginHorizontal: 2,
+                }} />
+              )}
+            </React.Fragment>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+// ─── Status Badge ─────────────────────────────────────────────────────────────
+function StatusBadge({ flow }: { flow: FlowStatus }) {
+  const cfg: Record<FlowStatus, { label: string; color: string; bg: string }> = {
+    pending_payment:       { label: "Menunggu Pembayaran", color: "#F59E0B", bg: "#F59E0B15" },
+    pending_confirmation:  { label: "Menunggu Konfirmasi Trainer", color: "#F59E0B", bg: "#F59E0B15" },
+    upcoming_confirmed:    { label: "Dikonfirmasi", color: "#22c55e", bg: "#22c55e15" },
+    ongoing_today:         { label: "Hari Ini", color: "#3b82f6", bg: "#3b82f615" },
+    in_progress:           { label: "Sedang Berlangsung", color: "#a855f7", bg: "#a855f715" },
+    waiting_confirm:       { label: "Menunggu Konfirmasi Anda", color: "#E7CA66", bg: "#E7CA6615" },
+    completed:             { label: "Selesai", color: "#10B981", bg: "#10B98115" },
+    cancelled:             { label: "Dibatalkan", color: "#EF4444", bg: "#EF444415" },
+  };
+  const c = cfg[flow];
+  return (
+    <View style={{
+      alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 3,
+      borderRadius: 20, backgroundColor: c.bg,
+      borderWidth: 1, borderColor: c.color + "50",
+    }}>
+      <Text style={{ color: c.color, fontSize: 10, fontWeight: "700" }}>{c.label}</Text>
+    </View>
+  );
+}
+
+// ─── Booking Card ─────────────────────────────────────────────────────────────
+function BookingCard({
+  booking,
+  onAction,
+  onAddSession,
+}: {
+  booking: EnrichedBooking;
+  onAction: (booking: EnrichedBooking, flow: FlowStatus) => void;
+  onAddSession: (booking: EnrichedBooking) => void;
+}) {
+  const flow = deriveFlow(booking);
+  const next = nextSession(booking.sessions as Session[]);
+  const showAddSession = (flow === "upcoming_confirmed" || flow === "ongoing_today") &&
+    canAddSession(booking.sessions as Session[]);
+
+  const pendingSessions = (booking.sessions as Session[]).filter(
+    (s) => s.status === "pending_confirmation"
+  ).length;
+
+  const completedSessions = (booking.sessions as Session[]).filter(
+    (s) => s.status === "completed"
+  ).length;
+
+  const totalSessions = booking.sessions.length;
+
+  const actionLabel: Partial<Record<FlowStatus, string>> = {
+    waiting_confirm: "Konfirmasi & Beri Feedback",
+    ongoing_today: "Lihat Detail",
+    in_progress: "Latihan Berlangsung",
+  };
+
+  const actionColor: Partial<Record<FlowStatus, string>> = {
+    waiting_confirm: "#E7CA66",
+    ongoing_today: "#3b82f6",
+    in_progress: "#a855f7",
+  };
+
+  return (
+    <View style={{
+      backgroundColor: "#141414", borderRadius: 20, marginBottom: 12,
+      borderWidth: 1,
+      borderColor: flow === "waiting_confirm" ? "#E7CA6640"
+        : flow === "in_progress" ? "#a855f740"
+        : flow === "pending_confirmation" ? "#F59E0B30"
+        : "#ffffff0D",
+      overflow: "hidden",
+    }}>
+      {/* Top accent bar */}
+      {flow === "waiting_confirm" && (
+        <View style={{ height: 3, backgroundColor: "#E7CA66" }} />
+      )}
+      {flow === "in_progress" && (
+        <View style={{ height: 3, backgroundColor: "#a855f7" }} />
+      )}
+      {flow === "pending_confirmation" && (
+        <View style={{ height: 3, backgroundColor: "#F59E0B" }} />
+      )}
+
+      <View style={{ padding: wp("4%") }}>
+        {/* Header row */}
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 3 }}>
+              <View style={{
+                width: 28, height: 28, borderRadius: 14,
+                backgroundColor: "#2A2110", borderWidth: 1, borderColor: "#E7CA6640",
+                alignItems: "center", justifyContent: "center",
+              }}>
+                <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: 12 }}>
+                  {booking.coach_name[0]?.toUpperCase() || "T"}
+                </Text>
+              </View>
+              <Text style={{ color: "#fff", fontWeight: "700", fontSize: wp("3.8%") }} numberOfLines={1}>
+                {booking.coach_name}
+              </Text>
+            </View>
+            <Text style={{ color: "#888", fontSize: wp("3%") }} numberOfLines={1}>
+              {booking.category_names[0] || "Personal Coaching"}
+            </Text>
+          </View>
+          <StatusBadge flow={flow} />
         </View>
-        <View className="items-end">
-          <Text className="text-2xl font-extrabold text-white">{value}</Text>
-          <Text className="text-[11px] text-white/45">{label}</Text>
+
+        {/* Flow indicator */}
+        <FlowIndicator flow={flow} />
+
+        {/* Session info */}
+        <View style={{
+          flexDirection: "row", justifyContent: "space-between",
+          marginTop: 12, paddingTop: 10,
+          borderTopWidth: 1, borderTopColor: "#ffffff08",
+        }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <CalendarDaysIcon size={13} color="#888" />
+            <Text style={{ color: "#888", fontSize: 11 }}>
+              {next ? `${formatDateID(next.date)} • ${normalizeHM(next.time)}` : "Tidak ada jadwal"}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text style={{ color: "#555", fontSize: 10 }}>{completedSessions}/{totalSessions} sesi</Text>
+            {pendingSessions > 0 && (
+              <View style={{
+                backgroundColor: "#F59E0B20", paddingHorizontal: 6, paddingVertical: 1,
+                borderRadius: 8, borderWidth: 1, borderColor: "#F59E0B40",
+              }}>
+                <Text style={{ color: "#F59E0B", fontSize: 9 }}>+{pendingSessions} pending</Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Action buttons */}
+        <View style={{ marginTop: 12, gap: 8 }}>
+          {actionLabel[flow] && (
+            <TouchableOpacity
+              onPress={() => onAction(booking, flow)}
+              style={{
+                backgroundColor: (actionColor[flow] || "#E7CA66") + "18",
+                borderWidth: 1,
+                borderColor: (actionColor[flow] || "#E7CA66") + "60",
+                borderRadius: 12, padding: 12,
+                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+              }}
+            >
+              {flow === "waiting_confirm" && <StarIcon size={14} color="#E7CA66" />}
+              {flow === "in_progress" && <PlayCircleIcon size={14} color="#a855f7" />}
+              <Text style={{
+                color: actionColor[flow] || "#E7CA66",
+                fontWeight: "700", fontSize: wp("3.3%"),
+              }}>{actionLabel[flow]}</Text>
+            </TouchableOpacity>
+          )}
+
+          {showAddSession && (
+            <TouchableOpacity
+              onPress={() => onAddSession(booking)}
+              style={{
+                borderWidth: 1, borderColor: "#E7CA6620",
+                borderRadius: 12, padding: 10,
+                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                borderStyle: "dashed",
+              }}
+            >
+              <PlusCircleIcon size={14} color="#E7CA66" />
+              <Text style={{ color: "#E7CA66", fontWeight: "600", fontSize: wp("3%") }}>
+                Tambah Sesi
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
-      <Text className="mt-3 text-[11px] leading-4 text-white/50">{subtitle}</Text>
     </View>
   );
 }
 
-function Chip({
-  label,
-  active,
-  onPress,
+// ─── Add Session Modal ────────────────────────────────────────────────────────
+function AddSessionModal({
+  visible,
+  booking,
+  onClose,
+  onSuccess,
 }: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
+  visible: boolean;
+  booking: EnrichedBooking | null;
+  onClose: () => void;
+  onSuccess: () => void;
 }) {
-  return (
-    <TouchableOpacity
-      activeOpacity={0.9}
-      onPress={onPress}
-      className={`mr-2 rounded-full border px-4 py-2 ${
-        active ? "border-amber-300 bg-amber-300/15" : "border-white/10 bg-white/5"
-      }`}
-    >
-      <Text className={`text-sm font-semibold ${active ? "text-amber-200" : "text-white/70"}`}>
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
-}
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [loading, setLoading] = useState(false);
 
-function PeriodToggle({
-  value,
-  onChange,
-}: {
-  value: PeriodMode;
-  onChange: (v: PeriodMode) => void;
-}) {
-  return (
-    <View className="flex-row rounded-full border border-white/10 bg-white/5 p-1">
-      <TouchableOpacity
-        onPress={() => onChange("week")}
-        className={`px-4 py-2 rounded-full ${value === "week" ? "bg-amber-300" : "bg-transparent"}`}
-      >
-        <Text className={`text-xs font-bold ${value === "week" ? "text-black" : "text-white/70"}`}>
-          Week
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={() => onChange("month")}
-        className={`px-4 py-2 rounded-full ${value === "month" ? "bg-amber-300" : "bg-transparent"}`}
-      >
-        <Text className={`text-xs font-bold ${value === "month" ? "text-black" : "text-white/70"}`}>
-          Month
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-
-// TimelineChart and LiveTrainingCard are now imported from components
-
-const MyActivity: React.FC = () => {
-  const router = useRouter();
-  const { unreadCount } = useNotifications();
-
-  const [items, setItems] = useState<Training[]>([]);
-  const [viewedIds, setViewedIds] = useState<number[]>([]);
-  const [search, setSearch] = useState("");
-  const [periodMode, setPeriodMode] = useState<PeriodMode>("week");
-  const [selected, setSelected] = useState<Training | null>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [reschedInput, setReschedInput] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  const [categoryFilter, setCategoryFilter] = useState<string>("All");
-  const [statusFilter, setStatusFilter] = useState<Status | "all">("all");
-
-  useEffect(() => {
-    let mounted = true;
-
-    (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (!mounted) return;
-
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          setItems(Array.isArray(parsed?.items) ? parsed.items : seedData);
-          setViewedIds(Array.isArray(parsed?.viewedIds) ? parsed.viewedIds : []);
-        } else {
-          setItems(seedData);
-          setViewedIds([]);
-          await AsyncStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({ items: seedData, viewedIds: [] })
-          );
-        }
-      } catch {
-        if (mounted) {
-          setItems(seedData);
-          setViewedIds([]);
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const persist = async (nextItems: Training[], nextViewedIds: number[]) => {
-    setItems(nextItems);
-    setViewedIds(nextViewedIds);
-    await AsyncStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ items: nextItems, viewedIds: nextViewedIds })
-    );
-  };
-
-  const categoryOptions = useMemo(() => {
-    const unique = Array.from(new Set((items ?? []).map((i) => i.category).filter(Boolean)));
-    return ["All", ...unique];
-  }, [items]);
-
-  const trainingOptions: Array<{ key: Status | "all"; label: string }> = [
-    { key: "all", label: "All" },
-    { key: "pending_payment", label: "Pending" },
-    { key: "upcoming", label: "Upcoming" },
-    { key: "ongoing", label: "Ongoing" },
-    { key: "completed", label: "Completed" },
-    { key: "cancelled", label: "Cancelled" },
-  ];
-
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const safe = items ?? [];
-
-    return safe.filter((it) => {
-      if (categoryFilter !== "All" && it.category !== categoryFilter) return false;
-      if (statusFilter !== "all" && it.status !== statusFilter) return false;
-
-      if (q) {
-        const hay = [
-          it.coach,
-          it.category,
-          it.sessions,
-          it.price,
-          it.date,
-          it.location,
-          it.notes,
-          it.feedback,
-          it.suggestion,
-          it.status,
-          it.flow,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-
-        if (!hay.includes(q)) return false;
-      }
-
-      return true;
-    });
-  }, [items, search, categoryFilter, statusFilter]);
-
-  const completedItems = useMemo(
-    () => (filteredItems ?? []).filter((i) => i.status === "completed"),
-    [filteredItems]
-  );
-
-  const ongoingItems = useMemo(
-    () => (filteredItems ?? []).filter((i) => i.status === "ongoing"),
-    [filteredItems]
-  );
-
-  const totals = useMemo(() => {
-    const safe = filteredItems ?? [];
-    return {
-      pending_payment: safe.filter((i) => i.status === "pending_payment").length,
-      upcoming: safe.filter((i) => i.status === "upcoming").length,
-      ongoing: safe.filter((i) => i.status === "ongoing").length,
-      completed: safe.filter((i) => i.status === "completed").length,
-      cancelled: safe.filter((i) => i.status === "cancelled").length,
-    };
-  }, [filteredItems]);
-
-  const timelineData = useMemo(() => {
-    return periodMode === "week"
-      ? getCompletedWeekBuckets(completedItems)
-      : getCompletedMonthBuckets(completedItems);
-  }, [completedItems, periodMode]);
-
-  const groupedHistory = useMemo(() => groupByDate(filteredItems), [filteredItems]);
-
-  const openTraining = (t: Training) => {
-    setSelected(t);
-    setReschedInput(t.date);
-    setModalVisible(true);
-
-    if (!viewedIds.includes(t.id)) {
-      const nextViewed = [...viewedIds, t.id];
-      setViewedIds(nextViewed);
-      AsyncStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ items, viewedIds: nextViewed })
-      ).catch(() => {});
+  const handleAdd = async () => {
+    if (!booking) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+      Alert.alert("Format Salah", "Gunakan format tanggal YYYY-MM-DD. Contoh: 2026-07-20");
+      return;
     }
-  };
-
-  const updateItem = async (id: number, updater: (item: Training) => Training) => {
-    const next = (items ?? []).map((it) => (it.id === id ? updater(it) : it));
-    await persist(next, viewedIds);
-  };
-
-  const startTraining = async (id: number) => {
-    await updateItem(id, (item) => ({
-      ...item,
-      status: "ongoing",
-      flow: "training_in_progress",
-      trainerStartedAt: item.trainerStartedAt ?? new Date().toISOString(),
-      progress: Math.max(item.progress ?? 0, 30),
-    }));
-    Alert.alert("Berhasil", "Trainer memulai pelatihan.");
-  };
-
-  const doneTraining = async (id: number) => {
-    await updateItem(id, (item) => ({
-      ...item,
-      status: "ongoing",
-      flow: "waiting_customer_confirm",
-      trainerDoneAt: new Date().toISOString(),
-      progress: Math.max(item.progress ?? 0, 90),
-    }));
-    Alert.alert("Berhasil", "Trainer menandai pelatihan selesai. Customer bisa konfirmasi.");
-  };
-
-  const customerConfirmDone = async (id: number) => {
-    await updateItem(id, (item) => ({
-      ...item,
-      status: "completed",
-      flow: "completed",
-      customerConfirmedAt: new Date().toISOString(),
-      progress: 100,
-      feedback: item.feedback || "Pelatihan sudah selesai dan dikonfirmasi oleh customer.",
-      suggestion: item.suggestion || "Pertahankan konsistensi latihan dan recovery.",
-      exercisesDone: item.exercisesDone || ["Warm up", "Main session", "Cool down"],
-      nutrition: item.nutrition || ["Water intake", "Protein intake", "Balanced meal"],
-    }));
-    setModalVisible(false);
-    Alert.alert("Berhasil", "Customer sudah mengonfirmasi pelatihan selesai.");
-  };
-
-  const cancelBooking = async (id: number) => {
-    Alert.alert("Batalkan booking?", "Data akan dipindahkan ke status cancelled.", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Ya, batalkan",
-        style: "destructive",
-        onPress: async () => {
-          await updateItem(id, (item) => ({
-            ...item,
-            status: "cancelled",
-            flow: "cancelled",
-            progress: 0,
-          }));
-          setModalVisible(false);
-        },
-      },
-    ]);
-  };
-
-  const rescheduleBooking = async (id: number, newDate: string) => {
-    const trimmed = newDate.trim();
-    const valid = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
-
-    if (!valid) {
-      Alert.alert("Format salah", "Gunakan format tanggal YYYY-MM-DD.");
+    if (!/^\d{2}:\d{2}$/.test(time.trim())) {
+      Alert.alert("Format Salah", "Gunakan format waktu HH:MM. Contoh: 09:00");
       return;
     }
 
-    await updateItem(id, (item) => ({
-      ...item,
-      date: trimmed,
-      status: "upcoming",
-      flow: "waiting_trainer_start",
-    }));
+    const sessionDT = new Date(`${date.trim()}T${time.trim()}:00`);
+    if (isNaN(sessionDT.getTime())) {
+      Alert.alert("Tanggal Tidak Valid", "Periksa tanggal dan waktu yang dimasukkan.");
+      return;
+    }
+    if (sessionDT < new Date()) {
+      Alert.alert("Waktu Sudah Lewat", "Pilih tanggal dan waktu yang akan datang.");
+      return;
+    }
 
-    Alert.alert("Berhasil", "Jadwal berhasil diubah.");
+    setLoading(true);
+    try {
+      const { data: bk } = await supabase
+        .from("bookings")
+        .select("sessions, trainer_id")
+        .eq("id", booking.id)
+        .maybeSingle();
+
+      if (!bk) throw new Error("Booking tidak ditemukan");
+
+      const sessions = [...(bk.sessions || []), {
+        date: date.trim(),
+        time: time.trim(),
+        status: "pending_confirmation",
+      }];
+
+      const { error } = await supabase
+        .from("bookings")
+        .update({ sessions, updated_at: new Date().toISOString() })
+        .eq("id", booking.id);
+
+      if (error) throw error;
+
+      // Notify trainer
+      if (bk.trainer_id) {
+        supabase.from("notifications").insert({
+          user_id: bk.trainer_id,
+          type: "upcoming",
+          subject: "Permintaan Sesi Tambahan",
+          message: `Customer meminta tambahan sesi pada ${date} pukul ${time}.`,
+          data: { booking_id: booking.id, session_date: date, session_time: time },
+          is_read: false,
+        }).then(undefined, () => {});
+      }
+
+      setDate(""); setTime("");
+      onSuccess();
+      onClose();
+      Alert.alert("Berhasil", "Sesi tambahan dikirim. Trainer akan mengkonfirmasi.");
+    } catch (e: any) {
+      Alert.alert("Gagal", e.message || "Tidak bisa menambahkan sesi.");
+    } finally {
+      setLoading(false);
+    }
   };
-
-  const payNow = (id: number) => {
-    Alert.alert("Pay Now", `Hubungkan ke halaman pembayaran untuk booking #${id}.`);
-  };
-
-  const visibleItems = filteredItems;
-
-  const header = (
-    <View className="px-4 pt-5">
-      <View className="overflow-hidden rounded-[34px] border border-white/10 bg-white/5 p-5">
-        <Text className="text-[12px] font-semibold tracking-[0.3px] text-amber-200/80">
-          Customer Dashboard
-        </Text>
-        <Text className="mt-2 text-3xl font-extrabold text-white">My Activity</Text>
-        <Text className="mt-2 max-w-[92%] text-[13px] leading-5 text-white/55">
-          Pantau progress pelatihan yang sudah selesai, sesi yang sedang berlangsung, dan semua status dalam satu halaman.
-        </Text>
-
-        <View className="mt-5 flex-row gap-3">
-          <StatCard
-            label="Ongoing"
-            value={totals.ongoing}
-            icon={ClockIcon}
-            accent="bg-emerald-500/20"
-            subtitle="Sesi sedang berjalan"
-          />
-          <StatCard
-            label="Completed"
-            value={totals.completed}
-            icon={CheckCircleIcon}
-            accent="bg-emerald-500/20"
-            subtitle="Pelatihan selesai"
-          />
-        </View>
-
-        <View className="mt-3 flex-row gap-3">
-          <StatCard
-            label="Upcoming"
-            value={totals.upcoming}
-            icon={CalendarDaysIcon}
-            accent="bg-sky-500/20"
-            subtitle="Jadwal berikutnya"
-          />
-          <StatCard
-            label="Pending"
-            value={totals.pending_payment}
-            icon={ExclamationCircleIcon}
-            accent="bg-amber-500/20"
-            subtitle="Menunggu pembayaran"
-          />
-        </View>
-      </View>
-
-      <View className="mt-4">
-        <View className="flex-row items-center justify-between mb-3">
-          <Text className="text-[18px] font-extrabold text-white">Timeline</Text>
-          <PeriodToggle value={periodMode} onChange={setPeriodMode} />
-        </View>
-        <ActivityChart data={timelineData} mode={periodMode} items={items} />
-      </View>
-
-      <View className="mt-4 rounded-[28px] border border-white/10 bg-white/5 px-4 py-3">
-        <View className="flex-row items-center">
-          <MagnifyingGlassIcon size={18} color="#F5D36D" />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search activity, coach, category, status..."
-            placeholderTextColor="#8d8256"
-            className="ml-2 flex-1 text-[13px] text-white"
-          />
-        </View>
-      </View>
-
-      <View className="mt-4">
-        <Text className="mb-2 text-[12px] font-semibold text-white/45">Filter Category</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {categoryOptions.map((category) => (
-            <Chip
-              key={category}
-              label={category}
-              active={categoryFilter === category}
-              onPress={() => setCategoryFilter(category)}
-            />
-          ))}
-        </ScrollView>
-      </View>
-
-      <View className="mt-4">
-        <Text className="mb-2 text-[12px] font-semibold text-white/45">Filter Training</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {trainingOptions.map((t) => (
-            <Chip
-              key={t.key}
-              label={t.label}
-              active={statusFilter === t.key}
-              onPress={() => setStatusFilter(t.key)}
-            />
-          ))}
-        </ScrollView>
-      </View>
-
-      <TouchableOpacity
-        activeOpacity={0.9}
-        onPress={() => router.push("/customer/history" as any)}
-        className="mt-4 overflow-hidden rounded-3xl"
-      >
-        <LinearGradient
-          colors={["#191919", "#121212", "#0C0C0C"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ padding: 16 }}
-        >
-          <View className="flex-row items-center justify-between">
-            <View className="flex-1 pr-3">
-              <Text className="text-[14px] font-extrabold text-white">
-                Open Customer History
-              </Text>
-              <Text className="mt-1 text-[12px] leading-5 text-white/50">
-                Pindah ke halaman history untuk melihat completed dan cancelled training.
-              </Text>
-            </View>
-            <View className="h-12 w-12 items-center justify-center rounded-2xl bg-amber-300/15 border border-amber-300/20">
-              <ArrowRightIcon size={18} color="#F5D36D" />
-            </View>
-          </View>
-        </LinearGradient>
-      </TouchableOpacity>
-
-      {ongoingItems.length > 0 ? (
-        <Animated.View entering={FadeInDown.delay(300).duration(600)} className="mt-5">
-          <View className="mb-3 flex-row items-center justify-between">
-            <View className="flex-row items-center">
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#34D399', marginRight: 8 }} />
-              <Text className="text-[18px] font-extrabold text-white">Sedang Berlangsung</Text>
-            </View>
-            <View style={{ backgroundColor: 'rgba(52,211,153,0.1)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(52,211,153,0.2)' }}>
-              <Text style={{ color: '#34D399', fontSize: 11, fontWeight: '700' }}>{ongoingItems.length} aktif</Text>
-            </View>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: 16 }}>
-            {ongoingItems.map((item) => (
-              <LiveTrainingCard key={item.id} item={item} />
-            ))}
-          </ScrollView>
-        </Animated.View>
-      ) : (
-        <View className="mt-5 rounded-[28px] border border-dashed border-white/10 bg-white/5 p-5">
-          <Text className="text-white/60 font-semibold">Tidak ada pelatihan ongoing saat ini</Text>
-        </View>
-      )}
-
-      <View className="mt-5">
-        <View className="mb-3 flex-row items-center justify-between">
-          <Text className="text-[18px] font-extrabold text-white">
-            {statusFilter === "all"
-              ? "Daftar Aktivitas"
-              : statusFilter === "pending_payment"
-              ? "Pending Payment"
-              : statusFilter === "upcoming"
-              ? "Up Coming"
-              : statusFilter === "ongoing"
-              ? "On Going"
-              : statusFilter === "completed"
-              ? "Completed"
-              : "Cancelled"}
-          </Text>
-          <Text className="text-[12px] text-white/45">{visibleItems.length} item</Text>
-        </View>
-      </View>
-    </View>
-  );
-
-  const renderEmpty = () => (
-    <View className="mx-4 rounded-[28px] border border-dashed border-white/10 bg-white/5 p-6 items-center">
-      <Text className="text-white/60 font-semibold">Tidak ada data pada filter ini</Text>
-      <Text className="mt-2 text-[12px] text-white/45 text-center">
-        Ubah kategori, status, atau kata pencarian untuk melihat aktivitas lain.
-      </Text>
-    </View>
-  );
 
   return (
-    <SafeAreaView className="flex-1 bg-black">
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "#000000AA", justifyContent: "flex-end" }}>
+        <View style={{
+          backgroundColor: "#141414", borderTopLeftRadius: 28, borderTopRightRadius: 28,
+          padding: wp("6%"), paddingBottom: hp("4%"),
+          borderTopWidth: 1, borderColor: "#E7CA6620",
+        }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+            <View>
+              <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("4.5%") }}>Tambah Sesi</Text>
+              <Text style={{ color: "#666", fontSize: 11, marginTop: 2 }}>
+                {booking?.coach_name} • {booking?.category_names[0] || "Gym"}
+              </Text>
+            </View>
+            <Pressable onPress={onClose} style={{
+              width: 32, height: 32, borderRadius: 16,
+              backgroundColor: "#1F1F1F", alignItems: "center", justifyContent: "center",
+            }}>
+              <XMarkIcon size={16} color="#888" />
+            </Pressable>
+          </View>
+
+          <View style={{
+            backgroundColor: "#1A1000", borderRadius: 12, padding: 12,
+            borderWidth: 1, borderColor: "#F59E0B20", marginBottom: 20,
+            flexDirection: "row", gap: 8,
+          }}>
+            <ExclamationCircleIcon size={16} color="#F59E0B" style={{ marginTop: 1 }} />
+            <Text style={{ color: "#FDE68A", fontSize: 11, flex: 1, lineHeight: 17 }}>
+              Sesi tambahan akan menunggu konfirmasi trainer sebelum aktif.
+            </Text>
+          </View>
+
+          <Text style={{ color: "#ccc", fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
+            Tanggal
+          </Text>
+          <TextInput
+            value={date} onChangeText={setDate}
+            placeholder="YYYY-MM-DD  (contoh: 2026-07-20)"
+            placeholderTextColor="#444"
+            style={{
+              backgroundColor: "#1A1A1A", borderWidth: 1, borderColor: "#E7CA6620",
+              borderRadius: 12, padding: 14, color: "#fff",
+              fontSize: wp("3.5%"), marginBottom: 16,
+            }}
+          />
+
+          <Text style={{ color: "#ccc", fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
+            Waktu
+          </Text>
+          <TextInput
+            value={time} onChangeText={setTime}
+            placeholder="HH:MM  (contoh: 09:00)"
+            placeholderTextColor="#444"
+            style={{
+              backgroundColor: "#1A1A1A", borderWidth: 1, borderColor: "#E7CA6620",
+              borderRadius: 12, padding: 14, color: "#fff",
+              fontSize: wp("3.5%"), marginBottom: 24,
+            }}
+          />
+
+          <TouchableOpacity
+            onPress={handleAdd}
+            disabled={loading}
+            style={{ borderRadius: 14, overflow: "hidden" }}
+          >
+            <LinearGradient
+              colors={loading ? ["#333", "#222"] : ["#E7CA66", "#C79B44"]}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={{ padding: 15, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
+            >
+              {loading ? <ActivityIndicator color="#888" size="small" /> : <PlusCircleIcon size={18} color="#000" />}
+              <Text style={{ color: loading ? "#888" : "#000", fontWeight: "800", fontSize: wp("3.8%") }}>
+                {loading ? "Mengirim..." : "Kirim Permintaan Sesi"}
+              </Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ─── Section Header ───────────────────────────────────────────────────────────
+function SectionHeader({ title, count, color = "#E7CA66" }: { title: string; count: number; color?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, marginTop: 8 }}>
+      <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: color }} />
+      <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp("4%") }}>{title}</Text>
+      <View style={{
+        paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10,
+        backgroundColor: color + "20",
+      }}>
+        <Text style={{ color, fontSize: 11, fontWeight: "700" }}>{count}</Text>
+      </View>
+    </View>
+  );
+}
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
+export default function MyActivity() {
+  const { bookings, loading, reload } = useBookingsRealtime();
+  const { unreadCount } = useNotifications();
+  const [addSessionBooking, setAddSessionBooking] = useState<EnrichedBooking | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  }, [reload]);
+
+  // Categorize by flow
+  const categorized = useMemo(() => {
+    const needsAction: EnrichedBooking[] = [];
+    const active: EnrichedBooking[] = [];
+    const pending: EnrichedBooking[] = [];
+    const history: EnrichedBooking[] = [];
+
+    bookings.forEach((b) => {
+      const flow = deriveFlow(b);
+      if (flow === "waiting_confirm") needsAction.push(b);
+      else if (flow === "in_progress" || flow === "ongoing_today") active.push(b);
+      else if (flow === "pending_confirmation" || flow === "upcoming_confirmed") pending.push(b);
+      else history.push(b);
+    });
+
+    return { needsAction, active, pending, history };
+  }, [bookings]);
+
+  const totalSessions = useMemo(() =>
+    bookings.reduce((sum, b) => sum + (b.sessions || []).length, 0), [bookings]);
+
+  const completedSessions = useMemo(() =>
+    bookings.reduce((sum, b) =>
+      sum + (b.sessions || []).filter((s: any) => s.status === "completed").length, 0), [bookings]);
+
+  const handleAction = (booking: EnrichedBooking, flow: FlowStatus) => {
+    if (flow === "waiting_confirm") {
+      const waitingSession = (booking.sessions as Session[]).find(
+        (s) => s.status === "waiting_customer_confirm"
+      );
+      router.push({
+        pathname: "/customer/feedback",
+        params: {
+          bookingId: booking.id,
+          trainerId: booking.coach_id,
+          coachName: booking.coach_name,
+          category: booking.category_names[0] || "Gym",
+          date: waitingSession?.date || "",
+          time: waitingSession?.time || "",
+        },
+      });
+    }
+  };
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#0A0A0C" }}>
       <HeaderActions
         backTo="/customer"
         showChatDot={unreadCount > 0}
         onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
 
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          className="flex-1"
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: hp("5%") }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" />
+        }
+      >
+        {/* ── Header ── */}
+        <LinearGradient
+          colors={["#1A1500", "#0F0F0F"]}
+          style={{ paddingHorizontal: wp("5%"), paddingTop: hp("3%"), paddingBottom: hp("3%") }}
         >
-          <View className="flex-row items-center justify-center mt-6 mb-6 px-8">
-            <Text className="text-[#E7CA66] font-extrabold text-2xl text-center">
-              My Activity
-            </Text>
-          </View>
+          <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("7%") }}>My Activity</Text>
+          <Text style={{ color: "#666", fontSize: wp("3%"), marginTop: 4 }}>
+            Pantau semua sesi pelatihan Anda
+          </Text>
 
-          <FlatList
-            data={visibleItems}
-            keyExtractor={(item) => String(item.id)}
-            renderItem={({ item }) => (
-              <View className="px-4">
-                <CardHistory
-                  item={item}
-                  viewedIds={viewedIds}
-                  openTraining={openTraining}
-                  modalVisible={modalVisible}
-                  setModalVisible={setModalVisible}
-                  selected={selected}
-                  actorRole="customer"
-                  startTraining={startTraining}
-                  doneTraining={doneTraining}
-                  customerConfirmDone={customerConfirmDone}
-                  cancelBooking={cancelBooking}
-                  rescheduleBooking={rescheduleBooking}
-                  reschedInput={reschedInput}
-                  setReschedInput={setReschedInput}
-                  payNow={payNow}
-                />
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
+            {[
+              { label: "Total Sesi", value: totalSessions, color: "#E7CA66" },
+              { label: "Selesai", value: completedSessions, color: "#22c55e" },
+              { label: "Perlu Aksi", value: categorized.needsAction.length, color: "#a855f7" },
+            ].map((stat) => (
+              <View key={stat.label} style={{
+                flex: 1, backgroundColor: "#0D0D0D", borderRadius: 14,
+                padding: 14, borderWidth: 1, borderColor: stat.color + "20",
+              }}>
+                <Text style={{ color: stat.color, fontWeight: "800", fontSize: wp("6%") }}>
+                  {stat.value}
+                </Text>
+                <Text style={{ color: "#666", fontSize: wp("2.8%"), marginTop: 2 }}>{stat.label}</Text>
               </View>
-            )}
-            ListHeaderComponent={header}
-            ListEmptyComponent={loading ? renderEmpty : renderEmpty}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 34 }}
-          />
-        </KeyboardAvoidingView>
-      </LinearGradient>
+            ))}
+          </View>
+        </LinearGradient>
+
+        <View style={{ paddingHorizontal: wp("5%"), paddingTop: hp("2%") }}>
+
+          {loading && !refreshing && (
+            <View style={{ alignItems: "center", padding: 40 }}>
+              <ActivityIndicator color="#E7CA66" size="large" />
+              <Text style={{ color: "#555", marginTop: 12, fontSize: 13 }}>Memuat aktivitas...</Text>
+            </View>
+          )}
+
+          {/* ── Perlu Tindakan ── */}
+          {categorized.needsAction.length > 0 && (
+            <View style={{ marginBottom: 8 }}>
+              <SectionHeader
+                title="Perlu Konfirmasi Anda"
+                count={categorized.needsAction.length}
+                color="#E7CA66"
+              />
+              <View style={{
+                backgroundColor: "#1A1000", borderRadius: 16, padding: 14,
+                borderWidth: 1, borderColor: "#E7CA6625", marginBottom: 12,
+                flexDirection: "row", gap: 10,
+              }}>
+                <BellAlertIcon size={18} color="#E7CA66" />
+                <Text style={{ color: "#FDE68A", fontSize: 12, flex: 1, lineHeight: 18 }}>
+                  Trainer sudah menyelesaikan sesi. Konfirmasi selesai dan beri feedback untuk melanjutkan.
+                </Text>
+              </View>
+              {categorized.needsAction.map((b) => (
+                <BookingCard
+                  key={b.id}
+                  booking={b}
+                  onAction={handleAction}
+                  onAddSession={setAddSessionBooking}
+                />
+              ))}
+            </View>
+          )}
+
+          {/* ── Sedang Berlangsung ── */}
+          {categorized.active.length > 0 && (
+            <View style={{ marginBottom: 8 }}>
+              <SectionHeader title="Sedang Berlangsung" count={categorized.active.length} color="#a855f7" />
+              {categorized.active.map((b) => (
+                <BookingCard
+                  key={b.id}
+                  booking={b}
+                  onAction={handleAction}
+                  onAddSession={setAddSessionBooking}
+                />
+              ))}
+            </View>
+          )}
+
+          {/* ── Aktif & Terjadwal ── */}
+          {categorized.pending.length > 0 && (
+            <View style={{ marginBottom: 8 }}>
+              <SectionHeader title="Aktif & Terjadwal" count={categorized.pending.length} color="#3b82f6" />
+              {categorized.pending.map((b) => (
+                <BookingCard
+                  key={b.id}
+                  booking={b}
+                  onAction={handleAction}
+                  onAddSession={setAddSessionBooking}
+                />
+              ))}
+            </View>
+          )}
+
+          {/* ── Riwayat ── */}
+          {categorized.history.length > 0 && (
+            <View style={{ marginBottom: 8 }}>
+              <SectionHeader title="Riwayat" count={categorized.history.length} color="#555" />
+              {categorized.history.map((b) => (
+                <BookingCard
+                  key={b.id}
+                  booking={b}
+                  onAction={handleAction}
+                  onAddSession={setAddSessionBooking}
+                />
+              ))}
+            </View>
+          )}
+
+          {/* Empty state */}
+          {!loading && bookings.length === 0 && (
+            <View style={{
+              alignItems: "center", padding: hp("6%"),
+              borderRadius: 20, backgroundColor: "#111", borderWidth: 1,
+              borderColor: "#ffffff08", borderStyle: "dashed",
+            }}>
+              <CalendarDaysIcon size={48} color="#333" />
+              <Text style={{ color: "#555", fontSize: wp("4%"), fontWeight: "700", marginTop: 16 }}>
+                Belum Ada Aktivitas
+              </Text>
+              <Text style={{ color: "#444", fontSize: 12, textAlign: "center", marginTop: 8, lineHeight: 18 }}>
+                Booking sesi latihan gym pertama Anda untuk mulai.
+              </Text>
+              <TouchableOpacity
+                onPress={() => router.push("/customer/gym" as any)}
+                style={{
+                  marginTop: 20, backgroundColor: "#E7CA6620",
+                  borderWidth: 1, borderColor: "#E7CA6640",
+                  paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30,
+                }}
+              >
+                <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13 }}>
+                  Cari Trainer Gym
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+        </View>
+      </ScrollView>
+
+      <AddSessionModal
+        visible={!!addSessionBooking}
+        booking={addSessionBooking}
+        onClose={() => setAddSessionBooking(null)}
+        onSuccess={reload}
+      />
     </SafeAreaView>
   );
-};
-
-export default MyActivity;
+}

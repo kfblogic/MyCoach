@@ -195,6 +195,11 @@ const HomeScreen = () => {
 
   const handleSelectCategory = (catId: string, catName: string) => {
     setSelectedCategory((prev) => (prev === catId ? null : catId));
+    // Kategori Gym punya halaman hub khusus
+    if (catName.toLowerCase().includes("gym")) {
+      router.push("/customer/gym" as any);
+      return;
+    }
     router.push({
       pathname: "/customer/location-picker",
       params: {
