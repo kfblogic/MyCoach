@@ -1,0 +1,39 @@
+# MyCoach Project Context
+
+MyCoach is a mobile application built for personal trainers and gym customers to manage schedules, booking sessions, training reports, and payments.
+
+## Tech Stack
+- **Framework:** React Native / Expo (SDK 54)
+- **Routing:** Expo Router (v6, file-based routing)
+- **Styling:** Tailwind CSS using NativeWind (v4)
+- **Backend:** Supabase (Auth, Database, Edge Functions, Storage, Realtime)
+- **State Management:** Zustand, local React Hooks, and global `ThemeProvider` (`@lib/ThemeContext`) for instantaneous theme synchronization.
+- **Styling Libraries:** `expo-linear-gradient`, `react-native-heroicons`
+- **Theme Tokens:** `@lib/ThemeContext` exposes gradient, text, surface, border, input, placeholder, icon-surface, and shadow tokens for shared light/dark styling across trainer and shared UI screens.
+
+## Core Directory Structure
+- [`/app`](app): Contains file-based route definitions.
+  - `(auth)`: Login, signup, role selection, password recovery. Supported with seamless floating switches for dynamic theme toggling.
+  - `customer`: Customer-specific pages (booking personal trainers, activity, history, profile, points, loc pickers).
+  - `trainer`: Trainer-specific pages (calendar, specialty, certificates, trainer configuration, profile).
+    - Trainer pages now consume the global theme tokens for route backgrounds, dashboard cards, chat surfaces, availability forms, specialization modals, verification, certificate, notification, calendar, withdrawal, and training-finish screen backgrounds.
+  - `_layout.tsx`: Main layout bootstrapping styles, fonts, maintenance screen, and notifications permissions.
+- [`/components`](components): Shared UI components and forms.
+  - `ui/`: Standard widgets like buttons, text styling, back headers, profile view wrapper, and custom `GradientPage` background.
+  - `forms/`: Authentication and details input fields.
+  - `modal/`: Popups, including the maintenance gate.
+- [`/hooks`](hooks): Custom React Hooks interfacing with local states or Supabase tables.
+- [`/lib`](lib): Database models, authentication persistence, and Supabase client definitions.
+- [`/supabase`](supabase): Supabase configurations and Edge Functions.
+
+## Main Business Flow
+1. **User Sign Up/Login**: Users register as either "Customer" or "Trainer".
+2. **Trainer Profile Verification**: Trainers submit specialty qualifications and certifications.
+3. **Booking**: Customers find active trainers based on their locations and select from their packages/schedules.
+4. **Sessions & Reports**: Workouts are conducted, and trainers submit training session reports.
+5. **Real-time Notifications**: Real-time listeners alert users to status updates, chat notifications, and payments.
+
+---
+
+## Documentation Sync Rule
+Setiap kali ada perubahan pada script, tampilan, ataupun logika alur program, file dokumentasi ini ([context.md](context.md)), [design.md](design.md), dan [agents.md](agents.md) harus diperbarui agar selaras dengan perubahan tersebut.
