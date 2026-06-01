@@ -26,12 +26,12 @@ export default function Welcome() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Image
-        source={require("@assets/EQX_JUW_MOVE_PXEX00082R_21_1.gif")}
+      {/* <Image
+        source={require("@assets/workout-gym.gif")}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
         transition={250}
-      />
+      /> */}
       <LinearGradient
         colors={
           theme === "light"

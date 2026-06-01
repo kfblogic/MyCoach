@@ -1,19 +1,21 @@
 import React from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  Linking,
-} from "react-native";
+import { Linking, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import {
-  GlobeAltIcon,
   ChatBubbleLeftRightIcon,
-  ShieldCheckIcon,
+  ChevronRightIcon,
   CurrencyDollarIcon,
   DocumentTextIcon,
+  GlobeAltIcon,
+  ShieldCheckIcon,
 } from "react-native-heroicons/solid";
+import {
+  widthPercentageToDP as wp,
+  heightPercentageToDP as hp,
+} from "react-native-responsive-screen";
+import { useTheme } from "@hooks/useTheme";
+import { logErrorToServer } from "@lib/errorLogger";
 
 const WEBSITE_URL = "https://mycoachid.com";
 const INSTAGRAM_URL = "https://www.instagram.com/mycoach.id";
@@ -22,267 +24,324 @@ interface Props {
   onOpenTNC?: (type: "training" | "payment") => void;
 }
 
-const SupportSection = ({ onOpenTNC }: Props) => {
-  const openLink = (url: string) => {
-    Linking.openURL(url).catch((err) =>
-      console.error("Failed to open URL:", err)
-    );
-  };
+type LinkCardProps = {
+  title: string;
+  subtitle: string;
+  accent: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+  onPress: () => void;
+};
+
+const openLink = async (url: string): Promise<void> => {
+  try {
+    await Linking.openURL(url);
+  } catch (error) {
+    await logErrorToServer({ error, tag: "SupportSection:openLink", extra: { url } });
+  }
+};
+
+function LinkCard({
+  title,
+  subtitle,
+  accent,
+  icon: Icon,
+  onPress,
+}: LinkCardProps): React.ReactNode {
+  const { theme, colors } = useTheme();
+  const text = colors.text;
+  const subtext = colors.subtext;
+  const border = colors.border;
+  const surface = colors.surface;
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.88}
+      onPress={onPress}
+      style={{
+        borderRadius: wp("4%"),
+        borderWidth: 1,
+        borderColor: border,
+        backgroundColor: surface,
+        overflow: "hidden",
+      }}
+    >
+      <LinearGradient
+        colors={[`${accent}18`, theme === "light" ? "rgba(255,255,255,0)" : "rgba(0,0,0,0)"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{
+          padding: wp("4%"),
+          flexDirection: "row",
+          alignItems: "center",
+          gap: wp("3%"),
+        }}
+      >
+        <View
+          style={{
+            width: wp("11%"),
+            height: wp("11%"),
+            maxWidth: 48,
+            maxHeight: 48,
+            borderRadius: wp("3.2%"),
+            backgroundColor: `${accent}16`,
+            borderWidth: 1,
+            borderColor: `${accent}30`,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon size={wp("5%")} color={accent} />
+        </View>
+
+        <View style={{ flex: 1 }}>
+          <Text
+            style={{
+              color: text,
+              fontSize: wp("3.6%"),
+              fontWeight: "900",
+            }}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          <Text
+            style={{
+              color: subtext,
+              fontSize: wp("2.8%"),
+              lineHeight: hp("2%"),
+              marginTop: hp("0.25%"),
+            }}
+            numberOfLines={2}
+          >
+            {subtitle}
+          </Text>
+        </View>
+
+        <View
+          style={{
+            width: wp("8%"),
+            height: wp("8%"),
+            maxWidth: 36,
+            maxHeight: 36,
+            borderRadius: wp("4%"),
+            backgroundColor: `${accent}14`,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <ChevronRightIcon size={wp("4%")} color={accent} />
+        </View>
+      </LinearGradient>
+    </TouchableOpacity>
+  );
+}
+
+export default function SupportSection({ onOpenTNC }: Props): React.ReactNode {
+  const { theme, colors } = useTheme();
+  const gold = "#E7CA66";
+  const brass = "#C79B44";
 
   return (
     <Animated.View
-      entering={FadeInDown.delay(360).duration(650)}
-      style={{ marginTop: 32 }}
+      entering={FadeInDown.delay(260).duration(560)}
+      style={{ marginTop: hp("3.2%") }}
     >
-      {/* Section Title */}
-      <Text
+      <View
         style={{
-          color: "#fff",
-          fontSize: 20,
-          fontWeight: "600",
-          marginBottom: 16,
+          flexDirection: "row",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          marginBottom: hp("1.3%"),
+          gap: wp("3%"),
         }}
       >
-        Support & Connect 💬
-      </Text>
-
-      {/* Support Cards Container */}
-      <View style={{ gap: 12 }}>
-        {/* Website Card */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => openLink(WEBSITE_URL)}
-        >
-          <LinearGradient
-            colors={["rgba(231,202,102,0.12)", "rgba(231,202,102,0.04)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+        <View style={{ flex: 1 }}>
+          <Text
             style={{
-              borderRadius: 18,
-              padding: 18,
-              borderWidth: 1,
-              borderColor: "rgba(231,202,102,0.15)",
-              flexDirection: "row",
-              alignItems: "center",
+              color: colors.text,
+              fontSize: wp("4.5%"),
+              fontWeight: "900",
             }}
           >
-            <View
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 14,
-                backgroundColor: "rgba(231,202,102,0.15)",
-                alignItems: "center",
-                justifyContent: "center",
-                marginRight: 14,
-              }}
-            >
-              <GlobeAltIcon size={24} color="#E7CA66" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>
-                Visit MyCoach
-              </Text>
-              <Text
-                style={{ color: "rgba(255,255,255,0.55)", fontSize: 12, marginTop: 3 }}
-              >
-                Explore our website for more info & support
-              </Text>
-            </View>
-            <View
-              style={{
-                width: 32, height: 32, borderRadius: 10,
-                backgroundColor: "rgba(255,255,255,0.06)",
-                alignItems: "center", justifyContent: "center",
-              }}
-            >
-              <Text style={{ color: "#E7CA66", fontSize: 16 }}>→</Text>
-            </View>
-          </LinearGradient>
-        </TouchableOpacity>
-
-        {/* Instagram Card */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => openLink(INSTAGRAM_URL)}
-        >
-          <LinearGradient
-            colors={["rgba(225,48,108,0.12)", "rgba(131,58,180,0.08)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            Support Center
+          </Text>
+          <Text
             style={{
-              borderRadius: 18,
-              padding: 18,
-              borderWidth: 1,
-              borderColor: "rgba(225,48,108,0.15)",
-              flexDirection: "row",
-              alignItems: "center",
+              color: colors.subtext,
+              fontSize: wp("3%"),
+              lineHeight: hp("2.1%"),
+              marginTop: hp("0.3%"),
             }}
           >
-            <View style={{ width: 48, height: 48, borderRadius: 14, marginRight: 14 }}>
-              <LinearGradient
-                colors={["#833AB4", "#E1306C", "#F77737"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={{
-                  width: 48, height: 48, borderRadius: 14,
-                  alignItems: "center", justifyContent: "center",
-                }}
-              >
-                <ChatBubbleLeftRightIcon size={22} color="#fff" />
-              </LinearGradient>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700" }}>
-                Follow @mycoach.id
-              </Text>
-              <Text
-                style={{ color: "rgba(255,255,255,0.55)", fontSize: 12, marginTop: 3 }}
-              >
-                Tips, promo & community updates on Instagram
-              </Text>
-            </View>
-            <View
-              style={{
-                width: 32, height: 32, borderRadius: 10,
-                backgroundColor: "rgba(255,255,255,0.06)",
-                alignItems: "center", justifyContent: "center",
-              }}
-            >
-              <Text style={{ color: "#E1306C", fontSize: 16 }}>→</Text>
-            </View>
-          </LinearGradient>
-        </TouchableOpacity>
-      </View>
-
-      {/* TNC Section */}
-      <Text
-        style={{
-          color: "#fff",
-          fontSize: 20,
-          fontWeight: "600",
-          marginTop: 28,
-          marginBottom: 16,
-        }}
-      >
-        Terms & Conditions 📋
-      </Text>
-
-      <View style={{ gap: 12 }}>
-        {/* TNC Pelatihan */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => onOpenTNC?.("training")}
-        >
-          <View
-            style={{
-              borderRadius: 18,
-              padding: 18,
-              borderWidth: 1,
-              borderColor: "rgba(231,202,102,0.12)",
-              backgroundColor: "rgba(255,255,255,0.03)",
-              flexDirection: "row",
-              alignItems: "center",
-            }}
-          >
-            <View
-              style={{
-                width: 48, height: 48, borderRadius: 14,
-                backgroundColor: "rgba(231,202,102,0.1)",
-                alignItems: "center", justifyContent: "center", marginRight: 14,
-              }}
-            >
-              <ShieldCheckIcon size={22} color="#E7CA66" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700" }}>
-                S&K Pelatihan
-              </Text>
-              <Text
-                style={{ color: "rgba(255,255,255,0.45)", fontSize: 11, marginTop: 3, lineHeight: 16 }}
-              >
-                Booking, pelaksanaan, pembatalan, reschedule, dan rating
-              </Text>
-            </View>
-            <View
-              style={{
-                width: 32, height: 32, borderRadius: 10,
-                backgroundColor: "rgba(231,202,102,0.08)",
-                alignItems: "center", justifyContent: "center",
-              }}
-            >
-              <DocumentTextIcon size={16} color="#E7CA66" />
-            </View>
-          </View>
-        </TouchableOpacity>
-
-        {/* TNC Pembayaran */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => onOpenTNC?.("payment")}
-        >
-          <View
-            style={{
-              borderRadius: 18,
-              padding: 18,
-              borderWidth: 1,
-              borderColor: "rgba(96,165,250,0.12)",
-              backgroundColor: "rgba(255,255,255,0.03)",
-              flexDirection: "row",
-              alignItems: "center",
-            }}
-          >
-            <View
-              style={{
-                width: 48, height: 48, borderRadius: 14,
-                backgroundColor: "rgba(96,165,250,0.1)",
-                alignItems: "center", justifyContent: "center", marginRight: 14,
-              }}
-            >
-              <CurrencyDollarIcon size={22} color="#60A5FA" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700" }}>
-                S&K Pembayaran & Refund
-              </Text>
-              <Text
-                style={{ color: "rgba(255,255,255,0.45)", fontSize: 11, marginTop: 3, lineHeight: 16 }}
-              >
-                Metode pembayaran, harga, pengembalian dana, dan dispute
-              </Text>
-            </View>
-            <View
-              style={{
-                width: 32, height: 32, borderRadius: 10,
-                backgroundColor: "rgba(96,165,250,0.08)",
-                alignItems: "center", justifyContent: "center",
-              }}
-            >
-              <DocumentTextIcon size={16} color="#60A5FA" />
-            </View>
-          </View>
-        </TouchableOpacity>
-      </View>
-
-      {/* Footer */}
-      <View style={{ marginTop: 24, alignItems: "center", paddingBottom: 8 }}>
+            Bantuan, komunitas, dan ketentuan utama dalam satu tempat.
+          </Text>
+        </View>
         <View
           style={{
-            width: 40, height: 2, backgroundColor: "rgba(255,255,255,0.08)",
-            borderRadius: 1, marginBottom: 12,
+            borderRadius: wp("5%"),
+            paddingHorizontal: wp("2.6%"),
+            paddingVertical: hp("0.55%"),
+            borderWidth: 1,
+            borderColor: `${gold}35`,
+            backgroundColor: `${gold}12`,
+          }}
+        >
+          <Text style={{ color: gold, fontSize: wp("2.5%"), fontWeight: "900" }}>
+            VERIFIED
+          </Text>
+        </View>
+      </View>
+
+      <View style={{ gap: hp("1.1%") }}>
+        <LinkCard
+          title="Website MyCoach"
+          subtitle="Info layanan, pembaruan fitur, dan pusat bantuan resmi."
+          accent={gold}
+          icon={GlobeAltIcon}
+          onPress={() => openLink(WEBSITE_URL)}
+        />
+        <LinkCard
+          title="Community Updates"
+          subtitle="Ikuti tips, promo, dan update komunitas MyCoach."
+          accent={brass}
+          icon={ChatBubbleLeftRightIcon}
+          onPress={() => openLink(INSTAGRAM_URL)}
+        />
+      </View>
+
+      <View
+        style={{
+          marginTop: hp("2.2%"),
+          borderRadius: wp("4.5%"),
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.surface,
+          overflow: "hidden",
+        }}
+      >
+        <LinearGradient
+          colors={[
+            theme === "light" ? "rgba(231,202,102,0.12)" : "rgba(231,202,102,0.10)",
+            "transparent",
+          ]}
+          style={{ padding: wp("4%") }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2.6%") }}>
+            <View
+              style={{
+                width: wp("10%"),
+                height: wp("10%"),
+                maxWidth: 44,
+                maxHeight: 44,
+                borderRadius: wp("3%"),
+                backgroundColor: `${gold}16`,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <ShieldCheckIcon size={wp("5%")} color={gold} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  color: colors.text,
+                  fontSize: wp("3.8%"),
+                  fontWeight: "900",
+                }}
+              >
+                Terms & Conditions
+              </Text>
+              <Text
+                style={{
+                  color: colors.subtext,
+                  fontSize: wp("2.8%"),
+                  lineHeight: hp("2%"),
+                  marginTop: hp("0.25%"),
+                }}
+              >
+                Baca aturan training, pembayaran, refund, dan dispute.
+              </Text>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: "row", gap: wp("2.4%"), marginTop: hp("1.5%") }}>
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => onOpenTNC?.("training")}
+              style={{
+                flex: 1,
+                borderRadius: wp("3.5%"),
+                borderWidth: 1,
+                borderColor: `${gold}30`,
+                backgroundColor: `${gold}12`,
+                padding: wp("3%"),
+                minHeight: hp("8.2%"),
+              }}
+            >
+              <DocumentTextIcon size={wp("4.6%")} color={gold} />
+              <Text
+                style={{
+                  color: colors.text,
+                  fontSize: wp("3.1%"),
+                  fontWeight: "900",
+                  marginTop: hp("0.7%"),
+                }}
+                numberOfLines={2}
+              >
+                Pelatihan
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => onOpenTNC?.("payment")}
+              style={{
+                flex: 1,
+                borderRadius: wp("3.5%"),
+                borderWidth: 1,
+                borderColor: `${brass}30`,
+                backgroundColor: `${brass}12`,
+                padding: wp("3%"),
+                minHeight: hp("8.2%"),
+              }}
+            >
+              <CurrencyDollarIcon size={wp("4.6%")} color={brass} />
+              <Text
+                style={{
+                  color: colors.text,
+                  fontSize: wp("3.1%"),
+                  fontWeight: "900",
+                  marginTop: hp("0.7%"),
+                }}
+                numberOfLines={2}
+              >
+                Pembayaran
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+      </View>
+
+      <View style={{ alignItems: "center", paddingTop: hp("2.4%") }}>
+        <View
+          style={{
+            width: wp("10%"),
+            height: 1,
+            backgroundColor: colors.border,
+            marginBottom: hp("1%"),
           }}
         />
         <Text
           style={{
-            color: "rgba(255,255,255,0.25)", fontSize: 11,
-            fontWeight: "500", letterSpacing: 1,
+            color: colors.subtext,
+            fontSize: wp("2.5%"),
+            fontWeight: "800",
+            letterSpacing: 0,
           }}
         >
-          MYCOACH © 2025
+          MYCOACH INDONESIA
         </Text>
       </View>
     </Animated.View>
   );
-};
-
-export default SupportSection;
+}

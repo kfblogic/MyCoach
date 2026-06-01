@@ -12,6 +12,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { RFValue } from "react-native-responsive-fontsize";
 import { supabase } from "@lib/supabase";
 import { useFocusEffect } from "expo-router";
+import { registerPushToken } from "@lib/auth/registerPushToken";
 import {
   isBiometricAvailable,
   isBiometricEnabledFlag,
@@ -150,9 +151,8 @@ export default function Login() {
   };
 
   function safeNavigate(path: string) {
-    // Lepas loading dulu
     setLoading(false);
-    // Yield microtask sebelum mengganti route
+    registerPushToken().catch(() => {});
     Promise.resolve().then(() => router.replace(path));
   }
 
@@ -1033,6 +1033,7 @@ export default function Login() {
 
       const path = await routeByRole(user.id);
       setLoading(false);
+      registerPushToken().catch(() => {});
       Promise.resolve().then(() => router.replace(path));
     } catch (e: any) {
       if (e?.code === "INACTIVE_ACCOUNT" || e?.message === "INACTIVE_ACCOUNT") {

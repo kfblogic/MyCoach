@@ -319,6 +319,12 @@ export default function LocationPickerScreen() {
   const routeToTrainer = async (next: SelectedLocation) => {
     await persistSelected(next);
     setSelected(next);
+
+    if (params.returnTo) {
+      router.push(params.returnTo as any);
+      return;
+    }
+
     router.push({
       pathname: "/customer/trainer",
       params: {

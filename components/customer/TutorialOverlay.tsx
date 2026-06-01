@@ -1,128 +1,110 @@
 import React, { useRef, useState } from "react";
 import {
-  View,
+  Platform,
+  ScrollView,
   Text,
   TouchableOpacity,
-  ScrollView,
-  Dimensions,
-  Platform,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, {
-  FadeIn,
-  FadeOut,
-  FadeInDown,
-  SlideInRight,
-} from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import {
-  MagnifyingGlassIcon,
+  BoltIcon,
   CalendarDaysIcon,
   ChatBubbleLeftRightIcon,
-  StarIcon,
   GiftIcon,
+  MagnifyingGlassIcon,
   ShieldCheckIcon,
 } from "react-native-heroicons/solid";
-
-const { width: SW, height: SH } = Dimensions.get("window");
+import {
+  widthPercentageToDP as wp,
+  heightPercentageToDP as hp,
+} from "react-native-responsive-screen";
+import { useTheme } from "@hooks/useTheme";
 
 interface TutorialStep {
-  icon: React.ComponentType<any>;
-  iconColor: string;
-  iconBg: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
   title: string;
   description: string;
-  gradient: [string, string];
+  accent: string;
 }
-
-const steps: TutorialStep[] = [
-  {
-    icon: MagnifyingGlassIcon,
-    iconColor: "#E7CA66",
-    iconBg: "rgba(231,202,102,0.15)",
-    title: "Cari Coach Terbaik",
-    description:
-      "Temukan coach profesional berdasarkan kategori, lokasi, dan rating. Filter pencarian memudahkan kamu menemukan pelatih yang sesuai kebutuhan.",
-    gradient: ["#1a1500", "#0D0D0D"],
-  },
-  {
-    icon: CalendarDaysIcon,
-    iconColor: "#60A5FA",
-    iconBg: "rgba(96,165,250,0.15)",
-    title: "Booking Sesi Pelatihan",
-    description:
-      "Pilih jadwal, lokasi, dan jenis pelatihan (single/couple). Booking langsung dari aplikasi dengan konfirmasi instan.",
-    gradient: ["#0a1528", "#0D0D0D"],
-  },
-  {
-    icon: ChatBubbleLeftRightIcon,
-    iconColor: "#34D399",
-    iconBg: "rgba(52,211,153,0.15)",
-    title: "Chat dengan Coach",
-    description:
-      "Komunikasikan kebutuhan latihanmu langsung dengan coach melalui fitur chat real-time. Diskusikan program dan target fitnesmu.",
-    gradient: ["#071a14", "#0D0D0D"],
-  },
-  {
-    icon: StarIcon,
-    iconColor: "#F472B6",
-    iconBg: "rgba(244,114,182,0.15)",
-    title: "Pantau Progress & Rating",
-    description:
-      "Lihat histori pelatihan, progress sesi, dan berikan rating setelah sesi selesai. Semua tercatat di dashboard aktivitasmu.",
-    gradient: ["#1a0a14", "#0D0D0D"],
-  },
-  {
-    icon: GiftIcon,
-    iconColor: "#FBBF24",
-    iconBg: "rgba(251,191,36,0.15)",
-    title: "Kumpulkan Points & Rewards",
-    description:
-      "Setiap sesi pelatihan menghasilkan poin. Tukarkan poinmu dengan reward eksklusif dan diskon spesial.",
-    gradient: ["#1a1500", "#0D0D0D"],
-  },
-  {
-    icon: ShieldCheckIcon,
-    iconColor: "#818CF8",
-    iconBg: "rgba(129,140,248,0.15)",
-    title: "Aman & Terjamin",
-    description:
-      "Pembayaran aman, kebijakan pengembalian dana yang jelas, dan Terms & Conditions yang transparan untuk melindungi hak kamu.",
-    gradient: ["#0e0e1a", "#0D0D0D"],
-  },
-];
 
 interface Props {
   onComplete: () => void;
 }
 
-export default function TutorialOverlay({ onComplete }: Props) {
+const steps: TutorialStep[] = [
+  {
+    icon: BoltIcon,
+    title: "Mulai Dari Gym Hub",
+    description:
+      "Pantau upcoming, ongoing, latihan yang sedang berlangsung, profil kesehatan, dan riwayat trainer dari satu layar.",
+    accent: "#E7CA66",
+  },
+  {
+    icon: MagnifyingGlassIcon,
+    title: "Cari Trainer Lebih Cepat",
+    description:
+      "Gunakan command search dan kategori untuk menemukan trainer sesuai lokasi latihan, rating, dan jenis program.",
+    accent: "#C79B44",
+  },
+  {
+    icon: CalendarDaysIcon,
+    title: "Kelola Paket Sesi",
+    description:
+      "Lihat sisa sesi aktif, pilih jadwal, dan lanjutkan booking tanpa mengulang proses dari awal.",
+    accent: "#E7CA66",
+  },
+  {
+    icon: ChatBubbleLeftRightIcon,
+    title: "Tetap Terhubung",
+    description:
+      "Chat dengan trainer, cek notifikasi, dan ikuti pembaruan komunitas MyCoach langsung dari home.",
+    accent: "#C79B44",
+  },
+  {
+    icon: GiftIcon,
+    title: "Gunakan Rewards",
+    description:
+      "Kumpulkan points dari aktivitas latihan dan buka halaman rewards untuk melihat benefit yang tersedia.",
+    accent: "#E7CA66",
+  },
+  {
+    icon: ShieldCheckIcon,
+    title: "Aman dan Transparan",
+    description:
+      "Support center dan TNC menjelaskan aturan training, pembayaran, refund, serta keamanan layanan.",
+    accent: "#C79B44",
+  },
+];
+
+export default function TutorialOverlay({ onComplete }: Props): React.ReactNode {
+  const { width, height } = useWindowDimensions();
+  const { theme, colors } = useTheme();
   const scrollRef = useRef<ScrollView>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState<number>(0);
   const isLast = activeIndex === steps.length - 1;
 
-  const handleNext = () => {
+  const handleNext = (): void => {
     if (isLast) {
       onComplete();
-    } else {
-      const next = activeIndex + 1;
-      scrollRef.current?.scrollTo({ x: next * SW, animated: true });
-      setActiveIndex(next);
+      return;
     }
+    const next = activeIndex + 1;
+    scrollRef.current?.scrollTo({ x: next * width, animated: true });
+    setActiveIndex(next);
   };
 
-  const handleSkip = () => {
-    onComplete();
-  };
-
-  const handleScrollEnd = (e: any) => {
-    const idx = Math.round(e.nativeEvent.contentOffset.x / SW);
+  const handleScrollEnd = (event: any): void => {
+    const idx = Math.round(event.nativeEvent.contentOffset.x / width);
     setActiveIndex(idx);
   };
 
   return (
     <Animated.View
-      entering={FadeIn.duration(400)}
-      exiting={FadeOut.duration(300)}
+      entering={FadeIn.duration(280)}
+      exiting={FadeOut.duration(220)}
       style={{
         position: "absolute",
         top: 0,
@@ -130,31 +112,36 @@ export default function TutorialOverlay({ onComplete }: Props) {
         right: 0,
         bottom: 0,
         zIndex: 999,
-        backgroundColor: "#000",
+        backgroundColor: colors.bg,
       }}
     >
-      {/* Skip */}
       <TouchableOpacity
-        onPress={handleSkip}
+        onPress={onComplete}
+        activeOpacity={0.85}
         style={{
           position: "absolute",
-          top: Platform.OS === "ios" ? 60 : 40,
-          right: 24,
+          top: Platform.OS === "ios" ? hp("6.5%") : hp("4.6%"),
+          right: wp("5%"),
           zIndex: 10,
-          backgroundColor: "rgba(255,255,255,0.06)",
-          paddingHorizontal: 16,
-          paddingVertical: 8,
-          borderRadius: 20,
+          borderRadius: wp("7%"),
           borderWidth: 1,
-          borderColor: "rgba(255,255,255,0.1)",
+          borderColor: colors.border,
+          backgroundColor: colors.iconSurface,
+          paddingHorizontal: wp("4%"),
+          paddingVertical: hp("0.85%"),
         }}
       >
-        <Text style={{ color: "rgba(255,255,255,0.6)", fontSize: 13, fontWeight: "600" }}>
-          Skip
+        <Text
+          style={{
+            color: colors.subtext,
+            fontSize: wp("3.1%"),
+            fontWeight: "900",
+          }}
+        >
+          Lewati
         </Text>
       </TouchableOpacity>
 
-      {/* Slides */}
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -163,85 +150,85 @@ export default function TutorialOverlay({ onComplete }: Props) {
         onMomentumScrollEnd={handleScrollEnd}
         scrollEventThrottle={16}
       >
-        {steps.map((step, idx) => {
-          const IconComp = step.icon;
+        {steps.map((step, index) => {
+          const Icon = step.icon;
           return (
             <LinearGradient
-              key={idx}
-              colors={step.gradient}
+              key={step.title}
+              colors={
+                theme === "light"
+                  ? ["#FFFFFF", "#F7F7F7", "#EFEFEF"]
+                  : ["#000000", "#141414", "#0D0D0D"]
+              }
               style={{
-                width: SW,
-                height: SH,
+                width,
+                height,
                 justifyContent: "center",
                 alignItems: "center",
-                paddingHorizontal: 36,
+                paddingHorizontal: wp("8%"),
               }}
             >
-              {/* Icon */}
               <View
                 style={{
-                  width: 90,
-                  height: 90,
-                  borderRadius: 28,
-                  backgroundColor: step.iconBg,
+                  width: wp("23%"),
+                  height: wp("23%"),
+                  maxWidth: 102,
+                  maxHeight: 102,
+                  borderRadius: wp("7%"),
+                  backgroundColor: `${step.accent}16`,
+                  borderWidth: 1,
+                  borderColor: `${step.accent}35`,
                   alignItems: "center",
                   justifyContent: "center",
-                  marginBottom: 32,
-                  borderWidth: 1,
-                  borderColor: `${step.iconColor}20`,
-                  shadowColor: step.iconColor,
-                  shadowOpacity: 0.3,
-                  shadowRadius: 12,
-                  elevation: 6,
+                  marginBottom: hp("3.2%"),
                 }}
               >
-                <IconComp size={40} color={step.iconColor} />
+                <Icon size={wp("10%")} color={step.accent} />
               </View>
 
-              {/* Step indicator */}
               <View
                 style={{
-                  backgroundColor: "rgba(255,255,255,0.06)",
-                  paddingHorizontal: 12,
-                  paddingVertical: 4,
-                  borderRadius: 12,
-                  marginBottom: 16,
+                  borderRadius: wp("7%"),
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface,
+                  paddingHorizontal: wp("3.2%"),
+                  paddingVertical: hp("0.65%"),
+                  marginBottom: hp("1.6%"),
                 }}
               >
                 <Text
                   style={{
-                    color: "rgba(255,255,255,0.4)",
-                    fontSize: 11,
-                    fontWeight: "700",
-                    letterSpacing: 1,
+                    color: colors.subtext,
+                    fontSize: wp("2.8%"),
+                    fontWeight: "900",
+                    letterSpacing: 0,
                   }}
                 >
-                  LANGKAH {idx + 1} / {steps.length}
+                  PANDUAN {index + 1} / {steps.length}
                 </Text>
               </View>
 
-              {/* Title */}
               <Text
                 style={{
-                  color: "#fff",
-                  fontSize: 26,
-                  fontWeight: "800",
+                  color: colors.text,
+                  fontSize: wp("6.6%"),
+                  lineHeight: hp("4.2%"),
+                  fontWeight: "900",
                   textAlign: "center",
-                  letterSpacing: 0.3,
-                  marginBottom: 14,
                 }}
               >
                 {step.title}
               </Text>
 
-              {/* Description */}
               <Text
                 style={{
-                  color: "rgba(255,255,255,0.55)",
-                  fontSize: 15,
-                  lineHeight: 24,
+                  color: colors.subtext,
+                  fontSize: wp("3.7%"),
+                  lineHeight: hp("2.9%"),
                   textAlign: "center",
-                  maxWidth: 320,
+                  marginTop: hp("1.2%"),
+                  maxWidth: wp("82%"),
                 }}
               >
                 {step.description}
@@ -251,63 +238,58 @@ export default function TutorialOverlay({ onComplete }: Props) {
         })}
       </ScrollView>
 
-      {/* Bottom: Dots + Button */}
       <View
         style={{
           position: "absolute",
-          bottom: Platform.OS === "ios" ? 60 : 40,
-          left: 0,
-          right: 0,
+          left: wp("8%"),
+          right: wp("8%"),
+          bottom: Platform.OS === "ios" ? hp("6.5%") : hp("4.8%"),
           alignItems: "center",
-          paddingHorizontal: 36,
         }}
       >
-        {/* Dots */}
         <View
           style={{
             flexDirection: "row",
-            justifyContent: "center",
-            marginBottom: 24,
-            gap: 6,
+            gap: wp("1.4%"),
+            marginBottom: hp("2.3%"),
           }}
         >
-          {steps.map((_, i) => (
+          {steps.map((step, index) => (
             <View
-              key={i}
+              key={step.title}
               style={{
-                width: activeIndex === i ? 24 : 8,
-                height: 8,
-                borderRadius: 4,
+                width: activeIndex === index ? wp("6.4%") : wp("2%"),
+                height: hp("0.85%"),
+                borderRadius: hp("0.5%"),
                 backgroundColor:
-                  activeIndex === i ? "#E7CA66" : "rgba(255,255,255,0.15)",
-                ...(activeIndex === i && {
-                  shadowColor: "#E7CA66",
-                  shadowOpacity: 0.5,
-                  shadowRadius: 6,
-                }),
+                  activeIndex === index ? step.accent : colors.border,
               }}
             />
           ))}
         </View>
 
-        {/* CTA Button */}
         <TouchableOpacity
           onPress={handleNext}
           activeOpacity={0.9}
-          style={{ width: "100%", borderRadius: 18, overflow: "hidden" }}
+          style={{ width: "100%", borderRadius: wp("4.5%"), overflow: "hidden" }}
         >
           <LinearGradient
-            colors={["#E7CA66", "#B8860B"]}
+            colors={["#E7CA66", "#C79B44"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={{
-              paddingVertical: 16,
-              borderRadius: 18,
+              paddingVertical: hp("1.65%"),
               alignItems: "center",
             }}
           >
-            <Text style={{ color: "#000", fontSize: 16, fontWeight: "800" }}>
-              {isLast ? "Mulai Sekarang" : "Lanjut"}
+            <Text
+              style={{
+                color: "#000000",
+                fontSize: wp("3.8%"),
+                fontWeight: "900",
+              }}
+            >
+              {isLast ? "Masuk ke Home" : "Lanjut"}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
