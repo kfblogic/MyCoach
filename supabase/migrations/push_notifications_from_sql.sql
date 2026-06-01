@@ -27,7 +27,6 @@ BEGIN
   LOOP
     PERFORM net.http_post(
       url     := 'https://exp.host/--/api/v2/push/send',
-      headers := '{"Content-Type": "application/json", "Accept": "application/json"}'::jsonb,
       body    := jsonb_build_object(
         'to',       push_token,
         'title',    p_title,
@@ -36,7 +35,8 @@ BEGIN
         'sound',    'default',
         'priority', 'high',
         'channelId','default'
-      )::text
+      ),
+      headers := '{"Content-Type": "application/json", "Accept": "application/json"}'::jsonb
     );
   END LOOP;
 END;

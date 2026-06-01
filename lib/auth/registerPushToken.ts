@@ -11,15 +11,18 @@ import { supabase } from "@lib/supabase";
  */
 export async function registerPushToken(): Promise<void> {
   try {
-    // Hanya di device fisik (bukan simulator/emulator web)
-    if (!Device.isDevice) {
-      console.log("[registerPushToken] Bukan device fisik, skip.");
+    console.log("[registerPushToken] start. isDevice:", Device.isDevice, "platform:", Platform.OS);
+
+    // Skip web; izinkan Expo Go / dev client di Android & iOS
+    if (Platform.OS === "web") {
+      console.log("[registerPushToken] Web platform, skip.");
       return;
     }
 
     // Minta permission
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
+    console.log("[registerPushToken] permission status:", existingStatus);
 
     if (existingStatus !== "granted") {
       const { status } = await Notifications.requestPermissionsAsync();
