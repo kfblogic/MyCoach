@@ -15,7 +15,7 @@ import {
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions from "@ui/BackChatHeader";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { ScrollView as RNScrollView } from "react-native";
 
@@ -178,6 +178,17 @@ export default function TrainerCalendar() {
       if (data?.full_name) setTrainerName(data.full_name);
     })();
   }, []);
+
+  // Auto-open detail modal dari push notification (openBookingId param)
+  const { openBookingId } = useLocalSearchParams<{ openBookingId?: string }>();
+  useEffect(() => {
+    if (!openBookingId || loading || !rows.length) return;
+    const target = rows.find((r) => r.id === openBookingId);
+    if (target) {
+      openDetail(target.id);
+      router.setParams({ openBookingId: "" });
+    }
+  }, [openBookingId, loading, rows]);
 
   const trainings = useMemo(() => {
     const names = groups.flatMap((g) => g.categories.map((c) => c.name)).sort((a, b) => a.localeCompare(b));
