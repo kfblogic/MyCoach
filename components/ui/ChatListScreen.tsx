@@ -265,7 +265,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
           <View className="flex-row items-center ml-3">
             <TouchableOpacity
               onPress={() =>
-                router.push(isTrainer ? "/trainer" : "/customer")
+                router.back()
               }
               className="p-2 rounded-full border mr-2"
               style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}

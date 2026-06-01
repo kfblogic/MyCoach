@@ -147,7 +147,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         borderWidth: 1,
                         borderColor: colors.border,
                     }}
-                    onPress={() => router.push(role === "trainer" ? "/trainer" : "/customer")}
+                    onPress={() => router.back()}
                 >
                     <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
                 </TouchableOpacity>
