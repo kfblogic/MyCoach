@@ -28,6 +28,7 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+import { useTheme } from "@hooks/useTheme";
 
 interface CustomerServiceProps {
   role: "trainer" | "customer";
@@ -43,6 +44,10 @@ interface ChatMessage {
 
 const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
   const router = useRouter();
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const textClass = isLight ? "text-[#0a0a0a]" : "text-white";
+  const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
   const [chatMode, setChatMode] = useState<
     "select" | "bot" | "human" | "human-chat"
   >("select");
@@ -194,11 +199,11 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={{ flex: 1, backgroundColor: "#000" }}
+      style={{ flex: 1, backgroundColor: colors.bg }}
     >
       <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
         <LinearGradient
-          colors={["#000000", "#1B1B1B", "#0D0D0D"]}
+          colors={colors.gradient}
           style={{ flex: 1 }}
         >
           {/* ================= SELECT MODE ================= */}
@@ -211,7 +216,8 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                     role === "trainer" ? "/trainer/FAQ" : "/customer/FAQ"
                   )
                 }
-                className="absolute top-5 left-5 bg-[#1A1A1A]/70 border border-[#E7CA66]/40 rounded-full p-2"
+                className="absolute top-5 left-5 border rounded-full p-2"
+                style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
               >
                 <ArrowLeftIcon color="#E7CA66" size={wp("6%")} />
               </TouchableOpacity>
@@ -223,7 +229,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
               >
                 Choose Support Method
               </Text>
-              <Text className="text-gray-400 mt-2 text-center">
+              <Text className={`${subtextClass} mt-2 text-center`}>
                 Would you like to talk to our Bot or Customer Service?
               </Text>
 
@@ -254,7 +260,10 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
           {chatMode === "bot" && (
             <View className="flex-1">
               {/* HEADER */}
-              <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#E7CA66]/20 bg-[#0D0D0D]">
+              <View
+                className="flex-row items-center justify-between px-5 py-4 border-b"
+                style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+              >
                 <View className="flex-row items-center space-x-3">
                   <CpuChipIcon color="#E7CA66" size={wp("6%")} />
                   <Text className="text-[#E7CA66] font-bold text-lg">
@@ -262,7 +271,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setChatMode("select")}>
-                  <Text className="text-gray-400 text-sm">Back</Text>
+                  <Text className={`${subtextClass} text-sm`}>Back</Text>
                 </TouchableOpacity>
               </View>
 
@@ -277,7 +286,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
               >
                 {/* Template always visible */}
                 <View className="mt-3">
-                  <Text className="text-gray-400 mb-2 font-semibold">
+                  <Text className={`${subtextClass} mb-2 font-semibold`}>
                     Quick Questions:
                   </Text>
                   <View className="flex-wrap flex-row justify-between">
@@ -286,7 +295,8 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                         key={i}
                         onPress={() => sendMessage(q)}
                         activeOpacity={0.8}
-                        className="bg-[#1B1B1B] border border-[#E7CA66]/30 rounded-xl px-4 py-2 mb-2 w-[48%]"
+                        className="border rounded-xl px-4 py-2 mb-2 w-[48%]"
+                        style={{ backgroundColor: colors.surface, borderColor: colors.border }}
                       >
                         <Text
                           style={{ fontSize: wp("3.2%") }}
@@ -327,14 +337,19 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                         className={`rounded-2xl p-3 max-w-[80%] ${
                           msg.sender === "user"
                             ? "bg-[#E7CA66]"
-                            : "bg-[#1C1B1B] border border-[#E7CA66]/20"
+                            : ""
                         }`}
+                        style={
+                          msg.sender === "user"
+                            ? undefined
+                            : { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }
+                        }
                       >
                         <Text
                           className={`${
                             msg.sender === "user"
                               ? "text-black"
-                              : "text-gray-100"
+                              : textClass
                           }`}
                         >
                           {msg.text}
@@ -352,7 +367,10 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
               </ScrollView>
 
               {/* INPUT */}
-              <View style={{ paddingBottom: Math.max(insets.bottom, 12) }} className="bg-[#0D0D0D]/90 border-t border-[#E7CA66]/20 px-4 pt-3 flex-row items-center">
+              <View
+                style={{ paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.surface, borderColor: colors.border }}
+                className="border-t px-4 pt-3 flex-row items-center"
+              >
                 <TouchableOpacity onPress={sendImage} className="mr-3">
                   <PhotoIcon color="#E7CA66" size={wp("6%")} />
                 </TouchableOpacity>
@@ -361,10 +379,11 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                 </TouchableOpacity>
                 <TextInput
                   placeholder="Type a message..."
-                  placeholderTextColor="#777"
+                  placeholderTextColor={colors.placeholder}
                   value={input}
                   onChangeText={setInput}
-                  className="flex-1 text-white bg-[#1A1A1A] rounded-full px-4 py-2 border border-[#E7CA66]/30"
+                  className="flex-1 rounded-full px-4 py-2 border"
+                  style={{ backgroundColor: colors.input, borderColor: colors.border, color: colors.text }}
                 />
                 <TouchableOpacity
                   onPress={() => sendMessage(input)}
@@ -383,7 +402,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
               <Text className="text-[#E7CA66] font-bold mt-4 text-lg">
                 Connecting to Customer Service...
               </Text>
-              <Text className="text-gray-400 text-center mt-2">
+              <Text className={`${subtextClass} text-center mt-2`}>
                 Please wait a moment, you are currently in the queue.
               </Text>
             </View>
@@ -392,7 +411,10 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
           {/* ================== HUMAN CHAT ================== */}
           {chatMode === "human-chat" && (
             <View className="flex-1">
-              <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#E7CA66]/20 bg-[#0D0D0D]">
+              <View
+                className="flex-row items-center justify-between px-5 py-4 border-b"
+                style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+              >
                 <View className="flex-row items-center space-x-3">
                   <UserIcon color="#E7CA66" size={wp("6%")} />
                   <Text className="text-[#E7CA66] font-bold text-lg">
@@ -423,14 +445,19 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                       className={`rounded-2xl p-3 max-w-[80%] ${
                         msg.sender === "user"
                           ? "bg-[#E7CA66]"
-                          : "bg-[#1C1B1B] border border-[#E7CA66]/20"
+                          : ""
                       }`}
+                      style={
+                        msg.sender === "user"
+                          ? undefined
+                          : { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }
+                      }
                     >
                       <Text
                         className={`${
                           msg.sender === "user"
                             ? "text-black"
-                            : "text-gray-100"
+                            : textClass
                         }`}
                       >
                         {msg.text}
@@ -440,7 +467,10 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                 ))}
               </ScrollView>
 
-              <View style={{ paddingBottom: Math.max(insets.bottom, 12) }} className="bg-[#0D0D0D]/90 border-t border-[#E7CA66]/20 px-4 pt-3 flex-row items-center">
+              <View
+                style={{ paddingBottom: Math.max(insets.bottom, 12), backgroundColor: colors.surface, borderColor: colors.border }}
+                className="border-t px-4 pt-3 flex-row items-center"
+              >
                 <TouchableOpacity onPress={sendImage} className="mr-3">
                   <PhotoIcon color="#E7CA66" size={wp("6%")} />
                 </TouchableOpacity>
@@ -449,10 +479,11 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
                 </TouchableOpacity>
                 <TextInput
                   placeholder="Type a message..."
-                  placeholderTextColor="#777"
+                  placeholderTextColor={colors.placeholder}
                   value={input}
                   onChangeText={setInput}
-                  className="flex-1 text-white bg-[#1A1A1A] rounded-full px-4 py-2 border border-[#E7CA66]/30"
+                  className="flex-1 rounded-full px-4 py-2 border"
+                  style={{ backgroundColor: colors.input, borderColor: colors.border, color: colors.text }}
                 />
                 <TouchableOpacity
                   onPress={() =>

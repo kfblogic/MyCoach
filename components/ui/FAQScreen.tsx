@@ -29,6 +29,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { useFaqRealtime } from "@hooks/useFaqRealtime";
+import { useTheme } from "@hooks/useTheme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -42,6 +43,10 @@ interface FAQReusableProps {
 
 const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
   const router = useRouter();
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const textClass = isLight ? "text-[#0a0a0a]" : "text-white";
+  const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
 
   // STATE
   const { faqs, categories, trendingFaqs, loading, error } = useFaqRealtime(role);
@@ -159,7 +164,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
   };
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={colors.gradient}
       style={{ flex: 1 }}
     >
       <SafeAreaView className="flex-1 ">
@@ -205,7 +210,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                     Help Center
                   </Text>
 
-                  <Text className="text-gray-400 mt-1" style={{ fontSize: wp("3.8%") }}>
+                  <Text className={`${subtextClass} mt-1`} style={{ fontSize: wp("3.8%") }}>
                     Support for {role === "customer" ? "Customer" : "Trainer"}
                   </Text>
                 </View>
@@ -222,15 +227,15 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                     opacity: 0.85,
                   }}
                 >
-                  <View className="bg-black rounded-2xl px-6 py-5">
+                  <View className="rounded-2xl px-6 py-5" style={{ backgroundColor: isLight ? "#FFFBEB" : "#000000" }}>
                     <Text
-                      className="text-white font-semibold"
+                      className={`${textClass} font-semibold`}
                       style={{ fontSize: wp("5%") }}
                     >
                       What can we help you with?
                     </Text>
                     <Text
-                      className="text-gray-400 mt-2 leading-6 w-[90%]"
+                      className={`${subtextClass} mt-2 leading-6 w-[90%]`}
                       style={{ fontSize: wp("3.8%") }}
                     >
                       Browse top questions or search for answers instantly.
@@ -251,15 +256,18 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                   padding: 4,
                 }}
               >
-                <View className="bg-[#101010] rounded-2xl px-4 py-3 flex-row items-center border border-[#E7CA66]/20">
+                <View
+                  className="rounded-2xl px-4 py-3 flex-row items-center border"
+                  style={{ backgroundColor: colors.input, borderColor: colors.border }}
+                >
                   <MagnifyingGlassIcon size={20} color="#C79B44" />
                   <TextInput
                     placeholder="Search for answers..."
-                    placeholderTextColor="#7A7A7A"
+                    placeholderTextColor={colors.placeholder}
                     value={search}
                     onChangeText={setSearch}
-                    className="ml-3 flex-1 text-white"
-                    style={{ fontSize: wp("3.8%") }}
+                    className="ml-3 flex-1"
+                    style={{ fontSize: wp("3.8%"), color: colors.text }}
                   />
                 </View>
               </LinearGradient>
@@ -287,9 +295,9 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                       marginRight: 12,
                       paddingVertical: 10,
                       borderRadius: 30,
-                      backgroundColor: active ? "#E7CA66" : "#111111",
+                      backgroundColor: active ? "#E7CA66" : colors.surface,
                       borderWidth: 1,
-                      borderColor: active ? "#E7CA66" : "#E7CA6650",
+                      borderColor: active ? "#E7CA66" : colors.border,
                     }}
                   >
                     <Text
@@ -336,7 +344,10 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                       width: SCREEN_WIDTH * 0.7,
                     }}
                   >
-                    <View className="bg-[#090909] rounded-2xl p-5 border border-[#E7CA66]/15">
+                    <View
+                      className="rounded-2xl p-5 border"
+                      style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+                    >
                       <Text
                         className="text-[#E7CA66] font-semibold mb-2"
                         style={{ fontSize: wp("4%") }}
@@ -344,7 +355,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                         {item.question}
                       </Text>
                       <Text
-                        className="text-gray-400 leading-6"
+                        className={`${subtextClass} leading-6`}
                         style={{ fontSize: wp("3.5%") }}
                       >
                         {item.answer}
@@ -400,7 +411,10 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                           padding: 2.5,
                         }}
                       >
-                        <View className="bg-[#0B0B0B] border border-[#E7CA66]/20 rounded-2xl px-5 py-5">
+                        <View
+                          className="border rounded-2xl px-5 py-5"
+                          style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+                        >
                           {/* QUESTION */}
                           <View className="flex-row justify-between items-center">
                             <Text
@@ -437,7 +451,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                               }}
                             >
                               <Text
-                                className="text-gray-300 leading-7"
+                                className={`${subtextClass} leading-7`}
                                 style={{
                                   fontSize: wp("3.6%"),
                                 }}
@@ -447,7 +461,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                             </Animated.View>
                           )}
                           {!loading && visibleFAQ.length === 0 && !error && (
-                            <Text className="text-gray-400">
+                            <Text className={subtextClass}>
                               No FAQs found for this category or search.
                             </Text>
                           )}
@@ -471,9 +485,10 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                 }}
               >
                 <TouchableOpacity
-                  onPress={() => router.push("/customer/FAQ/customerservice")}
+                  onPress={() => router.push(role === "trainer" ? "/trainer/FAQ/customerservice" : "/customer/FAQ/customerservice")}
                   activeOpacity={0.9}
-                  className="bg-[#111111] rounded-full flex-row items-center justify-center py-4 border border-[#E7CA66]/30"
+                  className="rounded-full flex-row items-center justify-center py-4 border"
+                  style={{ backgroundColor: colors.surface, borderColor: colors.border }}
                 >
                   <ChatBubbleLeftRightIcon size={22} color="#E7CA66" />
                   <Text
@@ -507,19 +522,19 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                   padding: 1.5,
                 }}
               >
-                <View className="bg-[#111111] rounded-2xl p-4">
+                <View className="rounded-2xl p-4" style={{ backgroundColor: colors.input }}>
                   <TextInput
                     placeholder="Tell us how we can improve..."
-                    placeholderTextColor="#777"
+                    placeholderTextColor={colors.placeholder}
                     value={feedback}
                     onChangeText={setFeedback}
-                    className="text-white"
-                    multiline
                     style={{
+                      color: colors.text,
                       minHeight: 130,
                       fontSize: wp("3.8%"),
                       lineHeight: wp("6%"),
                     }}
+                    multiline
                   />
 
                   {/* Character Counter */}

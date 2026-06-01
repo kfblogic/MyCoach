@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, Modal, TouchableOpacity, ActivityIndicator, Image, Linking } from "react-native";
 import { WebView } from "react-native-webview";
 import type { PreviewType } from "@hooks/useCertificatePreview";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = {
   visible: boolean;
@@ -20,6 +21,8 @@ export default function CertificatePreviewModal({
   onClose,
   title = "Pratinjau Sertifikat",
 }: Props) {
+  const { colors } = useTheme();
+
   const openExternal = async () => {
     if (!url) return;
     await Linking.openURL(url);
@@ -41,11 +44,11 @@ export default function CertificatePreviewModal({
             width: "100%",
             maxWidth: 900,
             maxHeight: "80%",
-            backgroundColor: "#050505",
+            backgroundColor: colors.surface,
             borderRadius: 20,
             padding: 10,
             borderWidth: 1,
-            borderColor: "#27272a",
+            borderColor: colors.border,
           }}
         >
           <View
@@ -67,10 +70,10 @@ export default function CertificatePreviewModal({
             {loading ? (
               <View style={{ alignItems: "center", justifyContent: "center", paddingVertical: 24 }}>
                 <ActivityIndicator size="small" color="#E7CA66" />
-                <Text style={{ color: "#9ca3af", fontSize: 11, marginTop: 6 }}>Memuat sertifikat...</Text>
+                <Text style={{ color: colors.subtext, fontSize: 11, marginTop: 6 }}>Memuat sertifikat...</Text>
               </View>
             ) : !url ? (
-              <Text style={{ color: "#9ca3af", fontSize: 11 }}>Tidak ada file.</Text>
+              <Text style={{ color: colors.subtext, fontSize: 11 }}>Tidak ada file.</Text>
             ) : type === "image" ? (
               <View
                 style={{
@@ -78,7 +81,7 @@ export default function CertificatePreviewModal({
                   height: 420,
                   borderRadius: 12,
                   overflow: "hidden",
-                  backgroundColor: "#0B0B0B",
+                  backgroundColor: colors.surfaceMuted,
                 }}
               >
                 <Image
@@ -94,7 +97,7 @@ export default function CertificatePreviewModal({
               </View>
             ) : (
               <View style={{ alignItems: "center", justifyContent: "center", paddingVertical: 24 }}>
-                <Text style={{ color: "#e5e7eb", fontSize: 11, textAlign: "center", marginBottom: 10 }}>
+                <Text style={{ color: colors.text, fontSize: 11, textAlign: "center", marginBottom: 10 }}>
                   Pratinjau langsung tidak tersedia untuk tipe file ini.
                 </Text>
                 <TouchableOpacity

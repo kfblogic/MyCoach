@@ -5,12 +5,14 @@ import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { useRouter } from "expo-router";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = { title: string; backTo: string };
 
 export default function BackHeader({ title, backTo }: Props) {
   const router = useRouter();
   const { isTablet } = useScreenSize();
+  const { colors } = useTheme();
 
   return (
     <View style={styles.container}>
@@ -26,13 +28,17 @@ export default function BackHeader({ title, backTo }: Props) {
         }}
         style={[
           styles.backBtn,
-          { padding: wp(isTablet ? 1.5 : 2.5) },
+          {
+            padding: wp(isTablet ? 1.5 : 2.5),
+            backgroundColor: colors.iconSurface,
+            borderColor: colors.border,
+          },
         ]}
       >
-        <ArrowLeftIcon size={wp(isTablet ? 2.5 : 5)} color="#C8A94F" />
+        <ArrowLeftIcon size={wp(isTablet ? 2.5 : 5)} color={colors.accent} />
       </TouchableOpacity>
 
-      <Text style={[styles.title, { fontSize: wp(isTablet ? 2.4 : 5) }]}>{title}</Text>
+      <Text style={[styles.title, { fontSize: wp(isTablet ? 2.4 : 5), color: colors.accent }]}>{title}</Text>
       <View style={{ width: wp(isTablet ? 2.5 : 5) }} />
     </View>
   );

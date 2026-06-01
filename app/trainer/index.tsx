@@ -47,6 +47,7 @@ import {
 import TrainerAgreementModal from "@components/ui/TrainerAgreementModal";
 import SkeletonLoader from "@components/ui/SkeletonLoader";
 import Reanimated, { FadeIn } from "react-native-reanimated";
+import { useTheme } from "@hooks/useTheme";
 
 type VerificationStatus = "approved" | "pending" | "unverified";
 
@@ -145,6 +146,15 @@ const HomeScreen = () => {
   const [refreshing, setRefreshing] = useState(false);
 
   const { loading, user, profile } = useProfile();
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const textClass = isLight ? "text-[#0a0a0a]" : "text-white";
+  const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
+  const cardBorderStyle = {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  };
 
   const [verificationStatus, setVerificationStatus] =
     React.useState<VerificationStatus>("unverified");
@@ -475,8 +485,8 @@ const HomeScreen = () => {
 
   if (loading) {
     return (
-      <View className="flex-1 bg-black items-center justify-center">
-        <Text className="text-[#d6b25e] text-lg">Loading profile...</Text>
+      <View className="flex-1 items-center justify-center" style={{ backgroundColor: colors.bg }}>
+        <Text className="text-lg" style={{ color: colors.accent }}>Loading profile...</Text>
       </View>
     );
   }
@@ -540,7 +550,7 @@ const HomeScreen = () => {
     : "";
   return (
     <LinearGradient
-      colors={["#000000", "#0D0D0D", "#1A1A1A"]}
+      colors={colors.gradient}
       style={{ flex: 1, paddingTop: 50 }}
     >
       <ScrollView
@@ -558,7 +568,7 @@ const HomeScreen = () => {
         <View className="flex-row items-center justify-between px-6 mb-10 mt-2">
           {/* Text Section */}
           <View>
-            <Text className="text-neutral-300 text-sm tracking-wider">
+            <Text className="text-sm tracking-wider" style={{ color: colors.subtext }}>
               Welcome back,
             </Text>
             <Text className="text-[#E7CA66] text-[22px] font-bold tracking-wide">
@@ -576,10 +586,12 @@ const HomeScreen = () => {
               <WalkthroughableTouchable
                 onPress={() => router.push("/trainer/profile/")}
                 style={{
-                  backgroundColor: "#1A1A1A",
+                  backgroundColor: colors.iconSurface,
                   padding: 12,
                   marginRight: 8,
                   borderRadius: 9999,
+                  borderWidth: 1,
+                  borderColor: colors.border,
                 }}
               >
                 <Cog6ToothIcon color="#d6b25e" size={22} />
@@ -593,10 +605,12 @@ const HomeScreen = () => {
               <WalkthroughableTouchable
                 onPress={() => router.push("/trainer/notification/")}
                 style={{
-                  backgroundColor: "#1A1A1A",
+                  backgroundColor: colors.iconSurface,
                   padding: 12,
                   borderRadius: 9999,
                   position: "relative",
+                  borderWidth: 1,
+                  borderColor: colors.border,
                 }}
               >
                 <BellIcon color="#d6b25e" size={24} />
@@ -617,7 +631,8 @@ const HomeScreen = () => {
             </CopilotStep>
             <TouchableOpacity
               onPress={() => setAgreementVisible(true)}
-              className="w-12 h-12 ml-2 rounded-2xl bg-[#1A1A1A] border border-neutral-700 flex items-center justify-center active:opacity-80"
+              className="w-12 h-12 ml-2 rounded-2xl border flex items-center justify-center active:opacity-80"
+              style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
             >
               <DocumentCheckIcon size={23} color="#d6b25e" />
             </TouchableOpacity>
@@ -637,8 +652,8 @@ const HomeScreen = () => {
 
         {/* STATS: Points, Sessions, Customers */}
         <View
-          className="bg-[#111111] rounded-3xl px-3 py-4 shadow-xl shadow-black/50 mx-6 mb-8 flex-row justify-between"
-          style={{ overflow: "visible" }}
+          className="rounded-3xl px-3 py-4 shadow-xl mx-6 mb-8 flex-row justify-between"
+          style={{ overflow: "visible", ...cardBorderStyle, shadowColor: colors.shadow }}
         >
           {items.map((item, index) => {
             const Icon = item.icon;
@@ -676,15 +691,15 @@ const HomeScreen = () => {
                   style={{
                     flex: 1,
                     marginHorizontal: 4,
-                    backgroundColor: "#1a1a1a",
+                    backgroundColor: colors.surfaceAlt,
                     padding: 16,
                     borderRadius: 16,
                     alignItems: "center",
                     borderWidth: 1,
-                    borderColor: "rgba(255,255,255,0.05)",
+                    borderColor: colors.border,
                     opacity: !isClickable ? 0.4 : 1,
-                    shadowColor: "#000",
-                    shadowOpacity: 0.4,
+                    shadowColor: colors.shadow,
+                    shadowOpacity: isLight ? 0.12 : 0.4,
                     shadowRadius: 6,
                   }}
                 >
@@ -702,7 +717,7 @@ const HomeScreen = () => {
 
                   {item.valueDisplay}
 
-                  <Text className="text-gray-400 text-[12px] mt-1 tracking-wide">
+                  <Text className="text-[12px] mt-1 tracking-wide" style={{ color: colors.subtext }}>
                     {item.label}
                   </Text>
                 </WalkthroughableTouchable>
@@ -711,7 +726,7 @@ const HomeScreen = () => {
           })}
         </View>
 
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl shadow-lg shadow-black/40 mb-6">
+        <View className="mx-6 p-5 rounded-3xl shadow-lg mb-6" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <CopilotStep
             text="Menu Edit Profile: untuk mengubah informasi akun, foto profil, dan detail trainer."
             order={6}
@@ -729,7 +744,7 @@ const HomeScreen = () => {
                 />
 
                 <View className="flex-1">
-                  <Text className="text-white text-xl font-extrabold tracking-wide">
+                  <Text className={`${textClass} text-xl font-extrabold tracking-wide`}>
                     {name}
                   </Text>
                 </View>
@@ -758,12 +773,12 @@ const HomeScreen = () => {
             </WalkthroughableTouchable>
           </CopilotStep>
 
-          <View className="border-t border-[#2a2a2a] mb-4" />
+          <View className="border-t mb-4" style={{ borderColor: colors.border }} />
 
           <View className="space-y-3">
             <View className="flex-row items-center">
               <EnvelopeIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2">
+              <Text className={`${subtextClass} text-sm ml-2`}>
                 <Text className="text-[#d6b25e] font-semibold">Email: </Text>
                 {email}
               </Text>
@@ -771,7 +786,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-center">
               <PhoneIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2">
+              <Text className={`${subtextClass} text-sm ml-2`}>
                 <Text className="text-[#d6b25e] font-semibold">Phone: </Text>
                 {phone}
               </Text>
@@ -779,7 +794,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-start">
               <MapPinIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2 flex-1">
+              <Text className={`${subtextClass} text-sm ml-2 flex-1`}>
                 <Text className="text-[#d6b25e] font-semibold">Address: </Text>
                 {address}
               </Text>
@@ -787,7 +802,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-center">
               <UserCircleIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2">
+              <Text className={`${subtextClass} text-sm ml-2`}>
                 <Text className="text-[#d6b25e] font-semibold">Gender: </Text>
                 {gender}
               </Text>
@@ -795,7 +810,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-start">
               <DocumentTextIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2 flex-1 leading-5">
+              <Text className={`${subtextClass} text-sm ml-2 flex-1 leading-5`}>
                 <Text className="text-[#d6b25e] font-semibold">Bio: </Text>
                 {bio}
               </Text>
@@ -838,7 +853,7 @@ const HomeScreen = () => {
 
         {/* MENU GRID */}
         <View className="mx-6 mb-8">
-          <Text className="text-white text-lg font-semibold mb-4">
+          <Text className={`${textClass} text-lg font-semibold mb-4`}>
             Quick Access
           </Text>
 
@@ -893,10 +908,10 @@ const HomeScreen = () => {
                     onPress={() => router.push(item.route)}
                     style={{ width: "47%" }} // wajib biar Copilot bisa highlight benar
                   >
-                    <View className="bg-[#111111] mb-4 p-4 rounded-2xl items-center shadow-md shadow-black/40">
+                    <View className="mb-4 p-4 rounded-2xl items-center shadow-md" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
                       <Icon color="#d6b25e" size={28} />
 
-                      <Text className="text-gray-300 mt-2 font-semibold text-sm">
+                      <Text className={`${subtextClass} mt-2 font-semibold text-sm`}>
                         {item.label}
                       </Text>
                     </View>
@@ -908,12 +923,12 @@ const HomeScreen = () => {
         </View>
 
         {/* TODAY’S SESSION (pakai data beneran) */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/50">
+        <View className="mx-6 p-5 rounded-3xl mb-8 shadow-lg" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <View className="flex-row justify-between items-center mb-3">
-            <Text className="text-white font-semibold text-lg">
+            <Text className={`${textClass} font-semibold text-lg`}>
               Today’s Session
             </Text>
-            <Text className="text-gray-400 text-sm">
+            <Text className={`${subtextClass} text-sm`}>
               {nextTodaySession ? normalizeHM(nextTodaySession.time) : "-"}
             </Text>
           </View>
@@ -932,10 +947,10 @@ const HomeScreen = () => {
                   className="w-10 h-10 rounded-full mr-3"
                 />
                 <View>
-                  <Text className="text-white font-semibold text-sm">
+                  <Text className={`${textClass} font-semibold text-sm`}>
                     {nextTodaySession.booking.customer_name}
                   </Text>
-                  <Text className="text-gray-400 text-xs">
+                  <Text className={`${subtextClass} text-xs`}>
                     {nextTodaySession.booking.category_name ??
                       "Personal Training"}
                   </Text>
@@ -943,16 +958,16 @@ const HomeScreen = () => {
               </View>
             </View>
           ) : (
-            <Text className="text-gray-400 text-sm italic">
+            <Text className={`${subtextClass} text-sm italic`}>
               Tidak ada sesi hari ini.
             </Text>
           )}
         </View>
 
         {/* NEW CUSTOMERS (real data) */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/40">
+        <View className="mx-6 p-5 rounded-3xl mb-8 shadow-lg" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <View className="flex-row justify-between mb-3">
-            <Text className="text-white text-lg font-semibold">
+            <Text className={`${textClass} text-lg font-semibold`}>
               New Customers
             </Text>
             <TouchableOpacity
@@ -968,7 +983,8 @@ const HomeScreen = () => {
             newCustomers.map((c, i) => (
               <View
                 key={c.customer_id}
-                className="flex-row justify-between items-center mb-3 bg-[#1a1a1a] p-3 rounded-2xl"
+                className="flex-row justify-between items-center mb-3 p-3 rounded-2xl"
+                style={{ backgroundColor: colors.surfaceAlt }}
               >
                 <View className="flex-row items-center">
                   <Image
@@ -982,10 +998,10 @@ const HomeScreen = () => {
                     className="w-10 h-10 rounded-full mr-3"
                   />
                   <View>
-                    <Text className="text-white font-semibold text-sm">
+                    <Text className={`${textClass} font-semibold text-sm`}>
                       {c.customer_name}
                     </Text>
-                    <Text className="text-gray-400 text-xs">
+                    <Text className={`${subtextClass} text-xs`}>
                       {c.totalSessions} Sessions
                     </Text>
                   </View>
@@ -994,16 +1010,16 @@ const HomeScreen = () => {
               </View>
             ))
           ) : (
-            <Text className="text-gray-400 text-sm italic">
+            <Text className={`${subtextClass} text-sm italic`}>
               Belum ada customer.
             </Text>
           )}
         </View>
 
         {/* WEEKLY INCOME CHART (real data) */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/40">
+        <View className="mx-6 p-5 rounded-3xl mb-8 shadow-lg" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-white text-lg font-semibold">
+            <Text className={`${textClass} text-lg font-semibold`}>
               Weekly Income
             </Text>
             <Text className="text-[#d6b25e] text-sm font-semibold">
@@ -1019,9 +1035,10 @@ const HomeScreen = () => {
             withInnerLines={false}
             withOuterLines={false}
             chartConfig={{
-              backgroundGradientFrom: "#111111",
-              backgroundGradientTo: "#111111",
+              backgroundGradientFrom: isLight ? "#FFFFFF" : "#111111",
+              backgroundGradientTo: isLight ? "#FFFFFF" : "#111111",
               color: (opacity = 1) => `rgba(214, 178, 94, ${opacity})`,
+              labelColor: () => colors.subtext,
               propsForDots: {
                 r: "4",
                 strokeWidth: "2",

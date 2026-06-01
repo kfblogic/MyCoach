@@ -15,4 +15,8 @@
       "@assets/*": ["assets/*"]
     }
   },
+  "exclude": [
+    "node_modules",
+    "supabase"
+  ]
 }

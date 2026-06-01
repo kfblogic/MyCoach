@@ -33,6 +33,7 @@ import {
   useSpecializationsRealtime,
   type TrainerCertificate,
 } from "@hooks/useSpecializationsRealtime";
+import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl"; // ⬅️ pakai signed URL
 import { WebView } from "react-native-webview";
@@ -52,6 +53,7 @@ type NormalizedCertificate = {
 const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
 
 export default function TrainerPreview() {
+  const { colors } = useTheme();
   const router = useRouter();
 
   const { loading: profileLoading, user, profile } = useProfile();
@@ -242,7 +244,7 @@ export default function TrainerPreview() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={colors.gradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}

@@ -32,6 +32,7 @@ import {
   type NotificationType,
 } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const ACTION_WIDTH = SCREEN_WIDTH * 0.5; // setengah baris
@@ -97,6 +98,7 @@ function buildDateLabel(n: AppNotification): string {
 }
 
 export default function TrainerNotificationScreen() {
+  const { colors } = useTheme();
   const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
 
   const { notifications, loading, error, removeLocal } = useNotifications({
@@ -186,7 +188,7 @@ export default function TrainerNotificationScreen() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={colors.gradient}
       style={{ flex: 1, paddingBottom: hp(1) }}
     >
       <StatusBar style="light" />

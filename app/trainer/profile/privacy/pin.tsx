@@ -17,6 +17,7 @@ import { useRouter } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
+import { useTheme } from "@hooks/useTheme";
 
 
 /* ============================================================
@@ -24,6 +25,7 @@ import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
    ============================================================ */
 
 export default function TrainerPinScreen() {
+    const { colors } = useTheme();
     const router = useRouter();
 
     /* Simulate if trainer already has PIN */
@@ -211,7 +213,7 @@ export default function TrainerPinScreen() {
        ============================================================ */
     return (
         <LinearGradient
-            colors={["#000000", "#0D0D0D", "#1A1A1A"]}
+            colors={colors.gradient}
             style={{ flex: 1 }}
         >
             <KeyboardAvoidingView

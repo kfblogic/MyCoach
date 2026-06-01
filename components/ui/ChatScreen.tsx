@@ -36,6 +36,7 @@ import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import { Buffer } from "buffer";
 import * as ImageManipulator from "expo-image-manipulator";
+import { useTheme } from "@hooks/useTheme";
 
 const FS_CACHE_DIR: string =
   (FileSystem as any).cacheDirectory ??
@@ -287,8 +288,9 @@ const MessageBubble: React.FC<{
   onImagePress,
 }) => {
     const isMe = item.role === meRole;
-    const bubbleColor = isMe ? "#C79B44" : "#1F1F1F";
-    const textColor = isMe ? "#000" : "#EDEDED";
+    const { theme, colors } = useTheme();
+    const bubbleColor = isMe ? "#C79B44" : colors.surface;
+    const textColor = isMe ? "#000" : colors.text;
 
     const timeStr = new Date(item.createdAt).toLocaleTimeString("id-ID", {
       hour: "2-digit",
@@ -329,6 +331,8 @@ const MessageBubble: React.FC<{
             shadowOpacity: 0.18,
             shadowRadius: 6,
             elevation: 3,
+            borderWidth: isMe ? 0 : 1,
+            borderColor: colors.border,
           }}
         >
           {item.templateKey && (
@@ -398,7 +402,7 @@ const MessageBubble: React.FC<{
                 marginTop: 8,
                 padding: 8,
                 borderRadius: 10,
-                backgroundColor: isMe ? "#00000010" : "#00000022",
+                backgroundColor: isMe ? "#00000010" : theme === "light" ? "#F3F4F6" : "#00000022",
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -456,6 +460,7 @@ const MessageBubble: React.FC<{
   };
 
 const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick }) => {
+  const { colors } = useTheme();
   const templates = [
     { key: "Good Morning", text: "Good morning! Ready for today's session?" },
     { key: "Reminder", text: "Reminder: don't forget to hydrate before training." },
@@ -475,9 +480,9 @@ const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick })
           <TouchableOpacity
             onPress={() => onPick(item.text)}
             style={{
-              backgroundColor: "#0D0D0D",
+              backgroundColor: colors.surfaceMuted,
               borderWidth: 1,
-              borderColor: "#E7CA66",
+              borderColor: colors.border,
               paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 999,
@@ -501,6 +506,7 @@ const ChatInput: React.FC<{
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendingKind, setSendingKind] = useState<"text" | "image" | "location" | null>(null);
+  const { colors } = useTheme();
 
   const safeSend = async (payload: Partial<Message>, kind: "text" | "image" | "location") => {
     if (sending) return;
@@ -582,15 +588,15 @@ const ChatInput: React.FC<{
               onTyping?.();
             }}
             placeholder="Type a message..."
-            placeholderTextColor="#999"
+            placeholderTextColor={colors.placeholder}
             style={{
-              backgroundColor: "#0D0D0D",
+              backgroundColor: colors.input,
               borderRadius: 999,
               paddingHorizontal: 14,
               paddingVertical: Platform.OS === "ios" ? 12 : 8,
-              color: "#fff",
+              color: colors.text,
               borderWidth: 1,
-              borderColor: "#2a2a2a",
+              borderColor: colors.border,
             }}
           />
         </View>
@@ -657,6 +663,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   }>();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
+  const { colors } = useTheme();
   const effectiveRole: Role = (params.meRole as Role) || meRole || "customer";
   const displayOtherName = params.otherName || otherName;
 
@@ -1221,7 +1228,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
 
   if (loading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
           <ActivityIndicator size="large" color="#E7CA66" />
         </View>
@@ -1231,11 +1238,11 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: "#000" }}
+      style={{ flex: 1, backgroundColor: colors.bg }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-        <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+        <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
           {/* Messages */}
           <FlatList
             ref={flatRef}
@@ -1282,7 +1289,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
                 }}
               >
                 <ActivityIndicator size="small" color="#E7CA66" />
-                <Text style={{ color: "#999", fontSize: 11, marginLeft: 6, fontStyle: "italic" }}>
+                <Text style={{ color: colors.subtext, fontSize: 11, marginLeft: 6, fontStyle: "italic" }}>
                   {displayOtherName} sedang mengetik...
                 </Text>
               </View>

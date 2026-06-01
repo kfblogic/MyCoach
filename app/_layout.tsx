@@ -16,11 +16,10 @@ import { useUserPresence } from "@hooks/useUserPresence";
 
 import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
 import { useMaintenanceGate } from "@hooks/useMaintenanceGate";
+import { ThemeProvider, useTheme } from "@lib/ThemeContext";
 
-export default function Layout() {
-  useUserPresence();
-  const [loaded] = useFonts({ Moul_400Regular });
-
+function RootLayoutContent() {
+  const { colors } = useTheme();
   const {
     maintenanceVisible,
     maintenancePayload,
@@ -39,6 +38,47 @@ export default function Layout() {
       [{ text: "OK" }]
     );
   }, []);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <LinearGradient
+        colors={colors.gradient}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: "transparent" },
+          animation: "fade",
+          animationDuration: 200,
+          gestureEnabled: true,
+        }}
+      />
+
+      {/* ✅ GLOBAL MAINTENANCE MODAL */}
+      <FullScreenMaintenanceModal
+        visible={!!maintenanceVisible}
+        onClose={exitAppSafely}
+        title={maintenancePayload?.title}
+        subtitle={maintenancePayload?.subtitle}
+        message={maintenancePayload?.message}
+        etaText={maintenancePayload?.etaText}
+        reasonItems={maintenancePayload?.reasonItems}
+        showRetry
+        onRetry={retryMaintenance}
+        primaryText="Mengerti"
+        onPrimary={exitAppSafely}
+      />
+    </View>
+  );
+}
+
+export default function Layout() {
+  useUserPresence();
+  const [loaded] = useFonts({ Moul_400Regular });
 
   useEffect(() => {
     const detachRefresh = attachRefreshTokenPersistence();
@@ -73,40 +113,10 @@ export default function Layout() {
 
   return (
     <SafeAreaProvider>
-      <View style={{ flex: 1, backgroundColor: "#090909" }}>
-        <LinearGradient
-          colors={["#0a0a0a", "#000000"]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: "transparent" },
-            animation: "fade",
-            animationDuration: 200,
-            gestureEnabled: true,
-          }}
-        />
-
-        {/* ✅ GLOBAL MAINTENANCE MODAL */}
-        <FullScreenMaintenanceModal
-          visible={!!maintenanceVisible}
-          // onClose dipakai juga untuk Android back (onRequestClose) → exit
-          onClose={exitAppSafely}
-          title={maintenancePayload?.title}
-          subtitle={maintenancePayload?.subtitle}
-          message={maintenancePayload?.message}
-          etaText={maintenancePayload?.etaText}
-          reasonItems={maintenancePayload?.reasonItems}
-          showRetry
-          onRetry={retryMaintenance}
-          primaryText="Mengerti"
-          onPrimary={exitAppSafely}
-        />
-      </View>
+      <ThemeProvider>
+        <RootLayoutContent />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
+

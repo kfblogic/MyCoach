@@ -12,10 +12,12 @@ import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
 import { useUserPresence } from "@hooks/useUserPresence";
 import { CopilotProvider } from "react-native-copilot";
 import * as Notifications from "expo-notifications";
+import { useTheme } from "@hooks/useTheme";
 
 export default function Layout() {
   useUserPresence();
   const [loaded] = useFonts({ Moul_400Regular });
+  const { colors } = useTheme();
 
   useEffect(() => {
     // Pasang kedua listener, dan detach saat unmount
@@ -55,9 +57,9 @@ export default function Layout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <CopilotProvider>
         <SafeAreaProvider>
-          <View style={{ flex: 1, backgroundColor: "#090909" }}>
+          <View style={{ flex: 1, backgroundColor: colors.bg }}>
             <LinearGradient
-              colors={["#0a0a0a", "#000000"]}
+              colors={colors.gradient}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
               style={StyleSheet.absoluteFill}

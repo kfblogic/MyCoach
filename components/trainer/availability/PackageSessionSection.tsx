@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text, TouchableOpacity, TextInput } from "react-native";
 import { router } from "expo-router";
 import { formatRupiah, formatRupiahInput, rupiahInputToNumber } from "@lib/formatRupiah";
+import { useTheme } from "@hooks/useTheme";
 
 export type SessionPackage = { sessions: number; price: number };
 
@@ -35,6 +36,8 @@ export default function PackageSessionsSection(props: Props) {
     onChangePrice,
     disabled,
   } = props;
+  const { theme, colors } = useTheme();
+  const textClass = theme === "light" ? "text-[#0a0a0a]" : "text-white";
 
   const canEnable = !!selectedCategoryId && !disabled;
 
@@ -45,12 +48,12 @@ export default function PackageSessionsSection(props: Props) {
       <TouchableOpacity
         onPress={onToggleEnabled}
         activeOpacity={0.9}
-        className="bg-[#0D0D0D] px-4 py-3 rounded-xl flex-row justify-between items-center border border-[#E7CA66]/30"
-        style={{ opacity: canEnable ? 1 : 0.45 }}
+        className="px-4 py-3 rounded-xl flex-row justify-between items-center border"
+        style={{ opacity: canEnable ? 1 : 0.45, backgroundColor: colors.input, borderColor: colors.border }}
       >
         <View style={{ flex: 1, paddingRight: 10 }}>
-          <Text className="text-white font-semibold">Aktifkan paket sesi</Text>
-          <Text className="text-[11px] text-white/50 mt-0.5">
+          <Text className={`${textClass} font-semibold`}>Aktifkan paket sesi</Text>
+          <Text className="text-[11px] mt-0.5" style={{ color: colors.subtext }}>
             {selectedCategoryId ? "Tawarkan harga paket (5, 10, 15, 20, 30 sesi)" : "Pilih kategori dulu supaya bisa aktif."}
           </Text>
         </View>
@@ -65,11 +68,11 @@ export default function PackageSessionsSection(props: Props) {
       </TouchableOpacity>
 
       {enabled && (
-        <View className="mt-3 bg-[#0D0D0D] rounded-2xl border border-[#E7CA66]/15 p-4">
+        <View className="mt-3 rounded-2xl border p-4" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
           <View className="flex-row items-start justify-between">
             <View style={{ flex: 1, paddingRight: 10 }}>
               <Text className="text-[#E7CA66] font-semibold">Harga per sesi (acuan)</Text>
-              <Text className="text-white/70 text-[11px] mt-0.5 leading-4">
+              <Text className="text-[11px] mt-0.5 leading-4" style={{ color: colors.subtext }}>
                 Maksimal harga paket = jumlah sesi × harga per sesi layanan kamu.
               </Text>
             </View>
@@ -81,7 +84,8 @@ export default function PackageSessionsSection(props: Props) {
               <TouchableOpacity
                 onPress={() => router.push("/trainer/specialist")}
                 className="mt-1 px-3 py-1.5 rounded-full border border-[#E7CA66]/30 bg-white/5"
-                activeOpacity={0.9}
+                  activeOpacity={0.9}
+                  style={{ backgroundColor: colors.surfaceMuted }}
               >
                 <Text className="text-[#E7CA66] text-[10px] font-semibold">Atur di Category Trainer</Text>
               </TouchableOpacity>
@@ -107,9 +111,11 @@ export default function PackageSessionsSection(props: Props) {
                       key={count}
                       onPress={() => onToggleCount(count)}
                       activeOpacity={0.9}
-                      className={`px-4 py-2 rounded-full border ${
-                        active ? "bg-[#E7CA66] border-[#E7CA66]" : "bg-black/20 border-[#E7CA66]/20"
-                      }`}
+                      className="px-4 py-2 rounded-full border"
+                      style={{
+                        backgroundColor: active ? "#E7CA66" : colors.surfaceMuted,
+                        borderColor: active ? "#E7CA66" : colors.border,
+                      }}
                     >
                       <Text className={`font-bold ${active ? "text-black" : "text-[#E7CA66]"}`}>{count} sesi</Text>
                     </TouchableOpacity>
@@ -119,7 +125,7 @@ export default function PackageSessionsSection(props: Props) {
 
               {selectedCounts.length > 0 && (
                 <View className="mt-4">
-                  <Text className="text-white/60 text-[11px] mb-2">
+                  <Text className="text-[11px] mb-2" style={{ color: colors.subtext }}>
                     Masukkan harga total per paket (boleh lebih murah, tidak boleh lebih mahal).
                   </Text>
 
@@ -129,11 +135,11 @@ export default function PackageSessionsSection(props: Props) {
                       const v = priceInputs[sessions] || "";
 
                       return (
-                        <View key={`pkg-${sessions}`} className="rounded-2xl border border-[#E7CA66]/15 bg-black/20 p-3">
+                        <View key={`pkg-${sessions}`} className="rounded-2xl border p-3" style={{ backgroundColor: colors.surfaceMuted, borderColor: colors.border }}>
                           <View className="flex-row justify-between items-center">
                             <View>
                               <Text className="text-[#E7CA66] font-bold">Paket {sessions} sesi</Text>
-                              <Text className="text-white/50 text-[10px] mt-0.5">Maks: {formatRupiah(max)}</Text>
+                              <Text className="text-[10px] mt-0.5" style={{ color: colors.subtext }}>Maks: {formatRupiah(max)}</Text>
                             </View>
 
                             <TouchableOpacity
@@ -146,14 +152,15 @@ export default function PackageSessionsSection(props: Props) {
                           </View>
 
                           <View className="mt-2 flex-row items-center">
-                            <Text className="text-white/40 mr-2 text-[12px]">Harga:</Text>
+                            <Text className="mr-2 text-[12px]" style={{ color: colors.subtext }}>Harga:</Text>
                             <TextInput
                               value={v}
                               onChangeText={(t) => onChangePrice(sessions, formatRupiahInput(t))}
                               placeholder="Rp 0"
-                              placeholderTextColor="rgba(255,255,255,0.25)"
+                              placeholderTextColor={colors.placeholder}
                               keyboardType="numeric"
-                              className="flex-1 px-3 py-2 rounded-xl border border-[#E7CA66]/20 bg-[#0D0D0D] text-[#E7CA66] font-semibold"
+                              className="flex-1 px-3 py-2 rounded-xl border text-[#E7CA66] font-semibold"
+                              style={{ backgroundColor: colors.input, borderColor: colors.border }}
                             />
                           </View>
 

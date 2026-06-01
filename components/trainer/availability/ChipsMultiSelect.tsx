@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = {
   title: string;
@@ -10,6 +11,7 @@ type Props = {
 
 export default function ChipsMultiSelect(props: Props) {
   const { title, items, value, onChange } = props;
+  const { colors } = useTheme();
 
   const toggle = (item: string) => {
     onChange(value.includes(item) ? value.filter((x) => x !== item) : [...value, item]);
@@ -25,9 +27,11 @@ export default function ChipsMultiSelect(props: Props) {
             <TouchableOpacity
               key={item}
               onPress={() => toggle(item)}
-              className={`px-4 py-2 rounded-full border ${
-                active ? "bg-[#E7CA66] border-[#E7CA66]" : "bg-[#0D0D0D] border-[#E7CA66]/20"
-              }`}
+              className="px-4 py-2 rounded-full border"
+              style={{
+                backgroundColor: active ? "#E7CA66" : colors.input,
+                borderColor: active ? "#E7CA66" : colors.border,
+              }}
               activeOpacity={0.9}
             >
               <Text className={`font-semibold ${active ? "text-black" : "text-[#E7CA66]"}`}>{item}</Text>

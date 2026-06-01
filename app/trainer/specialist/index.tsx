@@ -22,6 +22,7 @@ import TrainerServiceEmptyState from "@components/trainer/specialist/TrainerServ
 import FloatingAddButton from "@components/trainer/specialist/FloatingAddButton";
 import AddServiceModal from "@components/trainer/specialist/AddServiceModal";
 import CertificatePreviewModal from "@components/trainer/specialist/CertificatePreviewModal";
+import { useTheme } from "@hooks/useTheme";
 
 const buildServices = (specItems: any[], groups: CategoryGroup[]): TrainerServiceView[] => {
   if (!groups.length) return [];
@@ -55,6 +56,7 @@ const buildServices = (specItems: any[], groups: CategoryGroup[]): TrainerServic
 };
 
 const SpecializationScreen: React.FC = () => {
+  const { colors } = useTheme();
   const certPreview = useCertificatePreview(getSignedUrl, "certificate");
 
   const { userId: trainerId, loading: loadingAuth } = useAuthUserId();
@@ -132,7 +134,7 @@ const SpecializationScreen: React.FC = () => {
   if (loading) {
     return (
       <LinearGradient
-        colors={["#020202", "#0b0b0b", "#020202"]}
+        colors={colors.gradient}
         style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
       >
         <Text className="text-[#E7CA66] text-sm">Memuat kategori, spesialisasi & sertifikat...</Text>
@@ -159,7 +161,7 @@ const SpecializationScreen: React.FC = () => {
             <Text
               style={{
                 fontSize: wp(2.8),
-                color: "#D1D1D1",
+                color: colors.subtext,
                 letterSpacing: 1.2,
                 textTransform: "uppercase",
               }}
@@ -168,7 +170,7 @@ const SpecializationScreen: React.FC = () => {
             </Text>
           </View>
 
-          <Text style={{ fontSize: wp(5), color: "#f5f5f5", fontWeight: "700", letterSpacing: 0.6 }}>
+          <Text style={{ fontSize: wp(5), color: colors.text, fontWeight: "700", letterSpacing: 0.6 }}>
             Daftar Layananmu
           </Text>
         </View>

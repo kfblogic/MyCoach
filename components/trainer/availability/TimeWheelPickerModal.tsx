@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, Modal, TouchableOpacity, FlatList, useWindowDimensions } from "react-native";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = {
   visible: boolean;
@@ -11,6 +12,7 @@ type Props = {
 
 export default function TimeWheelPickerModal(props: Props) {
   const { visible, title, initialTime, onCancel, onConfirm } = props;
+  const { colors } = useTheme();
 
   const { width, height } = useWindowDimensions();
   const modalWidth = Math.min(520, width - 24);
@@ -47,7 +49,10 @@ export default function TimeWheelPickerModal(props: Props) {
 
   const renderWheelItem = (value: number, selected: boolean) => (
     <View style={{ height: itemHeight, justifyContent: "center" }}>
-      <Text className={`text-center text-xl ${selected ? "text-[#E7CA66] font-bold" : "text-white/60"}`}>
+      <Text
+        className={`text-center text-xl ${selected ? "text-[#E7CA66] font-bold" : ""}`}
+        style={{ color: selected ? "#E7CA66" : colors.subtext }}
+      >
         {String(value).padStart(2, "0")}
       </Text>
     </View>
@@ -84,7 +89,10 @@ export default function TimeWheelPickerModal(props: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
       <View className="flex-1 bg-black/70 justify-center items-center px-3">
-        <View className="bg-[#1C1B1B] rounded-2xl border border-[#E7CA66]/20" style={{ width: modalWidth, padding: 16 }}>
+        <View
+          className="rounded-2xl border"
+          style={{ width: modalWidth, padding: 16, backgroundColor: colors.surface, borderColor: colors.border }}
+        >
           <Text className="text-[#E7CA66] text-center font-bold text-2xl mb-3">{title}</Text>
 
           <View style={{ alignItems: "center" }}>
@@ -149,7 +157,8 @@ export default function TimeWheelPickerModal(props: Props) {
           <View className="flex-row mt-5">
             <TouchableOpacity
               onPress={onCancel}
-              className="flex-1 py-3 rounded-xl border border-[#E7CA66]/40 mr-2 bg-[#0D0D0D]"
+              className="flex-1 py-3 rounded-xl border mr-2"
+              style={{ backgroundColor: colors.input, borderColor: colors.border }}
               activeOpacity={0.9}
             >
               <Text className="text-center text-[#E7CA66] font-semibold">Batal</Text>

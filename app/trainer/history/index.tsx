@@ -28,6 +28,7 @@ import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 import { useLatestBookingPayments } from "@hooks/useLatestBookingPayments";
 import { isPendingPaymentStatus } from "@lib/payment/paymentStatus";
 import { HistoryCard } from "@components/customer/history/HistoryCard";
+import { useTheme } from "@hooks/useTheme";
 
 // ✅ jangan hilangkan
 import SessionDetailModal from "@components/customer/history/SessionDetailModal";
@@ -109,6 +110,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, label = "timeout"): Promise<T
 
 
 const TrainerHistory: React.FC = () => {
+  const { colors } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ openBookingId?: string }>();
   const { bookings, loading, reload } = useTrainerBookingsRealtime();
@@ -673,14 +675,14 @@ const TrainerHistory: React.FC = () => {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-[#000000]">
+    <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
       <HeaderActions
         backTo="/trainer"
         showChatDot={unreadCount > 0}
         onPressChat={() => router.push("/trainer/message/CustomerChatList")}
       />
 
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, padding: 16 }}>
+      <LinearGradient colors={colors.gradient} style={{ flex: 1, padding: 16 }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
           <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-8 text-center">Training History</Text>
 

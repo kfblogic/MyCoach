@@ -14,6 +14,8 @@ import {
     ArrowLeftIcon,
     UserIcon,
     HeartIcon,
+    SunIcon,
+    MoonIcon,
 } from "react-native-heroicons/solid";
 import MenuItem from "@ui/MenuItem";
 import { useScreenSize } from "@hooks/useScreenSize";
@@ -22,6 +24,7 @@ import { router, useFocusEffect } from "expo-router";
 import { handleLogout } from "@lib/profile";
 import { Alert } from "react-native";
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 interface ProfileScreenProps {
     role: "customer" | "trainer";
@@ -30,6 +33,7 @@ interface ProfileScreenProps {
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const { isTablet } = useScreenSize();
     const { loading, user, profile, refresh } = useProfile();
+    const { theme, toggleTheme, colors } = useTheme();
 
     useFocusEffect(
         useCallback(() => {
@@ -116,7 +120,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     // Text elements
     const NameText = (
         <Text
-            className="text-white font-semibold"
+            className={`${theme === "light" ? "text-gray-900" : "text-white"} font-semibold`}
             style={{ fontSize: isTablet ? wp(1.6) : wp(4.6) }}
         >
             {loading ? " " : name}
@@ -125,7 +129,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
     return (
         <LinearGradient
-            colors={["#000000", "#1A1A1A", "#0D0D0D"]}
+            colors={colors.gradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={{ flex: 1 }}
@@ -137,19 +141,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
             >
                 <TouchableOpacity
                     activeOpacity={0.8}
-                    className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30 p-2.5"
+                    className="rounded-full p-2.5"
+                    style={{
+                        backgroundColor: colors.iconSurface,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                    }}
                     onPress={() => router.push(role === "trainer" ? "/trainer" : "/customer")}
                 >
                     <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
                 </TouchableOpacity>
-
-                {/* <TouchableOpacity
-                    activeOpacity={0.8}
-                    className="relative bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
-                    style={{ padding: wp(2.5) }}
-                >
-                    <ChatBubbleOvalLeftEllipsisIcon size={wp(5)} color="#D6B24E" />
-                </TouchableOpacity> */}
             </View>
 
             {/* CONTENT */}
@@ -187,13 +188,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         />
                         <View className="flex-col space-y-1 max-w-[70%]">
                             {NameText}
-                            {/* {EmailText} */}
 
                             {/* Gender Row */}
                             <View className="flex-row items-center mt-1 space-x-2">
                                 <UserIcon size={wp(4.5)} color="#D6B24E" />
                                 <Text
-                                    className="text-gray-300 ml-2"
+                                    className={`${theme === "light" ? "text-gray-800" : "text-gray-300"} ml-2`}
                                     style={{ fontSize: wp(3.4) }}
                                 >
                                     {gender === "male"
@@ -210,7 +210,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 <Text
                                     numberOfLines={3}
                                     ellipsizeMode="tail"
-                                    className="text-gray-300 ml-2"
+                                    className={`${theme === "light" ? "text-gray-700" : "text-gray-300"} ml-2`}
                                     style={{
                                         fontSize: wp(3.2),
                                         lineHeight: wp(4.5),
@@ -239,7 +239,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
                 {/* MENU */}
                 <Text
-                    className="text-gray-400"
+                    className={theme === "light" ? "text-gray-600" : "text-gray-400"}
                     style={{
                         fontSize: isTablet ? wp(1.3) : wp(3.3),
                         marginBottom: hp(1),
@@ -252,6 +252,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Address"
+                        textColor={theme === "light" ? "text-gray-900" : "text-white"}
                         onPress={() =>
                             router.push(
                                 role === "customer"
@@ -269,6 +270,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Privacy Policy"
+                        textColor={theme === "light" ? "text-gray-900" : "text-white"}
                         onPress={() =>
                             router.push(
                                 role === "customer"
@@ -283,41 +285,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             />
                         }
                     />
-                    {/* <MenuItem
-                        icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                        label="Language"
-                        onPress={() =>
-                            router.push(
-                                role === "customer"
-                                    ? "/customer/laungage"
-                                    : "/trainer/laungage"
+                    
+                    {/* Theme Toggle MenuItem */}
+                    <MenuItem
+                        icon={
+                            theme === "light" ? (
+                                <SunIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />
+                            ) : (
+                                <MoonIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />
                             )
                         }
+                        label={`Mode: ${theme === "light" ? "Terang" : "Gelap"}`}
+                        textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                        onPress={toggleTheme}
                         chevron={
                             <ChevronRightIcon
                                 color="#d6b25e"
                                 size={isTablet ? wp(2.2) : wp(4)}
                             />
                         }
-                    /> */}
+                    />
 
-                    {/* Hanya tampil di CUSTOMER */}
-                    {/* {role === "customer" && (
-                        <MenuItem
-                            icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                            label="Personal Trainer"
-                            chevron={
-                                <ChevronRightIcon
-                                    color="#d6b25e"
-                                    size={isTablet ? wp(2.2) : wp(4)}
-                                />
-                            }
-                        />
-                    )} */}
                     {role === "trainer" && (
                         <MenuItem
                             icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                             label="Specializtion"
+                            textColor={theme === "light" ? "text-gray-900" : "text-white"}
                             onPress={() => router.push("/trainer/specialist")}
                             chevron={
                                 <ChevronRightIcon
@@ -326,12 +319,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
-
                     )}
                     {role === "trainer" && (
                         <MenuItem
                             icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                             label="Certificate"
+                            textColor={theme === "light" ? "text-gray-900" : "text-white"}
                             onPress={() => router.push("/trainer/certificate")}
                             chevron={
                                 <ChevronRightIcon
@@ -340,12 +333,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
-
                     )}
                     {role === "trainer" && (
                         <MenuItem
                             icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                             label="Bank Trainer"
+                            textColor={theme === "light" ? "text-gray-900" : "text-white"}
                             onPress={() => router.push("/trainer/bankconfig")}
                             chevron={
                                 <ChevronRightIcon
@@ -354,12 +347,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 />
                             }
                         />
-
                     )}
 
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Verification Data"
+                        textColor={theme === "light" ? "text-gray-900" : "text-white"}
                         onPress={() =>
                             router.push(
                                 role === "customer"
@@ -377,6 +370,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="FAQ"
+                        textColor={theme === "light" ? "text-gray-900" : "text-white"}
                         onPress={() =>
                             router.push(
                                 role === "customer"
@@ -394,6 +388,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Rate This App"
+                        textColor={theme === "light" ? "text-gray-900" : "text-white"}
                         onPress={() =>
                             router.push(
                                 role === "customer"
@@ -432,9 +427,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         }
                         onPress={handleLogout}
                     />
-
                 </View>
-
             </View>
         </LinearGradient>
     );

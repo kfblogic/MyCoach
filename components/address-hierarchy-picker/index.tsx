@@ -18,6 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
+import { useTheme } from "@hooks/useTheme";
 
 type RegionItem = {
   id: string;
@@ -165,14 +166,15 @@ function FieldCard({
   rightIcon?: keyof typeof Ionicons.glyphMap;
   subtitle?: string;
 }) {
+  const { theme } = useTheme();
   return (
     <TouchableOpacity
       activeOpacity={0.88}
       onPress={onPress}
       disabled={disabled}
       style={{
-        backgroundColor: "#111111",
-        borderColor: "rgba(255,255,255,0.08)",
+        backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
+        borderColor: theme === "light" ? "#D1D5DB" : "rgba(255,255,255,0.08)",
         borderWidth: 1,
         borderRadius: 18,
         paddingHorizontal: 14,
@@ -183,11 +185,11 @@ function FieldCard({
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: "#C79B44", fontSize: 12, marginBottom: 4 }}>{label}</Text>
-          <Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }} numberOfLines={1}>
+          <Text style={{ color: theme === "light" ? "#1F2937" : "#fff", fontSize: 14, fontWeight: "600" }} numberOfLines={1}>
             {value || "-"}
           </Text>
           {!!subtitle && (
-            <Text style={{ color: "#8B8B8B", fontSize: 11, marginTop: 4 }} numberOfLines={1}>
+            <Text style={{ color: theme === "light" ? "#6B7280" : "#8B8B8B", fontSize: 11, marginTop: 4 }} numberOfLines={1}>
               {subtitle}
             </Text>
           )}
@@ -210,6 +212,7 @@ function SearchableModal(props: {
   const { visible, title, searchPlaceholder, loading, items, onClose, onPick } = props;
   const { height } = useWindowDimensions();
   const [search, setSearch] = useState("");
+  const { theme } = useTheme();
 
   useEffect(() => {
     if (!visible) setSearch("");
@@ -241,11 +244,11 @@ function SearchableModal(props: {
       >
         <View
           style={{
-            backgroundColor: "#0F0F10",
+            backgroundColor: theme === "light" ? "#FFFFFF" : "#0F0F10",
             borderTopLeftRadius: 24,
             borderTopRightRadius: 24,
             borderWidth: 1,
-            borderColor: "rgba(255,255,255,0.08)",
+            borderColor: theme === "light" ? "#E5E7EB" : "rgba(255,255,255,0.08)",
             height: height * 0.84,
             overflow: "hidden",
           }}
@@ -257,7 +260,7 @@ function SearchableModal(props: {
                 paddingTop: 12,
                 paddingBottom: 12,
                 borderBottomWidth: 1,
-                borderBottomColor: "rgba(255,255,255,0.08)",
+                borderBottomColor: theme === "light" ? "#E5E7EB" : "rgba(255,255,255,0.08)",
               }}
             >
               <View style={{ alignItems: "center", marginBottom: 12 }}>
@@ -266,7 +269,7 @@ function SearchableModal(props: {
                     width: 44,
                     height: 4,
                     borderRadius: 999,
-                    backgroundColor: "rgba(255,255,255,0.18)",
+                    backgroundColor: theme === "light" ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.18)",
                   }}
                 />
               </View>
@@ -280,8 +283,8 @@ function SearchableModal(props: {
                 }}
               >
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>{title}</Text>
-                  <Text style={{ color: "#A3A3A3", fontSize: 11, marginTop: 2 }}>
+                  <Text style={{ color: theme === "light" ? "#111827" : "#fff", fontSize: 16, fontWeight: "700" }}>{title}</Text>
+                  <Text style={{ color: theme === "light" ? "#4B5563" : "#A3A3A3", fontSize: 11, marginTop: 2 }}>
                     Cari atau pilih dari daftar
                   </Text>
                 </View>
@@ -293,14 +296,14 @@ function SearchableModal(props: {
                     width: 40,
                     height: 40,
                     borderRadius: 14,
-                    backgroundColor: "rgba(255,255,255,0.06)",
+                    backgroundColor: theme === "light" ? "#F3F4F6" : "rgba(255,255,255,0.06)",
                     alignItems: "center",
                     justifyContent: "center",
                     borderWidth: 1,
-                    borderColor: "rgba(255,255,255,0.08)",
+                    borderColor: theme === "light" ? "#E5E7EB" : "rgba(255,255,255,0.08)",
                   }}
                 >
-                  <Ionicons name="close" size={18} color="#E5E7EB" />
+                  <Ionicons name="close" size={18} color={theme === "light" ? "#374151" : "#E5E7EB"} />
                 </TouchableOpacity>
               </View>
 
@@ -310,7 +313,7 @@ function SearchableModal(props: {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 10,
-                  backgroundColor: "#1C1B1B",
+                  backgroundColor: theme === "light" ? "#F9FAFB" : "#1C1B1B",
                   borderWidth: 1,
                   borderColor: "#C79B44",
                   borderRadius: 16,
@@ -323,8 +326,8 @@ function SearchableModal(props: {
                   value={search}
                   onChangeText={setSearch}
                   placeholder={searchPlaceholder}
-                  placeholderTextColor="#9C8B5A"
-                  style={{ color: "#fff", flex: 1, fontSize: 14 }}
+                  placeholderTextColor={theme === "light" ? "#9CA3AF" : "#9C8B5A"}
+                  style={{ color: theme === "light" ? "#0A0A0A" : "#fff", flex: 1, fontSize: 14 }}
                   returnKeyType="search"
                   autoCorrect={false}
                   autoCapitalize="none"
@@ -335,7 +338,7 @@ function SearchableModal(props: {
             {loading ? (
               <View style={{ padding: 24, alignItems: "center" }}>
                 <ActivityIndicator color="#E7CA66" />
-                <Text style={{ color: "#CFCFCF", marginTop: 10 }}>Memuat data...</Text>
+                <Text style={{ color: theme === "light" ? "#4B5563" : "#CFCFCF", marginTop: 10 }}>Memuat data...</Text>
               </View>
             ) : (
               <FlatList
@@ -352,16 +355,16 @@ function SearchableModal(props: {
                       paddingHorizontal: 16,
                       paddingVertical: 14,
                       borderBottomWidth: 1,
-                      borderBottomColor: "rgba(255,255,255,0.06)",
+                      borderBottomColor: theme === "light" ? "#F3F4F6" : "rgba(255,255,255,0.06)",
                     }}
                   >
-                    <Text style={{ color: "#fff", fontWeight: "600", fontSize: 14 }} numberOfLines={2}>
+                    <Text style={{ color: theme === "light" ? "#1F2937" : "#fff", fontWeight: "600", fontSize: 14 }} numberOfLines={2}>
                       {item.name}
                     </Text>
                   </TouchableOpacity>
                 )}
                 ListEmptyComponent={
-                  <Text style={{ color: "#888", padding: 16 }}>Tidak ada hasil.</Text>
+                  <Text style={{ color: theme === "light" ? "#6B7280" : "#888", padding: 16 }}>Tidak ada hasil.</Text>
                 }
               />
             )}
@@ -385,11 +388,12 @@ function PostalState({
   onManualPress: () => void;
   manualEnabled: boolean;
 }) {
+  const { theme } = useTheme();
   return (
     <View
       style={{
-        backgroundColor: "#111111",
-        borderColor: "rgba(255,255,255,0.08)",
+        backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
+        borderColor: theme === "light" ? "#D1D5DB" : "rgba(255,255,255,0.08)",
         borderWidth: 1,
         borderRadius: 18,
         paddingHorizontal: 14,
@@ -399,13 +403,13 @@ function PostalState({
       <Text style={{ color: "#C79B44", fontSize: 12, marginBottom: 4 }}>Kode Pos</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         {loading ? <ActivityIndicator color="#E7CA66" /> : null}
-        <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700" }}>
+        <Text style={{ color: theme === "light" ? "#1F2937" : "#fff", fontSize: 14, fontWeight: "700" }}>
           {postalCode || "-"}
         </Text>
       </View>
 
       {!!note && (
-        <Text style={{ color: "#8B8B8B", fontSize: 11, marginTop: 6 }} numberOfLines={2}>
+        <Text style={{ color: theme === "light" ? "#4B5563" : "#8B8B8B", fontSize: 11, marginTop: 6 }} numberOfLines={2}>
           {note}
         </Text>
       )}
@@ -447,11 +451,12 @@ function TextField({
   placeholder: string;
   multiline?: boolean;
 }) {
+  const { theme } = useTheme();
   return (
     <View
       style={{
-        backgroundColor: "#111111",
-        borderColor: "rgba(255,255,255,0.08)",
+        backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
+        borderColor: theme === "light" ? "#D1D5DB" : "rgba(255,255,255,0.08)",
         borderWidth: 1,
         borderRadius: 18,
         paddingHorizontal: 14,
@@ -463,9 +468,9 @@ function TextField({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#8B8B8B"
+        placeholderTextColor={theme === "light" ? "#9CA3AF" : "#8B8B8B"}
         style={{
-          color: "#fff",
+          color: theme === "light" ? "#1F2937" : "#fff",
           fontSize: 14,
           minHeight: multiline ? 90 : undefined,
           textAlignVertical: multiline ? "top" : "center",
@@ -482,6 +487,7 @@ async function fetchJson(url: string) {
 }
 
 export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: Props) {
+  const { theme } = useTheme();
   const base = apiBaseUrl ?? "https://api-regional-indonesia.vercel.app";
   const [draft, setDraft] = useState<AddressParts>(value ?? DEFAULT_VALUE);
   const draftRef = useRef<AddressParts>(value ?? DEFAULT_VALUE);
@@ -830,8 +836,8 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
 
       <View
         style={{
-          backgroundColor: "#111111",
-          borderColor: "rgba(255,255,255,0.08)",
+          backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
+          borderColor: theme === "light" ? "#D1D5DB" : "rgba(255,255,255,0.08)",
           borderWidth: 1,
           borderRadius: 18,
           paddingHorizontal: 14,
@@ -839,7 +845,7 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
         }}
       >
         <Text style={{ color: "#C79B44", fontSize: 12, marginBottom: 4 }}>Ringkasan Alamat</Text>
-        <Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }} numberOfLines={2}>
+        <Text style={{ color: theme === "light" ? "#1F2937" : "#fff", fontSize: 14, fontWeight: "600" }} numberOfLines={2}>
           {addressSummary || "-"}
         </Text>
       </View>
@@ -854,8 +860,8 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
 
       <View
         style={{
-          backgroundColor: "#111111",
-          borderColor: "rgba(255,255,255,0.08)",
+          backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
+          borderColor: theme === "light" ? "#D1D5DB" : "rgba(255,255,255,0.08)",
           borderWidth: 1,
           borderRadius: 18,
           paddingHorizontal: 14,
@@ -863,7 +869,7 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
         }}
       >
         <Text style={{ color: "#C79B44", fontSize: 12, marginBottom: 4 }}>Alamat Tersusun</Text>
-        <Text style={{ color: "#fff", fontSize: 14, fontWeight: "600" }} numberOfLines={3}>
+        <Text style={{ color: theme === "light" ? "#1F2937" : "#fff", fontSize: 14, fontWeight: "600" }} numberOfLines={3}>
           {[
             draft.addressDetail,
             draft.villageName,

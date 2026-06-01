@@ -11,7 +11,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { LogoMarkSmall } from "@ui/LogoMarkSmall";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
-import { UserIcon, UserGroupIcon } from "react-native-heroicons/solid";
+import { UserIcon, UserGroupIcon, SunIcon, MoonIcon, ArrowLeftIcon } from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
@@ -20,11 +20,13 @@ import { RFValue } from "react-native-responsive-fontsize";
 import { supabase } from "@lib/supabase";
 import { ensureRoleRecord } from "@lib/profile";
 import { logErrorToServer } from "@lib/errorLogger";
+import { useTheme } from "@hooks/useTheme";
 
 type AppRole = "customer" | "trainer";
 
 export default function RoleSelect() {
   const router = useRouter();
+  const { theme, toggleTheme, colors: themeColors } = useTheme();
   const params = useLocalSearchParams<{ from?: string; provider?: string }>();
   const from = params.from;
   const provider =
@@ -43,6 +45,16 @@ export default function RoleSelect() {
   const [submittingRole, setSubmittingRole] = useState<AppRole | null>(null);
 
   const goSignupFlow = (role: AppRole) => {
+    if (role === "trainer") {
+      router.push({
+        pathname: "/signup/trainer-quiz",
+        params: {
+          ...(isOAuthProfileCompletionFlow ? { from: "oauth" } : {}),
+          ...(provider ? { provider } : {}),
+        },
+      });
+      return;
+    }
     router.push({
       pathname: "/signup",
       params: {
@@ -204,35 +216,65 @@ export default function RoleSelect() {
 
   return (
     <LinearGradient
-    colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={themeColors.gradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
-      style={{ flex: 1 }} 
+      style={{ flex: 1 }}
     >
       <View
         className="flex-1 justify-between"
         style={{
           paddingHorizontal: wp("6%"),
           paddingBottom: hp("6%"),
-          paddingTop: hp("11%"),
+          paddingTop: hp("7%"),
         }}
       >
-        {/* Progress Bar */}
-        <View
-          className="flex-row items-center justify-center"
-          style={{
-            marginBottom: hp("4%"),
-            marginTop: hp("1%"),
-          }}
-        >
+        {/* Top Header Group */}
+        <View>
+          {/* Top Header Row for Back & Switch */}
+          <View className="w-full flex-row justify-between items-center mb-4">
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.back()}
+              className="rounded-full p-2.5 border"
+              style={{
+                backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
+                borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
+              }}
+            >
+              <ArrowLeftIcon size={wp("5%")} color="#D6B24E" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={toggleTheme}
+              className="rounded-full p-2.5 border"
+              style={{
+                backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
+                borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
+              }}
+            >
+              {theme === "light" ? (
+                <MoonIcon size={wp("5%")} color="#D6B24E" />
+              ) : (
+                <SunIcon size={wp("5%")} color="#D6B24E" />
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Progress Bar */}
           <View
-            className="rounded-full bg-white"
-            style={{ width: wp("35%"), height: 3 }}
-          />
-          <View
-            className="rounded-full bg-[#4C4C4C] opacity-60"
-            style={{ width: wp("35%"), height: 3 }}
-          />
+            className="flex-row items-center justify-center mb-4"
+          >
+            <View
+              className={`rounded-full ${theme === "light" ? "bg-[#0A0A0A]" : "bg-white"}`}
+              style={{ width: wp("35%"), height: 3 }}
+            />
+            <View
+              className={`rounded-full ${theme === "light" ? "bg-[#E5E7EB]" : "bg-[#4C4C4C] opacity-60"}`}
+              style={{ width: wp("35%"), height: 3, marginLeft: 8 }}
+            />
+          </View>
         </View>
 
         {/* Role Options */}
@@ -248,37 +290,27 @@ export default function RoleSelect() {
               disabled={!!submittingRole}
               className="justify-center items-center"
               style={{
-                // backgroundColor: "#0D0D0D",
+                backgroundColor: theme === "light" ? "#F5EBC3" : "#7A6430",
+                borderWidth: theme === "light" ? 1.5 : 0,
+                borderColor: "#C79B44",
                 width: wp("35%"),
                 height: wp("35%"),
                 borderRadius: wp("5%"),
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 3 },
-                shadowOpacity: 0.4,
+                shadowOpacity: theme === "light" ? 0.15 : 0.4,
                 shadowRadius: 6,
                 elevation: 5,
                 opacity: submittingRole && submittingRole !== "customer" ? 0.6 : 1,
               }}
             >
-              <LinearGradient
-      colors={["#E7CA66", "#C79B44", "#B8860B"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{
-        width: "100%",
-        height: "100%",
-        justifyContent: "center",
-        alignItems: "center",
-        borderRadius: wp("5%"),
-      }}
-    >
               {isBusy("customer") ? (
-                <ActivityIndicator color="#F3E8C9" />
+                <ActivityIndicator color={theme === "light" ? "#A3781A" : "#F3E8C9"} />
               ) : (
                 <>
-                  <UserIcon size={RFValue(46)} color="#fff" />
+                  <UserIcon size={RFValue(46)} color={theme === "light" ? "#A3781A" : "#C79B44"} />
                   <Text
-                    className="text-white text-center font-medium"
+                    className={theme === "light" ? "text-[#0a0a0a] text-center font-semibold" : "text-white text-center font-medium"}
                     style={{
                       fontSize: RFValue(13),
                       marginTop: hp("1%"),
@@ -288,7 +320,6 @@ export default function RoleSelect() {
                   </Text>
                 </>
               )}
-              </LinearGradient>
             </TouchableOpacity>
           </AnimatedContainer>
 
@@ -300,25 +331,27 @@ export default function RoleSelect() {
               disabled={!!submittingRole}
               className="justify-center items-center"
               style={{
-                backgroundColor: "#7A6430",
+                backgroundColor: theme === "light" ? "#F5EBC3" : "#7A6430",
+                borderWidth: theme === "light" ? 1.5 : 0,
+                borderColor: "#C79B44",
                 width: wp("35%"),
                 height: wp("35%"),
                 borderRadius: wp("5%"),
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 3 },
-                shadowOpacity: 0.4,
+                shadowOpacity: theme === "light" ? 0.15 : 0.4,
                 shadowRadius: 6,
                 elevation: 5,
                 opacity: submittingRole && submittingRole !== "trainer" ? 0.6 : 1,
               }}
             >
               {isBusy("trainer") ? (
-                <ActivityIndicator color="#F3E8C9" />
+                <ActivityIndicator color={theme === "light" ? "#A3781A" : "#F3E8C9"} />
               ) : (
                 <>
-                  <UserGroupIcon size={RFValue(46)} color="#C79B44" />
+                  <UserGroupIcon size={RFValue(46)} color={theme === "light" ? "#A3781A" : "#C79B44"} />
                   <Text
-                    className="text-white text-center font-medium"
+                    className={theme === "light" ? "text-[#0a0a0a] text-center font-semibold" : "text-white text-center font-medium"}
                     style={{
                       fontSize: RFValue(13),
                       marginTop: hp("1%"),

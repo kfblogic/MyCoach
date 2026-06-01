@@ -25,11 +25,14 @@ import {
   toHHMM,
   type OpenWork,
 } from "@lib/trainerAvailabilityUtils";
+import { useTheme } from "@hooks/useTheme";
 
 
 const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
 
 const TrainerAvailabilityScreen: React.FC = () => {
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
   const {userId, loading} = useAuthUserId();
 
   const { items: specs, loading: specsLoading } = useSpecializationsRealtime(userId ?? undefined);
@@ -166,7 +169,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
   };
 
   return (
-    <LinearGradient colors={["#000000", "#1A1A1A", "#0D0D0D"]} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
+    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
       <HeaderActions backTo="/trainer" showChatDot={true} onPressChat={() => router.push("/trainer/message/TrainerChatList")} />
 
       <Text className="text-center text-[#E7CA66] font-bold text-3xl mb-6 pt-[28px] tracking-wide">
@@ -174,7 +177,15 @@ const TrainerAvailabilityScreen: React.FC = () => {
       </Text>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 60 }} scrollEnabled={!timePickerOpen}>
-        <View className="bg-[#1C1B1B]/80 p-5 rounded-2xl mb-6 border border-[#E7CA66]/20 shadow-2xl">
+        <View
+          className="p-5 rounded-2xl mb-6 border shadow-2xl"
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            shadowColor: colors.shadow,
+            shadowOpacity: isLight ? 0.15 : 0.35,
+          }}
+        >
           <CategorySelect
             label="Pilih Kategori Layanan"
             loading={specsLoading}
@@ -230,9 +241,9 @@ const TrainerAvailabilityScreen: React.FC = () => {
         <Text className="text-[#E7CA66] font-semibold text-xl mb-3">Jadwal Anda</Text>
 
         {availLoading ? (
-          <Text className="text-gray-400 text-center mt-4">Memuat jadwal…</Text>
+          <Text className="text-center mt-4" style={{ color: colors.subtext }}>Memuat jadwal…</Text>
         ) : openWorks.length === 0 ? (
-          <Text className="text-gray-400 text-center mt-4">Belum ada jadwal.</Text>
+          <Text className="text-center mt-4" style={{ color: colors.subtext }}>Belum ada jadwal.</Text>
         ) : (
           openWorks.map((item) => (
             <AvailabilityCard

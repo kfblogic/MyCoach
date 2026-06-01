@@ -243,7 +243,7 @@ export default function LiveTrainingCard({ item }: { item: LiveTraining }) {
                 borderColor: "rgba(255,255,255,0.06)",
               }}
             >
-              <BoltIcon size={14} color="#E7CA66" />
+              <BoltIcon size={14} color="#fccc3a" />
               <Text style={{ color: "rgba(255,255,255,0.5)", fontSize: 10, marginTop: 4, fontWeight: "600" }}>
                 Sessions
               </Text>

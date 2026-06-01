@@ -20,6 +20,7 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+import { useTheme } from "@hooks/useTheme";
 
 /**
  * Base shape alamat untuk list.
@@ -54,6 +55,13 @@ function AddressListInner<T extends AddressBase = AddressBase>({
   onSelect,
 }: AddressListProps<T>) {
   const router = useRouter();
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const titleClass = isLight ? "text-[#0a0a0a]" : "text-neutral-100";
+  const subtextClass = isLight ? "text-gray-600" : "text-neutral-400";
+  const bodyClass = isLight ? "text-gray-700" : "text-neutral-300";
+  const emptyGradient: [string, string] = isLight ? ["#FFFFFF", "#F3F4F6"] : ["#1a1a1a", "#080808"];
+  const cardGradient: [string, string] = isLight ? ["#FFFFFF", "#E5E7EB"] : ["#1A1A1A", "#0A0A0A"];
   const addresses = initialAddresses ?? [];
 
   const handleAddAddress = () => {
@@ -96,10 +104,10 @@ function AddressListInner<T extends AddressBase = AddressBase>({
       {/* Header list */}
       {title ? (
         <View className="mt-2 mb-3">
-          <Text className="text-sm font-semibold text-neutral-100">
+          <Text className={`text-sm font-semibold ${titleClass}`}>
             {title}
           </Text>
-          <Text className="text-[10px] text-neutral-500 mt-0.5">
+          <Text className={`text-[10px] ${subtextClass} mt-0.5`}>
             Kelola lokasi untuk sesi latihan, pengantaran, atau penjemputan.
           </Text>
         </View>
@@ -108,7 +116,7 @@ function AddressListInner<T extends AddressBase = AddressBase>({
       {/* Loading state */}
       {loading && addresses.length === 0 && (
         <View className="mt-8 items-center">
-          <Text className="text-[11px] text-neutral-400">
+          <Text className={`text-[11px] ${subtextClass}`}>
             Memuat alamat...
           </Text>
         </View>
@@ -118,12 +126,13 @@ function AddressListInner<T extends AddressBase = AddressBase>({
       {!loading && addresses.length === 0 && (
         <View className="mt-10 items-center">
           <LinearGradient
-            colors={["#1a1a1a", "#080808"]}
+            colors={emptyGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            className="px-5 py- rounded-2xl border border-neutral-800"
+            className="px-5 py- rounded-2xl border"
+            style={{ borderColor: colors.border }}
           >
-            <Text className="text-[12px] text-neutral-300 text-center leading-5">
+            <Text className={`text-[12px] ${bodyClass} text-center leading-5`}>
               Belum ada alamat tersimpan.{"\n"}
               Tekan{" "}
               <Text className="text-[#E7CA66] font-semibold">
@@ -147,24 +156,35 @@ function AddressListInner<T extends AddressBase = AddressBase>({
             onPress={() => onSelect?.(item)}   // 🔹 klik alamat
           >
             <LinearGradient
-              colors={item.isDefault ? ["#E7CA66", "#C79B44"] : ["#1A1A1A", "#0A0A0A"]}
+              colors={item.isDefault ? ["#E7CA66", "#C79B44"] : cardGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={{
                 padding: 3,
                 borderRadius: 20,
                 marginBottom: wp(4),
-                shadowColor: "#E7CA66",
+                shadowColor: item.isDefault ? "#E7CA66" : colors.shadow,
                 shadowOpacity: item.isDefault ? 0.25 : 0.08,
                 shadowRadius: 10,
                 elevation: 4,
               }}
             >
-              <View className="bg-[#090909] rounded-2xl px-4 py-3.5">
+              <View
+                className="rounded-2xl px-4 py-3.5"
+                style={{
+                  backgroundColor: item.isDefault
+                    ? isLight
+                      ? "#FFFBEB"
+                      : "#090909"
+                    : colors.surface,
+                  borderWidth: item.isDefault ? 0 : 1,
+                  borderColor: colors.border,
+                }}
+              >
                 {/* Nama */}
                 <View className="flex-row items-center mb-1.5">
                   <UserIcon color="#E7CA66" size={wp(4.5)} />
-                  <Text className="ml-2 text-[13px] font-semibold text-neutral-100">
+                  <Text className={`ml-2 text-[13px] font-semibold ${titleClass}`}>
                     {item.name}
                   </Text>
                   {item.isDefault && (
@@ -179,7 +199,7 @@ function AddressListInner<T extends AddressBase = AddressBase>({
                 {/* Telepon */}
                 <View className="flex-row items-center mb-1">
                   <PhoneIcon color="#E7CA66" size={wp(4.2)} />
-                  <Text className="ml-2 text-[11px] text-neutral-400">
+                  <Text className={`ml-2 text-[11px] ${subtextClass}`}>
                     {item.phone}
                   </Text>
                 </View>
@@ -188,7 +208,7 @@ function AddressListInner<T extends AddressBase = AddressBase>({
                 <View className="flex-row items-start mt-1.5">
                   <MapPinIcon color="#E7CA66" size={wp(4.4)} />
                   <Text
-                    className="ml-2 flex-1 text-[11px] text-neutral-300 leading-5"
+                    className={`ml-2 flex-1 text-[11px] ${bodyClass} leading-5`}
                     numberOfLines={3}
                   >
                     {item.address}
@@ -200,7 +220,8 @@ function AddressListInner<T extends AddressBase = AddressBase>({
                   <TouchableOpacity
                     activeOpacity={0.85}
                     onPress={() => handleEditAddress(item)}
-                    className="flex-row items-center px-3.5 py-2 rounded-full bg-[#111111] border border-[#E7CA66]/40"
+                    className="flex-row items-center px-3.5 py-2 rounded-full border"
+                    style={{ backgroundColor: colors.surfaceMuted, borderColor: "#E7CA6666" }}
                   >
                     <PencilSquareIcon
                       size={wp(3.8)}
@@ -214,7 +235,8 @@ function AddressListInner<T extends AddressBase = AddressBase>({
                   <TouchableOpacity
                     activeOpacity={0.85}
                     onPress={() => handleDelete(item.id)}
-                    className="flex-row items-center px-3 py-2 rounded-full bg-[#111111] border border-red-600/40"
+                    className="flex-row items-center px-3 py-2 rounded-full border"
+                    style={{ backgroundColor: colors.surfaceMuted, borderColor: "#dc262666" }}
                   >
                     <TrashIcon size={wp(3.8)} color="#FF5A5A" />
                     <Text className="ml-1 text-[10px] text-red-400 font-medium">

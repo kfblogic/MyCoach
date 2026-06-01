@@ -7,6 +7,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import ServiceStatusBadge from "@components/trainer/specialist/ServiceStatusBadge";
 import { formatRupiah } from "@utils/formatRupiah";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = {
   item: TrainerServiceView;
@@ -23,17 +24,19 @@ export default function TrainerServiceCard({
   onPressPreview,
   onPressDelete,
 }: Props) {
+  const { theme, colors } = useTheme();
+
   return (
     <Animated.View entering={ZoomIn.delay(index * 80)} exiting={ZoomOut} style={{ marginBottom: hp(2.8) }}>
       <LinearGradient
-        colors={["#1b1b1b", "#0b0b0b"]}
+        colors={theme === "light" ? ["#FFFFFF", "#E5E7EB"] : ["#1b1b1b", "#0b0b0b"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={{ borderRadius: 26, padding: 2 }}
       >
         <View
           style={{
-            backgroundColor: "#111",
+            backgroundColor: colors.surface,
             borderRadius: 26,
             paddingVertical: hp(2.5),
             paddingHorizontal: wp(3),
@@ -47,7 +50,7 @@ export default function TrainerServiceCard({
               height: wp(22),
               borderRadius: 18,
               overflow: "hidden",
-              backgroundColor: "#1b1b1b",
+              backgroundColor: colors.surfaceAlt,
             }}
           >
             <Image source={{ uri: thumbnailUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
@@ -57,13 +60,13 @@ export default function TrainerServiceCard({
             <View className="flex-row justify-between items-start">
               <View style={{ flex: 1, paddingRight: wp(2) }}>
                 <Text
-                  className="text-gray-100 font-semibold"
+                  className={`${theme === "light" ? "text-[#0a0a0a]" : "text-gray-100"} font-semibold`}
                   style={{ fontSize: wp(4.3), marginBottom: 3 }}
                   numberOfLines={2}
                 >
                   {item.title || item.category}
                 </Text>
-                <Text className="text-[11px] text-zinc-400" numberOfLines={1}>
+                <Text className="text-[11px]" style={{ color: colors.subtext }} numberOfLines={1}>
                   {item.groupName}
                 </Text>
                 {item.price != null && (

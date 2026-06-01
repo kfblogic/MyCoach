@@ -29,6 +29,8 @@ import { ensureRoleRecord } from "@lib/profile";
 import AddressHierarchyPicker, {
   AddressParts,
 } from "@components/address-hierarchy-picker";
+import { useTheme } from "@hooks/useTheme";
+import { SunIcon, MoonIcon, ArrowLeftIcon } from "react-native-heroicons/solid";
 
 type AppRole = "customer" | "trainer";
 type SignupMode = "manual" | "google" | "apple";
@@ -76,6 +78,7 @@ const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: s
 );
 
 export default function SignUpCustomer() {
+  const { theme, toggleTheme, colors: themeColors } = useTheme();
   const {
     role: roleParam,
     from,
@@ -458,7 +461,7 @@ export default function SignUpCustomer() {
       setSuccessText(
         "Registrasi berhasil. Silakan cek email dan klik link verifikasi untuk mengaktifkan akun."
       );
-      
+
       await sendSuccessNotification("Pendaftaran Berhasil!", "Silakan cek email untuk memverifikasi akun kamu.");
 
       setTimeout(() => {
@@ -813,9 +816,9 @@ export default function SignUpCustomer() {
             paddingVertical: hp("1.6%"),
             borderRadius: 30,
             borderWidth: 1,
-            borderColor: "#C79B44",
+            borderColor: theme === "light" ? "#1F2937" : "#C79B44",
             backgroundColor: "#000",
-            opacity: loading || loadingOAuth ? 0.7 : 1,
+            opacity: loading ? 0.7 : 1,
           }}
         >
           <View
@@ -832,7 +835,11 @@ export default function SignUpCustomer() {
             <Text style={{ color: "#FFF", fontSize: 18 }}></Text>
           </View>
 
-          <Text style={{ color: "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
+          <Text style={{
+            color: "#F3E8C9",
+            fontSize: RFValue(14),
+            fontWeight: "600",
+          }}>
             Continue with Apple
           </Text>
         </TouchableOpacity>
@@ -852,8 +859,8 @@ export default function SignUpCustomer() {
             paddingVertical: hp("1.6%"),
             borderRadius: 30,
             borderWidth: 1,
-            borderColor: "#C79B44",
-            backgroundColor: "#1C1B1B",
+            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
+            backgroundColor: theme === "light" ? "#F9FAFB" : "#1C1B1B",
             opacity: loading || loadingOAuth ? 0.7 : 1,
           }}
         >
@@ -871,7 +878,7 @@ export default function SignUpCustomer() {
             <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
           </View>
 
-          <Text style={{ color: "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
+          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
             Continue with Google
           </Text>
         </TouchableOpacity>
@@ -891,8 +898,8 @@ export default function SignUpCustomer() {
             paddingVertical: hp("1.6%"),
             borderRadius: 30,
             borderWidth: 1,
-            borderColor: "#C79B44",
-            backgroundColor: "#1C1B1B",
+            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
+            backgroundColor: theme === "light" ? "#F9FAFB" : "#1C1B1B",
             opacity: loading || loadingOAuth ? 0.7 : 1,
           }}
         >
@@ -910,7 +917,7 @@ export default function SignUpCustomer() {
             <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
           </View>
 
-          <Text style={{ color: "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
+          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
             Continue with Google
           </Text>
         </TouchableOpacity>
@@ -926,8 +933,8 @@ export default function SignUpCustomer() {
             paddingVertical: hp("1.6%"),
             borderRadius: 30,
             borderWidth: 1,
-            borderColor: "#C79B44",
-            backgroundColor: "#000",
+            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
+            backgroundColor: theme === "light" ? "#F9FAFB" : "#000",
             opacity: loading || loadingOAuth ? 0.7 : 1,
           }}
         >
@@ -936,16 +943,16 @@ export default function SignUpCustomer() {
               width: 22,
               height: 22,
               borderRadius: 11,
-              backgroundColor: "#000",
+              backgroundColor: theme === "light" ? "#F9FAFB" : "#000",
               alignItems: "center",
               justifyContent: "center",
               marginRight: 8,
             }}
           >
-            <Text style={{ color: "#FFF", fontSize: 18 }}></Text>
+            <Text style={{ color: theme === "light" ? "#000" : "#FFF", fontSize: 18 }}></Text>
           </View>
 
-          <Text style={{ color: "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
+          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
             Continue with Apple
           </Text>
         </TouchableOpacity>
@@ -955,14 +962,62 @@ export default function SignUpCustomer() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={themeColors.gradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 0, y: 1 }}
       style={{ flex: 1 }}
     >
       <SafeAreaView className="flex-1">
+        {/* Top Header Row for Back & Switch */}
+        <View className="w-full flex-row justify-between items-center px-6 pt-2">
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              if (step === 2) {
+                clearMessages();
+                if (isOAuthProfileCompletionFlow) {
+                  router.replace({
+                    pathname: "/signup/role",
+                    params: {
+                      from: "oauth",
+                      ...(provider ? { provider } : {}),
+                    },
+                  });
+                  return;
+                }
+                setStep(1);
+              } else {
+                router.back();
+              }
+            }}
+            className="rounded-full p-2.5 border"
+            style={{
+              backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
+              borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
+            }}
+          >
+            <ArrowLeftIcon size={wp("5%")} color="#D6B24E" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={toggleTheme}
+            className="rounded-full p-2.5 border"
+            style={{
+              backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
+              borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
+            }}
+          >
+            {theme === "light" ? (
+              <MoonIcon size={wp("5%")} color="#D6B24E" />
+            ) : (
+              <SunIcon size={wp("5%")} color="#D6B24E" />
+            )}
+          </TouchableOpacity>
+        </View>
+
         <ScrollView
-          contentContainerStyle={{ paddingVertical: hp("3%") }}
+          contentContainerStyle={{ paddingBottom: hp("3%") }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -971,7 +1026,7 @@ export default function SignUpCustomer() {
               style={{
                 width: wp("35%"),
                 height: 3,
-                backgroundColor: step >= 1 ? "#ffffff" : "#4C4C4C",
+                backgroundColor: step >= 1 ? (theme === "light" ? "#0A0A0A" : "#ffffff") : (theme === "light" ? "#E5E7EB" : "#4C4C4C"),
                 borderRadius: 5,
               }}
             />
@@ -979,7 +1034,7 @@ export default function SignUpCustomer() {
               style={{
                 width: wp("35%"),
                 height: 3,
-                backgroundColor: step >= 2 ? "#ffffff" : "#4C4C4C",
+                backgroundColor: step >= 2 ? (theme === "light" ? "#0A0A0A" : "#ffffff") : (theme === "light" ? "#E5E7EB" : "#4C4C4C"),
                 borderRadius: 5,
                 marginLeft: 8,
               }}
@@ -1012,12 +1067,12 @@ export default function SignUpCustomer() {
               <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
                 <TextInput
                   placeholder="Email"
-                  placeholderTextColor="#d3c49c"
+                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   value={email}
                   onChangeText={setEmail}
-                  className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
+                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
                   style={{
                     fontSize: RFValue(14),
                     paddingVertical: hp("1.8%"),
@@ -1029,11 +1084,11 @@ export default function SignUpCustomer() {
                 <View className="relative">
                   <TextInput
                     placeholder="Password"
-                    placeholderTextColor="#d3c49c"
+                    placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
                     secureTextEntry={!showPassword}
                     value={password}
                     onChangeText={setPassword}
-                    className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
+                    className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
                     style={{
                       fontSize: RFValue(14),
                       paddingVertical: hp("1.8%"),
@@ -1052,11 +1107,11 @@ export default function SignUpCustomer() {
                 <View className="relative">
                   <TextInput
                     placeholder="Confirm Password"
-                    placeholderTextColor="#d3c49c"
+                    placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
                     secureTextEntry={!showConfirm}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
-                    className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
+                    className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
                     style={{
                       fontSize: RFValue(14),
                       paddingVertical: hp("1.8%"),
@@ -1139,10 +1194,10 @@ export default function SignUpCustomer() {
               <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
                 <TextInput
                   placeholder="Full Name"
-                  placeholderTextColor="#d3c49c"
+                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
                   value={fullName}
                   onChangeText={setFullName}
-                  className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
+                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
                   style={{
                     fontSize: RFValue(14),
                     paddingVertical: hp("1.8%"),
@@ -1158,11 +1213,11 @@ export default function SignUpCustomer() {
 
                 <TextInput
                   placeholder="Nomor Handphone"
-                  placeholderTextColor="#d3c49c"
+                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
                   keyboardType="phone-pad"
                   value={phone}
                   onChangeText={setPhone}
-                  className="bg-[#1C1B1B] border border-[#C79B44] rounded-xl text-[#F3E8C9]"
+                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
                   style={{
                     fontSize: RFValue(14),
                     paddingVertical: hp("1.8%"),
@@ -1188,13 +1243,13 @@ export default function SignUpCustomer() {
                             paddingHorizontal: 16,
                             borderRadius: 16,
                             borderWidth: 1,
-                            borderColor: active ? "#E7CA66" : "#C79B44",
-                            backgroundColor: active ? "#2A2110" : "#1C1B1B",
+                            borderColor: active ? (theme === "light" ? "#C79B44" : "#E7CA66") : "#C79B44",
+                            backgroundColor: active ? (theme === "light" ? "#FEF9C3" : "#2A2110") : (theme === "light" ? "#F9FAFB" : "#1C1B1B"),
                           }}
                         >
                           <Text
                             style={{
-                              color: active ? "#FFFFFF" : "#F3E8C9",
+                              color: active ? (theme === "light" ? "#1A1A1A" : "#FFFFFF") : (theme === "light" ? "#4B5563" : "#F3E8C9"),
                               fontWeight: "600",
                             }}
                           >
@@ -1212,8 +1267,8 @@ export default function SignUpCustomer() {
                     padding: 12,
                     borderRadius: 16,
                     borderWidth: 1,
-                    borderColor: "#3F3F3F",
-                    backgroundColor: "#111111",
+                    borderColor: theme === "light" ? "#E5E7EB" : "#3F3F3F",
+                    backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
                   }}
                 >
                   <Text style={{ color: "#C79B44", fontSize: RFValue(12) }}>
@@ -1290,7 +1345,7 @@ export default function SignUpCustomer() {
               Have an account?{" "}
               <Text
                 onPress={() => router.replace("/login")}
-                className="text-[#E5C880] underline font-semibold"
+                className={`${theme === "light" ? "text-amber-800" : "text-[#E5C880]"} underline font-semibold`}
               >
                 Log in
               </Text>
