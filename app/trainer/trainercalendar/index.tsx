@@ -1,9 +1,9 @@
 // trainer/trainercalendar/index.tsx
-import React, { useMemo, useState, useRef, useEffect } from "react";
+import React, { useMemo, useState, useRef, useEffect, useCallback } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   Modal, Pressable, Platform, KeyboardAvoidingView,
-  Alert, ActivityIndicator, Dimensions,
+  Alert, ActivityIndicator, Dimensions, PanResponder, Animated,
 } from "react-native";
 import { Calendar } from "react-native-calendars";
 import { LinearGradient } from "expo-linear-gradient";
@@ -133,6 +133,35 @@ export default function TrainerCalendar() {
   const [trainerId, setTrainerId] = useState("");
   const [trainerName, setTrainerName] = useState("Trainer");
 
+  // Swipe-down-to-close for detail bottom sheet
+  const sheetTranslateY = useRef(new Animated.Value(0)).current;
+  const closeDetailRef = useRef<() => void>(() => {});
+  const sheetPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 4 && g.dy > Math.abs(g.dx) * 1.2,
+      onPanResponderGrant: () => sheetTranslateY.setOffset(0),
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) sheetTranslateY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        sheetTranslateY.flattenOffset();
+        if (g.dy > 60 || g.vy > 0.4) {
+          Animated.timing(sheetTranslateY, { toValue: 700, duration: 200, useNativeDriver: true }).start(() => {
+            sheetTranslateY.setValue(0);
+            closeDetailRef.current();
+          });
+        } else {
+          Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+        }
+      },
+      onPanResponderTerminate: (_, g) => {
+        sheetTranslateY.flattenOffset();
+        Animated.spring(sheetTranslateY, { toValue: 0, useNativeDriver: true }).start();
+      },
+    })
+  ).current;
+
   const {
     rows, markedDates, loading,
     confirmBooking, rejectBooking, startSession,
@@ -194,7 +223,8 @@ export default function TrainerCalendar() {
   const selected = useMemo(() => filtered.find((r: any) => r.id === detailId) || null, [filtered, detailId]);
 
   const openDetail = (id: string) => { setDetailId(id); setDetailVisible(true); };
-  const closeDetail = () => { setDetailVisible(false); setDetailId(null); };
+  const closeDetail = useCallback(() => { setDetailVisible(false); setDetailId(null); }, []);
+  closeDetailRef.current = closeDetail;
 
   // counts for tab-like display
   const pendingCount = rows.filter((r: any) => r.status_group === "pending_confirmation").length;
@@ -651,14 +681,27 @@ export default function TrainerCalendar() {
 
       {/* ── Detail Modal ── */}
       <Modal visible={detailVisible} transparent animationType="slide" onRequestClose={closeDetail}>
-        <View style={{ flex: 1, backgroundColor: "#000000AA", justifyContent: "flex-end" }}>
-          <View style={{
-            backgroundColor: "#141414", borderTopLeftRadius: 28, borderTopRightRadius: 28,
-            maxHeight: hp("88%"), borderTopWidth: 1, borderTopColor: "#E7CA6620",
-          }}>
-            {/* Handle bar */}
-            <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 4 }}>
-              <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: "#333" }} />
+        <View style={{ flex: 1 }}>
+          {/* Backdrop — tap to close */}
+          <Pressable
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000000AA" }}
+            onPress={closeDetail}
+          />
+          {/* Sheet — absolute at bottom, touches don't propagate to backdrop */}
+          <Animated.View
+            style={{
+              position: "absolute", bottom: 0, left: 0, right: 0,
+              backgroundColor: "#141414", borderTopLeftRadius: 28, borderTopRightRadius: 28,
+              maxHeight: hp("88%"), borderTopWidth: 1, borderTopColor: "#E7CA6620",
+              transform: [{ translateY: sheetTranslateY }],
+            }}
+          >
+            {/* Handle bar — full-width drag area */}
+            <View
+              style={{ alignItems: "center", paddingTop: 16, paddingBottom: 16, width: "100%" }}
+              {...sheetPanResponder.panHandlers}
+            >
+              <View style={{ width: 48, height: 5, borderRadius: 3, backgroundColor: "#666" }} />
             </View>
 
             <ScrollView contentContainerStyle={{ padding: wp("5.5%"), paddingTop: 12, paddingBottom: hp("3%") }}>
@@ -683,7 +726,7 @@ export default function TrainerCalendar() {
                     <TouchableOpacity
                       onPress={() => {
                         closeDetail();
-                        setTimeout(() => router.push({ pathname: "/customer/profile-preview", params: { customerId: selected.customer_id } }), 200);
+                        setTimeout(() => router.push({ pathname: "/trainer/customer-preview", params: { customerId: selected.customer_id } }), 200);
                       }}
                       style={{ backgroundColor: "#E7CA6615", padding: 8, borderRadius: 12, borderWidth: 1, borderColor: "#E7CA6625" }}
                     >
@@ -873,7 +916,7 @@ export default function TrainerCalendar() {
                 </View>
               )}
             </ScrollView>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
 

@@ -807,8 +807,9 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       // Notifikasi ke trainer untuk konfirmasi booking baru
       supabase.from("notifications").insert({
         user_id: coach.id,
+        role: "trainer",
         type: "upcoming",
-        subject: "Booking Baru — Konfirmasi Diperlukan",
+        title: "Booking Baru — Konfirmasi Diperlukan",
         message: `${bookingAddress?.name || "Customer"} membuat booking baru. Silakan konfirmasi.`,
         data: {
           booking_id: booking.id,

@@ -25,7 +25,7 @@ export type SessionItem = {
   date: string;
   times: string[];
   sessions: { date: string; time: string; status?: string }[];
-  status_group: "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+  status_group: "pending_payment" | "pending_confirmation" | "completed" | "ongoing" | "upcoming" | "cancelled";
   status_raw: string;
   notes?: string | null;
 };

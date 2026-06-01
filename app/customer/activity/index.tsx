@@ -170,7 +170,7 @@ function StatusBadge({ flow }: { flow: FlowStatus }) {
   const cfg: Record<FlowStatus, { label: string; color: string; bg: string }> = {
     pending_payment:       { label: "Menunggu Pembayaran", color: "#F59E0B", bg: "#F59E0B15" },
     pending_confirmation:  { label: "Menunggu Konfirmasi Trainer", color: "#F59E0B", bg: "#F59E0B15" },
-    upcoming_confirmed:    { label: "Dikonfirmasi", color: "#22c55e", bg: "#22c55e15" },
+    upcoming_confirmed:    { label: "Dikonfirmasi — Terjadwal", color: "#22c55e", bg: "#22c55e15" },
     ongoing_today:         { label: "Hari Ini", color: "#3b82f6", bg: "#3b82f615" },
     in_progress:           { label: "Sedang Berlangsung", color: "#a855f7", bg: "#a855f715" },
     waiting_confirm:       { label: "Menunggu Konfirmasi Anda", color: "#E7CA66", bg: "#E7CA6615" },
@@ -408,8 +408,9 @@ function AddSessionModal({
       if (bk.trainer_id) {
         supabase.from("notifications").insert({
           user_id: bk.trainer_id,
+          role: "trainer",
           type: "upcoming",
-          subject: "Permintaan Sesi Tambahan",
+          title: "Permintaan Sesi Tambahan",
           message: `Customer meminta tambahan sesi pada ${date} pukul ${time}.`,
           data: { booking_id: booking.id, session_date: date, session_time: time },
           is_read: false,
@@ -587,7 +588,7 @@ export default function MyActivity() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#0A0A0C" }}>
       <HeaderActions
-        backTo="/customer"
+        backTo="back"
         showChatDot={unreadCount > 0}
         onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />

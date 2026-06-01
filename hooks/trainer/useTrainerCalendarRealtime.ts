@@ -98,23 +98,18 @@ export function useTrainerCalendar() {
   const [loading, setLoading] = useState(true);
   const trainerIdRef = useRef<string | null>(null);
 
+  // Auto-convert upcoming → ongoing on the day of the session.
+  // ONLY touches "upcoming" sessions — never "pending_confirmation".
   const ensureOngoingIfToday = useCallback(async (bookings: any[]) => {
     const t = todayStr();
     const toUpdate = bookings.filter((b) => {
       const sessions: Session[] = Array.isArray(b.sessions) ? b.sessions : [];
       if (!sessions.length) return false;
-      // Only convert "upcoming" sessions (not pending_confirmation or in_progress)
-      const hasTodayUpcoming = sessions.some(
-        (s) => s.date === t && s.status === "upcoming"
-      );
-      const hasTodayOngoing = sessions.some(
-        (s) => s.date === t && s.status === "ongoing"
-      );
+      const hasTodayUpcoming = sessions.some((s) => s.date === t && s.status === "upcoming");
+      const hasTodayOngoing = sessions.some((s) => s.date === t && s.status === "ongoing");
       return hasTodayUpcoming && !hasTodayOngoing;
     });
-
     if (!toUpdate.length) return;
-
     await Promise.all(
       toUpdate.map((b) => {
         const sessions: Session[] = Array.isArray(b.sessions) ? b.sessions : [];
@@ -127,8 +122,6 @@ export function useTrainerCalendar() {
           .eq("id", b.id)
           .eq("trainer_id", trainerIdRef.current);
       })
-    ).catch((e) =>
-      logErrorToServer({ error: e, tag: "useTrainerCalendar: ensureOngoingIfToday" })
     );
   }, []);
 
@@ -267,6 +260,7 @@ export function useTrainerCalendar() {
     if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
+    // Trainer confirms → pending_confirmation becomes upcoming (not ongoing yet)
     const newSessions = sessions.map((s) =>
       s.status === "pending_confirmation" ? { ...s, status: "upcoming" } : s
     );
@@ -281,9 +275,10 @@ export function useTrainerCalendar() {
       try {
       await supabase.from("notifications").insert({
         user_id: booking.customer_id,
+        role: "customer",
         type: "booking_confirmed",
-        subject: "Booking Dikonfirmasi",
-        message: "Trainer telah mengkonfirmasi sesi latihan Anda.",
+        title: "Booking Dikonfirmasi Trainer",
+        message: "Trainer telah mengkonfirmasi dan siap memulai sesi latihan Anda.",
         data: { booking_id: bookingId, trainer_id: trainerId },
         is_read: false,
       });
@@ -320,8 +315,9 @@ export function useTrainerCalendar() {
       try {
       await supabase.from("notifications").insert({
         user_id: booking.customer_id,
+        role: "customer",
         type: "booking_rejected",
-        subject: "Booking Ditolak Trainer",
+        title: "Booking Ditolak Trainer",
         message: "Trainer tidak dapat menerima sesi latihan ini.",
         data: { booking_id: bookingId },
         is_read: false,
@@ -400,8 +396,9 @@ export function useTrainerCalendar() {
       try {
       await supabase.from("notifications").insert({
         user_id: booking.customer_id,
+        role: "customer",
         type: "canceled",
-        subject: "Sesi Dibatalkan Trainer",
+        title: "Sesi Dibatalkan Trainer",
         message: `Sesi ${sessionDate} ${sessionTime} dibatalkan oleh trainer.`,
         data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
         is_read: false,
@@ -439,8 +436,9 @@ export function useTrainerCalendar() {
       try {
       await supabase.from("notifications").insert({
         user_id: booking.customer_id,
+        role: "customer",
         type: "upcoming",
-        subject: "Tambahan Sesi Dikonfirmasi",
+        title: "Tambahan Sesi Dikonfirmasi",
         message: "Trainer telah mengkonfirmasi sesi tambahan Anda.",
         data: { booking_id: bookingId },
         is_read: false,

@@ -34,7 +34,7 @@ import { useTheme } from "@hooks/useTheme";
 import SessionDetailModal from "@components/customer/history/SessionDetailModal";
 import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
 
-type StatusGroup = "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+type StatusGroup = "pending_payment" | "pending_confirmation" | "completed" | "ongoing" | "upcoming" | "cancelled";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const toDateTime = (date: string, time: string) => new Date(`${date}T${time.slice(0, 5)}:00`);
@@ -72,6 +72,8 @@ function statusGroupFromSessions(
   if (hasCancelled && !hasCompleted && !hasActiveToday) return "cancelled";
   if (hasActiveToday) return "ongoing";
   if (hasCompleted) return "completed";
+  const allPending = sessions.length > 0 && sessions.every((s) => s.status === "pending_confirmation");
+  if (allPending) return "pending_confirmation";
   return "upcoming";
 }
 
@@ -803,6 +805,27 @@ const TrainerHistory: React.FC = () => {
               scrollEnabled={false}
               nestedScrollEnabled
             />
+
+            {byGroup("pending_confirmation").length > 0 && (
+              <>
+                <Text className="text-[#F59E0B] text-lg font-semibold mb-2 mt-4">Perlu Konfirmasi</Text>
+                <FlatList
+                  data={byGroup("pending_confirmation")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
+                />
+              </>
+            )}
 
             <Text className="text-[#B8860B] text-lg font-semibold mb-2 mt-4">Upcoming</Text>
             <FlatList

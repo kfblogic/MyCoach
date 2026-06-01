@@ -299,8 +299,9 @@ export default function TrainingFinishScreen() {
       // 6) Notifikasi ke customer
       await supabase.from("notifications").insert({
         user_id: customerId,
+        role: "customer",
         type: "training_done",
-        subject: "Pelatihan Selesai — Konfirmasi Diperlukan",
+        title: "Pelatihan Selesai — Konfirmasi Diperlukan",
         message: "Trainer telah menyelesaikan sesi. Silakan konfirmasi dan beri feedback.",
         data: {
           booking_id: bookingId,

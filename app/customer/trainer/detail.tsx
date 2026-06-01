@@ -203,7 +203,7 @@ export default function CoachDetailScreen() {
                   className="bg-[#3A3324] rounded-2xl px-4 py-4 w-[48%] mb-3 border border-[#E7CA66]/20"
                   onPress={() =>
                     router.push({
-                      pathname: "/customer/booking/health-questionnaire",
+                      pathname: "/customer/booking",
                       params: {
                         coachId: coach.id,
                         serviceCategoryId: s.category_id,
@@ -287,7 +287,7 @@ export default function CoachDetailScreen() {
                   cheapestVerified ??
                   (services.length ? services[0] : null);
                 router.push({
-                  pathname: "/customer/booking/health-questionnaire",
+                  pathname: "/customer/booking",
                   params: {
                     coachId: coach.id,
                     ...(choice
