@@ -100,9 +100,11 @@ const SessionDetailModal: React.FC<Props> = ({
         ? "Ongoing Training"
         : currentSessionStatus === "cancelled" || currentSessionStatus === "cancel_pending"
           ? "Cancelled Training"
-          : showPayNow
-            ? "Payment Pending"
-            : "Upcoming Training";
+          : currentSessionStatus === "pending_confirmation"
+            ? "Menunggu Konfirmasi Trainer"
+            : showPayNow
+              ? "Payment Pending"
+              : "Upcoming Training";
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
