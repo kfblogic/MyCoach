@@ -16,7 +16,7 @@ const UpdateAddressScreen = () => {
   if (loading) {
     return (
       <GradientPage>
-        <BackHeader title="Update Address" backTo="/customer/address" />
+        <BackHeader title="Edit Alamat" backTo="back" />
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color="#E7CA66" />
           <Text className="mt-2 text-xs text-neutral-400">
@@ -30,7 +30,7 @@ const UpdateAddressScreen = () => {
   if (!current) {
     return (
       <GradientPage>
-        <BackHeader title="Update Address" backTo="/customer/address" />
+        <BackHeader title="Edit Alamat" backTo="back" />
         <View className="flex-1 items-center justify-center px-6">
           <Text className="text-sm text-neutral-300 text-center">
             Alamat tidak ditemukan atau sudah dihapus.
@@ -42,7 +42,7 @@ const UpdateAddressScreen = () => {
 
   return (
     <GradientPage>
-      <BackHeader title="Update Address" backTo="/customer/address" />
+      <BackHeader title="Edit Alamat" backTo="back" />
       <AddressForm
         role="customer"
         mode="edit"

@@ -7,7 +7,7 @@ import { router } from "expo-router";
 const AddAddressScreen = () => {
   return (
     <GradientPage>
-      <BackHeader title="Add Address" backTo="/customer/address" />
+      <BackHeader title="Tambah Alamat" backTo="back" />
       <AddressForm
         role="customer"
         mode="create"

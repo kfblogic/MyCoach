@@ -40,7 +40,7 @@ const TrainerAddressScreen = () => {
     <GradientPage>
       <BackHeader title="Alamat Saya" backTo="/trainer/profile" />
       <AddressList
-        title="Address Trainer"
+        title="Alamat Saya"
         role="trainer"
         loading={loading}
         initialAddresses={addresses}

@@ -8,7 +8,7 @@ const AddAddressScreen = () => {
   return (
     <GradientPage>
       <BackHeader
-        title="Add Address"
+        title="Tambah Alamat"
         backTo="/trainer/address"
       />
       <AddressForm

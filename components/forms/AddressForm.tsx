@@ -410,6 +410,7 @@ const AddressForm: React.FC<Props> = ({
   const [searchText, setSearchText] = useState("");
   const [searchOptions, setSearchOptions] = useState<SearchOption[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [modalSearch, setModalSearch] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -476,6 +477,7 @@ const AddressForm: React.FC<Props> = ({
   const openModal = (type: typeof modalType) => {
     setModalType(type);
     setModalVisible(true);
+    setModalSearch("");
     Keyboard.dismiss();
   };
 
@@ -977,7 +979,13 @@ const AddressForm: React.FC<Props> = ({
             ? villages
             : [];
 
-  const title = mode === "create" ? "Add New Address" : "Edit Address";
+  const filteredModalData = modalSearch.trim()
+    ? modalData.filter((item) =>
+        item.name.toLowerCase().includes(modalSearch.trim().toLowerCase())
+      )
+    : modalData;
+
+  const title = mode === "create" ? "Tambah Alamat Baru" : "Edit Alamat";
 
   return (
     <View className="flex-1">
@@ -1207,37 +1215,40 @@ const AddressForm: React.FC<Props> = ({
           <Text className={`text-[11px] ${bodyClass}`}>Jadikan sebagai alamat default</Text>
         </View>
 
-        <View className="mb-[-2] mt-6 mr-2 ml-2 flex-row justify-between ">
-          <View className="mr-1 border border-[#E7CA66]  rounded-full w-fit self-center px-[78px] py-[19px]">
-            <TouchableOpacity disabled={saving} onPress={onCancel} activeOpacity={0.8}>
-              <Text className="text-[#E7CA66] font-semibold text-[12px] text-center">Batal</Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity disabled={saving} onPress={handleSave} activeOpacity={0.9} className="flex-1 py-2 p-2 rounded-full overflow-hidden">
+        <View style={{ marginTop: 28, marginHorizontal: 16, gap: 10, paddingBottom: hp(2) }}>
+          <TouchableOpacity
+            disabled={saving}
+            onPress={handleSave}
+            activeOpacity={0.9}
+            style={{ borderRadius: 16, overflow: "hidden" }}
+          >
             <LinearGradient
-              colors={saving ? ["#7a7a7a", "#5a5a5a"] : ["#E7CA66", "#C79B44"]}
+              colors={saving ? ["#555", "#333"] : ["#E7CA66", "#C79B44"]}
               start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              end={{ x: 1, y: 0 }}
               style={{
-                flexDirection: "row",
+                paddingVertical: hp(1.9),
                 alignItems: "center",
                 justifyContent: "center",
-                paddingHorizontal: wp(1),
-                paddingVertical: hp(1),
-                borderRadius: 50,
               }}
             >
               {saving ? (
-                <ActivityIndicator color="#111" />
+                <ActivityIndicator color="#fff" size="small" />
               ) : (
-                <View className=" flex-1 py-3 rounded items-center justify-center">
-                  <Text className="rounded ml-2 text-[12px] font-extrabold text-[#111]">
-                    {mode === "create" ? "Simpan Alamat" : "Perbarui Alamat"}
-                  </Text>
-                </View>
+                <Text style={{ color: "#111", fontWeight: "800", fontSize: wp(4), letterSpacing: 0.3 }}>
+                  {mode === "create" ? "Simpan Alamat" : "Perbarui Alamat"}
+                </Text>
               )}
             </LinearGradient>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            disabled={saving}
+            onPress={onCancel}
+            activeOpacity={0.7}
+            style={{ paddingVertical: hp(1.4), alignItems: "center" }}
+          >
+            <Text style={{ color: colors.subtext, fontSize: wp(3.4), fontWeight: "600" }}>Batal</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -1245,42 +1256,88 @@ const AddressForm: React.FC<Props> = ({
       <Modal visible={modalVisible} transparent animationType="fade">
         <View className="flex-1 bg-black/60 justify-center items-center px-4">
           <View className="w-full max-w-md rounded-2xl border p-3 max-h-[80%]" style={panelStyle}>
-            <View className="flex-row items-center mb-2">
-              <Text className="text-[#E7CA66] font-semibold text-[14px]">
-                {modalType === "province"
-                  ? "Pilih Provinsi"
-                  : modalType === "regency"
-                    ? "Pilih Kabupaten/Kota"
-                    : modalType === "district"
-                      ? "Pilih Kecamatan"
-                      : "Pilih Kelurahan/Desa"}
-              </Text>
-              <TouchableOpacity onPress={closeModal} className="ml-auto p-1">
-                <XMarkIcon color="#E7CA66" size={20} />
+            {/* Modal header */}
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text className="text-[#E7CA66] font-bold text-[14px]">
+                  {modalType === "province"
+                    ? "Pilih Provinsi"
+                    : modalType === "regency"
+                      ? "Pilih Kabupaten/Kota"
+                      : modalType === "district"
+                        ? "Pilih Kecamatan"
+                        : "Pilih Kelurahan/Desa"}
+                </Text>
+                {filteredModalData.length !== modalData.length && (
+                  <Text style={{ color: colors.subtext, fontSize: 10, marginTop: 2 }}>
+                    {filteredModalData.length} dari {modalData.length} hasil
+                  </Text>
+                )}
+              </View>
+              <TouchableOpacity
+                onPress={closeModal}
+                style={{
+                  width: 30, height: 30, borderRadius: 15,
+                  backgroundColor: colors.surfaceMuted,
+                  alignItems: "center", justifyContent: "center",
+                }}
+              >
+                <XMarkIcon color="#E7CA66" size={16} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView className="max-h-[65%]" keyboardShouldPersistTaps="handled">
-              {modalData.map((item) => (
-                <TouchableOpacity
-                  key={item.code}
-                  className="py-2 border-b border-neutral-900"
-                  onPress={() => {
-                    if (modalType === "province") handleSelectProvince(item as Province);
-                    else if (modalType === "regency") handleSelectRegency(item as Regency);
-                    else if (modalType === "district") handleSelectDistrict(item as District);
-                    else if (modalType === "village") handleSelectVillage(item as Village);
-                  }}
-                >
-                  <Text className={`text-[11px] ${valueClass}`}>{item.name}</Text>
-                </TouchableOpacity>
-              ))}
+            {/* Modal search input */}
+            <TextInput
+              value={modalSearch}
+              onChangeText={setModalSearch}
+              placeholder="Cari..."
+              placeholderTextColor={colors.placeholder}
+              style={{
+                backgroundColor: colors.input,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                color: colors.text,
+                fontSize: wp(3.2),
+                marginBottom: 8,
+              }}
+            />
+
+            <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
+              {filteredModalData.length === 0 ? (
+                <View style={{ padding: 20, alignItems: "center" }}>
+                  <Text style={{ color: colors.subtext, fontSize: 12 }}>Tidak ada hasil.</Text>
+                </View>
+              ) : (
+                filteredModalData.map((item) => (
+                  <TouchableOpacity
+                    key={item.code}
+                    style={{
+                      paddingVertical: 10, paddingHorizontal: 4,
+                      borderBottomWidth: 1, borderBottomColor: colors.border,
+                    }}
+                    onPress={() => {
+                      if (modalType === "province") handleSelectProvince(item as Province);
+                      else if (modalType === "regency") handleSelectRegency(item as Regency);
+                      else if (modalType === "district") handleSelectDistrict(item as District);
+                      else if (modalType === "village") handleSelectVillage(item as Village);
+                    }}
+                  >
+                    <Text style={{ color: colors.text, fontSize: wp(3.2) }}>{item.name}</Text>
+                  </TouchableOpacity>
+                ))
+              )}
             </ScrollView>
 
             <TouchableOpacity
               onPress={closeModal}
-              className="mt-3 py-2.5 rounded-xl border items-center"
-              style={{ backgroundColor: colors.surfaceMuted, borderColor: colors.border }}
+              style={{
+                marginTop: 10, paddingVertical: 10, borderRadius: 12,
+                borderWidth: 1, alignItems: "center",
+                backgroundColor: colors.surfaceMuted, borderColor: colors.border,
+              }}
             >
               <Text className="text-[#E7CA66] font-semibold text-[11px]">Tutup</Text>
             </TouchableOpacity>

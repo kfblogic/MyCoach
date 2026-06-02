@@ -18,6 +18,7 @@ import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime
 import HeaderActions from "@ui/BackChatHeader";
 import { useNotifications } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -107,6 +108,14 @@ function stepIndexFromFlow(flow: FlowStatus): number {
 }
 
 function FlowIndicator({ flow }: { flow: FlowStatus }) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+  const inactiveDotBg = isLight ? "#F3F4F6" : "#1A1A1A";
+  const inactiveDotBorder = isLight ? "#D1D5DB" : "#333";
+  const inactiveConnector = isLight ? "#E5E7EB" : "#2A2A2A";
+  const inactiveStepNum = isLight ? "#9CA3AF" : "#555";
+  const inactiveLabel = isLight ? "#6B7280" : "#444";
+
   if (flow === "cancelled") return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
       <XMarkIcon size={14} color="#EF4444" />
@@ -119,41 +128,37 @@ function FlowIndicator({ flow }: { flow: FlowStatus }) {
     <View style={{ marginTop: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         {FLOW_STEPS.map((step, i) => {
-          const done = i < activeStep;
-          const current = i === activeStep - 1 || (activeStep === 0 && i === 0);
           const isCurrent = i === Math.max(0, activeStep - 1);
-          const dotColor = done || activeStep > i + 1 ? "#22c55e"
-            : isCurrent && flow !== "completed" ? "#E7CA66"
-            : "#333";
+          const dotBg = activeStep > i ? "#22c55e20" : i === activeStep - 1 ? "#E7CA6620" : inactiveDotBg;
+          const dotBorder = activeStep > i ? "#22c55e" : isCurrent ? "#E7CA66" : inactiveDotBorder;
           return (
             <React.Fragment key={step.key}>
               <View style={{ alignItems: "center" }}>
                 <View style={{
                   width: 22, height: 22, borderRadius: 11,
-                  backgroundColor: activeStep > i ? "#22c55e20" : i === activeStep - 1 ? "#E7CA6620" : "#1A1A1A",
-                  borderWidth: 1.5,
-                  borderColor: activeStep > i ? "#22c55e" : i === Math.max(0, activeStep - 1) ? "#E7CA66" : "#333",
+                  backgroundColor: dotBg,
+                  borderWidth: 1.5, borderColor: dotBorder,
                   alignItems: "center", justifyContent: "center",
                 }}>
                   {activeStep > i ? (
                     <CheckCircleIcon size={12} color="#22c55e" />
                   ) : (
                     <Text style={{
-                      color: i === Math.max(0, activeStep - 1) ? "#E7CA66" : "#555",
+                      color: isCurrent ? "#E7CA66" : inactiveStepNum,
                       fontSize: 9, fontWeight: "700",
                     }}>{i + 1}</Text>
                   )}
                 </View>
                 <Text style={{
                   fontSize: 8,
-                  color: activeStep > i ? "#22c55e" : i === Math.max(0, activeStep - 1) ? "#E7CA66" : "#444",
+                  color: activeStep > i ? "#22c55e" : isCurrent ? "#E7CA66" : inactiveLabel,
                   marginTop: 3, fontWeight: "600",
                 }}>{step.label}</Text>
               </View>
               {i < FLOW_STEPS.length - 1 && (
                 <View style={{
                   flex: 1, height: 1.5,
-                  backgroundColor: activeStep > i + 1 ? "#22c55e" : "#2A2A2A",
+                  backgroundColor: activeStep > i + 1 ? "#22c55e" : inactiveConnector,
                   marginBottom: 10, marginHorizontal: 2,
                 }} />
               )}
@@ -199,6 +204,7 @@ function BookingCard({
   onAction: (booking: EnrichedBooking, flow: FlowStatus) => void;
   onAddSession: (booking: EnrichedBooking) => void;
 }) {
+  const { colors } = useTheme();
   const flow = deriveFlow(booking);
   const next = nextSession(booking.sessions as Session[]);
   const showAddSession = (flow === "upcoming_confirmed" || flow === "ongoing_today") &&
@@ -228,12 +234,12 @@ function BookingCard({
 
   return (
     <View style={{
-      backgroundColor: "#141414", borderRadius: 20, marginBottom: 12,
+      backgroundColor: colors.surface, borderRadius: 20, marginBottom: 12,
       borderWidth: 1,
       borderColor: flow === "waiting_confirm" ? "#E7CA6640"
         : flow === "in_progress" ? "#a855f740"
         : flow === "pending_confirmation" ? "#F59E0B30"
-        : "#ffffff0D",
+        : colors.border,
       overflow: "hidden",
     }}>
       {/* Top accent bar */}
@@ -261,11 +267,11 @@ function BookingCard({
                   {booking.coach_name[0]?.toUpperCase() || "T"}
                 </Text>
               </View>
-              <Text style={{ color: "#fff", fontWeight: "700", fontSize: wp("3.8%") }} numberOfLines={1}>
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: wp("3.8%") }} numberOfLines={1}>
                 {booking.coach_name}
               </Text>
             </View>
-            <Text style={{ color: "#888", fontSize: wp("3%") }} numberOfLines={1}>
+            <Text style={{ color: colors.subtext, fontSize: wp("3%") }} numberOfLines={1}>
               {booking.category_names[0] || "Personal Coaching"}
             </Text>
           </View>
@@ -279,16 +285,16 @@ function BookingCard({
         <View style={{
           flexDirection: "row", justifyContent: "space-between",
           marginTop: 12, paddingTop: 10,
-          borderTopWidth: 1, borderTopColor: "#ffffff08",
+          borderTopWidth: 1, borderTopColor: colors.border,
         }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
             <CalendarDaysIcon size={13} color="#888" />
-            <Text style={{ color: "#888", fontSize: 11 }}>
+            <Text style={{ color: colors.subtext, fontSize: 11 }}>
               {next ? `${formatDateID(next.date)} • ${normalizeHM(next.time)}` : "Tidak ada jadwal"}
             </Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text style={{ color: "#555", fontSize: 10 }}>{completedSessions}/{totalSessions} sesi</Text>
+            <Text style={{ color: colors.placeholder, fontSize: 10 }}>{completedSessions}/{totalSessions} sesi</Text>
             {pendingSessions > 0 && (
               <View style={{
                 backgroundColor: "#F59E0B20", paddingHorizontal: 6, paddingVertical: 1,
@@ -356,6 +362,7 @@ function AddSessionModal({
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { colors } = useTheme();
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [loading, setLoading] = useState(false);
@@ -432,7 +439,7 @@ function AddSessionModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: "#000000AA", justifyContent: "flex-end" }}>
         <View style={{
-          backgroundColor: "#141414", borderTopLeftRadius: 28, borderTopRightRadius: 28,
+          backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28,
           padding: wp("6%"), paddingBottom: hp("4%"),
           borderTopWidth: 1, borderColor: "#E7CA6620",
         }}>
@@ -445,7 +452,7 @@ function AddSessionModal({
             </View>
             <Pressable onPress={onClose} style={{
               width: 32, height: 32, borderRadius: 16,
-              backgroundColor: "#1F1F1F", alignItems: "center", justifyContent: "center",
+              backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center",
             }}>
               <XMarkIcon size={16} color="#888" />
             </Pressable>
@@ -462,30 +469,30 @@ function AddSessionModal({
             </Text>
           </View>
 
-          <Text style={{ color: "#ccc", fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
+          <Text style={{ color: colors.text, fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
             Tanggal
           </Text>
           <TextInput
             value={date} onChangeText={setDate}
             placeholder="YYYY-MM-DD  (contoh: 2026-07-20)"
-            placeholderTextColor="#444"
+            placeholderTextColor={colors.placeholder}
             style={{
-              backgroundColor: "#1A1A1A", borderWidth: 1, borderColor: "#E7CA6620",
-              borderRadius: 12, padding: 14, color: "#fff",
+              backgroundColor: colors.input, borderWidth: 1, borderColor: "#E7CA6620",
+              borderRadius: 12, padding: 14, color: colors.text,
               fontSize: wp("3.5%"), marginBottom: 16,
             }}
           />
 
-          <Text style={{ color: "#ccc", fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
+          <Text style={{ color: colors.text, fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
             Waktu
           </Text>
           <TextInput
             value={time} onChangeText={setTime}
             placeholder="HH:MM  (contoh: 09:00)"
-            placeholderTextColor="#444"
+            placeholderTextColor={colors.placeholder}
             style={{
-              backgroundColor: "#1A1A1A", borderWidth: 1, borderColor: "#E7CA6620",
-              borderRadius: 12, padding: 14, color: "#fff",
+              backgroundColor: colors.input, borderWidth: 1, borderColor: "#E7CA6620",
+              borderRadius: 12, padding: 14, color: colors.text,
               fontSize: wp("3.5%"), marginBottom: 24,
             }}
           />
@@ -514,10 +521,11 @@ function AddSessionModal({
 
 // ─── Section Header ───────────────────────────────────────────────────────────
 function SectionHeader({ title, count, color = "#E7CA66" }: { title: string; count: number; color?: string }) {
+  const { colors } = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, marginTop: 8 }}>
       <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: color }} />
-      <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp("4%") }}>{title}</Text>
+      <Text style={{ color: colors.text, fontWeight: "800", fontSize: wp("4%") }}>{title}</Text>
       <View style={{
         paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10,
         backgroundColor: color + "20",
@@ -530,6 +538,8 @@ function SectionHeader({ title, count, color = "#E7CA66" }: { title: string; cou
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function MyActivity() {
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
   const { bookings, loading, reload } = useBookingsRealtime();
   const { unreadCount } = useNotifications();
   const [addSessionBooking, setAddSessionBooking] = useState<EnrichedBooking | null>(null);
@@ -586,7 +596,7 @@ export default function MyActivity() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#0A0A0C" }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: isLight ? "#FAFAFA" : "#0A0A0C" }}>
       <HeaderActions
         backTo="back"
         showChatDot={unreadCount > 0}
@@ -602,11 +612,11 @@ export default function MyActivity() {
       >
         {/* ── Header ── */}
         <LinearGradient
-          colors={["#1A1500", "#0F0F0F"]}
+          colors={isLight ? ["#FFFBEB", "#FFF3D6"] : ["#1A1500", "#0F0F0F"]}
           style={{ paddingHorizontal: wp("5%"), paddingTop: hp("3%"), paddingBottom: hp("3%") }}
         >
-          <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("7%") }}>My Activity</Text>
-          <Text style={{ color: "#666", fontSize: wp("3%"), marginTop: 4 }}>
+          <Text style={{ color: "#C79B44", fontWeight: "800", fontSize: wp("7%") }}>My Activity</Text>
+          <Text style={{ color: colors.subtext, fontSize: wp("3%"), marginTop: 4 }}>
             Pantau semua sesi pelatihan Anda
           </Text>
 
@@ -617,13 +627,13 @@ export default function MyActivity() {
               { label: "Perlu Aksi", value: categorized.needsAction.length, color: "#a855f7" },
             ].map((stat) => (
               <View key={stat.label} style={{
-                flex: 1, backgroundColor: "#0D0D0D", borderRadius: 14,
+                flex: 1, backgroundColor: colors.surface, borderRadius: 14,
                 padding: 14, borderWidth: 1, borderColor: stat.color + "20",
               }}>
                 <Text style={{ color: stat.color, fontWeight: "800", fontSize: wp("6%") }}>
                   {stat.value}
                 </Text>
-                <Text style={{ color: "#666", fontSize: wp("2.8%"), marginTop: 2 }}>{stat.label}</Text>
+                <Text style={{ color: colors.subtext, fontSize: wp("2.8%"), marginTop: 2 }}>{stat.label}</Text>
               </View>
             ))}
           </View>
@@ -634,7 +644,7 @@ export default function MyActivity() {
           {loading && !refreshing && (
             <View style={{ alignItems: "center", padding: 40 }}>
               <ActivityIndicator color="#E7CA66" size="large" />
-              <Text style={{ color: "#555", marginTop: 12, fontSize: 13 }}>Memuat aktivitas...</Text>
+              <Text style={{ color: colors.subtext, marginTop: 12, fontSize: 13 }}>Memuat aktivitas...</Text>
             </View>
           )}
 
@@ -716,14 +726,21 @@ export default function MyActivity() {
           {!loading && bookings.length === 0 && (
             <View style={{
               alignItems: "center", padding: hp("6%"),
-              borderRadius: 20, backgroundColor: "#111", borderWidth: 1,
-              borderColor: "#ffffff08", borderStyle: "dashed",
+              borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1,
+              borderColor: colors.border, borderStyle: "dashed",
             }}>
-              <CalendarDaysIcon size={48} color="#333" />
-              <Text style={{ color: "#555", fontSize: wp("4%"), fontWeight: "700", marginTop: 16 }}>
+              <View style={{
+                width: 72, height: 72, borderRadius: 36,
+                backgroundColor: isLight ? "#F3F4F6" : "#1A1A1A",
+                borderWidth: 1, borderColor: "#E7CA6630",
+                alignItems: "center", justifyContent: "center", marginBottom: 4,
+              }}>
+                <CalendarDaysIcon size={36} color={isLight ? "#D1D5DB" : "#333"} />
+              </View>
+              <Text style={{ color: colors.subtext, fontSize: wp("4%"), fontWeight: "700", marginTop: 16 }}>
                 Belum Ada Aktivitas
               </Text>
-              <Text style={{ color: "#444", fontSize: 12, textAlign: "center", marginTop: 8, lineHeight: 18 }}>
+              <Text style={{ color: colors.placeholder, fontSize: 12, textAlign: "center", marginTop: 8, lineHeight: 18 }}>
                 Booking sesi latihan gym pertama Anda untuk mulai.
               </Text>
               <TouchableOpacity

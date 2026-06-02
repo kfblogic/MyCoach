@@ -103,12 +103,13 @@ function AddressListInner<T extends AddressBase = AddressBase>({
     <View className="flex-1 px-4">
       {/* Header list */}
       {title ? (
-        <View className="mt-2 mb-3">
-          <Text className={`text-sm font-semibold ${titleClass}`}>
-            {title}
-          </Text>
-          <Text className={`text-[10px] ${subtextClass} mt-0.5`}>
-            Kelola lokasi untuk sesi latihan, pengantaran, atau penjemputan.
+        <View className="mt-3 mb-4">
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: "#E7CA66" }} />
+            <Text className={`text-sm font-bold ${titleClass}`}>{title}</Text>
+          </View>
+          <Text className={`text-[10px] ${subtextClass} mt-1`} style={{ marginLeft: 9 }}>
+            Ketuk alamat untuk menjadikannya default. Kelola lokasi sesi latihan kamu di sini.
           </Text>
         </View>
       ) : null}
@@ -124,21 +125,31 @@ function AddressListInner<T extends AddressBase = AddressBase>({
 
       {/* Empty state */}
       {!loading && addresses.length === 0 && (
-        <View className="mt-10 items-center">
+        <View className="mt-6 items-center px-2">
           <LinearGradient
             colors={emptyGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            className="px-5 py- rounded-2xl border"
-            style={{ borderColor: colors.border }}
+            style={{
+              width: "100%", borderRadius: 20,
+              borderWidth: 1, borderColor: colors.border,
+              padding: 24, alignItems: "center",
+            }}
           >
-            <Text className={`text-[12px] ${bodyClass} text-center leading-5`}>
-              Belum ada alamat tersimpan.{"\n"}
-              Tekan{" "}
-              <Text className="text-[#E7CA66] font-semibold">
-                Tambah Alamat
-              </Text>{" "}
-              untuk menambahkan lokasi pertama kamu.
+            <View style={{
+              width: 60, height: 60, borderRadius: 30,
+              backgroundColor: isLight ? "#F3F4F6" : "#1A1A1A",
+              borderWidth: 1, borderColor: "#E7CA6640",
+              alignItems: "center", justifyContent: "center",
+              marginBottom: 14,
+            }}>
+              <MapPinIcon color="#E7CA66" size={wp(7)} />
+            </View>
+            <Text className={`text-[13px] font-bold ${titleClass} mb-2`}>
+              Belum Ada Alamat
+            </Text>
+            <Text className={`text-[11px] ${bodyClass} text-center leading-5`}>
+              Tambahkan lokasi untuk sesi latihan,{"\n"}pengantaran, atau penjemputan kamu.
             </Text>
           </LinearGradient>
         </View>

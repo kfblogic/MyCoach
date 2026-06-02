@@ -35,9 +35,9 @@ const CustomerAddressScreen = () => {
 
   return (
     <GradientPage>
-      <BackHeader title="Alamat Saya" backTo="/customer/profile" />
+      <BackHeader title="Alamat Saya" backTo="back" />
       <AddressList
-        title="Pilih Alamat"
+        title="Alamat Saya"
         role="customer"
         loading={loading}
         initialAddresses={addresses}
