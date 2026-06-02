@@ -74,6 +74,7 @@ Components that render a full-screen background gradient (like `GradientPage`) m
 - Seluruh layar theme-aware (light/dark) lewat `useTheme()`: header gradient (`#FFFBEB→#FFF3D6` light, `#1A1500→#0F0F0F` dark), kartu booking, indikator flow, badge status, section header, stat cards, dan empty state.
 - Header memuat baris tombol back & chat yang simetris/responsif di dalam gradient (bukan overlay absolute), diikuti judul "My Activity" dan kartu statistik.
 - **AddSessionModal** = bottom sheet yang bisa **swipe-down untuk menutup** (`PanResponder` + `Animated.translateY`, drag handle di atas). Tanggal dipilih lewat komponen `Calendar` (react-native-calendars, theme mengikuti `colors`), waktu dipilih dari **chip slot** yang dihasilkan dari `trainer_availability`. Tombol kirim nonaktif/redup sampai tanggal & jam dipilih.
+- **Detail sesi per-booking**: `BookingCard` dengan >1 sesi menampilkan tombol "Lihat detail N sesi" yang membuka daftar sesi (nomor, tanggal • jam, dan pill status per-sesi via `sessionStatusInfo`). Booking dengan status sesi berbeda diberi tanda "status campuran" agar 1 kartu tetap utuh namun rincian tiap sesi tetap terlihat.
 
 ## Address Screens (customer & trainer)
 - `ListAddress` & `AddressForm` theme-aware; judul memakai Bahasa Indonesia ("Alamat Saya", "Tambah Alamat", "Edit Alamat").

@@ -55,6 +55,19 @@ export async function registerPushToken(): Promise<void> {
 
     const platform = Platform.OS; // "android" | "ios"
 
+    // PENTING: lepaskan token device ini dari user lain (mis. akun trainer
+    // sebelumnya yang login di device sama). Jika tidak, satu token bisa termap
+    // ke >1 user_id sehingga notifikasi akun lama tetap masuk ke device ini.
+    const { error: cleanupErr } = await supabase
+      .from("push_tokens")
+      .delete()
+      .eq("token", token)
+      .neq("user_id", userId);
+
+    if (cleanupErr) {
+      console.log("[registerPushToken] Error cleanup token user lain:", cleanupErr.message);
+    }
+
     // Upsert ke push_tokens
     const { error } = await supabase
       .from("push_tokens")

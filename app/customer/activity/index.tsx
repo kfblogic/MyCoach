@@ -14,7 +14,7 @@ import {
   CalendarDaysIcon, PlayCircleIcon, XMarkIcon, PlusCircleIcon,
   ChevronRightIcon, ArrowPathIcon, UserCircleIcon,
   BellAlertIcon, StarIcon,
-  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon,
+  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, ChevronDownIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime";
@@ -233,6 +233,20 @@ function StatusBadge({ flow }: { flow: FlowStatus }) {
   );
 }
 
+// ─── Per-session status info ───────────────────────────────────────────────────
+function sessionStatusInfo(status?: string): { label: string; color: string } {
+  switch (status) {
+    case "pending_confirmation": return { label: "Menunggu Konfirmasi", color: "#F59E0B" };
+    case "ongoing": return { label: "Hari Ini", color: "#3b82f6" };
+    case "in_progress": return { label: "Berlangsung", color: "#a855f7" };
+    case "waiting_customer_confirm": return { label: "Konfirmasi Anda", color: "#E7CA66" };
+    case "completed": return { label: "Selesai", color: "#10B981" };
+    case "cancelled":
+    case "cancel_pending": return { label: "Dibatalkan", color: "#EF4444" };
+    default: return { label: "Terjadwal", color: "#22c55e" }; // upcoming / no-status
+  }
+}
+
 // ─── Booking Card ─────────────────────────────────────────────────────────────
 function BookingCard({
   booking,
@@ -244,6 +258,7 @@ function BookingCard({
   onAddSession: (booking: EnrichedBooking) => void;
 }) {
   const { colors } = useTheme();
+  const [expanded, setExpanded] = useState(false);
   const flow = deriveFlow(booking);
   const next = nextSession(booking.sessions as Session[]);
   const showAddSession = (flow === "upcoming_confirmed" || flow === "ongoing_today") &&
@@ -258,6 +273,23 @@ function BookingCard({
   ).length;
 
   const totalSessions = booking.sessions.length;
+
+  // sesi diurutkan tanggal+jam untuk tampilan detail
+  const sortedSessions = useMemo(
+    () => [...(booking.sessions as Session[])].sort((a, b) =>
+      `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)
+    ),
+    [booking.sessions]
+  );
+
+  // jumlah status berbeda → tandai booking dengan campuran status
+  const distinctStatuses = useMemo(() => {
+    const set = new Set(
+      (booking.sessions as Session[]).map((s) => s.status || "upcoming")
+    );
+    return set.size;
+  }, [booking.sessions]);
+  const isMixed = distinctStatuses > 1;
 
   const actionLabel: Partial<Record<FlowStatus, string>> = {
     waiting_confirm: "Konfirmasi & Beri Feedback",
@@ -344,6 +376,73 @@ function BookingCard({
             )}
           </View>
         </View>
+
+        {/* Toggle detail sesi (selalu bisa dibuka jika >1 sesi) */}
+        {totalSessions > 1 && (
+          <TouchableOpacity
+            onPress={() => setExpanded((v) => !v)}
+            activeOpacity={0.7}
+            style={{
+              flexDirection: "row", alignItems: "center", justifyContent: "center",
+              gap: 5, marginTop: 10,
+              paddingVertical: 7, borderRadius: 10,
+              backgroundColor: colors.surfaceMuted,
+              borderWidth: 1, borderColor: colors.border,
+            }}
+          >
+            <Text style={{ color: "#E7CA66", fontSize: 11, fontWeight: "600" }}>
+              {expanded ? "Sembunyikan detail sesi" : `Lihat detail ${totalSessions} sesi`}
+            </Text>
+            {isMixed && !expanded && (
+              <View style={{
+                paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6,
+                backgroundColor: "#F59E0B20",
+              }}>
+                <Text style={{ color: "#F59E0B", fontSize: 8, fontWeight: "700" }}>status campuran</Text>
+              </View>
+            )}
+            <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
+              <ChevronDownIcon size={13} color="#E7CA66" />
+            </View>
+          </TouchableOpacity>
+        )}
+
+        {/* Detail sesi per-sesi dgn status masing-masing */}
+        {expanded && totalSessions > 1 && (
+          <View style={{ marginTop: 8, gap: 6 }}>
+            {sortedSessions.map((s, i) => {
+              const info = sessionStatusInfo(s.status);
+              return (
+                <View
+                  key={`${s.date}-${s.time}-${i}`}
+                  style={{
+                    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+                    paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10,
+                    backgroundColor: colors.surfaceMuted,
+                    borderWidth: 1, borderColor: colors.border,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                    <Text style={{ color: colors.placeholder, fontSize: 10, fontWeight: "700", width: 18 }}>
+                      {i + 1}.
+                    </Text>
+                    <CalendarDaysIcon size={12} color={colors.subtext} />
+                    <Text style={{ color: colors.text, fontSize: 11 }} numberOfLines={1}>
+                      {formatDateID(s.date)} • {normalizeHM(s.time)}
+                    </Text>
+                  </View>
+                  <View style={{
+                    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20,
+                    backgroundColor: info.color + "18",
+                    borderWidth: 1, borderColor: info.color + "50",
+                  }}>
+                    <Text style={{ color: info.color, fontSize: 9, fontWeight: "700" }}>{info.label}</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
 
         {/* Action buttons */}
         <View style={{ marginTop: 12, gap: 8 }}>

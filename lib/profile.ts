@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js';
 import { router } from "expo-router";
 import { Alert } from "react-native";
 import { setBiometricRefreshTokenSilentlyIfEnabled } from "@lib/auth/biometric";
+import { unregisterPushToken } from "@lib/auth/registerPushToken";
 import { clearCachedProfile } from "@lib/profile-cache";
 import { clearVerifyLocalCache } from "@lib/verify/verify-clean";
 import { useVerifyStore } from "@lib/verify/verify-store";
@@ -201,6 +202,18 @@ export async function handleLogout(opts?: LogoutOptions) {
       });
     } catch (e) {
       console.log("[handleLogout] clearVerifyLocalCache error (ignored):", e);
+    }
+
+    // ============================
+    // 3.5 Lepas push token device ini (sebelum signOut, butuh sesi aktif).
+    // Hanya normal logout — saat afterDelete sesi sudah invalid.
+    // ============================
+    if (!afterDelete) {
+      try {
+        await unregisterPushToken();
+      } catch (e) {
+        console.log("[handleLogout] unregisterPushToken error (ignored):", e);
+      }
     }
 
     // ============================

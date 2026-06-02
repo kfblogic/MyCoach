@@ -39,6 +39,12 @@ MyCoach is a mobile application built for personal trainers and gym customers to
 - **Webhook pembayaran** (`supabase/functions/pakasir-webhook`): hanya mengubah status di tabel `payments` & `customer_package_session`. TIDAK mengubah `sessions[].status`. Sesi tetap `pending_confirmation` setelah dibayar sampai trainer mengkonfirmasi.
 - **Konfirmasi trainer**: `pending_confirmation → upcoming` dilakukan trainer lewat kalender (`useTrainerCalendarRealtime.confirmBooking`). Tanpa konfirmasi, auto-cancel berlaku di T-30 menit.
 - **Tambah sesi (customer)**: `AddSessionModal` di `app/customer/activity/index.tsx` memilih tanggal via kalender dan jam via slot yang dihitung dari `trainer_availability` (filter kategori, exclude jadwal bentrok, lead-time 1 jam). Sesi tambahan masuk dengan `pending_confirmation`.
+- **Sesi status campuran**: 1 booking bisa punya banyak sesi dengan status berbeda (mis. 2 `upcoming` + 1 `pending_confirmation`). Tetap ditampilkan sebagai 1 kartu booking, tapi `BookingCard` punya bagian **detail sesi expandable** yang menampilkan status per-sesi; kartu ditandai "status campuran".
+
+## Push Notifications & Device Token
+- Token Expo disimpan di tabel `push_tokens(user_id, token, platform)` dengan unique `(user_id, token)`; lookup pengiriman by `user_id` saja (tanpa kolom role).
+- `lib/auth/registerPushToken.ts`: saat registrasi (dipanggil tiap login), token device **dilepas dari user lain** (`DELETE WHERE token = ? AND user_id <> current`) sebelum upsert ke user aktif. Ini mencegah notifikasi akun lama (mis. trainer) masuk ke device setelah ganti ke akun customer di device yang sama.
+- `lib/profile.ts` `handleLogout()`: memanggil `unregisterPushToken()` sebelum `signOut` pada logout normal (saat sesi masih aktif), kecuali `afterDelete`.
 
 ---
 
