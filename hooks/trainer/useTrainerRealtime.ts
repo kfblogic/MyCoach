@@ -165,6 +165,22 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         return;
       }
 
+      // === verifications: hanya tampilkan trainer yang sudah approved ===
+      const { data: verifRows, error: vErr } = await supabase
+        .from("verifications")
+        .select("user_id, status")
+        .in("user_id", trainerIds)
+        .eq("status", "approved");
+      if (vErr) {
+        logErrorToServer({
+          error: vErr,
+          tag: "useTrainerRealtime:load verifications"
+        });
+      }
+      const approvedTrainerIds = new Set(
+        (verifRows ?? []).map((v: any) => String(v.user_id))
+      );
+
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
         .from("trainer_availability")
@@ -287,7 +303,9 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         specsByTrainer.set(row.trainer_id, list);
       });
 
-      const mapped: Trainer[] = (trainerRows ?? []).map((t: any) => {
+      const mapped: Trainer[] = (trainerRows ?? [])
+        .filter((t: any) => approvedTrainerIds.has(String(t.id)))
+        .map((t: any) => {
         const profile = profilesById.get(t.id);
         const specs = specsByTrainer.get(t.id) ?? [];
         const approved = specs.filter((s) => s.status === "approved");

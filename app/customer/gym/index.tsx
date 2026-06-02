@@ -338,6 +338,18 @@ const deriveSessionGroup = (
   return "upcoming";
 };
 
+// Prioritas status agregat untuk kartu paket (sesi paling "mendesak" yang ditampilkan)
+const STATUS_PRIORITY: SessionStatusGroup[] = [
+  "waiting_customer_confirm",
+  "in_progress",
+  "ongoing",
+  "pending_confirmation",
+  "pending_payment",
+  "upcoming",
+  "completed",
+  "cancelled",
+];
+
 function SectionHeader({
   title,
   subtitle,
@@ -763,6 +775,168 @@ function TrainingCard({
         </View>
       </View>
     </TouchableOpacity>
+  );
+}
+
+type PackageTimelineItem = {
+  bookingId: string;
+  booking: EnrichedBooking;
+  trainerName: string;
+  categoryName: string;
+  addressLabel: string;
+  sessionsTotal: number;
+  sessionsCompleted: number;
+  aggregateGroup: SessionStatusGroup;
+  sessions: TrainingSessionItem[];
+  nextDate: string;
+  nextTime: string;
+};
+
+function PackageCard({
+  pkg,
+  palette,
+  fs,
+  space,
+  onSelectSession,
+}: {
+  pkg: PackageTimelineItem;
+  palette: Palette;
+  fs: FontScale;
+  space: SpaceScale;
+  onSelectSession: (item: TrainingSessionItem) => void;
+}): React.ReactNode {
+  const [expanded, setExpanded] = useState(false);
+  const cfg = statusInfo[pkg.aggregateGroup];
+  const allSessions = Array.isArray(pkg.booking.sessions)
+    ? ([...(pkg.booking.sessions as BookingSession[])].sort(
+        (a, b) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime(),
+      ))
+    : [];
+  const total = pkg.sessionsTotal || allSessions.length;
+  const progress = total > 0 ? Math.round((pkg.sessionsCompleted / total) * 100) : 0;
+  const statuses = new Set(allSessions.map((s) => String(s.status || "upcoming")));
+  const isMixed = statuses.size > 1;
+
+  return (
+    <View
+      style={{
+        marginBottom: hp("1.2%"),
+        borderRadius: wp("4.5%"),
+        borderWidth: 1,
+        borderColor: `${cfg.color}35`,
+        backgroundColor: palette.surface,
+        overflow: "hidden",
+      }}
+    >
+      <View style={{ height: hp("0.45%"), backgroundColor: cfg.color }} />
+      <View style={{ padding: space.md }}>
+        {/* Header */}
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: wp("3%") }}>
+          <View style={{ flex: 1 }}>
+            <View style={{ alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: `${cfg.color}18`, borderWidth: 1, borderColor: `${cfg.color}50` }}>
+              <Text style={{ color: cfg.color, fontSize: fs.tiny, fontWeight: "800" }}>{cfg.label}</Text>
+            </View>
+            <Text style={{ color: palette.text, fontWeight: "900", fontSize: fs.body, marginTop: hp("1%") }} numberOfLines={1}>
+              {pkg.categoryName}
+            </Text>
+            <Text style={{ color: palette.subtext, fontSize: fs.small, marginTop: hp("0.45%") }} numberOfLines={1}>
+              {pkg.trainerName}
+            </Text>
+          </View>
+          <View style={{ width: wp("11%"), height: wp("11%"), maxWidth: 52, maxHeight: 52, borderRadius: wp("5.5%"), backgroundColor: `${cfg.color}16`, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: `${cfg.color}35` }}>
+            {pkg.aggregateGroup === "in_progress" ? (
+              <PlayCircleIcon size={wp("5.6%")} color={cfg.color} />
+            ) : pkg.aggregateGroup === "waiting_customer_confirm" ? (
+              <BellAlertIcon size={wp("5.3%")} color={cfg.color} />
+            ) : (
+              <CalendarDaysIcon size={wp("5.3%")} color={cfg.color} />
+            )}
+          </View>
+        </View>
+
+        {/* Next session + address chips */}
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: wp("2%"), marginTop: hp("1.5%") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: wp("1.2%"), backgroundColor: palette.surfaceAlt, borderRadius: wp("3.2%"), paddingHorizontal: wp("2.7%"), paddingVertical: hp("0.75%"), borderWidth: 1, borderColor: palette.border }}>
+            <ClockIcon size={wp("3.4%")} color={cfg.color} />
+            <Text style={{ color: palette.text, fontSize: fs.small, fontWeight: "800" }}>
+              {formatDate(pkg.nextDate)}. {normalizeHM(pkg.nextTime)}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: wp("1.2%"), backgroundColor: palette.surfaceAlt, borderRadius: wp("3.2%"), paddingHorizontal: wp("2.7%"), paddingVertical: hp("0.75%"), borderWidth: 1, borderColor: palette.border }}>
+            <MapPinIcon size={wp("3.4%")} color={palette.accent} />
+            <Text style={{ color: palette.subtext, fontSize: fs.small, maxWidth: wp("42%") }} numberOfLines={1}>
+              {pkg.addressLabel}
+            </Text>
+          </View>
+        </View>
+
+        {/* Progress paket (warna netral/emas, bukan warna status) */}
+        <View style={{ marginTop: hp("1.6%") }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: hp("0.65%") }}>
+            <Text style={{ color: palette.subtext, fontSize: fs.tiny, fontWeight: "800" }}>Progres paket</Text>
+            <Text style={{ color: palette.accent, fontSize: fs.tiny, fontWeight: "900" }}>
+              {pkg.sessionsCompleted}/{total} selesai
+            </Text>
+          </View>
+          <View style={{ height: hp("0.75%"), borderRadius: hp("0.4%"), backgroundColor: palette.isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+            <View style={{ height: "100%", width: `${clamp(progress, 4, 100)}%`, backgroundColor: palette.accent, borderRadius: hp("0.4%") }} />
+          </View>
+        </View>
+
+        {/* Toggle detail sesi */}
+        <TouchableOpacity
+          onPress={() => setExpanded((v) => !v)}
+          activeOpacity={0.8}
+          style={{ marginTop: hp("1.4%"), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: wp("1.5%"), paddingVertical: hp("0.9%"), borderRadius: wp("3%"), backgroundColor: palette.surfaceAlt, borderWidth: 1, borderColor: palette.border }}
+        >
+          <Text style={{ color: palette.accent, fontSize: fs.small, fontWeight: "800" }}>
+            {expanded ? "Sembunyikan detail sesi" : `Lihat detail ${allSessions.length} sesi`}
+          </Text>
+          {isMixed && !expanded && (
+            <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: "#F59E0B20" }}>
+              <Text style={{ color: "#F59E0B", fontSize: fs.tiny, fontWeight: "700" }}>status campuran</Text>
+            </View>
+          )}
+          <View style={{ transform: [{ rotate: expanded ? "90deg" : "0deg" }] }}>
+            <ChevronRightIcon size={wp("3.6%")} color={palette.accent} />
+          </View>
+        </TouchableOpacity>
+
+        {/* Detail sesi per-sesi */}
+        {expanded && (
+          <View style={{ marginTop: hp("1%"), gap: hp("0.8%") }}>
+            {allSessions.map((s, i) => {
+              const grp = deriveSessionGroup(pkg.booking, s);
+              const info = statusInfo[grp];
+              const activeItem = pkg.sessions.find(
+                (it) => it.date === s.date && normalizeHM(it.time) === normalizeHM(s.time),
+              );
+              const tappable = !!activeItem;
+              return (
+                <TouchableOpacity
+                  key={`${s.date}-${s.time}-${i}`}
+                  activeOpacity={tappable ? 0.7 : 1}
+                  disabled={!tappable}
+                  onPress={() => activeItem && onSelectSession(activeItem)}
+                  style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: wp("3%"), paddingVertical: hp("1%"), borderRadius: wp("3%"), backgroundColor: palette.surfaceAlt, borderWidth: 1, borderColor: palette.border }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2%"), flex: 1 }}>
+                    <Text style={{ color: palette.muted, fontSize: fs.tiny, fontWeight: "800", width: wp("5%") }}>{i + 1}.</Text>
+                    <CalendarDaysIcon size={wp("3.4%")} color={palette.subtext} />
+                    <Text style={{ color: palette.text, fontSize: fs.small }} numberOfLines={1}>
+                      {formatDate(s.date)}. {normalizeHM(s.time)}
+                    </Text>
+                  </View>
+                  <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: `${info.color}18`, borderWidth: 1, borderColor: `${info.color}50` }}>
+                    <Text style={{ color: info.color, fontSize: fs.tiny, fontWeight: "800" }}>{info.label}</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -2304,6 +2478,53 @@ export default function GymHub(): React.ReactNode {
       .slice(0, 8);
   }, [activeSessions, timelineFilter]);
 
+  // Gabung sesi aktif per booking (paket) untuk timeline
+  const packageTimeline = useMemo<PackageTimelineItem[]>(() => {
+    const map = new Map<string, TrainingSessionItem[]>();
+    for (const it of activeSessions) {
+      const arr = map.get(it.bookingId) ?? [];
+      arr.push(it);
+      map.set(it.bookingId, arr);
+    }
+    const out: PackageTimelineItem[] = [];
+    map.forEach((sess) => {
+      const sorted = [...sess].sort(
+        (a, b) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime(),
+      );
+      const first = sorted[0];
+      const aggregateGroup =
+        STATUS_PRIORITY.find((g) => sorted.some((s) => s.statusGroup === g)) ?? first.statusGroup;
+      out.push({
+        bookingId: first.bookingId,
+        booking: first.booking,
+        trainerName: first.trainerName,
+        categoryName: first.categoryName,
+        addressLabel: first.addressLabel,
+        sessionsTotal: first.sessionsTotal,
+        sessionsCompleted: first.sessionsCompleted,
+        aggregateGroup,
+        sessions: sorted,
+        nextDate: first.date,
+        nextTime: first.time,
+      });
+    });
+    return out.sort(
+      (a, b) => toDateTime(a.nextDate, a.nextTime).getTime() - toDateTime(b.nextDate, b.nextTime).getTime(),
+    );
+  }, [activeSessions]);
+
+  const filteredPackages = useMemo(() => {
+    if (timelineFilter === "all") return packageTimeline.slice(0, 8);
+    if (timelineFilter === "upcoming") {
+      return packageTimeline
+        .filter((p) =>
+          ["upcoming", "pending_confirmation", "pending_payment"].includes(p.aggregateGroup),
+        )
+        .slice(0, 8);
+    }
+    return packageTimeline.filter((p) => p.aggregateGroup === timelineFilter).slice(0, 8);
+  }, [packageTimeline, timelineFilter]);
+
   const bookingById = useMemo(() => {
     const map = new Map<string, EnrichedBooking>();
     bookings.forEach((booking) => map.set(booking.id, booking));
@@ -2794,15 +3015,15 @@ export default function GymHub(): React.ReactNode {
                 })}
               </ScrollView>
 
-              {filteredTimeline.length ? (
-                filteredTimeline.map((item) => (
-                  <TrainingCard
-                    key={item.id}
-                    item={item}
+              {filteredPackages.length ? (
+                filteredPackages.map((pkg) => (
+                  <PackageCard
+                    key={pkg.bookingId}
+                    pkg={pkg}
                     palette={palette}
                     fs={fs}
                     space={space}
-                    onPress={() => setSelectedTraining(item)}
+                    onSelectSession={(item) => setSelectedTraining(item)}
                   />
                 ))
               ) : (

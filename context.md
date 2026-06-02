@@ -41,6 +41,22 @@ MyCoach is a mobile application built for personal trainers and gym customers to
 - **Tambah sesi (customer)**: `AddSessionModal` di `app/customer/activity/index.tsx` memilih tanggal via kalender dan jam via slot yang dihitung dari `trainer_availability` (filter kategori, exclude jadwal bentrok, lead-time 1 jam). Sesi tambahan masuk dengan `pending_confirmation`.
 - **Sesi status campuran**: 1 booking bisa punya banyak sesi dengan status berbeda (mis. 2 `upcoming` + 1 `pending_confirmation`). Tetap ditampilkan sebagai 1 kartu booking, tapi `BookingCard` punya bagian **detail sesi expandable** yang menampilkan status per-sesi; kartu ditandai "status campuran".
 
+## Trainer Verification Gating
+- Status verifikasi trainer dibaca via `useVerificationStatus()` (tabel `verifications`, nilai: `empty|pending|approved|rejected`).
+- **Akses fitur trainer dikunci sampai `approved`**: menu History/Schedule/Availability di `app/trainer/index.tsx` tampil terkunci (ikon gembok + redup) dan mengarahkan ke `/trainer/profile/verify`. Layar `trainer/history`, `trainer/trainercalendar`, `trainer/timetrainer` juga punya **guard** (empty-state "Butuh Verifikasi") sebagai pertahanan kedua terhadap deep-link.
+- **Customer hanya melihat trainer `approved`**: `hooks/trainer/useTrainerRealtime.ts` memfilter daftar trainer dengan query `verifications` (status=approved) sebelum menampilkan.
+
+## Trainer Session Control (per-sesi)
+- Aksi sesi di `hooks/trainer/useTrainerCalendarRealtime.ts` bersifat **per-sesi** (match `date`+`time`), bukan seluruh booking: `confirmSession`, `rejectSession`, `startSession`, `cancelWithin1Hour`, plus `finishSession` lewat layar TrainingFinish.
+- **Satu in_progress per trainer**: `startSession` menolak bila ada sesi lain (lintas booking) berstatus `in_progress`.
+- **Urut waktu**: `firstActionableSession()` menentukan sesi aktif paling awal; hanya sesi itu yang boleh `Mulai`. Sesi jam berikutnya terkunci sampai sesi sebelumnya selesai/batal.
+- UI `app/trainer/trainercalendar/index.tsx`: daftar sesi di detail modal punya tombol aksi per-baris (Konfirmasi/Tolak/Mulai/Selesaikan/Batalkan) dengan state terkunci + alasan.
+- **Training history trainer** (`app/trainer/history/index.tsx`): tiap sesi = 1 kartu (per-sesi), dikelompokkan ke section status (Pending Payment/Completed/Ongoing/Perlu Konfirmasi/Upcoming/Cancelled) agar sesi beda status tidak tergabung membingungkan; label "Sesi X/Y" ditampilkan.
+
+## Customer Health Document (PAR-Q)
+- Menu "Dokumen Kesehatan (PAR-Q)" di `components/ui/ProfileScreen.tsx` (khusus customer) → `app/customer/health-document/index.tsx`.
+- Layar membaca `customer_health_profiles` (1 baris per customer: `parq_data`, `lifestyle_data`, `filled_by_trainer_name`, `updated_at`), menampilkan ringkasan PAR-Q (sorot jawaban "Ya"/risiko) & gaya hidup. Selalu dapat diakses (saat pelatihan berjalan maupun setelah selesai).
+
 ## Push Notifications & Device Token
 - Token Expo disimpan di tabel `push_tokens(user_id, token, platform)` dengan unique `(user_id, token)`; lookup pengiriman by `user_id` saja (tanpa kolom role).
 - `lib/auth/registerPushToken.ts`: saat registrasi (dipanggil tiap login), token device **dilepas dari user lain** (`DELETE WHERE token = ? AND user_id <> current`) sebelum upsert ke user aktif. Ini mencegah notifikasi akun lama (mis. trainer) masuk ke device setelah ganti ke akun customer di device yang sama.

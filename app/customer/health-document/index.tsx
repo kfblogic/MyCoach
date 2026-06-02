@@ -1,0 +1,206 @@
+// app/customer/health-document/index.tsx
+import React, { useCallback, useState } from "react";
+import { View, Text, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
+import GradientPage from "@ui/GradientPage";
+import BackHeader from "@ui/BackHeader";
+import { useFocusEffect } from "expo-router";
+import {
+  HeartIcon, ClipboardDocumentListIcon, ExclamationTriangleIcon, CheckCircleIcon,
+} from "react-native-heroicons/solid";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
+
+type HealthAnswer = { question: string; answer: string };
+type HealthProfile = {
+  parq_data?: unknown;
+  lifestyle_data?: unknown;
+  filled_by_trainer_name?: string | null;
+  updated_at?: string | null;
+};
+
+const normalizeHealthRows = (value: unknown): HealthAnswer[] => {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((row) => {
+      if (!row || typeof row !== "object") return null;
+      const c = row as Record<string, unknown>;
+      const question = String(c.question ?? "").trim();
+      const answer = String(c.answer ?? "").trim();
+      if (!question && !answer) return null;
+      return { question: question || "Pertanyaan", answer: answer || "-" };
+    })
+    .filter((r): r is HealthAnswer => Boolean(r));
+};
+
+const isPositiveAnswer = (answer: string): boolean =>
+  answer.trim().toLowerCase().startsWith("ya");
+
+const formatUpdated = (date?: string | null): string => {
+  if (!date) return "-";
+  try {
+    return new Date(date).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  } catch {
+    return date;
+  }
+};
+
+export default function CustomerHealthDocument() {
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const [health, setHealth] = useState<HealthProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      const uid = auth.user?.id;
+      if (!uid) {
+        setHealth(null);
+        return;
+      }
+      const { data, error } = await supabase
+        .from("customer_health_profiles")
+        .select("parq_data, lifestyle_data, filled_by_trainer_name, updated_at")
+        .eq("customer_id", uid)
+        .maybeSingle();
+      if (error) {
+        logErrorToServer({ error, tag: "CustomerHealthDocument:load" });
+        return;
+      }
+      setHealth((data ?? null) as HealthProfile | null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
+
+  const parqRows = normalizeHealthRows(health?.parq_data);
+  const lifestyleRows = normalizeHealthRows(health?.lifestyle_data);
+  const riskRows = parqRows.filter((r) => isPositiveAnswer(r.answer));
+  const hasData = parqRows.length > 0 || lifestyleRows.length > 0;
+
+  const cardStyle = {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  } as const;
+
+  const SectionTitle = ({ icon, title, count }: { icon: React.ReactNode; title: string; count: number }) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, marginBottom: 10 }}>
+      {icon}
+      <Text style={{ color: colors.text, fontWeight: "800", fontSize: wp("4%") }}>{title}</Text>
+      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: "#E7CA6620" }}>
+        <Text style={{ color: "#C79B44", fontSize: 11, fontWeight: "700" }}>{count}</Text>
+      </View>
+    </View>
+  );
+
+  return (
+    <GradientPage>
+      <BackHeader title="Dokumen Kesehatan" backTo="back" />
+
+      {loading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator color="#E7CA66" />
+          <Text style={{ color: colors.subtext, marginTop: 10, fontSize: 12 }}>Memuat dokumen kesehatan...</Text>
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: wp("5%"), paddingBottom: hp("5%") }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" />}
+        >
+          {/* Info meta */}
+          <View style={{ marginTop: 6, marginBottom: 14 }}>
+            <Text style={{ color: colors.subtext, fontSize: 12, lineHeight: 18 }}>
+              Ringkasan PAR-Q & gaya hidup Anda. Dokumen ini tetap tersedia selama pelatihan berjalan maupun setelah selesai.
+            </Text>
+            {health?.updated_at && (
+              <Text style={{ color: colors.placeholder, fontSize: 11, marginTop: 6 }}>
+                Diperbarui: {formatUpdated(health.updated_at)}
+                {health?.filled_by_trainer_name ? ` • oleh ${health.filled_by_trainer_name}` : ""}
+              </Text>
+            )}
+          </View>
+
+          {!hasData ? (
+            <View style={{ alignItems: "center", padding: 28, borderRadius: 20, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, backgroundColor: colors.surface }}>
+              <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: isLight ? "#F3F4F6" : "#1A1A1A", borderWidth: 1, borderColor: "#E7CA6640", marginBottom: 12 }}>
+                <HeartIcon size={28} color="#E7CA66" />
+              </View>
+              <Text style={{ color: colors.subtext, fontWeight: "700", fontSize: 14 }}>Belum Ada Dokumen</Text>
+              <Text style={{ color: colors.placeholder, fontSize: 12, textAlign: "center", marginTop: 6, lineHeight: 18 }}>
+                Dokumen PAR-Q akan muncul setelah Anda atau trainer mengisi data kesehatan saat sesi pertama.
+              </Text>
+            </View>
+          ) : (
+            <>
+              {/* Risiko (jawaban "Ya") */}
+              {riskRows.length > 0 && (
+                <View style={{ ...cardStyle, backgroundColor: "#F59E0B12", borderColor: "#F59E0B40" }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                    <ExclamationTriangleIcon size={16} color="#F59E0B" />
+                    <Text style={{ color: "#F59E0B", fontWeight: "800", fontSize: 13 }}>Perlu Perhatian ({riskRows.length})</Text>
+                  </View>
+                  {riskRows.map((r, i) => (
+                    <Text key={i} style={{ color: isLight ? "#92400E" : "#FDE68A", fontSize: 12, lineHeight: 17, marginBottom: 4 }}>
+                      • {r.question}
+                    </Text>
+                  ))}
+                </View>
+              )}
+
+              {/* PAR-Q */}
+              {parqRows.length > 0 && (
+                <>
+                  <SectionTitle icon={<HeartIcon size={18} color="#E7CA66" />} title="PAR-Q" count={parqRows.length} />
+                  {parqRows.map((r, i) => {
+                    const risk = isPositiveAnswer(r.answer);
+                    return (
+                      <View key={i} style={cardStyle}>
+                        <Text style={{ color: colors.text, fontSize: 12, lineHeight: 18, marginBottom: 8 }}>{r.question}</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: (risk ? "#F59E0B" : "#22c55e") + "18", borderWidth: 1, borderColor: (risk ? "#F59E0B" : "#22c55e") + "50" }}>
+                          {risk ? <ExclamationTriangleIcon size={12} color="#F59E0B" /> : <CheckCircleIcon size={12} color="#22c55e" />}
+                          <Text style={{ color: risk ? "#F59E0B" : "#22c55e", fontSize: 11, fontWeight: "700" }}>{r.answer}</Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </>
+              )}
+
+              {/* Gaya hidup */}
+              {lifestyleRows.length > 0 && (
+                <>
+                  <SectionTitle icon={<ClipboardDocumentListIcon size={18} color="#E7CA66" />} title="Gaya Hidup" count={lifestyleRows.length} />
+                  {lifestyleRows.map((r, i) => (
+                    <View key={i} style={cardStyle}>
+                      <Text style={{ color: colors.subtext, fontSize: 11, lineHeight: 16, marginBottom: 4 }}>{r.question}</Text>
+                      <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>{r.answer}</Text>
+                    </View>
+                  ))}
+                </>
+              )}
+            </>
+          )}
+        </ScrollView>
+      )}
+    </GradientPage>
+  );
+}

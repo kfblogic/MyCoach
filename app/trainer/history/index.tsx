@@ -12,10 +12,14 @@ import {
   Alert,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { MagnifyingGlassIcon, CalendarIcon, XMarkIcon } from "react-native-heroicons/solid";
+import {
+  MagnifyingGlassIcon, CalendarIcon, XMarkIcon,
+  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
+} from "react-native-heroicons/solid";
 import { Calendar } from "react-native-calendars";
-import HeaderActions from "@ui/BackChatHeader";
+import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
@@ -69,7 +73,12 @@ function statusGroupFromSessions(
     (s) => s.date === today && (!s.status || s.status === "upcoming" || s.status === "ongoing"),
   );
 
-  if (hasCancelled && !hasCompleted && !hasActiveToday) return "cancelled";
+  const hasActiveNow = sessions.some(
+    (s) => s.status === "in_progress" || s.status === "waiting_customer_confirm",
+  );
+
+  if (hasCancelled && !hasCompleted && !hasActiveToday && !hasActiveNow) return "cancelled";
+  if (hasActiveNow) return "ongoing";
   if (hasActiveToday) return "ongoing";
   if (hasCompleted) return "completed";
   const allPending = sessions.length > 0 && sessions.every((s) => s.status === "pending_confirmation");
@@ -89,6 +98,7 @@ export type SessionItem = {
   status_group: StatusGroup;
   status_raw: string;
   notes?: string | null;
+  sessionLabel?: string;
 };
 
 type RescheduleDraft = {
@@ -117,6 +127,7 @@ const TrainerHistory: React.FC = () => {
   const params = useLocalSearchParams<{ openBookingId?: string }>();
   const { bookings, loading, reload } = useTrainerBookingsRealtime();
   const { unreadCount } = useNotifications();
+  const { status: verifStatus, loading: verifLoading } = useVerificationStatus();
 
   const bookingIds = useMemo(() => (bookings || []).map((b: any) => String(b.id)), [bookings]);
   const { map: latestPaymentMap, reload: reloadPayments } = useLatestBookingPayments(bookingIds);
@@ -153,6 +164,8 @@ const TrainerHistory: React.FC = () => {
 }, [paymentVisible, paymentUrl, paymentBookingId]);
 
 
+  // ⬇️ Per-SESI: tiap sesi jadi 1 item agar sesi dengan status berbeda
+  // tidak tergabung dalam satu kartu (lebih jelas & informatif).
   const sessionItems: SessionItem[] = useMemo(() => {
     const items: SessionItem[] = [];
 
@@ -160,48 +173,41 @@ const TrainerHistory: React.FC = () => {
       const sessions = (b.sessions ?? []) as { date: string; time: string; status?: string }[];
       if (!sessions.length) continue;
 
-      const byDate: Record<string, typeof sessions> = {};
-      for (const s of sessions) {
-        if (!s.date) continue;
-        if (!byDate[s.date]) byDate[s.date] = [];
-        byDate[s.date].push(s);
+      const sortedAll = [...sessions]
+        .filter((s) => s.date && s.time)
+        .sort((a, bb) => toDateTime(a.date, a.time).getTime() - toDateTime(bb.date, bb.time).getTime());
+      const total = sortedAll.length;
+
+      const latest = latestPaymentMap[String(b.id)];
+      const latestStatus = latest?.status ?? null;
+      let isExpired = false;
+      if (latest && isPendingPaymentStatus(latestStatus)) {
+        const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
+        if (diffMs >= 60 * 60 * 1000) isExpired = true;
       }
 
-      Object.entries(byDate).forEach(([date, list]) => {
-        const sorted = [...list].sort(
-          (a, bb) => toDateTime(a.date, a.time).getTime() - toDateTime(bb.date, bb.time).getTime(),
-        );
-        const times = sorted.map((s) => s.time.slice(0, 5));
-
-        const baseGroup = statusGroupFromSessions(list);
-
-        // ✅ pending_payment lebih akurat: cek payment terakhir
-        const latest = latestPaymentMap[String(b.id)];
-        const latestStatus = latest?.status ?? null;
-
-        let isExpired = false;
-        if (latest && isPendingPaymentStatus(latestStatus)) {
-          const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
-          if (diffMs >= 60 * 60 * 1000) { // 1 jam
-            isExpired = true;
-          }
-        }
-
+      sortedAll.forEach((s, idx) => {
+        const time = s.time.slice(0, 5);
+        // status grup per-sesi
+        const baseGroup = statusGroupFromSessions([s]);
         const status_group: StatusGroup =
-          baseGroup === "upcoming" && isPendingPaymentStatus(latestStatus) ? (isExpired ? "cancelled" : "pending_payment") : baseGroup;
+          baseGroup === "upcoming" && isPendingPaymentStatus(latestStatus)
+            ? (isExpired ? "cancelled" : "pending_payment")
+            : baseGroup;
 
         items.push({
-          id: `${b.id}-${date}`,
+          id: `${b.id}-${s.date}-${time}-${idx}`,
           booking: b,
           bookingId: String(b.id),
-          coach_name: b.customer_name || "Customer", // Dipetakan ke coach_name agar Modal/Card UI lama tidak error
+          coach_name: b.customer_name || "Customer",
           category_names: b.category_name ? [b.category_name] : [],
-          date,
-          times,
-          sessions: sorted,
+          date: s.date,
+          times: [time],
+          sessions: [s],
           status_group,
           status_raw: status_group,
           notes: b.notes,
+          sessionLabel: total > 1 ? `Sesi ${idx + 1}/${total}` : undefined,
         });
       });
     }
@@ -676,17 +682,65 @@ const TrainerHistory: React.FC = () => {
     });
   };
 
+  if (!verifLoading && verifStatus !== "approved") {
+    return (
+      <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
+        <LinearGradient colors={colors.gradient} style={{ flex: 1, padding: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, marginBottom: 18 }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
+            </TouchableOpacity>
+            <Text className="text-[#E7CA66] font-extrabold text-xl ml-3">Training History</Text>
+          </View>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}>
+            <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", backgroundColor: "#F59E0B18", borderWidth: 1, borderColor: "#F59E0B40", marginBottom: 16 }}>
+              <LockClosedIcon size={32} color="#F59E0B" />
+            </View>
+            <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, textAlign: "center" }}>Butuh Verifikasi</Text>
+            <Text style={{ color: colors.subtext, fontSize: 13, textAlign: "center", marginTop: 8, lineHeight: 19 }}>
+              Selesaikan verifikasi akun trainer untuk mengakses riwayat latihan.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push("/trainer/profile/verify")}
+              style={{ marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30, backgroundColor: "#E7CA66" }}
+            >
+              <Text style={{ color: "#111", fontWeight: "800", fontSize: 13 }}>Verifikasi Sekarang</Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
-      <HeaderActions
-        backTo="/trainer"
-        showChatDot={unreadCount > 0}
-        onPressChat={() => router.push("/trainer/message/CustomerChatList")}
-      />
-
       <LinearGradient colors={colors.gradient} style={{ flex: 1, padding: 16 }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
-          <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-8 text-center">Training History</Text>
+          {/* Inline header (back + title + chat) */}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, marginBottom: 18 }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
+            </TouchableOpacity>
+            <Text className="text-[#E7CA66] font-extrabold text-xl">Training History</Text>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer/message/TrainerChatList")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ChatBubbleOvalLeftEllipsisIcon size={wp("5.5%")} color="#D6B24E" />
+              {unreadCount > 0 && (
+                <View style={{ position: "absolute", top: wp("2.5%"), right: wp("2.5%"), width: wp("2.5%"), height: wp("2.5%"), borderRadius: wp("1.25%"), backgroundColor: "#EF4444" }} />
+              )}
+            </TouchableOpacity>
+          </View>
 
           {/* Filters */}
           <View className="mb-4">
@@ -762,7 +816,7 @@ const TrainerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 // ✅ tombol bayar ulang tidak ada di card
@@ -780,7 +834,7 @@ const TrainerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 />
@@ -797,7 +851,7 @@ const TrainerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 />
@@ -816,7 +870,7 @@ const TrainerHistory: React.FC = () => {
                     <HistoryCard
                       title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                       subtitle={item.coach_name}
-                      dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                       statusGroup={item.status_group}
                       onPress={() => openBooking(item)}
                     />
@@ -835,7 +889,7 @@ const TrainerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 />
@@ -852,7 +906,7 @@ const TrainerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 />

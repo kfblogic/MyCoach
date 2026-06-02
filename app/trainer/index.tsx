@@ -9,6 +9,7 @@ import {
   Dimensions,
   RefreshControl,
   Animated,
+  Alert,
 } from "react-native";
 import {
   UserGroupIcon,
@@ -27,6 +28,7 @@ import {
   CalendarDaysIcon,
   LightBulbIcon,
   DocumentCheckIcon,
+  LockClosedIcon,
 } from "react-native-heroicons/solid";
 import { StarIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
@@ -548,6 +550,18 @@ const HomeScreen = () => {
   const firstName = name
     ? name.trim().split(" ")[0].replace(/^\w/, (c: string) => c.toUpperCase())
     : "";
+
+  const isApproved = verificationStatus === "approved";
+  const goVerifyFirst = () => {
+    Alert.alert(
+      "Verifikasi Diperlukan",
+      "Selesaikan verifikasi akun trainer terlebih dahulu untuk mengakses fitur ini.",
+      [
+        { text: "Nanti", style: "cancel" },
+        { text: "Verifikasi Sekarang", onPress: () => router.push("/trainer/profile/verify") },
+      ]
+    );
+  };
   return (
     <LinearGradient
       colors={colors.gradient}
@@ -876,6 +890,7 @@ const HomeScreen = () => {
                 copilotText:
                   "Menu History: berisi list booking yang sudah completed, canceled, ongoing, dan upcoming.",
                 copilotOrder: 9,
+                needsVerified: true,
               },
               {
                 label: "Schedule",
@@ -885,6 +900,7 @@ const HomeScreen = () => {
                 copilotText:
                   "Menu Schedule: menampilkan booking yang ongoing dan upcoming. Trainer dapat menyelesaikan pesanan atau melakukan cancel booking.",
                 copilotOrder: 10,
+                needsVerified: true,
               },
               {
                 label: "Availability",
@@ -894,9 +910,11 @@ const HomeScreen = () => {
                 copilotText:
                   "Menu Availability: mengatur ketersediaan pelatihan trainer dengan menentukan tanggal, jam, serta mengaktifkan grup bookings.",
                 copilotOrder: 11,
+                needsVerified: true,
               },
             ].map((item, index) => {
               const Icon = item.icon;
+              const locked = !!(item as any).needsVerified && !isApproved;
               return (
                 <CopilotStep
                   key={index}
@@ -905,15 +923,21 @@ const HomeScreen = () => {
                   name={item.copilotName}
                 >
                   <WalkthroughableTouchable
-                    onPress={() => router.push(item.route)}
+                    onPress={() => (locked ? goVerifyFirst() : router.push(item.route))}
                     style={{ width: "47%" }} // wajib biar Copilot bisa highlight benar
                   >
-                    <View className="mb-4 p-4 rounded-2xl items-center shadow-md" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
+                    <View className="mb-4 p-4 rounded-2xl items-center shadow-md" style={{ ...cardBorderStyle, shadowColor: colors.shadow, opacity: locked ? 0.55 : 1 }}>
                       <Icon color="#d6b25e" size={28} />
 
                       <Text className={`${subtextClass} mt-2 font-semibold text-sm`}>
                         {item.label}
                       </Text>
+
+                      {locked && (
+                        <View style={{ position: "absolute", top: 8, right: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#0008", borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 }}>
+                          <LockClosedIcon color="#f59e0b" size={12} />
+                        </View>
+                      )}
                     </View>
                   </WalkthroughableTouchable>
                 </CopilotStep>

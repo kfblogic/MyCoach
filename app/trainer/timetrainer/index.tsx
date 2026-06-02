@@ -3,9 +3,11 @@ import { View, Text, TouchableOpacity, ScrollView, Alert } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions from "@components/ui/BackChatHeader";
+import { ArrowLeftIcon, LockClosedIcon } from "react-native-heroicons/solid";
 import { router } from "expo-router";
 
 import { useAuthUserId } from "@hooks/useAuthUserId";
+import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 import { useTrainerAvailabilityRealtime, type AvailabilityRow } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 
@@ -34,6 +36,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
   const { theme, colors } = useTheme();
   const isLight = theme === "light";
   const {userId, loading} = useAuthUserId();
+  const { status: verifStatus, loading: verifLoading } = useVerificationStatus();
 
   const { items: specs, loading: specsLoading } = useSpecializationsRealtime(userId ?? undefined);
 
@@ -167,6 +170,38 @@ const TrainerAvailabilityScreen: React.FC = () => {
       },
     ]);
   };
+
+  if (!verifLoading && verifStatus !== "approved") {
+    return (
+      <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.push("/trainer")}
+            style={{ width: wp(11), height: wp(11), borderRadius: wp(5.5), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+          >
+            <ArrowLeftIcon size={wp(5.5)} color="#D6B24E" />
+          </TouchableOpacity>
+          <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp(5.5), marginLeft: 12 }}>Availability</Text>
+        </View>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", backgroundColor: "#F59E0B18", borderWidth: 1, borderColor: "#F59E0B40", marginBottom: 16 }}>
+            <LockClosedIcon size={32} color="#F59E0B" />
+          </View>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, textAlign: "center" }}>Butuh Verifikasi</Text>
+          <Text style={{ color: colors.subtext, fontSize: 13, textAlign: "center", marginTop: 8, lineHeight: 19 }}>
+            Selesaikan verifikasi akun trainer untuk mengatur ketersediaan jadwal.
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.push("/trainer/profile/verify")}
+            style={{ marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30, backgroundColor: "#E7CA66" }}
+          >
+            <Text style={{ color: "#111", fontWeight: "800", fontSize: 13 }}>Verifikasi Sekarang</Text>
+          </TouchableOpacity>
+        </View>
+      </LinearGradient>
+    );
+  }
 
   return (
     <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>

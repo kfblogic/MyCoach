@@ -286,6 +286,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         }
                     />
                     
+                    {role === "customer" && (
+                        <MenuItem
+                            icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                            label="Dokumen Kesehatan (PAR-Q)"
+                            textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                            onPress={() => router.push("/customer/health-document")}
+                            chevron={
+                                <ChevronRightIcon
+                                    color="#d6b25e"
+                                    size={isTablet ? wp(2.2) : wp(4)}
+                                />
+                            }
+                        />
+                    )}
+
                     {/* Theme Toggle MenuItem */}
                     <MenuItem
                         icon={

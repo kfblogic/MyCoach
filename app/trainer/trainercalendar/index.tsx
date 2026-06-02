@@ -12,14 +12,15 @@ import {
   CheckCircleIcon, PlayCircleIcon, ClockIcon,
   ExclamationCircleIcon, CalendarDaysIcon, AdjustmentsHorizontalIcon,
   ChevronDownIcon, BellAlertIcon, ArrowRightIcon,
+  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import HeaderActions from "@ui/BackChatHeader";
+import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { router, useLocalSearchParams } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { ScrollView as RNScrollView } from "react-native";
 
-import { useTrainerCalendar, StatusGroup } from "@hooks/trainer/useTrainerCalendarRealtime";
+import { useTrainerCalendar, StatusGroup, firstActionableSession } from "@hooks/trainer/useTrainerCalendarRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useTheme } from "@hooks/useTheme";
 import CustomerHealthModal from "./CustomerHealthModal";
@@ -164,10 +165,11 @@ export default function TrainerCalendar() {
 
   const {
     rows, markedDates, loading,
-    confirmBooking, rejectBooking, startSession,
+    confirmBooking, confirmSession, rejectSession, rejectBooking, startSession,
     cancelWithin1Hour, confirmAdditionalSessions, reload,
   } = useTrainerCalendar();
   const { groups } = useCategoriesRealtime();
+  const { status: verifStatus, loading: verifLoading } = useVerificationStatus();
 
   useEffect(() => {
     (async () => {
@@ -360,13 +362,137 @@ export default function TrainerCalendar() {
     closeDetail();
   };
 
+  // ─── Per-session actions ──────────────────────────────────────────────────────
+  const doConfirmSession = async (s: any) => {
+    if (!selected) return;
+    setActionLoading(true);
+    const res = await confirmSession(selected.id, s.date, s.time);
+    setActionLoading(false);
+    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa konfirmasi sesi."); return; }
+    Alert.alert("Sesi Dikonfirmasi", `Sesi ${s.date} ${normalizeHM(s.time)} dikonfirmasi. Customer diberitahu.`);
+  };
+
+  const doRejectSession = async (s: any) => {
+    if (!selected) return;
+    const ok = await new Promise<boolean>((res) =>
+      Alert.alert("Tolak Sesi", `Tolak sesi ${s.date} ${normalizeHM(s.time)}? Customer akan diberitahu.`, [
+        { text: "Batal", style: "cancel", onPress: () => res(false) },
+        { text: "Tolak", style: "destructive", onPress: () => res(true) },
+      ])
+    );
+    if (!ok) return;
+    setActionLoading(true);
+    const res = await rejectSession(selected.id, s.date, s.time);
+    setActionLoading(false);
+    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa menolak sesi."); return; }
+    Alert.alert("Sesi Ditolak", "Customer sudah diberitahu.");
+  };
+
+  const doStartSession = (s: any) => {
+    if (!selected) return;
+    setPendingStart({ bookingId: selected.id, sessionDate: s.date, sessionTime: s.time, customerId: selected.customer_id, customerName: selected.customer_name });
+    closeDetail();
+    setTimeout(() => setHealthVisible(true), 250);
+  };
+
+  const doDoneSession = (s: any) => {
+    if (!selected) return;
+    const startHM = normalizeHM(s.time);
+    const mins = selected.service_category_session_minutes ?? 60;
+    const dt = toDateTime(s.date, s.time);
+    dt.setMinutes(dt.getMinutes() + mins);
+    const endHM = timeText(dt);
+    const idx = (selected.sessions || []).findIndex((x: any) => x.date === s.date && normalizeHM(x.time) === startHM);
+    closeDetail();
+    setTimeout(() => router.push({
+      pathname: "/trainer/TrainingFinish",
+      params: {
+        bookingId: selected.id,
+        customerName: selected.customer_name,
+        category: selected.category_name ?? "Personal Coaching",
+        date: s.date, startHour: startHM, endHour: endHM,
+        day: dayName(s.date),
+        session: idx >= 0 ? `Sesi ${idx + 1}` : undefined,
+        customerId: selected.customer_id,
+      },
+    }), 200);
+  };
+
+  const doCancelSession = async (s: any) => {
+    if (!selected) return;
+    if (!canCancel(s.date, s.time)) {
+      Alert.alert("Tidak Dapat Dibatalkan", "Pembatalan hanya bisa dilakukan lebih dari 1 jam sebelum jadwal pelatihan.");
+      return;
+    }
+    const ok = await new Promise<boolean>((res) =>
+      Alert.alert("Batalkan Sesi", `Batalkan sesi ${s.date} pukul ${normalizeHM(s.time)}?`, [
+        { text: "Tidak", style: "cancel", onPress: () => res(false) },
+        { text: "Batalkan", style: "destructive", onPress: () => res(true) },
+      ])
+    );
+    if (!ok) return;
+    setActionLoading(true);
+    const res = await cancelWithin1Hour(selected.id, s.date, s.time);
+    setActionLoading(false);
+    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa membatalkan."); return; }
+    Alert.alert("Sesi Dibatalkan", "Customer sudah diberitahu.");
+  };
+
   // ─── Render ──────────────────────────────────────────────────────────────────
+  if (!verifLoading && verifStatus !== "approved") {
+    return (
+      <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+        <View style={{ paddingTop: hp("5.5%"), paddingHorizontal: wp("5%"), flexDirection: "row", alignItems: "center" }}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.push("/trainer")}
+            style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+          >
+            <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
+          </TouchableOpacity>
+          <Text style={{ color: "#E7CA66", fontWeight: "900", fontSize: wp("5.5%"), marginLeft: 12 }}>Jadwal Saya</Text>
+        </View>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", backgroundColor: "#F59E0B18", borderWidth: 1, borderColor: "#F59E0B40", marginBottom: 16 }}>
+            <LockClosedIcon size={32} color="#F59E0B" />
+          </View>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, textAlign: "center" }}>Butuh Verifikasi</Text>
+          <Text style={{ color: colors.subtext, fontSize: 13, textAlign: "center", marginTop: 8, lineHeight: 19 }}>
+            Selesaikan verifikasi akun trainer untuk mengelola jadwal & sesi.
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.push("/trainer/profile/verify")}
+            style={{ marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30, backgroundColor: "#E7CA66" }}
+          >
+            <Text style={{ color: "#111", fontWeight: "800", fontSize: 13 }}>Verifikasi Sekarang</Text>
+          </TouchableOpacity>
+        </View>
+      </LinearGradient>
+    );
+  }
+
   return (
     <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
 
-        {/* Header */}
+        {/* Header — inline (back + chat) */}
         <View style={{ paddingTop: hp("5.5%"), paddingHorizontal: wp("5%"), marginBottom: 16 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer/message/TrainerChatList")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ChatBubbleOvalLeftEllipsisIcon size={wp("5.5%")} color="#D6B24E" />
+            </TouchableOpacity>
+          </View>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
             <View>
               <Text style={{ color: "#E7CA66", fontWeight: "900", fontSize: wp("6%") }}>Jadwal Saya</Text>
@@ -386,8 +512,6 @@ export default function TrainerCalendar() {
             )}
           </View>
         </View>
-
-        <HeaderActions backTo="/trainer" showChatDot onPressChat={() => router.push("/trainer/message/TrainerChatList")} />
 
         <ScrollView contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: wp("5%") }}>
 
@@ -773,152 +897,126 @@ export default function TrainerCalendar() {
                     </View>
                   </View>
 
-                  {/* Sessions list */}
-                  <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 10 }}>Jadwal Sesi</Text>
-                  <View style={{ backgroundColor: "#1A1A1A", borderRadius: 14, overflow: "hidden", marginBottom: 20 }}>
-                    {selected.sessions.map((s: any, i: number) => {
+                  {/* Sessions list — aksi PER-SESI */}
+                  <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 6 }}>Jadwal Sesi</Text>
+                  <Text style={{ color: "#777", fontSize: 11, marginBottom: 10, lineHeight: 16 }}>
+                    Setiap sesi dikelola terpisah. Sesi dijalankan berurutan sesuai waktu — hanya 1 sesi bisa berlangsung dalam satu waktu.
+                  </Text>
+                  <View style={{ gap: 10, marginBottom: 8 }}>
+                    {(() => {
                       const statusColor: Record<string, string> = {
                         pending_confirmation: "#F59E0B",
                         upcoming: "#3b82f6", ongoing: "#22c55e",
                         in_progress: "#a855f7", waiting_customer_confirm: "#E7CA66",
                         completed: "#10B981", cancelled: "#EF4444", cancel_pending: "#EF4444",
                       };
-                      const st = s.status || "upcoming";
-                      const col = statusColor[st] || "#888";
-                      return (
-                        <View key={i} style={{
-                          flexDirection: "row", alignItems: "center", padding: 12,
-                          borderBottomWidth: i < selected.sessions.length - 1 ? 1 : 0,
-                          borderBottomColor: "#ffffff08",
-                        }}>
-                          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: col, marginRight: 10 }} />
-                          <Text style={{ color: "#ccc", fontSize: 12, flex: 1 }}>
-                            {s.date} — {normalizeHM(s.time)}
-                          </Text>
-                          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: col + "20" }}>
-                            <Text style={{ color: col, fontSize: 9, fontWeight: "700" }}>{st.replace(/_/g, " ").toUpperCase()}</Text>
-                          </View>
-                        </View>
+                      const statusLabel: Record<string, string> = {
+                        pending_confirmation: "Perlu Konfirmasi", upcoming: "Terjadwal",
+                        ongoing: "Hari Ini", in_progress: "Berlangsung",
+                        waiting_customer_confirm: "Menunggu Customer", completed: "Selesai",
+                        cancelled: "Dibatalkan", cancel_pending: "Batal Diproses",
+                      };
+                      const sortedSessions = [...(selected.sessions as any[])].sort(
+                        (a, b) => toDateTime(a.date, a.time).getTime() - toDateTime(b.date, b.time).getTime()
                       );
-                    })}
-                  </View>
+                      const firstActive = firstActionableSession(selected.sessions as any);
+                      const bookingHasInProgress = (selected.sessions as any[]).some((x) => x.status === "in_progress");
 
-                  {/* Additional sessions notice */}
-                  {selected.has_pending_sessions && selected.status_group !== "pending_confirmation" && (
-                    <View style={{
-                      backgroundColor: "#1A1000", borderRadius: 14, padding: 14, marginBottom: 20,
-                      borderWidth: 1, borderColor: "#F59E0B25",
-                      flexDirection: "row", gap: 10, alignItems: "flex-start",
-                    }}>
-                      <ExclamationCircleIcon size={16} color="#F59E0B" style={{ marginTop: 1 }} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: "#FDE68A", fontWeight: "700", fontSize: 13 }}>Sesi Tambahan Menunggu</Text>
-                        <Text style={{ color: "#A89060", fontSize: 11, marginTop: 3, lineHeight: 16 }}>
-                          Customer meminta sesi tambahan. Konfirmasi untuk menambahkan ke jadwal.
-                        </Text>
-                      </View>
-                    </View>
-                  )}
+                      return sortedSessions.map((s: any, i: number) => {
+                        const st = s.status || "upcoming";
+                        const col = statusColor[st] || "#888";
+                        const isFirstActive = !!firstActive && firstActive.date === s.date && normalizeHM(firstActive.time) === normalizeHM(s.time);
+                        const canStart = st === "ongoing" && isFirstActive && !bookingHasInProgress;
+                        const lockedStart = st === "ongoing" && !canStart;
+                        return (
+                          <View key={i} style={{
+                            backgroundColor: "#1A1A1A", borderRadius: 14, padding: 12,
+                            borderWidth: 1, borderColor: col + "30",
+                          }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: (st === "completed" || st === "cancelled" || st === "cancel_pending" || st === "waiting_customer_confirm") ? 0 : 10 }}>
+                              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: col, marginRight: 10 }} />
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>Sesi {i + 1}</Text>
+                                <Text style={{ color: "#999", fontSize: 11, marginTop: 1 }}>{s.date} — {normalizeHM(s.time)}</Text>
+                              </View>
+                              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: col + "20" }}>
+                                <Text style={{ color: col, fontSize: 9, fontWeight: "800" }}>{statusLabel[st] || st.toUpperCase()}</Text>
+                              </View>
+                            </View>
 
-                  {/* Action buttons */}
-                  <View style={{ gap: 10 }}>
+                            {/* Aksi per status sesi */}
+                            {st === "pending_confirmation" && (
+                              <View style={{ flexDirection: "row", gap: 8 }}>
+                                <TouchableOpacity onPress={() => doConfirmSession(s)} disabled={actionLoading}
+                                  style={{ flex: 1, borderRadius: 10, overflow: "hidden" }}>
+                                  <LinearGradient colors={["#22c55e", "#16a34a"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                                    style={{ paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                                    <CheckCircleIcon size={15} color="#fff" />
+                                    <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>Konfirmasi</Text>
+                                  </LinearGradient>
+                                </TouchableOpacity>
+                                <TouchableOpacity onPress={() => doRejectSession(s)} disabled={actionLoading}
+                                  style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#EF444415", borderWidth: 1, borderColor: "#EF444440", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                                  <XMarkIcon size={14} color="#EF4444" />
+                                  <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 12 }}>Tolak</Text>
+                                </TouchableOpacity>
+                              </View>
+                            )}
 
-                    {/* PENDING CONFIRMATION */}
-                    {selected.status_group === "pending_confirmation" && (
-                      <>
-                        <TouchableOpacity
-                          onPress={doConfirm} disabled={actionLoading}
-                          style={{ borderRadius: 14, overflow: "hidden" }}
-                        >
-                          <LinearGradient colors={["#22c55e", "#16a34a"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                            style={{ padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                            {actionLoading ? <ActivityIndicator color="#fff" size="small" /> : <CheckCircleIcon size={18} color="#fff" />}
-                            <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>Konfirmasi Booking</Text>
-                          </LinearGradient>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={doReject} disabled={actionLoading}
-                          style={{ padding: 16, borderRadius: 14, backgroundColor: "#EF444415", borderWidth: 1, borderColor: "#EF444440", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
-                        >
-                          <XMarkIcon size={16} color="#EF4444" />
-                          <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 15 }}>Tolak Booking</Text>
-                        </TouchableOpacity>
-                      </>
-                    )}
+                            {canStart && (
+                              <TouchableOpacity onPress={() => doStartSession(s)} disabled={actionLoading}
+                                style={{ borderRadius: 10, overflow: "hidden" }}>
+                                <LinearGradient colors={["#22c55e", "#15803d"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                                  style={{ paddingVertical: 11, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                                  <PlayCircleIcon size={17} color="#fff" />
+                                  <Text style={{ color: "#fff", fontWeight: "800", fontSize: 13 }}>Mulai Pelatihan</Text>
+                                </LinearGradient>
+                              </TouchableOpacity>
+                            )}
 
-                    {/* ADDITIONAL SESSIONS */}
-                    {selected.has_pending_sessions && selected.status_group !== "pending_confirmation" && (
-                      <TouchableOpacity
-                        onPress={doConfirmAdditional} disabled={actionLoading}
-                        style={{ padding: 15, borderRadius: 14, backgroundColor: "#F59E0B15", borderWidth: 1, borderColor: "#F59E0B40", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
-                      >
-                        <CheckCircleIcon size={16} color="#F59E0B" />
-                        <Text style={{ color: "#F59E0B", fontWeight: "700", fontSize: 14 }}>Konfirmasi Sesi Tambahan</Text>
-                      </TouchableOpacity>
-                    )}
+                            {lockedStart && (
+                              <View style={{ paddingVertical: 9, borderRadius: 10, backgroundColor: "#ffffff08", borderWidth: 1, borderColor: "#ffffff10" }}>
+                                <Text style={{ color: "#888", fontSize: 11, textAlign: "center" }}>
+                                  {bookingHasInProgress ? "Selesaikan sesi yang sedang berlangsung dulu" : "Selesaikan sesi sebelumnya dulu"}
+                                </Text>
+                              </View>
+                            )}
 
-                    {/* UPCOMING — Cancel option */}
-                    {selected.status_group === "upcoming" && (() => {
-                      const next = nextOf(selected, selectedDate);
-                      return next && canCancel(next.date, next.time) ? (
-                        <TouchableOpacity
-                          onPress={doCancel} disabled={actionLoading}
-                          style={{ padding: 15, borderRadius: 14, backgroundColor: "#EF444415", borderWidth: 1, borderColor: "#EF444440", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
-                        >
-                          <XMarkIcon size={16} color="#EF4444" />
-                          <Text style={{ color: "#EF4444", fontWeight: "700" }}>Batalkan Sesi</Text>
-                        </TouchableOpacity>
-                      ) : next ? (
-                        <View style={{ padding: 14, borderRadius: 14, backgroundColor: "#EF444408", borderWidth: 1, borderColor: "#EF444420" }}>
-                          <Text style={{ color: "#EF4444", fontSize: 12, textAlign: "center" }}>
-                            Pembatalan tidak tersedia — kurang dari 1 jam sebelum sesi
-                          </Text>
-                        </View>
-                      ) : null;
+                            {st === "in_progress" && (
+                              <TouchableOpacity onPress={() => doDoneSession(s)} disabled={actionLoading}
+                                style={{ borderRadius: 10, overflow: "hidden" }}>
+                                <LinearGradient colors={["#E7CA66", "#C79B44"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                                  style={{ paddingVertical: 11, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                                  <CheckCircleIcon size={17} color="#000" />
+                                  <Text style={{ color: "#000", fontWeight: "800", fontSize: 13 }}>Selesaikan Pelatihan</Text>
+                                </LinearGradient>
+                              </TouchableOpacity>
+                            )}
+
+                            {st === "upcoming" && (
+                              canCancel(s.date, s.time) ? (
+                                <TouchableOpacity onPress={() => doCancelSession(s)} disabled={actionLoading}
+                                  style={{ paddingVertical: 10, borderRadius: 10, backgroundColor: "#EF444412", borderWidth: 1, borderColor: "#EF444433", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                                  <XMarkIcon size={14} color="#EF4444" />
+                                  <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 12 }}>Batalkan Sesi</Text>
+                                </TouchableOpacity>
+                              ) : (
+                                <View style={{ paddingVertical: 9, borderRadius: 10, backgroundColor: "#ffffff06" }}>
+                                  <Text style={{ color: "#777", fontSize: 11, textAlign: "center" }}>Belum waktunya & tak bisa dibatalkan ({"<"} 1 jam)</Text>
+                                </View>
+                              )
+                            )}
+
+                            {st === "waiting_customer_confirm" && (
+                              <View style={{ marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                                <ClockIcon size={14} color="#E7CA66" />
+                                <Text style={{ color: "#E7CA66", fontSize: 11, flex: 1 }}>Menunggu customer konfirmasi selesai.</Text>
+                              </View>
+                            )}
+                          </View>
+                        );
+                      });
                     })()}
-
-                    {/* ONGOING — Start */}
-                    {selected.status_group === "ongoing" && (
-                      <TouchableOpacity
-                        onPress={doStart} disabled={actionLoading}
-                        style={{ borderRadius: 14, overflow: "hidden" }}
-                      >
-                        <LinearGradient colors={["#22c55e", "#15803d"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                          style={{ padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                          <PlayCircleIcon size={20} color="#fff" />
-                          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>Mulai Pelatihan</Text>
-                        </LinearGradient>
-                      </TouchableOpacity>
-                    )}
-
-                    {/* IN_PROGRESS — Done */}
-                    {selected.status_group === "in_progress" && (
-                      <TouchableOpacity
-                        onPress={doDone} disabled={actionLoading}
-                        style={{ borderRadius: 14, overflow: "hidden" }}
-                      >
-                        <LinearGradient colors={["#E7CA66", "#C79B44"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                          style={{ padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
-                          <CheckCircleIcon size={20} color="#000" />
-                          <Text style={{ color: "#000", fontWeight: "800", fontSize: 15 }}>Selesaikan Pelatihan</Text>
-                        </LinearGradient>
-                      </TouchableOpacity>
-                    )}
-
-                    {/* WAITING CUSTOMER */}
-                    {selected.status_group === "waiting_customer_confirm" && (
-                      <View style={{
-                        padding: 16, borderRadius: 14, backgroundColor: "#E7CA6610",
-                        borderWidth: 1, borderColor: "#E7CA6630",
-                        flexDirection: "row", alignItems: "center", gap: 10,
-                      }}>
-                        <ClockIcon size={18} color="#E7CA66" />
-                        <Text style={{ color: "#E7CA66", fontWeight: "600", fontSize: 13, flex: 1 }}>
-                          Laporan terkirim. Menunggu customer konfirmasi selesai.
-                        </Text>
-                      </View>
-                    )}
-
                   </View>
                 </>
               ) : (
