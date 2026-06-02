@@ -682,7 +682,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
 
   const [isOtherTyping, setIsOtherTyping] = useState(false);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingTimeRef = useRef(0);
 
   const [signedByPath, setSignedByPath] = useState<Record<string, string>>({});

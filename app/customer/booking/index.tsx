@@ -50,7 +50,7 @@ function getInitials(name: string) {
 const pricePerSessionFallback = 175000;
 const DEFAULT_TAX_RATE = 3.7;
 const DEFAULT_SERVICE_FEE = 22000;
-const MIN_LEAD_HOURS = 2;
+const MIN_LEAD_HOURS = 1; // samakan dgn calendarsessions (1 jam, sesuai window notif konfirmasi trainer)
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -649,6 +649,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
               total_participants: participantCount,
             };
 
+        // Sessions mulai dengan pending_confirmation, trainer harus konfirmasi dulu (sama seperti flow online)
+        const sessionsWithStatus = (sessions as Session[]).map((s) => ({
+          ...s,
+          status: "pending_confirmation",
+        }));
+
         // ✅ ATOMIC: create booking + minus remaining + insert usage
         const { data: bookingId, error } = await supabase.rpc(
           "consume_package_session_and_create_booking",
@@ -657,7 +663,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             p_customer_id: user.id,
             p_trainer_id: coach.id,
             p_service_category_id: resolvedServiceCategoryId,
-            p_sessions: sessions,
+            p_sessions: sessionsWithStatus,
             p_address: bookingAddress,
             p_booking_type: bookingMode,
             p_members: membersPayload ?? null,

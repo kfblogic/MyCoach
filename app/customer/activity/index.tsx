@@ -1,24 +1,27 @@
 // app/customer/activity/index.tsx
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, Modal,
-  Pressable, Alert, ActivityIndicator, TextInput, RefreshControl,
+  Pressable, Alert, ActivityIndicator, RefreshControl,
+  Animated, PanResponder, Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
+import { Calendar } from "react-native-calendars";
 import { router } from "expo-router";
 import {
   ClockIcon, CheckCircleIcon, ExclamationCircleIcon,
   CalendarDaysIcon, PlayCircleIcon, XMarkIcon, PlusCircleIcon,
   ChevronRightIcon, ArrowPathIcon, UserCircleIcon,
   BellAlertIcon, StarIcon,
+  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime";
-import HeaderActions from "@ui/BackChatHeader";
 import { useNotifications } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
+import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -37,6 +40,42 @@ const formatDateID = (d: string) => {
       day: "numeric", month: "short", year: "numeric",
     });
   } catch { return d; }
+};
+
+// ─── Slot helpers (selaras dgn calendarsessions) ───────────────────────────────
+const ADD_SESSION_MIN_LEAD_HOURS = 1;
+const ADD_SESSION_ROLLING_DAYS = 90;
+
+const dowNumber = (iso: string) => {
+  const js = new Date(`${iso}T00:00:00`).getDay();
+  return js === 0 ? 7 : js;
+};
+const hmToMinutes = (hm: string) => {
+  const n = normalizeHM(hm);
+  const [h, m] = n.split(":").map((x) => parseInt(x, 10));
+  return (h || 0) * 60 + (m || 0);
+};
+const minutesToHM = (mins: number) => {
+  const clamped = Math.max(0, Math.min(1440, mins));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${pad2(h)}:${pad2(m)}`;
+};
+const compareHM = (a: string, b: string) => hmToMinutes(a) - hmToMinutes(b);
+const buildSlots = (start: string, end: string, stepMin: number) => {
+  const sHM = normalizeHM(start);
+  const eHM = normalizeHM(end);
+  let s = hmToMinutes(sHM);
+  let e = hmToMinutes(eHM);
+  if (e <= s) e += 24 * 60; // crossing midnight
+  const out: string[] = [];
+  let cur = s;
+  const step = Math.max(1, stepMin);
+  while (cur + step <= e) {
+    out.push(minutesToHM(cur % (24 * 60)));
+    cur += step;
+  }
+  return out;
 };
 
 type FlowStatus =
@@ -351,6 +390,8 @@ function BookingCard({
 }
 
 // ─── Add Session Modal ────────────────────────────────────────────────────────
+const SCREEN_H = Dimensions.get("window").height;
+
 function AddSessionModal({
   visible,
   booking,
@@ -362,29 +403,169 @@ function AddSessionModal({
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const { colors } = useTheme();
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedTime, setSelectedTime] = useState("");
   const [loading, setLoading] = useState(false);
+  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const calcSeqRef = useRef(0);
+
+  const { items: availability } = useTrainerAvailabilityRealtime(booking?.coach_id || undefined);
+
+  // ── Swipe-down sheet ──
+  const translateY = useRef(new Animated.Value(0)).current;
+  const closeSheet = useCallback(() => {
+    Animated.timing(translateY, { toValue: SCREEN_H, duration: 220, useNativeDriver: true }).start(() => {
+      onClose();
+    });
+  }, [translateY, onClose]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) translateY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 120 || g.vy > 0.8) {
+          closeSheet();
+        } else {
+          Animated.spring(translateY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+        }
+      },
+    })
+  ).current;
+
+  // reset state tiap kali modal dibuka
+  useEffect(() => {
+    if (visible) {
+      translateY.setValue(0);
+      setSelectedDate("");
+      setSelectedTime("");
+      setAvailableSlots([]);
+    }
+  }, [visible, translateY]);
+
+  // match availability window dgn kategori booking (null = umum → match)
+  const matchCategory = useCallback(
+    (row: any) => {
+      const want = booking?.category_id ? String(booking.category_id) : null;
+      const have = row?.service_category_id ? String(row.service_category_id) : null;
+      if (have === null || want === null) return true;
+      return have === want;
+    },
+    [booking?.category_id]
+  );
+
+  // disabled map kalender: tanggal lampau + hari tanpa availability (rolling 90 hari)
+  const calendarMarked = useMemo(() => {
+    const marked: Record<string, any> = {};
+    if (!availability.length) return marked;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const availDows = new Set<number>();
+    availability.forEach((row: any) => {
+      const days = Array.isArray(row.days) ? row.days.map((d: any) => Number(d)) : [];
+      days.forEach((d: number) => availDows.add(d));
+    });
+    for (let i = 0; i <= ADD_SESSION_ROLLING_DAYS; i++) {
+      const d = new Date(today); d.setDate(today.getDate() + i);
+      const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      if (!availDows.has(dowNumber(iso))) {
+        marked[iso] = { disabled: true, disableTouchEvent: true };
+      }
+    }
+    return marked;
+  }, [availability]);
+
+  const markedDates = useMemo(() => {
+    const m = { ...calendarMarked };
+    if (selectedDate) {
+      m[selectedDate] = {
+        ...(m[selectedDate] || {}),
+        selected: true,
+        selectedColor: "#E7CA66",
+        disableTouchEvent: false,
+      };
+    }
+    return m;
+  }, [calendarMarked, selectedDate]);
+
+  // hitung slot tersedia saat tanggal dipilih
+  useEffect(() => {
+    const run = async () => {
+      if (!selectedDate || !booking?.coach_id) {
+        setAvailableSlots([]);
+        return;
+      }
+      const mySeq = ++calcSeqRef.current;
+      setSlotsLoading(true);
+      try {
+        // 1) jam bentrok dari semua booking aktif trainer + sesi booking ini sendiri
+        const { data } = await supabase
+          .from("bookings")
+          .select("id, sessions, status")
+          .eq("trainer_id", booking.coach_id)
+          .in("status", ["ongoing", "upcoming"]);
+
+        const times: string[] = [];
+        (data || []).forEach((b: any) => {
+          const ss: any[] = Array.isArray(b.sessions) ? b.sessions : [];
+          ss.forEach((s) => {
+            if (["cancelled", "cancel_pending", "completed"].includes(s?.status)) return;
+            if (s?.date === selectedDate && s?.time) times.push(normalizeHM(s.time));
+          });
+        });
+        (booking.sessions || []).forEach((s: any) => {
+          if (["cancelled", "cancel_pending", "completed"].includes(s?.status)) return;
+          if (s?.date === selectedDate && s?.time) times.push(normalizeHM(s.time));
+        });
+        const busy = new Set(times);
+
+        // 2) slot dari availability (filter kategori, fallback ke umum)
+        const dow = dowNumber(selectedDate);
+        const windowsRaw = availability.filter((row: any) => {
+          const days = Array.isArray(row.days) ? row.days.map((d: any) => Number(d)) : [];
+          return days.includes(dow);
+        });
+        const windowsCat = windowsRaw.filter((row: any) => matchCategory(row));
+        const windows = windowsCat.length > 0 ? windowsCat : windowsRaw;
+        let all = windows.flatMap((w: any) =>
+          buildSlots(w.start_time, w.end_time, Number(w.duration_minutes) || 60)
+        );
+
+        // 3) filter bentrok + lead-time
+        all = all.filter((hm) => !busy.has(hm));
+        const now = new Date();
+        const slots = all.filter((hm) => {
+          const [h, m] = hm.split(":").map((x) => parseInt(x, 10));
+          const dt = new Date(`${selectedDate}T00:00:00`);
+          dt.setHours(h, m, 0, 0);
+          const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
+          return diffH >= ADD_SESSION_MIN_LEAD_HOURS;
+        });
+
+        if (calcSeqRef.current === mySeq) {
+          setAvailableSlots(Array.from(new Set(slots)).sort(compareHM));
+        }
+      } catch {
+        if (calcSeqRef.current === mySeq) setAvailableSlots([]);
+      } finally {
+        setSlotsLoading(false);
+      }
+    };
+    run();
+  }, [selectedDate, booking?.coach_id, booking?.sessions, availability, matchCategory]);
 
   const handleAdd = async () => {
     if (!booking) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
-      Alert.alert("Format Salah", "Gunakan format tanggal YYYY-MM-DD. Contoh: 2026-07-20");
+    if (!selectedDate) {
+      Alert.alert("Pilih Tanggal", "Pilih tanggal sesi terlebih dahulu.");
       return;
     }
-    if (!/^\d{2}:\d{2}$/.test(time.trim())) {
-      Alert.alert("Format Salah", "Gunakan format waktu HH:MM. Contoh: 09:00");
-      return;
-    }
-
-    const sessionDT = new Date(`${date.trim()}T${time.trim()}:00`);
-    if (isNaN(sessionDT.getTime())) {
-      Alert.alert("Tanggal Tidak Valid", "Periksa tanggal dan waktu yang dimasukkan.");
-      return;
-    }
-    if (sessionDT < new Date()) {
-      Alert.alert("Waktu Sudah Lewat", "Pilih tanggal dan waktu yang akan datang.");
+    if (!selectedTime) {
+      Alert.alert("Pilih Waktu", "Pilih jam sesi dari slot yang tersedia.");
       return;
     }
 
@@ -399,8 +580,8 @@ function AddSessionModal({
       if (!bk) throw new Error("Booking tidak ditemukan");
 
       const sessions = [...(bk.sessions || []), {
-        date: date.trim(),
-        time: time.trim(),
+        date: selectedDate,
+        time: selectedTime,
         status: "pending_confirmation",
       }];
 
@@ -411,20 +592,18 @@ function AddSessionModal({
 
       if (error) throw error;
 
-      // Notify trainer
       if (bk.trainer_id) {
         supabase.from("notifications").insert({
           user_id: bk.trainer_id,
           role: "trainer",
           type: "upcoming",
           title: "Permintaan Sesi Tambahan",
-          message: `Customer meminta tambahan sesi pada ${date} pukul ${time}.`,
-          data: { booking_id: booking.id, session_date: date, session_time: time },
+          message: `Customer meminta tambahan sesi pada ${selectedDate} pukul ${selectedTime}.`,
+          data: { booking_id: booking.id, session_date: selectedDate, session_time: selectedTime },
           is_read: false,
         }).then(undefined, () => {});
       }
 
-      setDate(""); setTime("");
       onSuccess();
       onClose();
       Alert.alert("Berhasil", "Sesi tambahan dikirim. Trainer akan mengkonfirmasi.");
@@ -435,85 +614,162 @@ function AddSessionModal({
     }
   };
 
+  const todayISO = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  })();
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={closeSheet}>
       <View style={{ flex: 1, backgroundColor: "#000000AA", justifyContent: "flex-end" }}>
-        <View style={{
-          backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28,
-          padding: wp("6%"), paddingBottom: hp("4%"),
-          borderTopWidth: 1, borderColor: "#E7CA6620",
-        }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-            <View>
-              <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("4.5%") }}>Tambah Sesi</Text>
-              <Text style={{ color: "#666", fontSize: 11, marginTop: 2 }}>
-                {booking?.coach_name} • {booking?.category_names[0] || "Gym"}
+        <Pressable style={{ flex: 1 }} onPress={closeSheet} />
+        <Animated.View
+          style={{
+            transform: [{ translateY }],
+            backgroundColor: colors.surface,
+            borderTopLeftRadius: 28, borderTopRightRadius: 28,
+            borderTopWidth: 1, borderColor: "#E7CA6620",
+            maxHeight: SCREEN_H * 0.88,
+            paddingBottom: hp("3%"),
+          }}
+        >
+          {/* Drag handle (swipe down to close) */}
+          <View {...panResponder.panHandlers} style={{ paddingTop: 10, paddingBottom: 6, alignItems: "center" }}>
+            <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: isLight ? "#D1D5DB" : "#444" }} />
+          </View>
+
+          <View style={{ paddingHorizontal: wp("6%") }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("4.5%") }}>Tambah Sesi</Text>
+                <Text style={{ color: colors.subtext, fontSize: 11, marginTop: 2 }}>
+                  {booking?.coach_name} • {booking?.category_names[0] || "Gym"}
+                </Text>
+              </View>
+              <Pressable onPress={closeSheet} style={{
+                width: 32, height: 32, borderRadius: 16,
+                backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center",
+              }}>
+                <XMarkIcon size={16} color={colors.subtext} />
+              </Pressable>
+            </View>
+          </View>
+
+          <ScrollView
+            style={{ paddingHorizontal: wp("6%") }}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: hp("2%") }}
+          >
+            <View style={{
+              backgroundColor: isLight ? "#FFFBEB" : "#1A1000", borderRadius: 12, padding: 12,
+              borderWidth: 1, borderColor: "#F59E0B30", marginBottom: 18,
+              flexDirection: "row", gap: 8,
+            }}>
+              <ExclamationCircleIcon size={16} color="#F59E0B" style={{ marginTop: 1 }} />
+              <Text style={{ color: isLight ? "#92400E" : "#FDE68A", fontSize: 11, flex: 1, lineHeight: 17 }}>
+                Sesi tambahan akan menunggu konfirmasi trainer sebelum aktif.
               </Text>
             </View>
-            <Pressable onPress={onClose} style={{
-              width: 32, height: 32, borderRadius: 16,
-              backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center",
-            }}>
-              <XMarkIcon size={16} color="#888" />
-            </Pressable>
-          </View>
 
-          <View style={{
-            backgroundColor: "#1A1000", borderRadius: 12, padding: 12,
-            borderWidth: 1, borderColor: "#F59E0B20", marginBottom: 20,
-            flexDirection: "row", gap: 8,
-          }}>
-            <ExclamationCircleIcon size={16} color="#F59E0B" style={{ marginTop: 1 }} />
-            <Text style={{ color: "#FDE68A", fontSize: 11, flex: 1, lineHeight: 17 }}>
-              Sesi tambahan akan menunggu konfirmasi trainer sebelum aktif.
+            {/* Kalender tanggal */}
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: wp("3.5%"), marginBottom: 8 }}>
+              Pilih Tanggal
             </Text>
-          </View>
+            <View style={{
+              borderRadius: 16, overflow: "hidden", marginBottom: 18,
+              borderWidth: 1, borderColor: colors.border,
+            }}>
+              <Calendar
+                minDate={todayISO}
+                onDayPress={(day: any) => {
+                  setSelectedDate(day.dateString);
+                  setSelectedTime("");
+                }}
+                markedDates={markedDates}
+                theme={{
+                  calendarBackground: colors.surface,
+                  dayTextColor: colors.text,
+                  monthTextColor: colors.text,
+                  textDisabledColor: isLight ? "#D1D5DB" : "#3A3A3A",
+                  todayTextColor: "#E7CA66",
+                  selectedDayBackgroundColor: "#E7CA66",
+                  selectedDayTextColor: "#111",
+                  arrowColor: "#E7CA66",
+                  textSectionTitleColor: colors.subtext,
+                }}
+              />
+            </View>
 
-          <Text style={{ color: colors.text, fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
-            Tanggal
-          </Text>
-          <TextInput
-            value={date} onChangeText={setDate}
-            placeholder="YYYY-MM-DD  (contoh: 2026-07-20)"
-            placeholderTextColor={colors.placeholder}
-            style={{
-              backgroundColor: colors.input, borderWidth: 1, borderColor: "#E7CA6620",
-              borderRadius: 12, padding: 14, color: colors.text,
-              fontSize: wp("3.5%"), marginBottom: 16,
-            }}
-          />
+            {/* Slot waktu */}
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: wp("3.5%"), marginBottom: 8 }}>
+              Pilih Waktu
+            </Text>
 
-          <Text style={{ color: colors.text, fontWeight: "600", fontSize: wp("3.5%"), marginBottom: 8 }}>
-            Waktu
-          </Text>
-          <TextInput
-            value={time} onChangeText={setTime}
-            placeholder="HH:MM  (contoh: 09:00)"
-            placeholderTextColor={colors.placeholder}
-            style={{
-              backgroundColor: colors.input, borderWidth: 1, borderColor: "#E7CA6620",
-              borderRadius: 12, padding: 14, color: colors.text,
-              fontSize: wp("3.5%"), marginBottom: 24,
-            }}
-          />
-
-          <TouchableOpacity
-            onPress={handleAdd}
-            disabled={loading}
-            style={{ borderRadius: 14, overflow: "hidden" }}
-          >
-            <LinearGradient
-              colors={loading ? ["#333", "#222"] : ["#E7CA66", "#C79B44"]}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              style={{ padding: 15, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
-            >
-              {loading ? <ActivityIndicator color="#888" size="small" /> : <PlusCircleIcon size={18} color="#000" />}
-              <Text style={{ color: loading ? "#888" : "#000", fontWeight: "800", fontSize: wp("3.8%") }}>
-                {loading ? "Mengirim..." : "Kirim Permintaan Sesi"}
+            {!selectedDate ? (
+              <Text style={{ color: colors.subtext, fontSize: 12, marginBottom: 8 }}>
+                Pilih tanggal dulu untuk melihat jam tersedia.
               </Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
+            ) : slotsLoading ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                <ActivityIndicator color="#E7CA66" size="small" />
+                <Text style={{ color: colors.subtext, fontSize: 12 }}>Memuat slot tersedia...</Text>
+              </View>
+            ) : availableSlots.length === 0 ? (
+              <View style={{
+                padding: 16, borderRadius: 12, borderWidth: 1, borderStyle: "dashed",
+                borderColor: colors.border, marginBottom: 8,
+              }}>
+                <Text style={{ color: colors.subtext, fontSize: 12, textAlign: "center" }}>
+                  Tidak ada slot tersedia pada tanggal ini.
+                </Text>
+              </View>
+            ) : (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                {availableSlots.map((hm) => {
+                  const active = selectedTime === hm;
+                  return (
+                    <TouchableOpacity
+                      key={hm}
+                      onPress={() => setSelectedTime(hm)}
+                      activeOpacity={0.8}
+                      style={{
+                        paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12,
+                        borderWidth: 1.5,
+                        borderColor: active ? "#E7CA66" : colors.border,
+                        backgroundColor: active ? "#E7CA6620" : colors.surfaceMuted,
+                        flexDirection: "row", alignItems: "center", gap: 5,
+                      }}
+                    >
+                      <ClockIcon size={13} color={active ? "#E7CA66" : colors.subtext} />
+                      <Text style={{
+                        color: active ? "#E7CA66" : colors.text,
+                        fontSize: 13, fontWeight: active ? "700" : "500",
+                      }}>{hm}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            <TouchableOpacity
+              onPress={handleAdd}
+              disabled={loading || !selectedDate || !selectedTime}
+              activeOpacity={0.9}
+              style={{ borderRadius: 14, overflow: "hidden", marginTop: 16, opacity: (!selectedDate || !selectedTime) ? 0.5 : 1 }}
+            >
+              <LinearGradient
+                colors={loading ? ["#555", "#333"] : ["#E7CA66", "#C79B44"]}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={{ padding: 15, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
+              >
+                {loading ? <ActivityIndicator color="#fff" size="small" /> : <PlusCircleIcon size={18} color="#111" />}
+                <Text style={{ color: "#111", fontWeight: "800", fontSize: wp("3.8%") }}>
+                  {loading ? "Mengirim..." : "Kirim Permintaan Sesi"}
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </ScrollView>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -597,12 +853,6 @@ export default function MyActivity() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: isLight ? "#FAFAFA" : "#0A0A0C" }}>
-      <HeaderActions
-        backTo="back"
-        showChatDot={unreadCount > 0}
-        onPressChat={() => router.push("/customer/message/CustomerChatList")}
-      />
-
       <ScrollView
         contentContainerStyle={{ paddingBottom: hp("5%") }}
         showsVerticalScrollIndicator={false}
@@ -613,8 +863,42 @@ export default function MyActivity() {
         {/* ── Header ── */}
         <LinearGradient
           colors={isLight ? ["#FFFBEB", "#FFF3D6"] : ["#1A1500", "#0F0F0F"]}
-          style={{ paddingHorizontal: wp("5%"), paddingTop: hp("3%"), paddingBottom: hp("3%") }}
+          style={{ paddingHorizontal: wp("5%"), paddingTop: hp("1.5%"), paddingBottom: hp("3%") }}
         >
+          {/* Top bar: back + chat (simetris & responsif) */}
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: hp("2%") }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.back()}
+              style={{
+                width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"),
+                alignItems: "center", justifyContent: "center",
+                backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border,
+              }}
+            >
+              <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/customer/message/CustomerChatList")}
+              style={{
+                width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"),
+                alignItems: "center", justifyContent: "center",
+                backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border,
+              }}
+            >
+              <ChatBubbleOvalLeftEllipsisIcon size={wp("5.5%")} color="#D6B24E" />
+              {unreadCount > 0 && (
+                <View style={{
+                  position: "absolute", top: wp("2.5%"), right: wp("2.5%"),
+                  width: wp("2.5%"), height: wp("2.5%"), borderRadius: wp("1.25%"),
+                  backgroundColor: "#EF4444",
+                }} />
+              )}
+            </TouchableOpacity>
+          </View>
+
           <Text style={{ color: "#C79B44", fontWeight: "800", fontSize: wp("7%") }}>My Activity</Text>
           <Text style={{ color: colors.subtext, fontSize: wp("3%"), marginTop: 4 }}>
             Pantau semua sesi pelatihan Anda

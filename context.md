@@ -33,6 +33,13 @@ MyCoach is a mobile application built for personal trainers and gym customers to
 4. **Sessions & Reports**: Workouts are conducted, and trainers submit training session reports.
 5. **Real-time Notifications**: Real-time listeners alert users to status updates, chat notifications, and payments.
 
+## Booking & Session Status Flow
+- **Lead time**: minimal booking 1 jam dari sekarang (`MIN_LEAD_HOURS = 1`), konsisten antara daftar slot (`calendarsessions.tsx`) dan validasi checkout (`booking/index.tsx`). Aturan ini selaras dengan window notifikasi konfirmasi trainer (reminder T-31..90 menit, auto-cancel T-30 menit di `pending_confirmation_auto_cancel.sql`).
+- **Status sesi awal**: semua sesi baru dibuat dengan `status: "pending_confirmation"` — baik flow online (insert langsung di `booking/index.tsx`) maupun flow paket (dikirim ke RPC `consume_package_session_and_create_booking`).
+- **Webhook pembayaran** (`supabase/functions/pakasir-webhook`): hanya mengubah status di tabel `payments` & `customer_package_session`. TIDAK mengubah `sessions[].status`. Sesi tetap `pending_confirmation` setelah dibayar sampai trainer mengkonfirmasi.
+- **Konfirmasi trainer**: `pending_confirmation → upcoming` dilakukan trainer lewat kalender (`useTrainerCalendarRealtime.confirmBooking`). Tanpa konfirmasi, auto-cancel berlaku di T-30 menit.
+- **Tambah sesi (customer)**: `AddSessionModal` di `app/customer/activity/index.tsx` memilih tanggal via kalender dan jam via slot yang dihitung dari `trainer_availability` (filter kategori, exclude jadwal bentrok, lead-time 1 jam). Sesi tambahan masuk dengan `pending_confirmation`.
+
 ---
 
 ## Documentation Sync Rule
