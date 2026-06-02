@@ -684,7 +684,6 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
       // Mengambil parameter query langsung dari nama desa
       const res = await fetch(`https://kodepos.vercel.app/search?q=${encodeURIComponent(villageName.trim())}`);
       const json = await res.json();
-      console.log(json);
 
       if (json.statusCode === 200 && Array.isArray(json.data) && json.data.length > 0) {
         const targetDistrict = districtName.toLowerCase().replace(/kecamatan\s+/i, '').trim();

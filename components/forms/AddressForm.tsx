@@ -655,10 +655,8 @@ const AddressForm: React.FC<Props> = ({
         setResolvingPin(true);
 
         const g = await googleReverseGeocode(current.latitude, current.longitude);
-        console.log(g);
         if (seq !== geoSeq.current) return;
         if (!g) return;
-        console.log(districts);
 
         const addressLine =
           (g.street ? `${g.street}${g.streetNumber ? ` ${g.streetNumber}` : ""}` : "") ||

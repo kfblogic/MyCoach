@@ -167,7 +167,6 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    console.log(status)
     if (status !== "granted") {
       Alert.alert("Permission Required", "Please allow gallery access.");
       return;
@@ -179,7 +178,6 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
       aspect: [1, 1],
       quality: 0.85,
     });
-    console.log(result);
 
     if (!result.canceled && result.assets?.[0]?.uri) {
       const originalUri = result.assets[0].uri;
