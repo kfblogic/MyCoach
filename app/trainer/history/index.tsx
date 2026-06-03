@@ -196,7 +196,7 @@ const TrainerHistory: React.FC = () => {
             : baseGroup;
 
         items.push({
-          id: `${b.id}-${s.date}-${time}-${idx}`,
+          id: `${b.id}-${s.date}-${time}`,
           booking: b,
           bookingId: String(b.id),
           coach_name: b.customer_name || "Customer",
@@ -205,7 +205,7 @@ const TrainerHistory: React.FC = () => {
           times: [time],
           sessions: [s],
           status_group,
-          status_raw: status_group,
+          status_raw: s.status ?? "upcoming",
           notes: b.notes,
           sessionLabel: total > 1 ? `Sesi ${idx + 1}/${total}` : undefined,
         });
@@ -843,22 +843,69 @@ const TrainerHistory: React.FC = () => {
               nestedScrollEnabled
             />
 
-            <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Ongoing</Text>
-            <FlatList
-              data={byGroup("ongoing")}
-              keyExtractor={(it) => it.id}
-              renderItem={({ item }) => (
-                <HistoryCard
-                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
-                  subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
-                  statusGroup={item.status_group}
-                  onPress={() => openBooking(item)}
+            {/* Ongoing split: Sedang Berlangsung (in_progress) */}
+            {byGroup("ongoing").filter((r) => r.status_raw === "in_progress").length > 0 && (
+              <>
+                <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Sedang Berlangsung</Text>
+                <FlatList
+                  data={byGroup("ongoing").filter((r) => r.status_raw === "in_progress")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
                 />
-              )}
-              scrollEnabled={false}
-              nestedScrollEnabled
-            />
+              </>
+            )}
+            {/* Ongoing split: Menunggu Konfirmasi Customer (waiting_customer_confirm) */}
+            {byGroup("ongoing").filter((r) => r.status_raw === "waiting_customer_confirm").length > 0 && (
+              <>
+                <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Menunggu Konfirmasi Customer</Text>
+                <FlatList
+                  data={byGroup("ongoing").filter((r) => r.status_raw === "waiting_customer_confirm")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
+                />
+              </>
+            )}
+            {/* Ongoing split: Berlangsung Hari Ini (ongoing = today's confirmed session) */}
+            {byGroup("ongoing").filter((r) => r.status_raw === "ongoing").length > 0 && (
+              <>
+                <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Berlangsung Hari Ini</Text>
+                <FlatList
+                  data={byGroup("ongoing").filter((r) => r.status_raw === "ongoing")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
+                />
+              </>
+            )}
 
             {byGroup("pending_confirmation").length > 0 && (
               <>

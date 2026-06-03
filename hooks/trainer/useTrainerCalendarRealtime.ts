@@ -70,7 +70,7 @@ const computeStatusGroup = (sessions: Session[], today: string): StatusGroup => 
 // Sesi aktif paling awal (urut waktu) yang masih bisa dijalankan trainer.
 // Mengabaikan sesi selesai/batal/menunggu konfirmasi customer.
 const isActionableStatus = (st?: SessionStatus) =>
-  !["completed", "cancelled", "cancel_pending", "waiting_customer_confirm"].includes(
+  !["completed", "cancelled", "cancel_pending", "waiting_customer_confirm", "pending_confirmation"].includes(
     (st ?? "upcoming").toString()
   );
 
@@ -84,6 +84,22 @@ export const firstActionableSession = (sessions: Session[]): Session | null => {
 
 const sessionMatches = (s: Session, date: string, time: string) =>
   s.date === date && normalizeHM(s.time) === normalizeHM(time);
+
+// Shared fetch helper — avoids repeating auth + booking query in every action
+async function fetchBookingForTrainer(
+  bookingId: string,
+  trainerId: string,
+  select = "sessions, customer_id"
+): Promise<{ booking: any | null; fetchError: string | null }> {
+  const { data, error } = await supabase
+    .from("bookings")
+    .select(select)
+    .eq("id", bookingId)
+    .eq("trainer_id", trainerId)
+    .maybeSingle();
+  if (error || !data) return { booking: null, fetchError: error?.message ?? "Booking not found" };
+  return { booking: data, fetchError: null };
+}
 
 export type TrainerCalendarRow = {
   id: string;
@@ -269,13 +285,8 @@ export function useTrainerCalendar() {
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions, customer_id")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId);
+    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     // Trainer confirms → pending_confirmation becomes upcoming (not ongoing yet)
@@ -311,13 +322,8 @@ export function useTrainerCalendar() {
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions, customer_id")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId);
+    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const newSessions = sessions.map((s) =>
@@ -354,13 +360,8 @@ export function useTrainerCalendar() {
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions, customer_id")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId);
+    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const newSessions = sessions.map((s) =>
@@ -396,13 +397,8 @@ export function useTrainerCalendar() {
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions, customer_id")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId);
+    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const newSessions = sessions.map((s) =>
@@ -437,10 +433,12 @@ export function useTrainerCalendar() {
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
     // Guard 1: hanya boleh ada 1 sesi in_progress per trainer (lintas booking)
+    // Server-side filter: only fetch bookings that contain at least one in_progress session
     const { data: allBookings } = await supabase
       .from("bookings")
       .select("id, sessions")
-      .eq("trainer_id", trainerId);
+      .eq("trainer_id", trainerId)
+      .filter("sessions", "cs", JSON.stringify([{ status: "in_progress" }]));
     const hasOtherInProgress = (allBookings ?? []).some((b: any) => {
       const ss: Session[] = Array.isArray(b.sessions) ? b.sessions : [];
       return ss.some(
@@ -451,13 +449,8 @@ export function useTrainerCalendar() {
       return { ok: false, error: "Masih ada sesi lain yang sedang berlangsung. Selesaikan dulu sebelum memulai sesi baru." };
     }
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError: bookingError } = await fetchBookingForTrainer(bookingId, trainerId, "sessions");
+    if (bookingError || !booking) return { ok: false, error: bookingError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const normTime = normalizeHM(sessionTime);
@@ -499,13 +492,8 @@ export function useTrainerCalendar() {
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions, customer_id")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId);
+    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const normTime = normalizeHM(sessionTime);
@@ -544,13 +532,8 @@ export function useTrainerCalendar() {
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions, customer_id")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId);
+    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const newSessions = sessions.map((s) =>
@@ -584,13 +567,8 @@ export function useTrainerCalendar() {
     const trainerId = auth.user?.id;
     if (!trainerId) return { ok: false, error: "Not authenticated" };
 
-    const { data: booking, error: bErr } = await supabase
-      .from("bookings")
-      .select("sessions")
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId)
-      .maybeSingle();
-    if (bErr || !booking) return { ok: false, error: bErr?.message || "Booking not found" };
+    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId, "sessions");
+    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
 
     const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
     const newSessions = sessions.map((s) => {

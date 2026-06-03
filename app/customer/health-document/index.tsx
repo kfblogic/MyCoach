@@ -1,5 +1,5 @@
 // app/customer/health-document/index.tsx
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
@@ -45,6 +45,21 @@ const formatUpdated = (date?: string | null): string => {
   }
 };
 
+// Defined outside component — prevents new ref on every parent re-render
+const SectionTitle = ({
+  icon, title, count, textColor,
+}: {
+  icon: React.ReactNode; title: string; count: number; textColor: string;
+}) => (
+  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, marginBottom: 10 }}>
+    {icon}
+    <Text style={{ color: textColor, fontWeight: "800", fontSize: wp("4%") }}>{title}</Text>
+    <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: "#E7CA6620" }}>
+      <Text style={{ color: "#C79B44", fontSize: 11, fontWeight: "700" }}>{count}</Text>
+    </View>
+  </View>
+);
+
 export default function CustomerHealthDocument() {
   const { theme, colors } = useTheme();
   const isLight = theme === "light";
@@ -52,12 +67,15 @@ export default function CustomerHealthDocument() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const mountedRef = useRef(true);
+  useEffect(() => { return () => { mountedRef.current = false; }; }, []);
+
   const load = useCallback(async () => {
     try {
       const { data: auth } = await supabase.auth.getUser();
       const uid = auth.user?.id;
       if (!uid) {
-        setHealth(null);
+        if (mountedRef.current) setHealth(null);
         return;
       }
       const { data, error } = await supabase
@@ -69,9 +87,9 @@ export default function CustomerHealthDocument() {
         logErrorToServer({ error, tag: "CustomerHealthDocument:load" });
         return;
       }
-      setHealth((data ?? null) as HealthProfile | null);
+      if (mountedRef.current) setHealth((data ?? null) as HealthProfile | null);
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   }, []);
 
@@ -100,16 +118,6 @@ export default function CustomerHealthDocument() {
     padding: 14,
     marginBottom: 12,
   } as const;
-
-  const SectionTitle = ({ icon, title, count }: { icon: React.ReactNode; title: string; count: number }) => (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6, marginBottom: 10 }}>
-      {icon}
-      <Text style={{ color: colors.text, fontWeight: "800", fontSize: wp("4%") }}>{title}</Text>
-      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: "#E7CA6620" }}>
-        <Text style={{ color: "#C79B44", fontSize: 11, fontWeight: "700" }}>{count}</Text>
-      </View>
-    </View>
-  );
 
   return (
     <GradientPage>
@@ -169,7 +177,7 @@ export default function CustomerHealthDocument() {
               {/* PAR-Q */}
               {parqRows.length > 0 && (
                 <>
-                  <SectionTitle icon={<HeartIcon size={18} color="#E7CA66" />} title="PAR-Q" count={parqRows.length} />
+                  <SectionTitle icon={<HeartIcon size={18} color="#E7CA66" />} title="PAR-Q" count={parqRows.length} textColor={colors.text} />
                   {parqRows.map((r, i) => {
                     const risk = isPositiveAnswer(r.answer);
                     return (
@@ -188,7 +196,7 @@ export default function CustomerHealthDocument() {
               {/* Gaya hidup */}
               {lifestyleRows.length > 0 && (
                 <>
-                  <SectionTitle icon={<ClipboardDocumentListIcon size={18} color="#E7CA66" />} title="Gaya Hidup" count={lifestyleRows.length} />
+                  <SectionTitle icon={<ClipboardDocumentListIcon size={18} color="#E7CA66" />} title="Gaya Hidup" count={lifestyleRows.length} textColor={colors.text} />
                   {lifestyleRows.map((r, i) => (
                     <View key={i} style={cardStyle}>
                       <Text style={{ color: colors.subtext, fontSize: 11, lineHeight: 16, marginBottom: 4 }}>{r.question}</Text>
