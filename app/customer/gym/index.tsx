@@ -1442,6 +1442,24 @@ function TrainingDetailModal({
   onTambahSesi: (item: TrainingSessionItem) => void;
   onAjukanKendala: (item: TrainingSessionItem) => void;
 }): React.ReactNode {
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+
+  useEffect(() => {
+    const paths = report?.photo_path;
+    if (!paths?.length) { setPhotoUrls([]); return; }
+    (async () => {
+      const urls = await Promise.all(
+        paths.map(async (p: string) => {
+          const { data } = await supabase.storage
+            .from("training-session-photos")
+            .createSignedUrl(p, 3600);
+          return data?.signedUrl ?? "";
+        })
+      );
+      setPhotoUrls(urls.filter(Boolean));
+    })();
+  }, [report?.photo_path]);
+
   if (!item) return null;
   const cfg = statusInfo[item.statusGroup];
 
@@ -1763,6 +1781,7 @@ function TrainingDetailModal({
                       borderLeftWidth: wp("0.8%"),
                       borderLeftColor: palette.accent,
                       paddingLeft: wp("3%"),
+                      marginBottom: hp("1.2%"),
                     }}
                   >
                     <Text
@@ -1786,6 +1805,40 @@ function TrainingDetailModal({
                     </Text>
                   </View>
                 ) : null}
+
+                {/* Bukti foto pelatihan dari trainer */}
+                {photoUrls.length > 0 ? (
+                  <View>
+                    <Text style={{ color: palette.subtext, fontWeight: "800", fontSize: fs.small, marginBottom: hp("0.8%") }}>
+                      Bukti Pelatihan
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {photoUrls.map((url, i) => (
+                        <Image
+                          key={i}
+                          source={{ uri: url }}
+                          style={{ width: wp("35%"), height: wp("35%"), borderRadius: wp("3%") }}
+                          resizeMode="cover"
+                        />
+                      ))}
+                    </ScrollView>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Info konfirmasi saat waiting_customer_confirm + ada report */}
+            {item.statusGroup === "waiting_customer_confirm" && report ? (
+              <View style={{ backgroundColor: `${palette.accent}12`, borderRadius: wp("3%"), borderWidth: 1, borderColor: `${palette.accent}30`, padding: wp("3.5%"), marginTop: hp("1%") }}>
+                <Text style={{ color: palette.accent, fontWeight: "800", fontSize: fs.small }}>
+                  Periksa laporan dan bukti di atas, lalu tekan Konfirmasi Selesai.
+                </Text>
+              </View>
+            ) : item.statusGroup === "waiting_customer_confirm" ? (
+              <View style={{ backgroundColor: `${palette.accent}12`, borderRadius: wp("3%"), borderWidth: 1, borderColor: `${palette.accent}30`, padding: wp("3.5%"), marginTop: hp("1%") }}>
+                <Text style={{ color: palette.accent, fontWeight: "800", fontSize: fs.small }}>
+                  Trainer telah menyelesaikan sesi. Tekan Konfirmasi Selesai untuk melanjutkan.
+                </Text>
               </View>
             ) : null}
 
