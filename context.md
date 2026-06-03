@@ -33,6 +33,15 @@ MyCoach is a mobile application built for personal trainers and gym customers to
 4. **Sessions & Reports**: Workouts are conducted, and trainers submit training session reports.
 5. **Real-time Notifications**: Real-time listeners alert users to status updates, chat notifications, and payments.
 
+## Sistem Lokasi Customer
+
+- **Customer** menggunakan **koordinat AsyncStorage** (`customer_selected_workout_location_v1`, diset via Gym Hub / location-picker) untuk: pencarian trainer, detail trainer, dan checkout booking.
+- **Trainer** tetap menggunakan `trainer.locations` (JSONB di DB) untuk manajemen lokasi pelayanan.
+- `customer.locations` (DB JSONB): **tidak lagi ditulis** dari kode. Migration SQL tersedia untuk drop/clear kolom ini — user jalankan manual.
+- Hook baru: `hooks/customer/useWorkoutLocation.ts` — membaca AsyncStorage dan expose `{ location, loading, reload }`.
+- `bookings.address` diisi dari workout location: `{ name, phone: "", address, latitude, longitude }`.
+- Screen `/customer/address` dan `/customer/address/updateAddress` **dihapus** dari navigasi customer (tidak relevan).
+
 ## Booking & Session Status Flow
 - **Lead time**: minimal booking 1 jam dari sekarang (`MIN_LEAD_HOURS = 1`), konsisten antara daftar slot (`calendarsessions.tsx`) dan validasi checkout (`booking/index.tsx`). Aturan ini selaras dengan window notifikasi konfirmasi trainer (reminder T-31..90 menit, auto-cancel T-30 menit di `pending_confirmation_auto_cancel.sql`).
 - **Status sesi awal**: semua sesi baru dibuat dengan `status: "pending_confirmation"` — baik flow online (insert langsung di `booking/index.tsx`) maupun flow paket (dikirim ke RPC `consume_package_session_and_create_booking`).

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -19,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import * as Location from "expo-location";
 
 type Params = {
   categoryId?: string;
@@ -97,6 +98,36 @@ const MOCK_SUGGESTIONS: Suggestion[] = [
 
 function buildFullAddress(placeName: string, detail: string) {
   return detail.trim() ? [placeName, detail].filter(Boolean).join(" • ") : placeName;
+}
+
+async function resolveAddressFromCoords(lat: number, lng: number): Promise<string | null> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=id`;
+    const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
+    const json = await res.json();
+    if (!json?.address) return null;
+    const a = json.address as Record<string, string>;
+    const parts = [
+      a.village || a.hamlet || a.quarter || a.suburb,
+      a.city_district || a.municipality,
+      a.city || a.county,
+      a.state,
+    ].filter(Boolean);
+    return parts.join(", ") || json.display_name || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getCurrentUserLocation(): Promise<{ latitude: number; longitude: number } | null> {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== "granted") return null;
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+  } catch {
+    return null;
+  }
 }
 
 function normalizeText(text: string) {
@@ -182,6 +213,9 @@ function MapPanel({
   onClose,
   onMapPress,
   onMarkerDragEnd,
+  mapRef,
+  onMyLocation,
+  locatingUser,
 }: {
   selected: SelectedLocation | null;
   minimized: boolean;
@@ -189,6 +223,9 @@ function MapPanel({
   onClose: () => void;
   onMapPress: (event: MapPressEvent) => void;
   onMarkerDragEnd: (event: any) => void;
+  mapRef: React.RefObject<MapView>;
+  onMyLocation: () => void;
+  locatingUser: boolean;
 }) {
   return (
     <View className="overflow-hidden rounded-[24px] border border-white/10 bg-[#141414]">
@@ -201,6 +238,12 @@ function MapPanel({
         </View>
 
         <View className="flex-row items-center gap-2">
+          <TouchableOpacity onPress={onMyLocation} disabled={locatingUser} className="h-10 w-10 items-center justify-center rounded-xl bg-[#E7CA66]/10">
+            {locatingUser
+              ? <ActivityIndicator size={16} color="#E7CA66" />
+              : <Ionicons name="navigate" size={16} color="#E7CA66" />
+            }
+          </TouchableOpacity>
           <TouchableOpacity onPress={onToggleMinimize} className="h-10 w-10 items-center justify-center rounded-xl bg-white/5">
             <Ionicons name={minimized ? "expand" : "contract"} size={18} color="#E7CA66" />
           </TouchableOpacity>
@@ -212,10 +255,11 @@ function MapPanel({
 
       <View className={minimized ? "h-48" : "h-80"}>
         <MapView
+          ref={mapRef}
           style={{ flex: 1 }}
           provider={PROVIDER_GOOGLE}
-          initialRegion={INITIAL_REGION}
-          showsUserLocation={false}
+          initialRegion={selected ? { latitude: selected.latitude, longitude: selected.longitude, latitudeDelta: 0.012, longitudeDelta: 0.012 } : INITIAL_REGION}
+          showsUserLocation={true}
           showsMyLocationButton={false}
           onPress={onMapPress}
         >
@@ -261,6 +305,7 @@ export default function LocationPickerScreen() {
   const params = useLocalSearchParams<Params>();
   const { width } = useWindowDimensions();
   const compact = width < 380;
+  const mapRef = useRef<MapView | null>(null);
 
   const [hydrated, setHydrated] = useState(false);
   const [query, setQuery] = useState("");
@@ -272,6 +317,9 @@ export default function LocationPickerScreen() {
   const [manualName, setManualName] = useState("");
   const [manualDetail, setManualDetail] = useState("");
   const [saving, setSaving] = useState(false);
+  const [resolvedLabel, setResolvedLabel] = useState<string | null>(null);
+  const [resolvingLabel, setResolvingLabel] = useState(false);
+  const [locatingUser, setLocatingUser] = useState(false);
 
   const suggestions = useMemo(() => {
     const q = normalizeText(query);
@@ -307,6 +355,38 @@ export default function LocationPickerScreen() {
     };
 
     init();
+  }, []);
+
+  const goToMyLocation = useCallback(async () => {
+    setLocatingUser(true);
+    const coords = await getCurrentUserLocation();
+    setLocatingUser(false);
+    if (!coords) return;
+    // Animasikan peta ke posisi user
+    mapRef.current?.animateToRegion({
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      latitudeDelta: 0.012,
+      longitudeDelta: 0.012,
+    }, 800);
+    // Update selected location ke posisi user
+    setShowMapPanel(true);
+    setMapMinimized(false);
+    setManualMode(true);
+    const label = await resolveAddressFromCoords(coords.latitude, coords.longitude);
+    setResolvedLabel(label);
+    setSelected({
+      id: getRandomId(),
+      placeName: "Lokasi Saya",
+      addressDetail: label || `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`,
+      fullAddress: label || `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      isManual: true,
+      updatedAt: Date.now(),
+    });
+    setManualName("Lokasi Saya");
+    setManualDetail(label || "");
   }, []);
 
   const persistSelected = async (next: SelectedLocation) => {
@@ -390,16 +470,25 @@ export default function LocationPickerScreen() {
     await routeToTrainer(next);
   };
 
-  const onMapPress = (event: MapPressEvent) => {
+  const resolveAndUpdateLabel = async (latitude: number, longitude: number) => {
+    setResolvingLabel(true);
+    const label = await resolveAddressFromCoords(latitude, longitude);
+    setResolvingLabel(false);
+    setResolvedLabel(label);
+    return label;
+  };
+
+  const onMapPress = async (event: MapPressEvent) => {
     const { latitude, longitude } = event.nativeEvent.coordinate;
+    const label = await resolveAndUpdateLabel(latitude, longitude);
 
     const next: SelectedLocation = {
       id: getRandomId(),
       placeName: manualMode ? manualName.trim() || "Lokasi manual" : selected?.placeName || "Titik terpilih",
-      addressDetail: manualMode ? manualDetail.trim() || "Alamat detail belum diisi" : selected?.addressDetail || "",
+      addressDetail: manualMode ? manualDetail.trim() || label || "Alamat detail belum diisi" : selected?.addressDetail || label || "",
       fullAddress: manualMode
-        ? buildFullAddress(manualName.trim() || "Lokasi manual", manualDetail.trim() || "Alamat detail belum diisi")
-        : selected?.placeName || "Titik terpilih",
+        ? buildFullAddress(manualName.trim() || "Lokasi manual", manualDetail.trim() || label || "Alamat detail belum diisi")
+        : selected?.placeName || label || "Titik terpilih",
       latitude,
       longitude,
       isManual: manualMode,
@@ -409,10 +498,11 @@ export default function LocationPickerScreen() {
     setSelected(next);
   };
 
-  const onMarkerDragEnd = (event: any) => {
+  const onMarkerDragEnd = async (event: any) => {
     const { latitude, longitude } = event.nativeEvent.coordinate;
     if (!selected) return;
-    setSelected({ ...selected, latitude, longitude, updatedAt: Date.now() });
+    const label = await resolveAndUpdateLabel(latitude, longitude);
+    setSelected({ ...selected, latitude, longitude, addressDetail: label || selected.addressDetail, updatedAt: Date.now() });
   };
 
   const confirmLocation = async () => {
@@ -447,7 +537,7 @@ export default function LocationPickerScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-[#0D0D0D]">
-      <HeaderActions showChatDot backTo="/customer" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
+      <HeaderActions showChatDot backTo="back" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
 
       <View className="px-4 pt-24">
         <View className="flex-row items-center justify-between">
@@ -473,10 +563,18 @@ export default function LocationPickerScreen() {
                   <Text className="mt-1 text-[11px] text-white/55">Tap salah satu lokasi untuk langsung lanjut ke trainer.</Text>
                 </View>
 
-                <TouchableOpacity onPress={openNewLocation} activeOpacity={0.9} className="flex-row items-center gap-2 rounded-2xl bg-[#E7CA66] px-3 py-2.5">
-                  {/* <Ionicons name="add" size={16} color="#000" /> */}
-                  <Text className="text-[12px] font-extrabold text-black">Tentukan Tampat Latihan</Text>
-                </TouchableOpacity>
+                <View className="flex-row items-center gap-2">
+                  <TouchableOpacity onPress={goToMyLocation} disabled={locatingUser} activeOpacity={0.9} className="flex-row items-center gap-1.5 rounded-2xl bg-[#E7CA66]/10 border border-[#E7CA66]/30 px-3 py-2.5">
+                    {locatingUser
+                      ? <ActivityIndicator size={14} color="#E7CA66" />
+                      : <Ionicons name="navigate" size={14} color="#E7CA66" />
+                    }
+                    <Text className="text-[12px] font-bold text-[#E7CA66]">Lokasi Saya</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={openNewLocation} activeOpacity={0.9} className="flex-row items-center gap-2 rounded-2xl bg-[#E7CA66] px-3 py-2.5">
+                    <Text className="text-[12px] font-extrabold text-black">Pilih di Peta</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
               {history.length ? (
@@ -541,6 +639,9 @@ export default function LocationPickerScreen() {
                 onClose={() => setShowMapPanel(false)}
                 onMapPress={onMapPress}
                 onMarkerDragEnd={onMarkerDragEnd}
+                mapRef={mapRef}
+                onMyLocation={goToMyLocation}
+                locatingUser={locatingUser}
               />
 
               <View className="mt-4 gap-3 rounded-[24px] border border-white/10 bg-[#141414] p-4">
@@ -549,6 +650,13 @@ export default function LocationPickerScreen() {
                   <Text className="mt-1 text-white" numberOfLines={3}>
                     {selected ? selected.fullAddress : "Belum ada titik yang dipilih"}
                   </Text>
+                  {resolvingLabel ? (
+                    <Text className="mt-1 text-[11px] text-[#E7CA66]/70">Mendeteksi alamat...</Text>
+                  ) : resolvedLabel ? (
+                    <Text className="mt-1 text-[11px] text-white/60" numberOfLines={2}>
+                      {resolvedLabel}
+                    </Text>
+                  ) : null}
                   {selected ? (
                     <Text className="mt-1 text-[11px] text-white/50">
                       {selected.latitude.toFixed(6)}, {selected.longitude.toFixed(6)}

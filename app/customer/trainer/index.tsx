@@ -23,7 +23,7 @@ import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
-import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
+import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 
 const BOOKING_MODES = [
   { key: "single", title: "Single", min: 1, max: 1 },
@@ -211,6 +211,9 @@ export default function ListCoach() {
     categoryId?: string;
     category?: string;
     search?: string;
+    workoutLat?: string;
+    workoutLon?: string;
+    workoutName?: string;
   }>();
   const insets = useSafeAreaInsets();
   const NAVBAR_HEIGHT = 0;
@@ -321,19 +324,25 @@ export default function ListCoach() {
   };
 
 
-  const { defaultAddress } = useCustomerLocations();
+  const { location: workoutLoc } = useWorkoutLocation();
+
+  // Params dari gym hub override AsyncStorage jika tersedia
+  const centerLocation = React.useMemo(() => {
+    const lat = params.workoutLat ? parseFloat(params.workoutLat) : NaN;
+    const lon = params.workoutLon ? parseFloat(params.workoutLon) : NaN;
+    if (!isNaN(lat) && !isNaN(lon)) return { latitude: lat, longitude: lon };
+    if (workoutLoc) return { latitude: workoutLoc.latitude, longitude: workoutLoc.longitude };
+    return undefined;
+  }, [params.workoutLat, params.workoutLon, workoutLoc]);
+
   const { coaches, loading } = useTrainerRealtime({
     categoryId: params.categoryId as string | undefined,
     categoryName: params.category as string | undefined,
     search: (params.search as string | undefined) ?? "",
-    centerLocation: defaultAddress
-      ? {
-        latitude: defaultAddress.raw.latitude,
-        longitude: defaultAddress.raw.longitude,
-      }
-      : undefined,
-    maxDistanceKm: defaultAddress ? 20 : undefined,
+    centerLocation,
+    maxDistanceKm: centerLocation ? 15 : undefined,
   });
+  console.log("[ListCoach] coaches:", coaches.length, "loading:", loading, "center:", centerLocation);
 
   const handleSearchChange = (text: string) => {
     setLocalSearch(text);
@@ -422,6 +431,7 @@ export default function ListCoach() {
       return aP - bP;
     });
 
+    console.log("[ListCoach] filteredCoaches:", list.length, "mode:", bookingMode);
     return list;
   }, [coaches, bookingMode, sessionFilterEnabled, selectedSessionPackage]);
   useEffect(() => {
@@ -487,7 +497,7 @@ export default function ListCoach() {
     >
       <View className="flex-1 px-4 pt-32" style={{ position: "relative" }}>
         <HeaderActions
-          backTo="/customer"
+          backTo="back"
           showChatDot={true}
           onPressChat={() => router.push("/customer/message/CustomerChatList")}
         />
@@ -495,11 +505,25 @@ export default function ListCoach() {
         {/* TITLE */}
         <Text className="text-white text-xl font-semibold mb-3 tracking-wide mt-3">
           {params.category
-            ? `Coach ${params.category} (≤50 km)`
-            : defaultAddress
-              ? "Coach dekat kamu (≤50 km)"
+            ? `Coach ${params.category}${centerLocation ? " (≤15 km)" : ""}`
+            : centerLocation
+              ? "Coach dekat lokasi gym (≤15 km)"
               : "Semua Coach"}
         </Text>
+
+        {/* Banner: belum set lokasi gym */}
+        {!centerLocation && (
+          <TouchableOpacity
+            onPress={() => router.push({ pathname: "/customer/location-picker", params: { returnTo: "/customer/trainer" } })}
+            activeOpacity={0.85}
+            className="flex-row items-center gap-2 bg-yellow-500/10 border border-yellow-500/30 rounded-2xl px-4 py-3 mb-3"
+          >
+            <Text className="text-yellow-400 font-bold text-xs flex-1">
+              Atur lokasi gym di Gym Hub agar trainer muncul sesuai jangkauan
+            </Text>
+            <Text className="text-yellow-400 font-bold text-xs">Atur →</Text>
+          </TouchableOpacity>
+        )}
 
         <View className="flex-row items-center bg-[#2A2A2A] rounded-2xl border border-gray-700 mb-4">
           <TextInput

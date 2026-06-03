@@ -310,18 +310,51 @@ const chooseBestGoogleResult = (results: GoogleGeocodeResult[]) => {
 };
 
 async function googleReverseGeocode(lat: number, lng: number): Promise<GoogleParsed | null> {
-  if (!GOOGLE_KEY) throw new Error("Missing EXPO_PUBLIC_GOOGLE_MAPS_API_KEY");
-  const url =
-    "https://maps.googleapis.com/maps/api/geocode/json" +
-    `?latlng=${encodeURIComponent(`${lat},${lng}`)}` +
-    `&key=${encodeURIComponent(GOOGLE_KEY)}` +
-    `&language=id&region=id`;
-  const res = await fetch(url);
-  const json = (await res.json()) as GoogleGeocodeResponse;
-  if (json.status !== "OK" || !json.results?.length) return null;
-  const best = chooseBestGoogleResult(json.results);
-  if (!best) return null;
-  return parseGoogleResult(best);
+  if (!GOOGLE_KEY) return null;
+  try {
+    const url =
+      "https://maps.googleapis.com/maps/api/geocode/json" +
+      `?latlng=${encodeURIComponent(`${lat},${lng}`)}` +
+      `&key=${encodeURIComponent(GOOGLE_KEY)}` +
+      `&language=id&region=id`;
+    const res = await fetch(url);
+    const json = (await res.json()) as GoogleGeocodeResponse;
+    if (json.status !== "OK" || !json.results?.length) return null;
+    const best = chooseBestGoogleResult(json.results);
+    if (!best) return null;
+    return parseGoogleResult(best);
+  } catch {
+    return null;
+  }
+}
+
+async function nominatimReverseGeocode(lat: number, lng: number): Promise<GoogleParsed | null> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=id`;
+    const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
+    const json = await res.json();
+    if (!json?.address) return null;
+    const a = json.address as Record<string, string>;
+    // Map Nominatim fields ke GoogleParsed
+    const province = a.state || a.province || "";
+    const regency = a.city || a.county || a.municipality || "";
+    const district = a.city_district || a.suburb || a.quarter || a.municipality || "";
+    const village = a.village || a.hamlet || a.quarter || a.suburb || "";
+    const street = a.road || a.pedestrian || a.path || "";
+    const postalCode = a.postcode || "";
+    return {
+      formattedAddress: json.display_name || "",
+      street,
+      streetNumber: a.house_number || "",
+      postalCode,
+      province,
+      regency,
+      district,
+      village,
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function googleForwardGeocode(query: string): Promise<{ latitude: number; longitude: number } | null> {
@@ -638,11 +671,6 @@ const AddressForm: React.FC<Props> = ({
         return;
       }
 
-      if (!GOOGLE_KEY) {
-        setPinHint("Google API Key belum di-set (EXPO_PUBLIC_GOOGLE_MAPS_API_KEY).");
-        return;
-      }
-
       setPinHint(null);
 
       const last = lastGeoCoordRef.current;
@@ -654,8 +682,12 @@ const AddressForm: React.FC<Props> = ({
       try {
         setResolvingPin(true);
 
-        const g = await googleReverseGeocode(current.latitude, current.longitude);
+        let g = await googleReverseGeocode(current.latitude, current.longitude);
         if (seq !== geoSeq.current) return;
+        if (!g) {
+          g = await nominatimReverseGeocode(current.latitude, current.longitude);
+          if (seq !== geoSeq.current) return;
+        }
         if (!g) return;
 
         const addressLine =

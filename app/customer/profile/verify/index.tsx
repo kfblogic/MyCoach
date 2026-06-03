@@ -20,7 +20,7 @@ export default function VerifyIdentityCustomer() {
   const showCheck =
     hasIdCard && hasFace && status !== "rejected" && status !== "empty";
 
-  const goBack = () => router.push("/customer/profile");
+  const goBack = () => router.back();
 
   const goIdCard = () => {
     if (isLocked) {

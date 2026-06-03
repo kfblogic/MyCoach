@@ -1,4 +1,4 @@
-// app/customer/gym/index.tsx
+﻿// app/customer/gym/index.tsx
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -7,7 +7,6 @@ import {
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -26,13 +25,11 @@ import {
   ChevronRightIcon,
   ClipboardDocumentListIcon,
   ClockIcon,
-  ExclamationTriangleIcon,
   FireIcon,
   HeartIcon,
   MagnifyingGlassIcon,
   MapPinIcon,
   PlayCircleIcon,
-  ShieldCheckIcon,
   StarIcon,
   UserGroupIcon,
   XMarkIcon,
@@ -57,9 +54,9 @@ import {
   useTrainerRealtime,
   type Trainer,
 } from "@hooks/trainer/useTrainerRealtime";
-import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
+import { useWorkoutLocation, WORKOUT_LOCATION_KEY } from "@hooks/customer/useWorkoutLocation";
 
-const LOCATION_KEY = "customer_selected_workout_location_v1";
+const LOCATION_KEY = WORKOUT_LOCATION_KEY;
 const RADIUS_OPTIONS = [5, 10, 20, 50];
 
 type WorkoutLocation = {
@@ -2253,7 +2250,7 @@ export default function GymHub(): React.ReactNode {
   const compact = width < 380;
   const { theme, colors } = useTheme();
   const { user } = useProfile();
-  const { defaultAddress, reload: reloadLocations } = useCustomerLocations();
+  const { location: workoutLocFromHook, reload: reloadWorkoutLocation } = useWorkoutLocation();
   const {
     bookings,
     loading: bookingsLoading,
@@ -2283,6 +2280,8 @@ export default function GymHub(): React.ReactNode {
   const [healthModalVisible, setHealthModalVisible] = useState<boolean>(false);
   const [selectedTraining, setSelectedTraining] = useState<TrainingSessionItem | null>(null);
   const [selectedReport, setSelectedReport] = useState<TrainingSessionReport | null>(null);
+  const [showHistorySheet, setShowHistorySheet] = useState<boolean>(false);
+  const [showPastTrainersSheet, setShowPastTrainersSheet] = useState<boolean>(false);
 
   const fs: FontScale = useMemo(
     () => ({
@@ -2379,31 +2378,17 @@ export default function GymHub(): React.ReactNode {
         loadHealthAndLocation(),
         reloadBookings(),
         reloadTrainers(),
-        reloadLocations?.(),
+        reloadWorkoutLocation(),
       ]);
     } finally {
       setRefreshing(false);
     }
-  }, [loadHealthAndLocation, reloadBookings, reloadLocations, reloadTrainers]);
+  }, [loadHealthAndLocation, reloadBookings, reloadWorkoutLocation, reloadTrainers]);
 
+  // activeLocation: prioritas selectedLocation (state lokal) → workoutLocFromHook (AsyncStorage)
   const activeLocation: WorkoutLocation | null = useMemo(() => {
-    if (selectedLocation) return selectedLocation;
-    if (
-      defaultAddress?.raw &&
-      typeof defaultAddress.raw.latitude === "number" &&
-      typeof defaultAddress.raw.longitude === "number"
-    ) {
-      return {
-        id: defaultAddress.id,
-        placeName: defaultAddress.name,
-        fullAddress: defaultAddress.address,
-        addressDetail: defaultAddress.address,
-        latitude: defaultAddress.raw.latitude,
-        longitude: defaultAddress.raw.longitude,
-      };
-    }
-    return null;
-  }, [defaultAddress, selectedLocation]);
+    return selectedLocation ?? workoutLocFromHook ?? null;
+  }, [selectedLocation, workoutLocFromHook]);
 
   const sessionItems = useMemo<TrainingSessionItem[]>(() => {
     const items: TrainingSessionItem[] = [];
@@ -2629,6 +2614,7 @@ export default function GymHub(): React.ReactNode {
 
   const nearestTrainers = useMemo<TrainerDistanceItem[]>(() => {
     const query = search.trim().toLowerCase();
+    // console.log(allCoaches);
 
     const withDistance = allCoaches.map((coach) => {
       let nearest: number | null = null;
@@ -2764,972 +2750,324 @@ export default function GymHub(): React.ReactNode {
     !sessionItems.length &&
     !allCoaches.length;
 
+  // Compute trainer distance for rebook (15km threshold)
+  const previousTrainersWithDistance = useMemo(() => {
+    return previousTrainers.map((t) => {
+      const coach = allCoaches.find((c) => c.id === t.trainerId);
+      if (!coach?.locations?.length || !activeLocation) {
+        return { ...t, distanceKmFromGym: null as number | null };
+      }
+      let nearest: number | null = null;
+      for (const loc of coach.locations) {
+        const d = distanceKm(activeLocation.latitude, activeLocation.longitude, loc.latitude, loc.longitude);
+        nearest = nearest == null ? d : Math.min(nearest, d);
+      }
+      return { ...t, distanceKmFromGym: nearest };
+    });
+  }, [activeLocation, allCoaches, previousTrainers]);
+
   return (
     <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
-        <View
-          style={{
-            paddingHorizontal: space.page,
-            paddingTop: hp("1%"),
-            paddingBottom: hp("1.4%"),
-          }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: wp("3%"),
-            }}
-          >
+        {/* === HEADER: back + title + stats chips === */}
+        <View style={{ paddingHorizontal: space.page, paddingTop: hp("1%"), paddingBottom: hp("0.8%") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2.5%") }}>
             <TouchableOpacity
               onPress={() => router.back()}
               activeOpacity={0.85}
-              style={{
-                width: wp("10.5%"),
-                height: wp("10.5%"),
-                maxWidth: 46,
-                maxHeight: 46,
-                borderRadius: wp("5.5%"),
-                backgroundColor: palette.iconSurface,
-                borderWidth: 1,
-                borderColor: palette.border,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+              style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: palette.iconSurface, borderWidth: 1, borderColor: palette.border, alignItems: "center", justifyContent: "center" }}
             >
-              <ArrowLeftIcon size={wp("5%")} color={palette.accent} />
+              <ArrowLeftIcon size={wp("4.5%")} color={palette.accent} />
             </TouchableOpacity>
-
             <View style={{ flex: 1 }}>
-              <Text
-                style={{
-                  color: palette.accent,
-                  fontWeight: "900",
-                  fontSize: fs.title,
-                }}
-                numberOfLines={1}
-              >
-                Gym Training Hub
-              </Text>
-              <Text
-                style={{
-                  color: palette.subtext,
-                  fontSize: fs.small,
-                  marginTop: hp("0.2%"),
-                }}
-                numberOfLines={1}
-              >
-                Jadwal, health profile, trainer terdekat, dan riwayat.
-              </Text>
+              <Text style={{ color: palette.accent, fontWeight: "900", fontSize: fs.title }} numberOfLines={1}>Gym Hub</Text>
             </View>
-
-            <TouchableOpacity
-              onPress={() => router.push("/customer/activity" as any)}
-              activeOpacity={0.85}
-              style={{
-                backgroundColor: `${palette.accent}16`,
-                borderWidth: 1,
-                borderColor: `${palette.accent}35`,
-                borderRadius: wp("7%"),
-                paddingHorizontal: wp("3.2%"),
-                paddingVertical: hp("0.85%"),
-              }}
-            >
-              <Text
-                style={{
-                  color: palette.accent,
-                  fontSize: fs.tiny,
-                  fontWeight: "900",
-                }}
-              >
-                Activity
-              </Text>
-            </TouchableOpacity>
+            {/* Stats compact chips di header */}
+            <View style={{ flexDirection: "row", gap: wp("1.5%") }}>
+              {[
+                { v: inProgressCount, color: "#A855F7" },
+                { v: ongoingCount, color: "#22C55E" },
+                { v: upcomingCount, color: "#3B82F6" },
+              ].map((s, i) => (
+                <View key={i} style={{ backgroundColor: `${s.color}18`, borderRadius: 8, paddingHorizontal: wp("2%"), paddingVertical: 3, alignItems: "center" }}>
+                  <Text style={{ color: s.color, fontWeight: "900", fontSize: fs.small }}>{s.v}</Text>
+                </View>
+              ))}
+            </View>
           </View>
         </View>
 
         {pageLoading ? (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
             <ActivityIndicator color={palette.accent} size="large" />
-            <Text
-              style={{
-                color: palette.subtext,
-                marginTop: hp("1.2%"),
-                fontSize: fs.small,
-              }}
-            >
-              Menyiapkan Gym Hub...
-            </Text>
           </View>
         ) : (
           <ScrollView
             showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                tintColor={palette.accent}
-                colors={[palette.accent]}
-              />
-            }
-            contentContainerStyle={{
-              paddingHorizontal: space.page,
-              paddingBottom: hp("5%"),
-            }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.accent} colors={[palette.accent]} />}
+            contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: hp("4%") }}
           >
-            <View
-              style={{
-                borderRadius: wp("5%"),
-                borderWidth: 1,
-                borderColor: `${palette.accent}35`,
-                backgroundColor: palette.surface,
-                padding: space.lg,
-                overflow: "hidden",
-              }}
+          
+            {/* === LOKASI AKTIF INFO === */}
+            {/* === LOKASI BAR (1 baris kompak) === */}
+            <TouchableOpacity
+              onPress={handleOpenLocationPicker}
+              activeOpacity={0.88}
+              style={{ backgroundColor: activeLocation ? `${palette.accent}0C` : "#F59E0B12", borderWidth: 1, borderColor: activeLocation ? `${palette.accent}25` : "#F59E0B35", borderRadius: wp("3%"), paddingHorizontal: wp("3%"), paddingVertical: hp("0.8%"), flexDirection: "row", alignItems: "center", gap: wp("2%"), marginBottom: hp("1%") }}
             >
-              <View
-                style={{
-                  position: "absolute",
-                  right: -wp("8%"),
-                  top: -hp("4%"),
-                  width: wp("42%"),
-                  height: wp("42%"),
-                  borderRadius: wp("21%"),
-                  backgroundColor: `${palette.accent}12`,
-                }}
-              />
+              <MapPinIcon color={activeLocation ? palette.accent : "#F59E0B"} size={wp("3.5%")} />
+              <Text style={{ color: activeLocation ? palette.text : "#F59E0B", fontSize: fs.tiny, fontWeight: "700", flex: 1 }} numberOfLines={1}>
+                {activeLocation ? (activeLocation.placeName || "Lokasi Gym") : "Belum ada lokasi gym — tap untuk atur"}
+              </Text>
+              {activeLocation && (
+                <Text style={{ color: palette.subtext, fontSize: fs.tiny }} numberOfLines={1}>
+                  {activeLocation.latitude.toFixed(4)}, {activeLocation.longitude.toFixed(4)}
+                </Text>
+              )}
+              <Text style={{ color: activeLocation ? palette.accent : "#F59E0B", fontSize: fs.tiny, fontWeight: "800" }}>
+                {activeLocation ? "Ubah" : "Atur →"}
+              </Text>
+            </TouchableOpacity>
 
-
-              <View
-                style={{
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: wp("2.5%"),
-                  marginTop: hp("2.2%"),
-                }}
-              >
-                {[
-                  { label: "Berlangsung", value: inProgressCount, color: "#A855F7" },
-                  { label: "Hari Ini", value: ongoingCount, color: "#22C55E" },
-                  { label: "Upcoming", value: upcomingCount, color: "#3B82F6" },
-                ].map((stat) => (
-                  <View
-                    key={stat.label}
-                    style={{
-                      flexGrow: 1,
-                      flexBasis: compact ? "47%" : "30%",
-                      borderRadius: wp("3.5%"),
-                      borderWidth: 1,
-                      borderColor: `${stat.color}35`,
-                      backgroundColor: `${stat.color}12`,
-                      padding: space.sm,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: stat.color,
-                        fontSize: fs.title,
-                        fontWeight: "900",
-                      }}
-                    >
-                      {stat.value}
-                    </Text>
-                    <Text
-                      style={{
-                        color: palette.subtext,
-                        fontSize: fs.tiny,
-                        marginTop: hp("0.2%"),
-                        fontWeight: "800",
-                      }}
-                    >
-                      {stat.label}
-                    </Text>
-                  </View>
+            {/* === ONGOING BOOKING (tanpa title, langsung card) === */}
+            {packageTimeline.length > 0 && (
+              <View style={{ marginBottom: hp("1%") }}>
+                {packageTimeline.slice(0, 1).map((pkg) => (
+                  <PackageCard key={pkg.bookingId} pkg={pkg} palette={palette} fs={fs} space={space} onSelectSession={(item) => setSelectedTraining(item)} />
                 ))}
-              </View>
-            </View>
-
-            <View style={{ marginTop: hp("2.6%") }}>
-              <SectionHeader
-                title="Timeline Latihan"
-                subtitle="Lihat sesi upcoming, ongoing hari ini, dan latihan yang sedang berlangsung."
-                actionLabel="Semua"
-                onAction={() => router.push("/customer/activity" as any)}
-                count={activeSessions.length}
-                palette={palette}
-                fs={fs}
-              />
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{
-                  gap: wp("2%"),
-                  paddingBottom: hp("1.2%"),
-                }}
-              >
-                {[
-                  { key: "all", label: "Semua", count: activeSessions.length },
-                  { key: "in_progress", label: "Berlangsung", count: inProgressCount },
-                  { key: "ongoing", label: "Hari Ini", count: ongoingCount },
-                  { key: "upcoming", label: "Upcoming", count: upcomingCount },
-                ].map((tab) => {
-                  const active = timelineFilter === tab.key;
-                  return (
-                    <TouchableOpacity
-                      key={tab.key}
-                      onPress={() => setTimelineFilter(tab.key as typeof timelineFilter)}
-                      activeOpacity={0.86}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: wp("1.4%"),
-                        backgroundColor: active ? palette.accent : palette.surface,
-                        borderWidth: 1,
-                        borderColor: active ? palette.accent : palette.border,
-                        borderRadius: wp("7%"),
-                        paddingHorizontal: wp("3.4%"),
-                        paddingVertical: hp("0.8%"),
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: active ? "#000000" : palette.text,
-                          fontWeight: "900",
-                          fontSize: fs.small,
-                        }}
-                      >
-                        {tab.label}
-                      </Text>
-                      <Text
-                        style={{
-                          color: active ? "#000000" : palette.subtext,
-                          fontWeight: "800",
-                          fontSize: fs.tiny,
-                        }}
-                      >
-                        {tab.count}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {filteredPackages.length ? (
-                filteredPackages.map((pkg) => (
-                  <PackageCard
-                    key={pkg.bookingId}
-                    pkg={pkg}
-                    palette={palette}
-                    fs={fs}
-                    space={space}
-                    onSelectSession={(item) => setSelectedTraining(item)}
-                  />
-                ))
-              ) : (
-                <EmptyState
-                  title="Tidak ada sesi pada filter ini"
-                  description="Sesi aktif akan muncul otomatis setelah booking dikonfirmasi."
-                  icon={<CalendarDaysIcon size={wp("10%")} color={palette.muted} />}
-                  palette={palette}
-                  fs={fs}
-                />
-              )}
-            </View>
-
-            <View style={{ marginTop: hp("2.6%") }}>
-              <SectionHeader
-                title="Profil Kesehatan"
-                subtitle="Ringkasan PAR-Q dan gaya hidup yang mudah dibaca sebelum latihan."
-                actionLabel={health ? "Detail" : undefined}
-                onAction={health ? () => setHealthModalVisible(true) : undefined}
-                count={riskRows.length}
-                color={riskRows.length ? "#EF4444" : "#10B981"}
-                palette={palette}
-                fs={fs}
-              />
-
-              {!health ? (
-                <View
-                  style={{
-                    borderRadius: wp("4.5%"),
-                    borderWidth: 1,
-                    borderColor: palette.border,
-                    backgroundColor: palette.surface,
-                    padding: space.lg,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: wp("4%"),
-                  }}
-                >
-                  <View
-                    style={{
-                      width: wp("13%"),
-                      height: wp("13%"),
-                      maxWidth: 56,
-                      maxHeight: 56,
-                      borderRadius: wp("6.5%"),
-                      backgroundColor: palette.surfaceAlt,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      borderWidth: 1,
-                      borderColor: palette.border,
-                    }}
-                  >
-                    <ClipboardDocumentListIcon size={wp("6%")} color={palette.muted} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        color: palette.text,
-                        fontWeight: "900",
-                        fontSize: fs.body,
-                      }}
-                    >
-                      Profil kesehatan belum tersedia
-                    </Text>
-                    <Text
-                      style={{
-                        color: palette.subtext,
-                        fontSize: fs.small,
-                        lineHeight: fs.small + hp("0.8%"),
-                        marginTop: hp("0.45%"),
-                      }}
-                    >
-                      Data akan tampil setelah trainer mengisi pemeriksaan
-                      kesehatan sesi pertama.
-                    </Text>
-                  </View>
-                </View>
-              ) : (
-                <View
-                  style={{
-                    borderRadius: wp("4.5%"),
-                    borderWidth: 1,
-                    borderColor: palette.border,
-                    backgroundColor: palette.surface,
-                    overflow: "hidden",
-                  }}
-                >
-                  <View
-                    style={{
-                      backgroundColor: riskRows.length ? "#EF444414" : "#10B98112",
-                      padding: space.md,
-                      borderBottomWidth: 1,
-                      borderBottomColor: palette.border,
-                    }}
-                  >
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: wp("3%"),
-                      }}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={{
-                            color: palette.text,
-                            fontWeight: "900",
-                            fontSize: fs.body,
-                          }}
-                          numberOfLines={1}
-                        >
-                          {health.filled_by_trainer_name || "Trainer"} mengisi profil
-                        </Text>
-                        <Text
-                          style={{
-                            color: palette.subtext,
-                            fontSize: fs.small,
-                            marginTop: hp("0.35%"),
-                          }}
-                        >
-                          Update {formatUpdated(health.updated_at)}
-                        </Text>
-                      </View>
-                      <View
-                        style={{
-                          paddingHorizontal: wp("2.5%"),
-                          paddingVertical: hp("0.65%"),
-                          borderRadius: wp("5%"),
-                          backgroundColor: riskRows.length ? "#EF444420" : "#10B98120",
-                          borderWidth: 1,
-                          borderColor: riskRows.length ? "#EF444455" : "#10B98155",
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: wp("1.4%"),
-                        }}
-                      >
-                        {riskRows.length ? (
-                          <ExclamationTriangleIcon size={wp("3.5%")} color="#EF4444" />
-                        ) : (
-                          <ShieldCheckIcon size={wp("3.5%")} color="#10B981" />
-                        )}
-                        <Text
-                          style={{
-                            color: riskRows.length ? "#EF4444" : "#10B981",
-                            fontWeight: "900",
-                            fontSize: fs.tiny,
-                          }}
-                        >
-                          {riskRows.length ? `${riskRows.length} risiko` : "Aman"}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={{ padding: space.md }}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        gap: wp("2.5%"),
-                        marginBottom: hp("1.2%"),
-                      }}
-                    >
-                      {[
-                        {
-                          label: "PAR-Q",
-                          value: parqRows.length,
-                          color: riskRows.length ? "#EF4444" : "#10B981",
-                          Icon: HeartIcon,
-                        },
-                        {
-                          label: "Lifestyle",
-                          value: lifestyleRows.length,
-                          color: "#3B82F6",
-                          Icon: ClipboardDocumentListIcon,
-                        },
-                        {
-                          label: "Risiko",
-                          value: riskRows.length,
-                          color: riskRows.length ? "#EF4444" : "#10B981",
-                          Icon: ShieldCheckIcon,
-                        },
-                      ].map(({ label, value, color, Icon }) => (
-                        <View
-                          key={label}
-                          style={{
-                            flex: 1,
-                            borderRadius: wp("3.4%"),
-                            borderWidth: 1,
-                            borderColor: `${color}30`,
-                            backgroundColor: `${color}12`,
-                            padding: space.sm,
-                          }}
-                        >
-                          <Icon size={wp("4%")} color={color} />
-                          <Text
-                            style={{
-                              color,
-                              fontWeight: "900",
-                              fontSize: fs.body,
-                              marginTop: hp("0.55%"),
-                            }}
-                          >
-                            {value}
-                          </Text>
-                          <Text
-                            style={{
-                              color: palette.subtext,
-                              fontSize: fs.tiny,
-                              fontWeight: "800",
-                            }}
-                          >
-                            {label}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-
-                    {(riskRows.length ? riskRows : lifestyleRows).slice(0, 5).map((row, index) => (
-                      <View
-                        key={`${row.question}-${index}`}
-                        style={{
-                          paddingVertical: hp("0.9%"),
-                          borderBottomWidth:
-                            index < Math.min((riskRows.length ? riskRows : lifestyleRows).length, 5) - 1
-                              ? 1
-                              : 0,
-                          borderBottomColor: palette.border,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            color: palette.subtext,
-                            fontSize: fs.small,
-                            lineHeight: fs.small + hp("0.65%"),
-                          }}
-                          numberOfLines={2}
-                        >
-                          {row.question}
-                        </Text>
-                        <Text
-                          style={{
-                            color: riskRows.length ? "#EF4444" : palette.text,
-                            fontSize: fs.small,
-                            fontWeight: "900",
-                            marginTop: hp("0.35%"),
-                          }}
-                          numberOfLines={2}
-                        >
-                          {row.answer}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              )}
-            </View>
-
-            <View style={{ marginTop: hp("2.6%") }}>
-              <SectionHeader
-                title="Cari Trainer Terdekat"
-                subtitle="Gunakan titik koordinat latihan dan radius agar hasil lebih akurat."
-                count={nearestTrainers.length}
-                color="#3B82F6"
-                palette={palette}
-                fs={fs}
-              />
-
-              <View
-                style={{
-                  borderRadius: wp("4.5%"),
-                  borderWidth: 1,
-                  borderColor: palette.border,
-                  backgroundColor: palette.surface,
-                  padding: space.md,
-                  marginBottom: hp("1.2%"),
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: wp("3%"),
-                  }}
-                >
-                  <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: wp("2.5%") }}>
-                    <View
-                      style={{
-                        width: wp("9.5%"),
-                        height: wp("9.5%"),
-                        maxWidth: 42,
-                        maxHeight: 42,
-                        borderRadius: wp("4.8%"),
-                        backgroundColor: `${palette.accent}16`,
-                        borderWidth: 1,
-                        borderColor: `${palette.accent}35`,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <MapPinIcon size={wp("4.6%")} color={palette.accent} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={{
-                          color: palette.text,
-                          fontWeight: "900",
-                          fontSize: fs.body,
-                        }}
-                        numberOfLines={1}
-                      >
-                        {activeLocation?.placeName ||
-                          activeLocation?.fullAddress ||
-                          "Belum ada titik latihan"}
-                      </Text>
-                      <Text
-                        style={{
-                          color: palette.subtext,
-                          fontSize: fs.small,
-                          marginTop: hp("0.3%"),
-                        }}
-                        numberOfLines={1}
-                      >
-                        {activeLocation
-                          ? `${activeLocation.latitude.toFixed(5)}, ${activeLocation.longitude.toFixed(5)}`
-                          : "Pilih lokasi untuk menghitung jarak trainer."}
-                      </Text>
-                    </View>
-                  </View>
-
+                {packageTimeline.length > 1 && (
                   <TouchableOpacity
-                    onPress={handleOpenLocationPicker}
-                    activeOpacity={0.86}
-                    style={{
-                      paddingHorizontal: wp("3%"),
-                      paddingVertical: hp("0.85%"),
-                      borderRadius: wp("5%"),
-                      borderWidth: 1,
-                      borderColor: `${palette.accent}35`,
-                      backgroundColor: `${palette.accent}14`,
-                    }}
+                    onPress={() => router.push({ pathname: "/customer/activity" as any, params: { gymOnly: "true" } })}
+                    activeOpacity={0.85}
+                    style={{ alignItems: "center", paddingVertical: hp("0.6%"), borderRadius: wp("3%"), borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, marginTop: hp("0.5%") }}
                   >
-                    <Text
-                      style={{
-                        color: palette.accent,
-                        fontWeight: "900",
-                        fontSize: fs.tiny,
-                      }}
-                    >
-                      {activeLocation ? "Ubah" : "Pilih"}
+                    <Text style={{ color: palette.accent, fontWeight: "700", fontSize: fs.tiny }}>
+                      +{packageTimeline.length - 1} sesi aktif lainnya
                     </Text>
                   </TouchableOpacity>
-                </View>
-
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: wp("2.2%"),
-                    backgroundColor: palette.input,
-                    borderWidth: 1,
-                    borderColor: palette.border,
-                    borderRadius: wp("4%"),
-                    paddingHorizontal: wp("3.2%"),
-                    paddingVertical: hp("0.9%"),
-                    marginTop: hp("1.4%"),
-                  }}
-                >
-                  <MagnifyingGlassIcon size={wp("4.2%")} color={palette.accent} />
-                  <TextInput
-                    value={search}
-                    onChangeText={setSearch}
-                    placeholder="Cari nama atau kategori trainer..."
-                    placeholderTextColor={palette.placeholder}
-                    autoCapitalize="none"
-                    style={{
-                      flex: 1,
-                      color: palette.text,
-                      fontSize: fs.small,
-                      paddingVertical: 0,
-                    }}
-                  />
-                </View>
-
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: wp("2%"), paddingTop: hp("1.2%") }}
-                >
-                  {RADIUS_OPTIONS.map((radius) => {
-                    const active = radiusKm === radius;
-                    return (
-                      <TouchableOpacity
-                        key={radius}
-                        onPress={() => setRadiusKm(radius)}
-                        activeOpacity={0.86}
-                        style={{
-                          borderRadius: wp("7%"),
-                          borderWidth: 1,
-                          borderColor: active ? palette.accent : palette.border,
-                          backgroundColor: active ? palette.accent : palette.surfaceAlt,
-                          paddingHorizontal: wp("3.4%"),
-                          paddingVertical: hp("0.75%"),
-                        }}
-                      >
-                        <Text
-                          style={{
-                            color: active ? "#000000" : palette.text,
-                            fontWeight: "900",
-                            fontSize: fs.small,
-                          }}
-                        >
-                          {radius} km
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                )}
               </View>
+            )}
 
-              {nearestTrainers.length ? (
-                nearestTrainers.map((trainer) => {
-                  const category = trainer.categories[0] ?? null;
-                  return (
-                    <TrainerCard
-                      key={trainer.id}
-                      trainer={trainer}
-                      palette={palette}
-                      fs={fs}
-                      space={space}
-                      onOpen={() =>
-                        router.push({
-                          pathname: "/customer/trainer/detail",
-                          params: { id: trainer.id },
-                        })
-                      }
-                      onBook={() =>
-                        handleRebook(
-                          trainer.id,
-                          category?.id ?? null,
-                          category?.name ?? "Gym Training",
-                        )
-                      }
-                    />
-                  );
-                })
-              ) : (
-                <EmptyState
-                  title="Trainer tidak ditemukan"
-                  description="Perluas radius atau ubah kata pencarian untuk menampilkan lebih banyak trainer."
-                  icon={<UserGroupIcon size={wp("10%")} color={palette.muted} />}
-                  palette={palette}
-                  fs={fs}
-                />
-              )}
-            </View>
 
-            <View style={{ marginTop: hp("2.6%") }}>
-              <SectionHeader
-                title="Riwayat Detail"
-                subtitle="Buka laporan latihan untuk melihat durasi, kalori, latihan, kebutuhan, dan feedback trainer."
-                actionLabel="Riwayat"
-                onAction={() => router.push("/customer/history" as any)}
-                count={reports.length}
-                color="#10B981"
-                palette={palette}
-                fs={fs}
-              />
 
-              {reports.length ? (
-                reports.slice(0, 5).map((report) => {
-                  const meta = reportMeta(report);
-                  return (
-                    <ReportHistoryCard
-                      key={report.id}
-                      report={report}
-                      trainerName={meta.trainerName}
-                      categoryName={meta.categoryName}
-                      palette={palette}
-                      fs={fs}
-                      onPress={() => {
-                        setSelectedReport(report);
-                        const related = sessionItems.find(
-                          (item) =>
-                            item.bookingId === report.booking_id &&
-                            item.date === report.session_date &&
-                            normalizeHM(item.time) === normalizeHM(report.session_time),
-                        );
-                        setSelectedTraining(related ?? null);
-                      }}
-                    />
-                  );
-                })
-              ) : (
-                <EmptyState
-                  title="Belum ada laporan latihan"
-                  description="Setelah trainer menyelesaikan sesi, ringkasan latihan akan tampil di sini."
-                  icon={<ClipboardDocumentListIcon size={wp("10%")} color={palette.muted} />}
-                  palette={palette}
-                  fs={fs}
-                />
-              )}
-
-              <View
-                style={{
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: wp("2.5%"),
-                  marginTop: hp("1.1%"),
-                }}
-              >
-                {[
-                  {
-                    label: "Sesi selesai",
-                    value: completedSessions,
-                    icon: CheckCircleIcon,
-                    color: "#10B981",
-                  },
-                  {
-                    label: "Total waktu",
-                    value: `${Math.floor(totalMinutes / 60)}j ${totalMinutes % 60}m`,
-                    icon: ClockIcon,
-                    color: "#3B82F6",
-                  },
-                  {
-                    label: "Kalori",
-                    value: totalCalories.toLocaleString("id-ID"),
-                    icon: FireIcon,
-                    color: "#EF4444",
-                  },
-                ].map((stat) => {
-                  const Icon = stat.icon;
-                  return (
-                    <View
-                      key={stat.label}
-                      style={{
-                        flexBasis: compact ? "47%" : "31%",
-                        flexGrow: 1,
-                        borderRadius: wp("4%"),
-                        borderWidth: 1,
-                        borderColor: `${stat.color}30`,
-                        backgroundColor: `${stat.color}10`,
-                        padding: space.sm,
-                      }}
-                    >
-                      <Icon size={wp("4.5%")} color={stat.color} />
-                      <Text
-                        style={{
-                          color: stat.color,
-                          fontWeight: "900",
-                          fontSize: fs.body,
-                          marginTop: hp("0.5%"),
-                        }}
-                      >
-                        {stat.value}
-                      </Text>
-                      <Text
-                        style={{
-                          color: palette.subtext,
-                          fontWeight: "800",
-                          fontSize: fs.tiny,
-                        }}
-                      >
-                        {stat.label}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={{ marginTop: hp("2.6%") }}>
-              <SectionHeader
-                title="Trainer Sebelumnya"
-                subtitle="Trainer yang pernah menyelesaikan sesi dengan Anda bisa dipesan ulang lebih cepat."
-                count={previousTrainers.length}
-                color={palette.accent}
-                palette={palette}
-                fs={fs}
-              />
-
-              {previousTrainers.length ? (
-                previousTrainers.slice(0, 6).map((trainer) => (
-                  <View
-                    key={trainer.trainerId}
-                    style={{
-                      borderRadius: wp("4%"),
-                      borderWidth: 1,
-                      borderColor: palette.border,
-                      backgroundColor: palette.surface,
-                      padding: space.md,
-                      marginBottom: hp("1.1%"),
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: wp("3%"),
-                    }}
+            {/* === MENU GRID 2x3 (6 item semua sama) === */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp("2.5%"), marginBottom: hp("1%") }}>
+              {([
+                { label: "Data Kesehatan", icon: HeartIcon, color: "#EF4444", onPress: () => router.push("/customer/health-document" as any), badge: health ? "Ada" : null },
+                { label: "Riwayat Latihan", icon: FireIcon, color: "#F59E0B", onPress: () => setShowHistorySheet(true), badge: reports.length > 0 ? `${reports.length}` : null },
+                { label: "Riwayat Trainer", icon: UserGroupIcon, color: "#3B82F6", onPress: () => setShowPastTrainersSheet(true), badge: previousTrainers.length > 0 ? `${previousTrainers.length}` : null },
+                { label: "Lokasi Gym", icon: MapPinIcon, color: "#22C55E", onPress: handleOpenLocationPicker, badge: activeLocation ? "Aktif" : "Belum" },
+                { label: "Cari Trainer", icon: MagnifyingGlassIcon, color: "#8B5CF6", onPress: () => router.push({ pathname: "/customer/trainer" as any, params: { workoutLat: activeLocation ? String(activeLocation.latitude) : "", workoutLon: activeLocation ? String(activeLocation.longitude) : "", workoutName: activeLocation?.placeName ?? "" } }), badge: activeLocation ? "15 km" : null },
+                { label: "Activity Gym", icon: CalendarDaysIcon, color: "#D6B24E", onPress: () => router.push({ pathname: "/customer/activity" as any, params: { gymOnly: "true" } }), badge: activeSessions.length > 0 ? `${activeSessions.length} aktif` : null },
+              ] as const).map((menu, i) => {
+                const Icon = menu.icon;
+                const cardW = `${(100 - 2.5) / 2}%`;
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    onPress={menu.onPress}
+                    activeOpacity={0.85}
+                    style={{ width: cardW, backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: wp("3.5%"), padding: wp("3.2%"), alignItems: "flex-start" }}
                   >
-                    <View
-                      style={{
-                        width: wp("12%"),
-                        height: wp("12%"),
-                        maxWidth: 54,
-                        maxHeight: 54,
-                        borderRadius: wp("6%"),
-                        backgroundColor: `${palette.accent}18`,
-                        borderWidth: 1,
-                        borderColor: `${palette.accent}40`,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: palette.accent,
-                          fontWeight: "900",
-                          fontSize: fs.body,
-                        }}
-                      >
-                        {getInitials(trainer.trainerName)}
-                      </Text>
-                    </View>
-
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={{
-                          color: palette.text,
-                          fontWeight: "900",
-                          fontSize: fs.body,
-                        }}
-                        numberOfLines={1}
-                      >
-                        {trainer.trainerName}
-                      </Text>
-                      <Text
-                        style={{
-                          color: palette.subtext,
-                          fontSize: fs.small,
-                          marginTop: hp("0.35%"),
-                        }}
-                        numberOfLines={1}
-                      >
-                        {trainer.categoryName} . {trainer.sessionsDone} sesi .
-                        Terakhir {formatDate(trainer.lastDate)}
-                      </Text>
-                      {trainer.rating > 0 ? (
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: wp("1%"),
-                            marginTop: hp("0.5%"),
-                          }}
-                        >
-                          <StarIcon size={wp("3.4%")} color="#FBBF24" />
-                          <Text
-                            style={{
-                              color: "#FBBF24",
-                              fontWeight: "900",
-                              fontSize: fs.tiny,
-                            }}
-                          >
-                            {trainer.rating.toFixed(1)}
-                          </Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: hp("0.8%") }}>
+                      <View style={{ width: wp("8%"), height: wp("8%"), borderRadius: wp("4%"), backgroundColor: `${menu.color}1A`, alignItems: "center", justifyContent: "center" }}>
+                        <Icon color={menu.color} size={wp("4.5%")} />
+                      </View>
+                      {menu.badge ? (
+                        <View style={{ backgroundColor: `${menu.color}18`, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+                          <Text style={{ color: menu.color, fontSize: fs.tiny - 1, fontWeight: "800" }} numberOfLines={1}>{menu.badge}</Text>
                         </View>
                       ) : null}
                     </View>
+                    <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small, lineHeight: fs.small * 1.3 }} numberOfLines={2}>
+                      {menu.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
-                    <TouchableOpacity
-                      onPress={() =>
-                        handleRebook(
-                          trainer.trainerId,
-                          trainer.categoryId,
-                          trainer.categoryName,
-                        )
-                      }
-                      activeOpacity={0.9}
-                      style={{
-                        backgroundColor: palette.accent,
-                        borderRadius: wp("6%"),
-                        paddingHorizontal: wp("3%"),
-                        paddingVertical: hp("0.85%"),
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: "#000000",
-                          fontSize: fs.tiny,
-                          fontWeight: "900",
-                        }}
-                      >
-                        Pesan ulang
-                      </Text>
+
+            {/* History Sheet Modal */}
+            <Modal visible={showHistorySheet} transparent animationType="slide" onRequestClose={() => setShowHistorySheet(false)}>
+              <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}>
+                <View
+                  style={{
+                    backgroundColor: palette.surface,
+                    borderTopLeftRadius: wp("6%"),
+                    borderTopRightRadius: wp("6%"),
+                    padding: space.page,
+                    maxHeight: "85%",
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: hp("2%") }}>
+                    <Text style={{ color: palette.text, fontWeight: "900", fontSize: fs.section, flex: 1 }}>
+                      Riwayat Pelatihan
+                    </Text>
+                    <TouchableOpacity onPress={() => setShowHistorySheet(false)}>
+                      <XMarkIcon color={palette.subtext} size={wp("5.5%")} />
                     </TouchableOpacity>
                   </View>
-                ))
-              ) : (
-                <EmptyState
-                  title="Belum ada trainer sebelumnya"
-                  description="Trainer akan muncul setelah ada sesi latihan yang selesai."
-                  icon={<ArrowPathIcon size={wp("10%")} color={palette.muted} />}
-                  palette={palette}
-                  fs={fs}
-                />
-              )}
-            </View>
+
+                  {/* Stats summary */}
+                  <View style={{ flexDirection: "row", gap: wp("2%"), marginBottom: hp("2%") }}>
+                    {[
+                      { label: "Sesi Selesai", value: completedSessions, color: "#22C55E", Icon: CheckCircleIcon },
+                      { label: "Total Kalori", value: `${totalCalories} kkal`, color: "#EF4444", Icon: FireIcon },
+                      { label: "Total Waktu", value: `${Math.floor(totalMinutes / 60)}j ${totalMinutes % 60}m`, color: "#3B82F6", Icon: ClockIcon },
+                    ].map((s, i) => (
+                      <View key={i} style={{ flex: 1, backgroundColor: `${s.color}12`, borderRadius: wp("3%"), padding: wp("2.5%"), alignItems: "center" }}>
+                        <s.Icon color={s.color} size={wp("4%")} />
+                        <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.small, marginTop: hp("0.3%") }}>{s.value}</Text>
+                        <Text style={{ color: palette.subtext, fontSize: fs.tiny }}>{s.label}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <ScrollView showsVerticalScrollIndicator={false}>
+                    {reports.length === 0 ? (
+                      <EmptyState
+                        title="Belum ada riwayat latihan"
+                        description="Laporan latihan akan muncul setelah sesi selesai dan trainer mengisi laporan."
+                        icon={<FireIcon size={wp("10%")} color={palette.muted} />}
+                        palette={palette}
+                        fs={fs}
+                      />
+                    ) : (
+                      reports.map((report) => {
+                        const meta = reportMeta(report);
+                        return (
+                          <TouchableOpacity
+                            key={report.id}
+                            activeOpacity={0.9}
+                            onPress={() => { setShowHistorySheet(false); setSelectedReport(report); }}
+                            style={{ backgroundColor: palette.surfaceAlt, borderRadius: wp("3%"), borderWidth: 1, borderColor: palette.border, paddingHorizontal: space.md, paddingVertical: hp("1%"), marginBottom: hp("0.8%"), flexDirection: "row", alignItems: "center", gap: wp("2.5%") }}
+                          >
+                            <View style={{ width: wp("8%"), height: wp("8%"), borderRadius: wp("4%"), backgroundColor: "#F59E0B18", alignItems: "center", justifyContent: "center" }}>
+                              <FireIcon color="#F59E0B" size={wp("4%")} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2%") }}>
+                                <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small, flex: 1 }} numberOfLines={1}>
+                                  {meta.categoryName}
+                                </Text>
+                                <Text style={{ color: palette.subtext, fontSize: fs.tiny }}>
+                                  {formatDate(report.session_date)}
+                                </Text>
+                              </View>
+                              <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginTop: 1 }} numberOfLines={1}>
+                                {meta.trainerName}
+                                {report.duration_minutes != null ? `  •  ${report.duration_minutes}m` : ""}
+                                {report.calories_burned != null ? `  •  ${report.calories_burned}kkal` : ""}
+                              </Text>
+                              {report.trainings?.length ? (
+                                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 3, marginTop: 3 }}>
+                                  {report.trainings.slice(0, 3).map((t: string, ti: number) => (
+                                    <View key={ti} style={{ backgroundColor: `${palette.accent}15`, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 }}>
+                                      <Text style={{ color: palette.accent, fontSize: fs.tiny - 1 }}>{t}</Text>
+                                    </View>
+                                  ))}
+                                  {report.trainings.length > 3 && <Text style={{ color: palette.subtext, fontSize: fs.tiny, alignSelf: "center" }}>+{report.trainings.length - 3}</Text>}
+                                </View>
+                              ) : null}
+                            </View>
+                            <ChevronRightIcon color={palette.border} size={wp("4%")} />
+                          </TouchableOpacity>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </View>
+              </View>
+            </Modal>
+
+            {/* Past Trainers Sheet Modal */}
+            <Modal visible={showPastTrainersSheet} transparent animationType="slide" onRequestClose={() => setShowPastTrainersSheet(false)}>
+              <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}>
+                <View
+                  style={{
+                    backgroundColor: palette.surface,
+                    borderTopLeftRadius: wp("6%"),
+                    borderTopRightRadius: wp("6%"),
+                    padding: space.page,
+                    maxHeight: "85%",
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: hp("1%") }}>
+                    <Text style={{ color: palette.text, fontWeight: "900", fontSize: fs.section, flex: 1 }}>Riwayat Trainer</Text>
+                    <TouchableOpacity onPress={() => setShowPastTrainersSheet(false)}>
+                      <XMarkIcon color={palette.subtext} size={wp("5.5%")} />
+                    </TouchableOpacity>
+                  </View>
+
+                  {!activeLocation && (
+                    <TouchableOpacity
+                      onPress={() => { setShowPastTrainersSheet(false); handleOpenLocationPicker(); }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        backgroundColor: `${palette.accent}16`,
+                        borderRadius: wp("3%"),
+                        padding: space.sm,
+                        marginBottom: hp("1.5%"),
+                      }}
+                    >
+                      <BellAlertIcon color={palette.accent} size={16} />
+                      <Text style={{ color: palette.accent, fontSize: fs.small, fontWeight: "700", flex: 1 }}>
+                        Atur lokasi gym untuk cek jarak trainer
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <ScrollView showsVerticalScrollIndicator={false}>
+                    {previousTrainersWithDistance.length === 0 ? (
+                      <EmptyState
+                        title="Belum ada trainer sebelumnya"
+                        description="Trainer akan muncul setelah ada sesi latihan yang selesai."
+                        icon={<UserGroupIcon size={wp("10%")} color={palette.muted} />}
+                        palette={palette}
+                        fs={fs}
+                      />
+                    ) : (
+                      previousTrainersWithDistance.map((trainer) => {
+                        const dist = trainer.distanceKmFromGym;
+                        const canRebook = !activeLocation || dist == null || dist <= 15;
+                        return (
+                          <View
+                            key={trainer.trainerId}
+                            style={{ backgroundColor: palette.surfaceAlt, borderRadius: wp("3%"), borderWidth: 1, borderColor: palette.border, paddingHorizontal: space.md, paddingVertical: hp("1%"), marginBottom: hp("0.8%"), flexDirection: "row", alignItems: "center", gap: wp("2.5%") }}
+                          >
+                            <View style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: palette.accent, alignItems: "center", justifyContent: "center" }}>
+                              <Text style={{ color: "#000", fontWeight: "900", fontSize: fs.small }}>{getInitials(trainer.trainerName)}</Text>
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small }} numberOfLines={1}>{trainer.trainerName}</Text>
+                              <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginTop: 1 }} numberOfLines={1}>
+                                {trainer.categoryName} {trainer.sessionsDone > 0 ? `· ${trainer.sessionsDone} sesi` : ""}
+                              </Text>
+                              {activeLocation && dist != null && (
+                                <Text style={{ color: dist <= 15 ? "#22C55E" : "#EF4444", fontSize: fs.tiny, fontWeight: "700", marginTop: 1 }}>
+                                  {dist <= 15 ? `${dist.toFixed(1)} km - dalam jangkauan` : `${dist.toFixed(1)} km - melebihi 15 km`}
+                                </Text>
+                              )}
+                            </View>
+                            <TouchableOpacity
+                              onPress={() => canRebook ? handleRebook(trainer.trainerId, trainer.categoryId, trainer.categoryName) : undefined}
+                              activeOpacity={canRebook ? 0.85 : 1}
+                              style={{ backgroundColor: canRebook ? palette.accent : palette.surfaceMuted, borderRadius: wp("3%"), paddingHorizontal: wp("2.5%"), paddingVertical: hp("0.6%") }}
+                            >
+                              <Text style={{ color: canRebook ? "#000000" : palette.subtext, fontSize: fs.tiny, fontWeight: "800" }}>Pesan Ulang</Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </View>
+              </View>
+            </Modal>
           </ScrollView>
         )}
 

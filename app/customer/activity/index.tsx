@@ -8,7 +8,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Calendar } from "react-native-calendars";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   ClockIcon, CheckCircleIcon, ExclamationCircleIcon,
   CalendarDaysIcon, PlayCircleIcon, XMarkIcon, PlusCircleIcon,
@@ -895,8 +895,21 @@ function SectionHeader({ title, count, color = "#E7CA66" }: { title: string; cou
 export default function MyActivity() {
   const { theme, colors } = useTheme();
   const isLight = theme === "light";
-  const { bookings, loading, reload } = useBookingsRealtime();
+  const { gymOnly } = useLocalSearchParams<{ gymOnly?: string }>();
+  const isGymOnly = gymOnly === "true";
+  const { bookings: allBookings, loading, reload } = useBookingsRealtime();
   const { unreadCount } = useNotifications();
+
+  const bookings = useMemo(() => {
+    if (!isGymOnly) return allBookings;
+    return allBookings.filter((b) =>
+      b.category_names?.some((n: string) =>
+        n.toLowerCase().includes("gym") ||
+        n.toLowerCase().includes("fitness") ||
+        n.toLowerCase().includes("personal training")
+      )
+    );
+  }, [allBookings, isGymOnly]);
   const [addSessionBooking, setAddSessionBooking] = useState<EnrichedBooking | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -998,9 +1011,11 @@ export default function MyActivity() {
             </TouchableOpacity>
           </View>
 
-          <Text style={{ color: "#C79B44", fontWeight: "800", fontSize: wp("7%") }}>My Activity</Text>
+          <Text style={{ color: "#C79B44", fontWeight: "800", fontSize: wp("7%") }}>
+            {isGymOnly ? "Activity Gym" : "My Activity"}
+          </Text>
           <Text style={{ color: colors.subtext, fontSize: wp("3%"), marginTop: 4 }}>
-            Pantau semua sesi pelatihan Anda
+            {isGymOnly ? "Semua booking gym Anda" : "Pantau semua sesi pelatihan Anda"}
           </Text>
 
           <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>

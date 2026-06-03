@@ -58,6 +58,7 @@ import { useCategoriesRealtime, type Category } from "@hooks/useCategoriesRealti
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
 import { useCustomerPackageSessionsRealtime } from "@hooks/customer/useCustomerPackageSessionsRealtime";
 import { useNotifications } from "@hooks/useNotifications";
+import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
 
 const WalkthroughableTouchable = walkthroughable(TouchableOpacity);
 const WalkthroughableView = walkthroughable(View);
@@ -724,6 +725,15 @@ export default function HomeScreen(): React.ReactNode {
     loading: loadingTrainers,
     reload: reloadTrainers,
   } = useTrainerRealtime();
+  const { bookings: gymBookings } = useBookingsRealtime();
+
+  const hasActiveGymSession = useMemo(() => {
+    const activeStatuses = ["in_progress", "ongoing", "upcoming", "pending_confirmation", "waiting_customer_confirm"];
+    return gymBookings.some((b) => {
+      const sessions = Array.isArray(b.sessions) ? (b.sessions as any[]) : [];
+      return sessions.some((s) => activeStatuses.includes(String(s.status ?? "upcoming")));
+    });
+  }, [gymBookings]);
 
   const [search, setSearch] = useState<string>("");
   const [selectedMainCategory, setSelectedMainCategory] = useState<string | null>(null);
@@ -1437,6 +1447,35 @@ export default function HomeScreen(): React.ReactNode {
                 marginTop: hp("2.4%"),
               }}
             >
+              {hasActiveGymSession && (
+                <TouchableOpacity
+                  onPress={() => router.push("/customer/gym" as any)}
+                  activeOpacity={0.88}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: wp("2.5%"),
+                    backgroundColor: `${palette.gold}16`,
+                    borderWidth: 1,
+                    borderColor: `${palette.gold}45`,
+                    borderRadius: wp("4%"),
+                    padding: wp("3.5%"),
+                    marginBottom: hp("1.5%"),
+                  }}
+                >
+                  <BoltIcon color={palette.gold} size={wp("4.5%")} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: palette.gold, fontWeight: "800", fontSize: fs.small }}>
+                      Ada aktivitas gym aktif
+                    </Text>
+                    <Text style={{ color: palette.subtext, fontSize: fs.tiny }}>
+                      Tap untuk lihat Gym Hub
+                    </Text>
+                  </View>
+                  <ChevronRightIcon color={palette.gold} size={wp("4%")} />
+                </TouchableOpacity>
+              )}
+
               <SectionHeader
                 title="Menu Cepat"
                 subtitle="Pilih satu tindakan utama."

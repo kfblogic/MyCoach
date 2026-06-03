@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
-import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
+import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 import BookingTncModal from "@components/modal/BookingTncModal";
 
@@ -102,7 +102,7 @@ const BookingTrainer: React.FC = () => {
     serviceDuration,
   } = params;
 
-  const { defaultAddress } = useCustomerLocations();
+  const { location: workoutLoc } = useWorkoutLocation();
   
 
   const [showDistanceModal, setShowDistanceModal] = useState(false);
@@ -488,7 +488,8 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const fromPackagePage = !!packageId;
 
-  const handleAddressPress = () => router.push("/customer/address");
+  const handleAddressPress = () =>
+    router.push({ pathname: "/customer/location-picker", params: { returnTo: "/customer/booking" } });
 
   const handleEditSessions = () => {
     if (!coachId) {
@@ -613,14 +614,18 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         await validateSessionsOrThrow(coachId, sessions);
 
         // address payload
-        const bookingAddress = selectedAddress
-          ? { name: selectedName, phone: selectedPhone, address: selectedAddress }
-          : defaultAddress
-            ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
-            : null;
+        const bookingAddress = workoutLoc
+          ? {
+              name: workoutLoc.placeName || "Lokasi Latihan",
+              phone: "",
+              address: workoutLoc.addressDetail || workoutLoc.fullAddress || `${workoutLoc.latitude}, ${workoutLoc.longitude}`,
+              latitude: workoutLoc.latitude,
+              longitude: workoutLoc.longitude,
+            }
+          : null;
 
         if (!bookingAddress) {
-          Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
+          Alert.alert("Lokasi Belum Diatur", "Atur lokasi gym dulu di Gym Hub sebelum booking.");
           return;
         }
 
@@ -732,14 +737,18 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
       await validateSessionsOrThrow(coachId, sessions);
 
-      const bookingAddress = selectedAddress
-        ? { name: selectedName, phone: selectedPhone, address: selectedAddress }
-        : defaultAddress
-          ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
-          : null;
+      const bookingAddress = workoutLoc
+        ? {
+            name: workoutLoc.placeName || "Lokasi Latihan",
+            phone: "",
+            address: workoutLoc.addressDetail || workoutLoc.fullAddress || `${workoutLoc.latitude}, ${workoutLoc.longitude}`,
+            latitude: workoutLoc.latitude,
+            longitude: workoutLoc.longitude,
+          }
+        : null;
 
       if (!bookingAddress) {
-        Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
+        Alert.alert("Lokasi Belum Diatur", "Atur lokasi gym dulu di Gym Hub sebelum booking.");
         return;
       }
 
@@ -835,10 +844,11 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     }
   };
 
-  const addressName = selectedName || defaultAddress?.raw.label || "Pilih alamat";
-  const addressPhone = selectedPhone || defaultAddress?.raw.phone || "+62";
-  const addressText =
-    selectedAddress || defaultAddress?.raw.address || "Belum ada alamat, tap untuk pilih.";
+  const addressName = workoutLoc?.placeName || "Lokasi gym belum diatur";
+  const addressPhone = "";
+  const addressText = workoutLoc
+    ? (workoutLoc.addressDetail || workoutLoc.fullAddress || `${workoutLoc.latitude?.toFixed(5)}, ${workoutLoc.longitude?.toFixed(5)}`)
+    : "Atur lokasi gym di Gym Hub terlebih dahulu";
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>

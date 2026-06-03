@@ -249,24 +249,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 </Text>
 
                 <View>
-                    <MenuItem
-                        icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                        label="Address"
-                        textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                        onPress={() =>
-                            router.push(
-                                role === "customer"
-                                    ? "/customer/address"
-                                    : "/trainer/address"
-                            )
-                        }
-                        chevron={
-                            <ChevronRightIcon
-                                color="#d6b25e"
-                                size={isTablet ? wp(2.2) : wp(4)}
-                            />
-                        }
-                    />
+                    {/* Trainer masih pakai saved address DB; customer pakai koordinat gym hub */}
+                    {role === "trainer" && (
+                        <MenuItem
+                            icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                            label="Address"
+                            textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                            onPress={() => router.push("/trainer/address")}
+                            chevron={
+                                <ChevronRightIcon
+                                    color="#d6b25e"
+                                    size={isTablet ? wp(2.2) : wp(4)}
+                                />
+                            }
+                        />
+                    )}
                     <MenuItem
                         icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                         label="Privacy Policy"
@@ -286,20 +283,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         }
                     />
                     
-                    {role === "customer" && (
-                        <MenuItem
-                            icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                            label="Dokumen Kesehatan (PAR-Q)"
-                            textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                            onPress={() => router.push("/customer/health-document")}
-                            chevron={
-                                <ChevronRightIcon
-                                    color="#d6b25e"
-                                    size={isTablet ? wp(2.2) : wp(4)}
-                                />
-                            }
-                        />
-                    )}
 
                     {/* Theme Toggle MenuItem */}
                     <MenuItem

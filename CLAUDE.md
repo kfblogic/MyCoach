@@ -50,6 +50,10 @@ Aturan inti yang harus dijaga saat mengubah kode (detail di [context.md](context
 - **Status sesi awal** = `pending_confirmation`; webhook pembayaran TIDAK mengubah status sesi; trainer mengkonfirmasi → `upcoming`.
 - **Kontrol sesi per-sesi**: konfirmasi/tolak/mulai/selesai bekerja per-sesi. Hanya **1 sesi `in_progress` per trainer** dan sesi dijalankan **berurutan waktu** (sesi paling awal dulu).
 - **Lead time booking** = 1 jam (`MIN_LEAD_HOURS`), konsisten antara daftar slot & validasi checkout.
+- **Sistem lokasi customer**: Customer TIDAK lagi pakai saved address dari DB (`customer.locations`). Semua fitur customer (pencarian trainer, detail trainer, checkout booking) menggunakan **koordinat dari AsyncStorage** (`customer_selected_workout_location_v1`) yang diset via Gym Hub. Trainer tetap pakai `trainer.locations` (DB JSONB).
+- **`customer.locations` DB column**: Tidak lagi ditulis dari kode. Migration SQL tersedia untuk membersihkan/drop kolom ini — user jalankan manual.
+- **Checkout booking**: `bookings.address` diisi dari workout location (koordinat + nama lokasi gym). Tidak ada address picker di checkout; jika belum set → Alert "Atur lokasi gym dulu".
+- **Activity Gym**: Halaman `/customer/activity?gymOnly=true` menampilkan hanya booking dengan category mengandung "gym"/"fitness"/"personal training".
 
 > Catatan: bila perubahan menyentuh alur program di atas, **perbarui juga CLAUDE.md** agar tetap selaras.
 

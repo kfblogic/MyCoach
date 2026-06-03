@@ -912,6 +912,16 @@ const HomeScreen = () => {
                 copilotOrder: 11,
                 needsVerified: true,
               },
+              {
+                label: "Kesehatan\nCustomer",
+                icon: DocumentCheckIcon,
+                route: "/trainer/customer-health",
+                copilotName: "customer-health-menu",
+                copilotText:
+                  "Menu Kesehatan Customer: lihat data PAR-Q, gaya hidup, dan riwayat latihan semua customer yang pernah booking.",
+                copilotOrder: 12,
+                needsVerified: true,
+              },
             ].map((item, index) => {
               const Icon = item.icon;
               const locked = !!(item as any).needsVerified && !isApproved;

@@ -76,9 +76,26 @@ Components that render a full-screen background gradient (like `GradientPage`) m
 - **AddSessionModal** = bottom sheet yang bisa **swipe-down untuk menutup** (`PanResponder` + `Animated.translateY`, drag handle di atas). Tanggal dipilih lewat komponen `Calendar` (react-native-calendars, theme mengikuti `colors`), waktu dipilih dari **chip slot** yang dihasilkan dari `trainer_availability`. Tombol kirim nonaktif/redup sampai tanggal & jam dipilih.
 - **Detail sesi per-booking**: `BookingCard` dengan >1 sesi menampilkan tombol "Lihat detail N sesi" yang membuka daftar sesi (nomor, tanggal • jam, dan pill status per-sesi via `sessionStatusInfo`). Booking dengan status sesi berbeda diberi tanda "status campuran" agar 1 kartu tetap utuh namun rincian tiap sesi tetap terlihat.
 
-## Customer Gym Hub — Timeline Latihan (`app/customer/gym/index.tsx`)
-- Timeline latihan **digabung per paket (booking)**: 1 kartu `PackageCard` per booking, bukan per-sesi. Kartu menampilkan kategori, trainer, **1 badge status agregat** (prioritas: waiting_customer_confirm → in_progress → ongoing → pending_confirmation → upcoming), chip jadwal & alamat, dan bar **"Progres paket X/Y selesai"** berwarna **netral/emas** (`palette.accent`) — bukan warna status sesi, agar tidak ambigu.
-- Tombol **"Lihat detail N sesi"** membuka rincian tiap sesi (nomor, tanggal • jam, pill status per-sesi via `statusInfo`); booking dengan status beda ditandai "status campuran". Baris sesi aktif bisa ditekan untuk membuka detail/laporan sesi.
+## Customer Gym Hub (`app/customer/gym/index.tsx`) — Menu Home
+
+Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai pusat sistem:
+
+- **Header**: Blok info lokasi aktif (nama, alamat, koordinat) di bawah title. Jika belum set → prompt kuning "Atur Sekarang". Tap → location picker.
+- **Stats chips**: 3 chip (Berlangsung/Hari Ini/Upcoming) — compact, horizontal.
+- **Ongoing banner**: max 1 PackageCard; "+N sesi lainnya" → Activity Gym.
+- **Menu grid 2×3** (5 item + 1 full-width):
+  - Data Kesehatan → `/customer/health-document`
+  - Riwayat Pelatihan → bottom sheet kompak (horizontal cards)
+  - Riwayat Trainer → bottom sheet kompak + rebook check 15km
+  - Lokasi Gym → location picker
+  - Cari Trainer → `/customer/trainer` + workoutLoc params
+  - Activity Gym (full-width) → `/customer/activity?gymOnly=true`
+
+**Card Design — Kompak Horizontal:**
+- **History report cards**: `[ikon] | kategori + tanggal | trainer • durasi • kkal | [latihan tags] | [chevron]` — ~72px height.
+- **Past trainer cards**: `[initials] | nama + kategori + sesi | jarak + status | [Pesan Ulang]` — ~56px height. Tombol disabled + abu jika >15km.
+
+**Activity Gym**: Parameter `?gymOnly=true` → filter bookings by category mengandung "gym"/"fitness"/"personal training". Judul berganti "Activity Gym".
 
 ## Trainer Schedule & History (theme & header)
 - **Header inline**: `trainer/history` & `trainer/trainercalendar` memakai header back/chat **inline** (row dalam alur layout, `wp(11)` lingkaran, `colors.iconSurface`+`colors.border`), bukan `HeaderActions` floating absolute.
