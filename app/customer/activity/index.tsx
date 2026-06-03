@@ -657,7 +657,7 @@ function AddSessionModal({
     run();
   }, [selectedDate, booking?.coach_id, booking?.sessions, availability, matchCategory]);
 
-  const handleAdd = async () => {
+  const handleAdd = () => {
     if (!booking) return;
     if (!selectedDate) {
       Alert.alert("Pilih Tanggal", "Pilih tanggal sesi terlebih dahulu.");
@@ -667,50 +667,17 @@ function AddSessionModal({
       Alert.alert("Pilih Waktu", "Pilih jam sesi dari slot yang tersedia.");
       return;
     }
-
-    setLoading(true);
-    try {
-      const { data: bk } = await supabase
-        .from("bookings")
-        .select("sessions, trainer_id")
-        .eq("id", booking.id)
-        .maybeSingle();
-
-      if (!bk) throw new Error("Booking tidak ditemukan");
-
-      const sessions = [...(bk.sessions || []), {
-        date: selectedDate,
-        time: selectedTime,
-        status: "pending_confirmation",
-      }];
-
-      const { error } = await supabase
-        .from("bookings")
-        .update({ sessions, updated_at: new Date().toISOString() })
-        .eq("id", booking.id);
-
-      if (error) throw error;
-
-      if (bk.trainer_id) {
-        supabase.from("notifications").insert({
-          user_id: bk.trainer_id,
-          role: "trainer",
-          type: "upcoming",
-          title: "Permintaan Sesi Tambahan",
-          message: `Customer meminta tambahan sesi pada ${selectedDate} pukul ${selectedTime}.`,
-          data: { booking_id: booking.id, session_date: selectedDate, session_time: selectedTime },
-          is_read: false,
-        }).then(undefined, () => {});
-      }
-
-      onSuccess();
-      onClose();
-      Alert.alert("Berhasil", "Sesi tambahan dikirim. Trainer akan mengkonfirmasi.");
-    } catch (e: any) {
-      Alert.alert("Gagal", e.message || "Tidak bisa menambahkan sesi.");
-    } finally {
-      setLoading(false);
-    }
+    // Arahkan ke pembayaran — customer harus bayar dulu sebelum sesi bertambah
+    onClose();
+    router.push({
+      pathname: "/customer/booking",
+      params: {
+        coachId: booking.coach_id,
+        serviceCategoryId: booking.category_id ?? "",
+        serviceCategoryName: booking.category_names?.[0] ?? "",
+        skipTnc: "true",
+      },
+    });
   };
 
   const todayISO = (() => {

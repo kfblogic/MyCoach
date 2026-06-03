@@ -914,13 +914,29 @@ function PackageCard({
               const activeItem = pkg.sessions.find(
                 (it) => it.date === s.date && normalizeHM(it.time) === normalizeHM(s.time),
               );
-              const tappable = !!activeItem;
+              // Fallback item agar semua sesi bisa diklik
+              const sessionItem: TrainingSessionItem = activeItem ?? {
+                id: `${pkg.bookingId}-${s.date}-${s.time}`,
+                bookingId: pkg.bookingId,
+                booking: pkg.booking,
+                trainerId: pkg.booking.coach_id,
+                trainerName: pkg.trainerName,
+                categoryId: pkg.booking.category_id ?? null,
+                categoryName: pkg.categoryName,
+                date: s.date,
+                time: s.time,
+                statusRaw: s.status ?? "upcoming",
+                statusGroup: grp,
+                addressLabel: pkg.addressLabel,
+                sessionIndex: i + 1,
+                sessionsTotal: pkg.sessionsTotal,
+                sessionsCompleted: pkg.sessionsCompleted,
+              };
               return (
                 <TouchableOpacity
                   key={`${s.date}-${s.time}-${i}`}
-                  activeOpacity={tappable ? 0.7 : 1}
-                  disabled={!tappable}
-                  onPress={() => activeItem && onSelectSession(activeItem)}
+                  activeOpacity={0.7}
+                  onPress={() => onSelectSession(sessionItem)}
                   style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: wp("3%"), paddingVertical: hp("1%"), borderRadius: wp("3%"), backgroundColor: palette.surfaceAlt, borderWidth: 1, borderColor: palette.border }}
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2%"), flex: 1 }}>
@@ -1774,6 +1790,28 @@ function TrainingDetailModal({
             ) : null}
 
             <View style={{ gap: wp("2.5%"), marginTop: hp("2%") }}>
+              {/* Chat Trainer — selalu kecuali cancelled */}
+              {item.statusGroup !== "cancelled" ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    onClose();
+                    router.push({
+                      pathname: "/customer/message",
+                      params: {
+                        otherName: item.trainerName,
+                        meRole: "customer",
+                        trainerId: item.trainerId,
+                        conversationId: "",
+                      },
+                    });
+                  }}
+                  activeOpacity={0.9}
+                  style={{ backgroundColor: palette.surfaceAlt, borderWidth: 1, borderColor: palette.border, borderRadius: wp("4%"), paddingVertical: hp("1.35%"), alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 6 }}
+                >
+                  <Text style={{ color: palette.accent, fontSize: fs.small, fontWeight: "900" }}>Chat {item.trainerName}</Text>
+                </TouchableOpacity>
+              ) : null}
+
               {/* Konfirmasi Selesai — hanya saat waiting_customer_confirm */}
               {item.statusGroup === "waiting_customer_confirm" ? (
                 <TouchableOpacity
@@ -1785,19 +1823,24 @@ function TrainingDetailModal({
                 </TouchableOpacity>
               ) : null}
 
-              {/* Tambah Sesi — hanya saat upcoming */}
-              {item.statusGroup === "upcoming" ? (
-                <TouchableOpacity
-                  onPress={() => onTambahSesi(item)}
-                  activeOpacity={0.9}
-                  style={{ backgroundColor: "#3B82F6", borderRadius: wp("4%"), paddingVertical: hp("1.35%"), alignItems: "center" }}
-                >
-                  <Text style={{ color: "#ffffff", fontSize: fs.small, fontWeight: "900" }}>Tambah Sesi</Text>
-                </TouchableOpacity>
-              ) : null}
+              {/* Tambah Sesi — jika booking masih punya sesi upcoming (trainer sudah konfirmasi) */}
+              {(() => {
+                const bookingHasUpcoming = (item.booking.sessions as any[])?.some(
+                  (s) => String(s.status ?? "").toLowerCase() === "upcoming"
+                );
+                return bookingHasUpcoming && item.statusGroup !== "cancelled" && item.statusGroup !== "completed" ? (
+                  <TouchableOpacity
+                    onPress={() => onTambahSesi(item)}
+                    activeOpacity={0.9}
+                    style={{ backgroundColor: "#3B82F6", borderRadius: wp("4%"), paddingVertical: hp("1.35%"), alignItems: "center" }}
+                  >
+                    <Text style={{ color: "#ffffff", fontSize: fs.small, fontWeight: "900" }}>Tambah Sesi</Text>
+                  </TouchableOpacity>
+                ) : null;
+              })()}
 
-              {/* Ajukan Kendala — tampil kecuali cancelled */}
-              {item.statusGroup !== "cancelled" && item.statusGroup !== "completed" ? (
+              {/* Ajukan Kendala — hanya saat waiting_customer_confirm */}
+              {item.statusGroup === "waiting_customer_confirm" ? (
                 <TouchableOpacity
                   onPress={() => onAjukanKendala(item)}
                   activeOpacity={0.9}
