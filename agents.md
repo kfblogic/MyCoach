@@ -8,6 +8,11 @@ This file sets standards for AI coding assistants working on the MyCoach reposit
 - Use strict TypeScript typings. Always define props interfaces and return types for functions/hooks.
 - Prefer functional components with `React.FC` or standard functions returning `React.ReactNode`.
 - Keep components cohesive and single-purpose.
+- **Reusability rule**: Jika logika atau komponen yang sama dipakai di ≥2 tempat, ekstrak jadi shared component/hook/util. Lokasi:
+  - UI component → `components/customer/` atau `components/ui/`
+  - Hook logic → `hooks/` (subfolder sesuai domain)
+  - Pure helper function → `lib/` atau inline util file
+  - Jangan duplikat kode — refactor ke shared sebelum commit jika duplikasi terdeteksi.
 
 ### 2. Styling (NativeWind & Responsive Design)
 - Use Tailwind CSS utility classes via NativeWind.
