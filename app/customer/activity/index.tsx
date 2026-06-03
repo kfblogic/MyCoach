@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Calendar } from "react-native-calendars";
 import { router, useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ClockIcon, CheckCircleIcon, ExclamationCircleIcon,
   CalendarDaysIcon, PlayCircleIcon, XMarkIcon, PlusCircleIcon,
@@ -558,6 +559,34 @@ function AddSessionModal({
     [booking?.category_id]
   );
 
+  // Window waktu: 1-2 jam setelah sesi terakhir selesai (durasi default 60 menit)
+  const lastSessionInfo = useMemo(() => {
+    if (!booking?.sessions) return null;
+    const sessions = (booking.sessions as any[])
+      .filter((s) => s.date && s.time)
+      .sort((a, b) => {
+        const dc = b.date.localeCompare(a.date);
+        return dc !== 0 ? dc : b.time.localeCompare(a.time);
+      });
+    if (!sessions.length) return null;
+    const last = sessions[0];
+    const [h, m] = last.time.split(":").map(Number);
+    const lastStartMin = h * 60 + m;
+    const lastEndMin = lastStartMin + 60; // default 60 menit per sesi
+    return {
+      date: last.date,
+      windowStartMin: lastEndMin,
+      windowEndMin: lastEndMin + 120,
+    };
+  }, [booking?.sessions]);
+
+  // Auto-set tanggal ke hari sesi terakhir saat modal dibuka
+  useEffect(() => {
+    if (visible && lastSessionInfo?.date && !selectedDate) {
+      setSelectedDate(lastSessionInfo.date);
+    }
+  }, [visible, lastSessionInfo?.date]);
+
   // disabled map kalender: tanggal lampau + hari tanpa availability (rolling 90 hari)
   const calendarMarked = useMemo(() => {
     const marked: Record<string, any> = {};
@@ -634,16 +663,24 @@ function AddSessionModal({
           buildSlots(w.start_time, w.end_time, Number(w.duration_minutes) || 60)
         );
 
-        // 3) filter bentrok + lead-time
+        // 3) filter bentrok + lead-time + window 1-2 jam setelah sesi terakhir selesai
         all = all.filter((hm) => !busy.has(hm));
         const now = new Date();
-        const slots = all.filter((hm) => {
+        let slots = all.filter((hm) => {
           const [h, m] = hm.split(":").map((x) => parseInt(x, 10));
           const dt = new Date(`${selectedDate}T00:00:00`);
           dt.setHours(h, m, 0, 0);
           const diffH = (dt.getTime() - now.getTime()) / (1000 * 60 * 60);
           return diffH >= ADD_SESSION_MIN_LEAD_HOURS;
         });
+        // Filter ke window jika ada info sesi terakhir (date matches)
+        if (lastSessionInfo && selectedDate === lastSessionInfo.date) {
+          slots = slots.filter((hm) => {
+            const [h, m] = hm.split(":").map(Number);
+            const totalMin = h * 60 + m;
+            return totalMin >= lastSessionInfo.windowStartMin && totalMin <= lastSessionInfo.windowEndMin;
+          });
+        }
 
         if (calcSeqRef.current === mySeq) {
           setAvailableSlots(Array.from(new Set(slots)).sort(compareHM));
@@ -655,9 +692,9 @@ function AddSessionModal({
       }
     };
     run();
-  }, [selectedDate, booking?.coach_id, booking?.sessions, availability, matchCategory]);
+  }, [selectedDate, booking?.coach_id, booking?.sessions, availability, matchCategory, lastSessionInfo]);
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!booking) return;
     if (!selectedDate) {
       Alert.alert("Pilih Tanggal", "Pilih tanggal sesi terlebih dahulu.");
@@ -667,7 +704,10 @@ function AddSessionModal({
       Alert.alert("Pilih Waktu", "Pilih jam sesi dari slot yang tersedia.");
       return;
     }
-    // Arahkan ke pembayaran — customer harus bayar dulu sebelum sesi bertambah
+    // Tulis sesi ke AsyncStorage agar booking page auto-load & hitung harga
+    await AsyncStorage.setItem("booking_sessions", JSON.stringify([
+      { date: selectedDate, time: selectedTime, status: "pending_confirmation" },
+    ]));
     onClose();
     router.push({
       pathname: "/customer/booking",

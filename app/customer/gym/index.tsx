@@ -2565,8 +2565,13 @@ function TambahSesiModal({
     return slots;
   }, [lastSessionDate, availability, windowStartMin, windowEndMin]);
 
-  const handleSubmit = () => {
-    if (!item || !selectedSlot) return;
+  const handleSubmit = async () => {
+    if (!item || !selectedSlot || !lastSessionDate) return;
+    // Tulis sesi ke AsyncStorage agar booking page auto-load & hitung harga
+    const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
+    await AsyncStorage.setItem("booking_sessions", JSON.stringify([
+      { date: lastSessionDate, time: selectedSlot, status: "pending_confirmation" },
+    ]));
     onClose();
     router.push({
       pathname: "/customer/booking",
