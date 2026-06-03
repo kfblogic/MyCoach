@@ -2501,51 +2501,72 @@ function TambahSesiModal({
   space: SpaceScale;
   onClose: () => void;
 }): React.ReactNode {
-  const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedSlot, setSelectedSlot] = useState<string>("");
   const { items: availability } = useTrainerAvailabilityRealtime(item?.trainerId);
 
   const pad2 = (n: number) => String(n).padStart(2, "0");
-  const todayISO = new Date().toISOString().slice(0, 10);
 
-  // Hitung slot tersedia untuk tanggal terpilih
+  // Hitung window dari sesi terakhir dalam booking
+  const { lastSessionDate, windowStartMin, windowEndMin, windowLabel } = useMemo(() => {
+    if (!item?.booking?.sessions) return { lastSessionDate: "", windowStartMin: 0, windowEndMin: 0, windowLabel: "" };
+
+    const sessions = (item.booking.sessions as any[])
+      .filter((s) => s.date && s.time)
+      .sort((a, b) => {
+        const dc = b.date.localeCompare(a.date);
+        return dc !== 0 ? dc : b.time.localeCompare(a.time);
+      });
+
+    if (sessions.length === 0) return { lastSessionDate: "", windowStartMin: 0, windowEndMin: 0, windowLabel: "" };
+
+    const last = sessions[0];
+    const [h, m] = last.time.split(":").map(Number);
+    const lastStartMin = h * 60 + m;
+    const sessionDurationMin = 60; // default 60 menit per sesi
+    const lastEndMin = lastStartMin + sessionDurationMin;
+    const windowEnd = lastEndMin + 120;
+
+    const fmtMin = (total: number) => `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
+
+    return {
+      lastSessionDate: last.date,
+      windowStartMin: lastEndMin,
+      windowEndMin: windowEnd,
+      windowLabel: `${fmtMin(lastEndMin)} - ${fmtMin(windowEnd)}`,
+    };
+  }, [item]);
+
+  // Reset slot saat item berubah
+  useEffect(() => { setSelectedSlot(""); }, [item?.bookingId]);
+
+  // Hitung slot yang valid dalam window setelah sesi terakhir selesai
   const availableSlots = useMemo(() => {
-    if (!selectedDate || !availability.length) return [];
-    const date = new Date(`${selectedDate}T00:00:00`);
-    const dayOfWeek = date.getDay();
+    if (!lastSessionDate || !availability.length || !windowStartMin) return [];
+
+    const date = new Date(`${lastSessionDate}T00:00:00`);
     const jsDayToMon1Sun7 = (d: number) => d === 0 ? 7 : d;
-    const today = jsDayToMon1Sun7(dayOfWeek);
+    const dow = jsDayToMon1Sun7(date.getDay());
 
     const slots: string[] = [];
-    const now = new Date();
-    const isToday = selectedDate === todayISO;
-
     availability.forEach((row) => {
-      if (!row.days.includes(today)) return;
-      // Generate 30-min slots from start_time to end_time
+      if (!row.days.includes(dow)) return;
       const [sh, sm] = row.start_time.split(":").map(Number);
       const [eh, em] = row.end_time.split(":").map(Number);
       let cur = sh * 60 + sm;
       const end = eh * 60 + em;
       while (cur < end) {
-        const slotStr = `${pad2(Math.floor(cur / 60))}:${pad2(cur % 60)}`;
-        // Lead time: minimal 1 jam dari sekarang
-        if (isToday) {
-          const slotDate = new Date(`${selectedDate}T${slotStr}:00`);
-          if ((slotDate.getTime() - now.getTime()) < 60 * 60 * 1000) {
-            cur += 30;
-            continue;
-          }
+        // Hanya slot dalam window [lastSessionEnd, lastSessionEnd + 2 jam]
+        if (cur >= windowStartMin && cur <= windowEndMin) {
+          slots.push(`${pad2(Math.floor(cur / 60))}:${pad2(cur % 60)}`);
         }
-        slots.push(slotStr);
         cur += 30;
       }
     });
     return slots;
-  }, [selectedDate, availability, todayISO]);
+  }, [lastSessionDate, availability, windowStartMin, windowEndMin]);
 
   const handleSubmit = () => {
-    if (!item || !selectedDate || !selectedSlot) return;
+    if (!item || !selectedSlot) return;
     onClose();
     router.push({
       pathname: "/customer/booking",
@@ -2560,19 +2581,6 @@ function TambahSesiModal({
 
   if (!item) return null;
 
-  const calendarTheme = {
-    backgroundColor: palette.surface,
-    calendarBackground: palette.surface,
-    textSectionTitleColor: palette.subtext,
-    selectedDayBackgroundColor: "#E7CA66",
-    selectedDayTextColor: "#000000",
-    todayTextColor: "#E7CA66",
-    dayTextColor: palette.text,
-    textDisabledColor: palette.subtext + "60",
-    arrowColor: "#E7CA66",
-    monthTextColor: palette.text,
-  };
-
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={onClose}>
@@ -2586,7 +2594,7 @@ function TambahSesiModal({
             borderTopLeftRadius: wp("6%"),
             borderTopRightRadius: wp("6%"),
             padding: space.page,
-            maxHeight: "90%",
+            maxHeight: "85%",
           }}
           onPress={(e) => e.stopPropagation()}
         >
@@ -2598,57 +2606,56 @@ function TambahSesiModal({
               </TouchableOpacity>
             </View>
 
-            <Text style={{ color: palette.subtext, fontSize: fs.small, marginBottom: hp("1.5%") }}>
-              Pilih tanggal dan waktu untuk sesi baru bersama {item.trainerName}
-            </Text>
+            {/* Info tanggal & window waktu */}
+            <View style={{ backgroundColor: palette.surfaceAlt, borderRadius: wp("3%"), padding: wp("3.5%"), marginBottom: hp("1.5%"), borderWidth: 1, borderColor: palette.border }}>
+              <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginBottom: 4 }}>Tanggal sesi tambahan</Text>
+              <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small }}>
+                {lastSessionDate ? formatDate(lastSessionDate) : "—"}
+              </Text>
+              {windowLabel ? (
+                <>
+                  <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginTop: 6, marginBottom: 2 }}>Window waktu tersedia (1-2 jam setelah sesi terakhir selesai)</Text>
+                  <Text style={{ color: "#3B82F6", fontWeight: "700", fontSize: fs.small }}>{windowLabel}</Text>
+                </>
+              ) : null}
+            </View>
 
-            {/* Calendar */}
-            <Calendar
-              minDate={todayISO}
-              onDayPress={(day: { dateString: string }) => { setSelectedDate(day.dateString); setSelectedSlot(""); }}
-              markedDates={selectedDate ? { [selectedDate]: { selected: true } } : {}}
-              theme={calendarTheme}
-              style={{ borderRadius: wp("3%"), marginBottom: hp("1.5%") }}
-            />
-
-            {/* Time slots */}
-            {selectedDate ? (
-              <View style={{ marginBottom: hp("2%") }}>
-                <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small, marginBottom: hp("1%") }}>Pilih Waktu</Text>
-                {availableSlots.length === 0 ? (
-                  <Text style={{ color: palette.subtext, fontSize: fs.small, textAlign: "center", paddingVertical: hp("2%") }}>
-                    Tidak ada slot tersedia pada tanggal ini
-                  </Text>
-                ) : (
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                    {availableSlots.map((slot) => (
-                      <TouchableOpacity
-                        key={slot}
-                        onPress={() => setSelectedSlot(slot)}
-                        style={{
-                          backgroundColor: selectedSlot === slot ? "#E7CA66" : palette.surfaceAlt,
-                          borderRadius: 8,
-                          paddingHorizontal: wp("3%"),
-                          paddingVertical: hp("0.8%"),
-                          borderWidth: 1,
-                          borderColor: selectedSlot === slot ? "#E7CA66" : palette.border,
-                        }}
-                      >
-                        <Text style={{ color: selectedSlot === slot ? "#000" : palette.text, fontWeight: "700", fontSize: fs.small }}>
-                          {slot}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-              </View>
-            ) : null}
+            {/* Slot waktu */}
+            <View style={{ marginBottom: hp("2%") }}>
+              <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small, marginBottom: hp("1%") }}>Pilih Waktu</Text>
+              {availableSlots.length === 0 ? (
+                <Text style={{ color: palette.subtext, fontSize: fs.small, textAlign: "center", paddingVertical: hp("2%") }}>
+                  Tidak ada slot trainer yang tersedia dalam window{windowLabel ? ` ${windowLabel}` : ""}
+                </Text>
+              ) : (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {availableSlots.map((slot) => (
+                    <TouchableOpacity
+                      key={slot}
+                      onPress={() => setSelectedSlot(slot)}
+                      style={{
+                        backgroundColor: selectedSlot === slot ? "#E7CA66" : palette.surfaceAlt,
+                        borderRadius: 8,
+                        paddingHorizontal: wp("3%"),
+                        paddingVertical: hp("0.8%"),
+                        borderWidth: 1,
+                        borderColor: selectedSlot === slot ? "#E7CA66" : palette.border,
+                      }}
+                    >
+                      <Text style={{ color: selectedSlot === slot ? "#000" : palette.text, fontWeight: "700", fontSize: fs.small }}>
+                        {slot}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
 
             <TouchableOpacity
               onPress={handleSubmit}
-              disabled={!selectedDate || !selectedSlot}
+              disabled={!selectedSlot}
               activeOpacity={0.85}
-              style={{ backgroundColor: !selectedDate || !selectedSlot ? palette.border : "#3B82F6", borderRadius: wp("4%"), paddingVertical: hp("1.5%"), alignItems: "center" }}
+              style={{ backgroundColor: !selectedSlot ? palette.border : "#3B82F6", borderRadius: wp("4%"), paddingVertical: hp("1.5%"), alignItems: "center" }}
             >
               <Text style={{ color: "#fff", fontWeight: "900", fontSize: fs.small }}>Lanjut ke Pembayaran</Text>
             </TouchableOpacity>
