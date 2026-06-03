@@ -3,8 +3,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   View, Text, TouchableOpacity, ScrollView, Modal,
   Pressable, Alert, ActivityIndicator, RefreshControl,
-  Animated, PanResponder, Dimensions,
+  Animated, PanResponder, Dimensions, Image, TextInput,
 } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Calendar } from "react-native-calendars";
@@ -21,8 +22,11 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime";
 import { useNotifications } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
 import { useTheme } from "@hooks/useTheme";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
+import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
+import { useProfile } from "@hooks/useProfile";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -253,10 +257,12 @@ function BookingCard({
   booking,
   onAction,
   onAddSession,
+  onTapSession,
 }: {
   booking: EnrichedBooking;
   onAction: (booking: EnrichedBooking, flow: FlowStatus) => void;
   onAddSession: (booking: EnrichedBooking) => void;
+  onTapSession: (booking: EnrichedBooking, session: Session) => void;
 }) {
   const { colors } = useTheme();
   const [expanded, setExpanded] = useState(false);
@@ -414,8 +420,10 @@ function BookingCard({
             {sortedSessions.map((s, i) => {
               const info = sessionStatusInfo(s.status);
               return (
-                <View
+                <TouchableOpacity
                   key={`${s.date}-${s.time}-${i}`}
+                  activeOpacity={0.8}
+                  onPress={() => onTapSession(booking, s)}
                   style={{
                     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
                     paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10,
@@ -432,14 +440,17 @@ function BookingCard({
                       {formatDateID(s.date)} • {normalizeHM(s.time)}
                     </Text>
                   </View>
-                  <View style={{
-                    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20,
-                    backgroundColor: info.color + "18",
-                    borderWidth: 1, borderColor: info.color + "50",
-                  }}>
-                    <Text style={{ color: info.color, fontSize: 9, fontWeight: "700" }}>{info.label}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={{
+                      paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20,
+                      backgroundColor: info.color + "18",
+                      borderWidth: 1, borderColor: info.color + "50",
+                    }}>
+                      <Text style={{ color: info.color, fontSize: 9, fontWeight: "700" }}>{info.label}</Text>
+                    </View>
+                    <ChevronRightIcon size={12} color={colors.subtext} />
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -906,6 +917,29 @@ export default function MyActivity() {
   const isGymOnly = gymOnly === "true";
   const { bookings: allBookings, loading, reload } = useBookingsRealtime();
   const { unreadCount } = useNotifications();
+  const { user, profile } = useProfile();
+  const { reports } = useTrainingSessionReportsRealtime({ customerId: user?.id ?? undefined });
+
+  // State untuk detail sesi + complaint + photo viewer
+  const [detailInfo, setDetailInfo] = useState<{ booking: EnrichedBooking; session: Session; report: TrainingSessionReport | null } | null>(null);
+  const [kendalaInfo, setKendalaInfo] = useState<{ booking: EnrichedBooking; session: Session; report: TrainingSessionReport | null } | null>(null);
+  const [photoViewerUrl, setPhotoViewerUrl] = useState<string | null>(null);
+
+  // Map report by bookingId-date-time
+  const reportBySlot = useMemo(() => {
+    const map = new Map<string, TrainingSessionReport>();
+    reports.forEach((r) => {
+      const key = `${r.booking_id}-${r.session_date}-${normalizeHM(r.session_time ?? "")}`;
+      map.set(key, r);
+    });
+    return map;
+  }, [reports]);
+
+  const handleTapSession = useCallback((booking: EnrichedBooking, session: Session) => {
+    const key = `${booking.id}-${session.date}-${normalizeHM(session.time)}`;
+    const report = reportBySlot.get(key) ?? null;
+    setDetailInfo({ booking, session, report });
+  }, [reportBySlot]);
 
   const bookings = useMemo(() => {
     if (!isGymOnly) return allBookings;
@@ -1077,6 +1111,7 @@ export default function MyActivity() {
                   booking={b}
                   onAction={handleAction}
                   onAddSession={setAddSessionBooking}
+                  onTapSession={handleTapSession}
                 />
               ))}
             </View>
@@ -1092,6 +1127,7 @@ export default function MyActivity() {
                   booking={b}
                   onAction={handleAction}
                   onAddSession={setAddSessionBooking}
+                  onTapSession={handleTapSession}
                 />
               ))}
             </View>
@@ -1107,6 +1143,7 @@ export default function MyActivity() {
                   booking={b}
                   onAction={handleAction}
                   onAddSession={setAddSessionBooking}
+                  onTapSession={handleTapSession}
                 />
               ))}
             </View>
@@ -1122,6 +1159,7 @@ export default function MyActivity() {
                   booking={b}
                   onAction={handleAction}
                   onAddSession={setAddSessionBooking}
+                  onTapSession={handleTapSession}
                 />
               ))}
             </View>
@@ -1172,6 +1210,380 @@ export default function MyActivity() {
         onClose={() => setAddSessionBooking(null)}
         onSuccess={reload}
       />
+
+      {/* ── Session Detail Modal ── */}
+      <SessionDetailModal
+        info={detailInfo}
+        colors={colors}
+        onClose={() => setDetailInfo(null)}
+        onPhotoPress={(url) => setPhotoViewerUrl(url)}
+        onAjukanKendala={(info) => { setDetailInfo(null); setKendalaInfo(info); }}
+        onKonfirmasi={(info) => {
+          setDetailInfo(null);
+          router.push({
+            pathname: "/customer/feedback",
+            params: {
+              bookingId: info.booking.id,
+              trainerId: info.booking.coach_id,
+              coachName: info.booking.coach_name,
+              category: info.booking.category_names?.[0] ?? "",
+              sessionDate: info.session.date,
+              sessionTime: normalizeHM(info.session.time),
+            },
+          });
+        }}
+      />
+
+      {/* ── Ajukan Kendala Modal ── */}
+      <AjukanKendalaActivity
+        info={kendalaInfo}
+        customerName={profile?.full_name ?? ""}
+        colors={colors}
+        onClose={() => setKendalaInfo(null)}
+      />
+
+      {/* ── Photo Viewer ── */}
+      {photoViewerUrl ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setPhotoViewerUrl(null)}>
+          <Pressable
+            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" }}
+            onPress={() => setPhotoViewerUrl(null)}
+          >
+            <Image source={{ uri: photoViewerUrl }} style={{ width: "100%", height: "70%" }} resizeMode="contain" />
+            <Text style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 16 }}>Tap untuk tutup</Text>
+          </Pressable>
+        </Modal>
+      ) : null}
     </SafeAreaView>
+  );
+}
+
+// ─── Session Detail Modal ─────────────────────────────────────────────────────
+type DetailInfo = { booking: EnrichedBooking; session: Session; report: TrainingSessionReport | null };
+
+function SessionDetailModal({
+  info,
+  colors,
+  onClose,
+  onPhotoPress,
+  onAjukanKendala,
+  onKonfirmasi,
+}: {
+  info: DetailInfo | null;
+  colors: any;
+  onClose: () => void;
+  onPhotoPress: (url: string) => void;
+  onAjukanKendala: (info: DetailInfo) => void;
+  onKonfirmasi: (info: DetailInfo) => void;
+}): React.ReactNode {
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const flow = info ? deriveFlow(info.booking) : null;
+  const isWaiting = info?.session.status === "waiting_customer_confirm";
+
+  useEffect(() => {
+    const paths = info?.report?.photo_path;
+    if (!paths?.length) { setPhotoUrls([]); return; }
+    (async () => {
+      const urls = await Promise.all(
+        (paths as string[]).map(async (p) => {
+          const { data } = await supabase.storage.from("training-session-photos").createSignedUrl(p, 3600);
+          return data?.signedUrl ?? "";
+        })
+      );
+      setPhotoUrls(urls.filter(Boolean));
+    })();
+  }, [info?.report?.photo_path]);
+
+  if (!info) return null;
+  const { booking, session, report } = info;
+  const sessionStatus = sessionStatusInfo(session.status);
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={onClose}>
+        <Pressable
+          style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "90%" }}
+          onPress={(e) => e.stopPropagation()}
+        >
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {/* Header */}
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>{booking.category_names?.[0] ?? "Detail Sesi"}</Text>
+                <Text style={{ color: colors.subtext, fontSize: 12, marginTop: 2 }}>{booking.coach_name} • {formatDateID(session.date)} {normalizeHM(session.time)}</Text>
+              </View>
+              <TouchableOpacity onPress={onClose}><XMarkIcon color={colors.subtext} size={22} /></TouchableOpacity>
+            </View>
+
+            {/* Status badge */}
+            <View style={{ alignSelf: "flex-start", backgroundColor: sessionStatus.color + "18", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: sessionStatus.color + "40", marginBottom: 16 }}>
+              <Text style={{ color: sessionStatus.color, fontSize: 11, fontWeight: "700" }}>{sessionStatus.label}</Text>
+            </View>
+
+            {/* Info konfirmasi */}
+            {isWaiting && (
+              <View style={{ backgroundColor: "#E7CA6612", borderRadius: 12, borderWidth: 1, borderColor: "#E7CA6630", padding: 12, marginBottom: 16 }}>
+                <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: 12 }}>
+                  {report ? "Periksa laporan dan bukti di bawah, lalu tekan Konfirmasi Selesai." : "Trainer telah menyelesaikan sesi. Konfirmasi untuk melanjutkan."}
+                </Text>
+              </View>
+            )}
+
+            {/* Laporan latihan */}
+            {report ? (
+              <View style={{ backgroundColor: colors.surfaceAlt, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 16 }}>
+                <Text style={{ color: "#E7CA66", fontWeight: "900", fontSize: 14, marginBottom: 12 }}>Laporan Latihan</Text>
+
+                <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.subtext, fontSize: 10 }}>Durasi</Text>
+                    <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>{report.duration_minutes ?? 0} mnt</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.subtext, fontSize: 10 }}>Kalori</Text>
+                    <Text style={{ color: "#EF4444", fontWeight: "900", fontSize: 16 }}>{report.calories_burned ?? 0} kkal</Text>
+                  </View>
+                </View>
+
+                {(report.trainings as string[])?.length ? (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 6 }}>Latihan yang dilakukan</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                      {(report.trainings as string[]).map((t, i) => (
+                        <View key={i} style={{ backgroundColor: "#E7CA6616", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: "#E7CA6630" }}>
+                          <Text style={{ color: "#E7CA66", fontSize: 10, fontWeight: "700" }}>{t}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+
+                {(report.needs as string[])?.length ? (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 4 }}>Catatan trainer</Text>
+                    {(report.needs as string[]).map((n, i) => (
+                      <Text key={i} style={{ color: colors.text, fontSize: 11, lineHeight: 18 }}>- {n}</Text>
+                    ))}
+                  </View>
+                ) : null}
+
+                {report.feedback ? (
+                  <View style={{ borderLeftWidth: 3, borderLeftColor: "#E7CA66", paddingLeft: 10, marginBottom: 12 }}>
+                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 4 }}>Feedback trainer</Text>
+                    <Text style={{ color: colors.text, fontSize: 11, lineHeight: 18 }}>{report.feedback}</Text>
+                  </View>
+                ) : null}
+
+                {/* Bukti foto */}
+                {photoUrls.length > 0 ? (
+                  <View>
+                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 8 }}>Bukti Pelatihan</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {photoUrls.map((url, i) => (
+                        <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => onPhotoPress(url)}>
+                          <Image source={{ uri: url }} style={{ width: 120, height: 120, borderRadius: 10 }} resizeMode="cover" />
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Tombol aksi */}
+            <View style={{ gap: 10 }}>
+              {isWaiting ? (
+                <TouchableOpacity
+                  onPress={() => onKonfirmasi(info)}
+                  activeOpacity={0.9}
+                  style={{ backgroundColor: "#E7CA66", borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+                >
+                  <Text style={{ color: "#000", fontWeight: "900", fontSize: 13 }}>Konfirmasi Selesai</Text>
+                </TouchableOpacity>
+              ) : null}
+              {isWaiting ? (
+                <TouchableOpacity
+                  onPress={() => onAjukanKendala(info)}
+                  activeOpacity={0.9}
+                  style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: "#EF444440", borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+                >
+                  <Text style={{ color: "#EF4444", fontWeight: "900", fontSize: 13 }}>Ajukan Kendala</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                onPress={() => {
+                  onClose();
+                  router.push({
+                    pathname: "/customer/message",
+                    params: { otherName: booking.coach_name, meRole: "customer", trainerId: booking.coach_id, conversationId: "" },
+                  });
+                }}
+                style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+              >
+                <Text style={{ color: "#E7CA66", fontWeight: "900", fontSize: 13 }}>Chat {booking.coach_name}</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// ─── Ajukan Kendala (Activity) ────────────────────────────────────────────────
+function AjukanKendalaActivity({
+  info,
+  customerName,
+  colors,
+  onClose,
+}: {
+  info: DetailInfo | null;
+  customerName: string;
+  colors: any;
+  onClose: () => void;
+}): React.ReactNode {
+  const [description, setDescription] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const reset = () => { setDescription(""); setPhotos([]); };
+
+  const pickPhoto = async () => {
+    if (photos.length >= 3) { Alert.alert("Maks 3 foto"); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 });
+    if (!result.canceled && result.assets[0]) {
+      setPhotos((prev) => [...prev, result.assets[0].uri]);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!info || !description.trim()) { Alert.alert("Isi kendala terlebih dahulu"); return; }
+    setSubmitting(true);
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      const userId = auth.user?.id;
+      if (!userId) throw new Error("Not authenticated");
+
+      const uploadedPaths: string[] = [];
+      for (const uri of photos) {
+        const fileName = `complaint_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
+        const formData = new FormData();
+        formData.append("file", { uri, name: fileName, type: "image/jpeg" } as any);
+        const { data: up, error: upErr } = await supabase.storage.from("training-session-photos").upload(`complaints/${userId}/${fileName}`, formData);
+        if (upErr) throw upErr;
+        uploadedPaths.push(up.path);
+      }
+
+      const { error } = await supabase.from("booking_complaints").insert({
+        booking_id: info.booking.id,
+        customer_id: userId,
+        trainer_id: info.booking.coach_id,
+        customer_name: customerName || "Customer",
+        trainer_name: info.booking.coach_name,
+        session_date: info.session.date,
+        session_time: info.session.time,
+        description: description.trim(),
+        photo_paths: uploadedPaths,
+      });
+      if (error) throw error;
+
+      await supabase.from("notifications").insert({
+        user_id: info.booking.coach_id,
+        role: "trainer",
+        type: "booking_cancelled",
+        title: "Ada Kendala dari Customer",
+        message: `${customerName} mengajukan kendala pada sesi ${info.session.date}`,
+        booking_id: info.booking.id,
+        data: { bookingId: info.booking.id },
+      });
+
+      Alert.alert("Berhasil", "Kendala berhasil diajukan.");
+      reset();
+      onClose();
+    } catch (err: any) {
+      logErrorToServer({ error: err, tag: "AjukanKendalaActivity:submit" });
+      Alert.alert("Gagal", err.message || "Terjadi kesalahan");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!info) return null;
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={() => { reset(); onClose(); }}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={() => { reset(); onClose(); }}>
+        <Pressable
+          style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "90%" }}
+          onPress={(e) => e.stopPropagation()}
+        >
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
+              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, flex: 1 }}>Ajukan Kendala</Text>
+              <TouchableOpacity onPress={() => { reset(); onClose(); }}><XMarkIcon color={colors.subtext} size={22} /></TouchableOpacity>
+            </View>
+
+            {[
+              { label: "Nama Customer", value: customerName || "—" },
+              { label: "Trainer", value: info.booking.coach_name },
+              { label: "Sesi", value: `${formatDateID(info.session.date)} • ${normalizeHM(info.session.time)}` },
+            ].map((row, i) => (
+              <View key={i} style={{ marginBottom: 10 }}>
+                <Text style={{ color: colors.subtext, fontSize: 10, marginBottom: 4 }}>{row.label}</Text>
+                <View style={{ backgroundColor: colors.surfaceMuted, borderRadius: 10, padding: 10 }}>
+                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: "600" }}>{row.value}</Text>
+                </View>
+              </View>
+            ))}
+
+            <View style={{ marginBottom: 14 }}>
+              <Text style={{ color: colors.subtext, fontSize: 10, marginBottom: 4 }}>Kendala *</Text>
+              <TextInput
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                numberOfLines={4}
+                placeholder="Ceritakan kendala yang dialami..."
+                placeholderTextColor={colors.placeholder}
+                style={{ backgroundColor: colors.input, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 10, color: colors.text, fontSize: 12, textAlignVertical: "top", minHeight: 100 }}
+              />
+            </View>
+
+            <View style={{ marginBottom: 16 }}>
+              <Text style={{ color: colors.subtext, fontSize: 10, marginBottom: 8 }}>Bukti Foto (maks 3)</Text>
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                {photos.map((uri, i) => (
+                  <View key={i} style={{ position: "relative" }}>
+                    <Image source={{ uri }} style={{ width: 80, height: 80, borderRadius: 8 }} />
+                    <TouchableOpacity
+                      onPress={() => setPhotos((prev) => prev.filter((_, idx) => idx !== i))}
+                      style={{ position: "absolute", top: -6, right: -6, backgroundColor: "#EF4444", borderRadius: 10, width: 20, height: 20, alignItems: "center", justifyContent: "center" }}
+                    >
+                      <Text style={{ color: "#fff", fontSize: 12, fontWeight: "900" }}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+                {photos.length < 3 && (
+                  <TouchableOpacity
+                    onPress={pickPhoto}
+                    style={{ width: 80, height: 80, borderRadius: 8, borderWidth: 1, borderColor: colors.border, borderStyle: "dashed", alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted }}
+                  >
+                    <Text style={{ color: colors.subtext, fontSize: 24 }}>+</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+
+            <TouchableOpacity
+              onPress={handleSubmit}
+              disabled={submitting || !description.trim()}
+              style={{ backgroundColor: submitting || !description.trim() ? colors.border : "#EF4444", borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+            >
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>Kirim Kendala</Text>}
+            </TouchableOpacity>
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }

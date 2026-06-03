@@ -1430,6 +1430,7 @@ function TrainingDetailModal({
   onFeedback,
   onTambahSesi,
   onAjukanKendala,
+  onPhotoPress,
 }: {
   visible: boolean;
   item: TrainingSessionItem | null;
@@ -1441,6 +1442,7 @@ function TrainingDetailModal({
   onFeedback: (item: TrainingSessionItem) => void;
   onTambahSesi: (item: TrainingSessionItem) => void;
   onAjukanKendala: (item: TrainingSessionItem) => void;
+  onPhotoPress: (url: string) => void;
 }): React.ReactNode {
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
 
@@ -1814,12 +1816,13 @@ function TrainingDetailModal({
                     </Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                       {photoUrls.map((url, i) => (
-                        <Image
-                          key={i}
-                          source={{ uri: url }}
-                          style={{ width: wp("35%"), height: wp("35%"), borderRadius: wp("3%") }}
-                          resizeMode="cover"
-                        />
+                        <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => onPhotoPress(url)}>
+                          <Image
+                            source={{ uri: url }}
+                            style={{ width: wp("35%"), height: wp("35%"), borderRadius: wp("3%") }}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
                       ))}
                     </ScrollView>
                   </View>
@@ -2762,6 +2765,7 @@ export default function GymHub(): React.ReactNode {
   const [showHistorySheet, setShowHistorySheet] = useState<boolean>(false);
   const [kendalaItem, setKendalaItem] = useState<TrainingSessionItem | null>(null);
   const [tambahSesiItem, setTambahSesiItem] = useState<TrainingSessionItem | null>(null);
+  const [photoViewerUrl, setPhotoViewerUrl] = useState<string | null>(null);
 
   const fs: FontScale = useMemo(
     () => ({
@@ -3646,6 +3650,7 @@ export default function GymHub(): React.ReactNode {
           onFeedback={handleFeedback}
           onTambahSesi={(item) => { setSelectedTraining(null); setTambahSesiItem(item); }}
           onAjukanKendala={(item) => { setSelectedTraining(null); setKendalaItem(item); }}
+          onPhotoPress={(url) => setPhotoViewerUrl(url)}
         />
 
         <ReportDetailModal
@@ -3679,6 +3684,18 @@ export default function GymHub(): React.ReactNode {
           space={space}
           onClose={() => setTambahSesiItem(null)}
         />
+        {/* Photo Viewer */}
+        {photoViewerUrl ? (
+          <Modal visible transparent animationType="fade" onRequestClose={() => setPhotoViewerUrl(null)}>
+            <Pressable
+              style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" }}
+              onPress={() => setPhotoViewerUrl(null)}
+            >
+              <Image source={{ uri: photoViewerUrl }} style={{ width: "100%", height: "70%" }} resizeMode="contain" />
+              <Text style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 16 }}>Tap untuk tutup</Text>
+            </Pressable>
+          </Modal>
+        ) : null}
       </SafeAreaView>
     </LinearGradient>
   );
