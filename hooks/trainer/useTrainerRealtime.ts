@@ -176,6 +176,9 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
           error: vErr,
           tag: "useTrainerRealtime:load verifications"
         });
+        // vErr → approvedTrainerIds would be empty Set → all trainers filtered out → blank gym.
+        // Return early to preserve previous trainers state rather than showing blank list.
+        return;
       }
       const approvedTrainerIds = new Set(
         (verifRows ?? []).map((v: any) => String(v.user_id))
@@ -393,6 +396,11 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer_availability" },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "verifications" },
         () => load()
       )
       .subscribe();
