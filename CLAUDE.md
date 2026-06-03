@@ -54,6 +54,8 @@ Aturan inti yang harus dijaga saat mengubah kode (detail di [context.md](context
 - **`customer.locations` DB column**: Tidak lagi ditulis dari kode. Migration SQL tersedia untuk membersihkan/drop kolom ini — user jalankan manual.
 - **Checkout booking**: `bookings.address` diisi dari workout location (koordinat + nama lokasi gym). Tidak ada address picker di checkout; jika belum set → Alert "Atur lokasi gym dulu".
 - **Activity Gym**: Halaman `/customer/activity?gymOnly=true` menampilkan hanya booking dengan category mengandung "gym"/"fitness"/"personal training".
+- **Tambah sesi (Gym Hub)**: dari TrainingDetailModal, tombol **Tambah Sesi** hanya saat sesi `upcoming` → `/customer/booking?skipTnc=true` → langsung pembayaran (lewati TNC/FAQ).
+- **Ajukan Kendala**: tombol di TrainingDetailModal (kecuali `cancelled`/`completed`) → form (nama auto, trainer auto, kendala wajib, foto maks 3) → insert tabel `booking_complaints` + notif trainer. Menggantikan tombol "Pesan Ulang" yang dihapus.
 
 > Catatan: bila perubahan menyentuh alur program di atas, **perbarui juga CLAUDE.md** agar tetap selaras.
 

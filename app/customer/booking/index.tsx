@@ -88,6 +88,7 @@ const BookingTrainer: React.FC = () => {
     serviceCategoryName?: string;
     serviceDuration?: string;
     mode?: BookingModeKey;
+    skipTnc?: string;
   }>();
 
   const {
@@ -139,7 +140,7 @@ const BookingTrainer: React.FC = () => {
   const [currentBookingId, setCurrentBookingId] = useState<string | null>(null);
   const [selectedPackage, setSelectedPackage] = useState<PackageInfo | null>(null);
 
-  const [tncAccepted, setTncAccepted] = useState(false);
+  const [tncAccepted, setTncAccepted] = useState(params.skipTnc === "true");
   const [tncVisible, setTncVisible] = useState(false);
 
   const openTnc = () => setTncVisible(true);
@@ -989,7 +990,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           disableOnline={fromPackagePage}
         />
 
-        <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />
+        {params.skipTnc !== "true" && <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />}
 
         <BookingTncModal visible={tncVisible} onClose={closeTnc} onAccept={handleTncAccept} onDecline={handleTncDecline} />
 

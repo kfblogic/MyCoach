@@ -223,7 +223,7 @@ function MapPanel({
   onClose: () => void;
   onMapPress: (event: MapPressEvent) => void;
   onMarkerDragEnd: (event: any) => void;
-  mapRef: React.RefObject<MapView>;
+  mapRef: React.RefObject<MapView | null>;
   onMyLocation: () => void;
   locatingUser: boolean;
 }) {

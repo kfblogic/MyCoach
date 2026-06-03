@@ -97,6 +97,11 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 
 **Activity Gym**: Parameter `?gymOnly=true` → filter bookings by category mengandung "gym"/"fitness"/"personal training". Judul berganti "Activity Gym".
 
+**TrainingDetailModal — tombol aksi:**
+- **Konfirmasi Selesai** (gold) — hanya saat `waiting_customer_confirm`.
+- **Tambah Sesi** (biru `#3B82F6`) — hanya saat `upcoming`. Buka `TambahSesiModal` (bottom-sheet: `Calendar` react-native-calendars + chip slot dari `useTrainerAvailabilityRealtime`, lead-time 1 jam) → "Lanjut ke Pembayaran" navigate `/customer/booking?skipTnc=true`.
+- **Ajukan Kendala** (merah `#EF4444`, outline) — kecuali `cancelled`/`completed`. Buka `ComplaintModal` (bottom-sheet: info auto read-only di `surfaceMuted`, TextInput kendala, grid upload foto maks 3 dengan thumbnail + tombol hapus). Tombol "Pesan Ulang" lama dihapus.
+
 ## Trainer Schedule & History (theme & header)
 - **Header inline**: `trainer/history` & `trainer/trainercalendar` memakai header back/chat **inline** (row dalam alur layout, `wp(11)` lingkaran, `colors.iconSurface`+`colors.border`), bukan `HeaderActions` floating absolute.
 - **Detail sesi (schedule)**: daftar sesi pada bottom sheet menampilkan kartu per-sesi dengan tombol aksi sesuai status; sesi terkunci menampilkan alasan ("Selesaikan sesi sebelumnya/ yang berlangsung dulu").

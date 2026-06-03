@@ -307,9 +307,10 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         specsByTrainer.set(row.trainer_id, list);
       });
 
-      // Jika vErr terjadi (approvedTrainerIds kosong karena error), tampilkan semua trainer aktif
+      // RLS-safe: jika verif error ATAU empty (RLS block customer read) → tampilkan semua aktif
+      const verifBlocked = !vErr && approvedTrainerIds.size === 0;
       const mapped: Trainer[] = (trainerRows ?? [])
-        .filter((t: any) => vErr ? true : approvedTrainerIds.has(String(t.id)))
+        .filter((t: any) => (vErr || verifBlocked) ? true : approvedTrainerIds.has(String(t.id)))
         .map((t: any) => {
         const profile = profilesById.get(t.id);
         const specs = specsByTrainer.get(t.id) ?? [];
