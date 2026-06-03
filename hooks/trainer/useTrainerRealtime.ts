@@ -124,7 +124,6 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       }
 
       const trainerIds = (trainerRows ?? []).map((t) => t.id);
-      console.log("[useTrainerRealtime] trainerRows:", trainerRows?.length, "ids:", trainerIds);
       if (!trainerIds.length) {
         setTrainers([]);
         setAvailabilityByTrainer({});
@@ -183,7 +182,6 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       const approvedTrainerIds = new Set(
         (verifRows ?? []).map((v: any) => String(v.user_id))
       );
-      console.log("[useTrainerRealtime] approvedTrainerIds:", [...approvedTrainerIds]);
 
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
@@ -369,7 +367,6 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         };
       });
 
-      console.log("[useTrainerRealtime] mapped trainers:", mapped.length, mapped.map(t => t.name));
       setTrainers(mapped);
     } finally {
       setLoading(false);
