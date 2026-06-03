@@ -923,7 +923,6 @@ export default function MyActivity() {
   // State untuk detail sesi + complaint + photo viewer
   const [detailInfo, setDetailInfo] = useState<{ booking: EnrichedBooking; session: Session; report: TrainingSessionReport | null } | null>(null);
   const [kendalaInfo, setKendalaInfo] = useState<{ booking: EnrichedBooking; session: Session; report: TrainingSessionReport | null } | null>(null);
-  const [photoViewerUrl, setPhotoViewerUrl] = useState<string | null>(null);
 
   // Map report by bookingId-date-time
   const reportBySlot = useMemo(() => {
@@ -1216,7 +1215,6 @@ export default function MyActivity() {
         info={detailInfo}
         colors={colors}
         onClose={() => setDetailInfo(null)}
-        onPhotoPress={(url) => setPhotoViewerUrl(url)}
         onAjukanKendala={(info) => { setDetailInfo(null); setKendalaInfo(info); }}
         onKonfirmasi={(info) => {
           setDetailInfo(null);
@@ -1242,18 +1240,6 @@ export default function MyActivity() {
         onClose={() => setKendalaInfo(null)}
       />
 
-      {/* ── Photo Viewer ── */}
-      {photoViewerUrl ? (
-        <Modal visible transparent animationType="fade" onRequestClose={() => setPhotoViewerUrl(null)}>
-          <Pressable
-            style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" }}
-            onPress={() => setPhotoViewerUrl(null)}
-          >
-            <Image source={{ uri: photoViewerUrl }} style={{ width: "100%", height: "70%" }} resizeMode="contain" />
-            <Text style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 16 }}>Tap untuk tutup</Text>
-          </Pressable>
-        </Modal>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -1265,22 +1251,21 @@ function SessionDetailModal({
   info,
   colors,
   onClose,
-  onPhotoPress,
   onAjukanKendala,
   onKonfirmasi,
 }: {
   info: DetailInfo | null;
   colors: any;
   onClose: () => void;
-  onPhotoPress: (url: string) => void;
   onAjukanKendala: (info: DetailInfo) => void;
   onKonfirmasi: (info: DetailInfo) => void;
 }): React.ReactNode {
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
-  const flow = info ? deriveFlow(info.booking) : null;
+  const [localPhotoUrl, setLocalPhotoUrl] = useState<string | null>(null);
   const isWaiting = info?.session.status === "waiting_customer_confirm";
 
   useEffect(() => {
+    if (!info) { setLocalPhotoUrl(null); return; }
     const paths = info?.report?.photo_path;
     if (!paths?.length) { setPhotoUrls([]); return; }
     (async () => {
@@ -1292,16 +1277,25 @@ function SessionDetailModal({
       );
       setPhotoUrls(urls.filter(Boolean));
     })();
-  }, [info?.report?.photo_path]);
-
-  if (!info) return null;
-  const { booking, session, report } = info;
-  const sessionStatus = sessionStatusInfo(session.status);
+  }, [info?.report?.photo_path, info]);
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={!!info} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={onClose}>
-        <Pressable
+        {/* Photo viewer overlay — dalam Modal yang sama */}
+        {localPhotoUrl ? (
+          <Pressable
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.95)", zIndex: 999, justifyContent: "center", alignItems: "center" }}
+            onPress={() => setLocalPhotoUrl(null)}
+          >
+            <Image source={{ uri: localPhotoUrl }} style={{ width: "100%", height: "70%" }} resizeMode="contain" />
+            <Text style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 16 }}>Tap untuk tutup</Text>
+          </Pressable>
+        ) : null}
+        {info ? (() => {
+          const { booking, session, report } = info;
+          const sessionStatus = sessionStatusInfo(session.status);
+          return <Pressable
           style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "90%" }}
           onPress={(e) => e.stopPropagation()}
         >
@@ -1309,8 +1303,8 @@ function SessionDetailModal({
             {/* Header */}
             <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>{booking.category_names?.[0] ?? "Detail Sesi"}</Text>
-                <Text style={{ color: colors.subtext, fontSize: 12, marginTop: 2 }}>{booking.coach_name} • {formatDateID(session.date)} {normalizeHM(session.time)}</Text>
+                <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>{info.booking.category_names?.[0] ?? "Detail Sesi"}</Text>
+                <Text style={{ color: colors.subtext, fontSize: 12, marginTop: 2 }}>{info.booking.coach_name} • {formatDateID(info.session.date)} {normalizeHM(info.session.time)}</Text>
               </View>
               <TouchableOpacity onPress={onClose}><XMarkIcon color={colors.subtext} size={22} /></TouchableOpacity>
             </View>
@@ -1380,7 +1374,7 @@ function SessionDetailModal({
                     <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 8 }}>Bukti Pelatihan</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                       {photoUrls.map((url, i) => (
-                        <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => onPhotoPress(url)}>
+                        <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => setLocalPhotoUrl(url)}>
                           <Image source={{ uri: url }} style={{ width: 120, height: 120, borderRadius: 10 }} resizeMode="cover" />
                         </TouchableOpacity>
                       ))}
@@ -1424,7 +1418,8 @@ function SessionDetailModal({
               </TouchableOpacity>
             </View>
           </ScrollView>
-        </Pressable>
+        </Pressable>;
+        })() : null}
       </Pressable>
     </Modal>
   );
@@ -1508,12 +1503,10 @@ function AjukanKendalaActivity({
     }
   };
 
-  if (!info) return null;
-
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={() => { reset(); onClose(); }}>
+    <Modal visible={!!info} transparent animationType="slide" onRequestClose={() => { reset(); onClose(); }}>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={() => { reset(); onClose(); }}>
-        <Pressable
+        {info ? <Pressable
           style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "90%" }}
           onPress={(e) => e.stopPropagation()}
         >
@@ -1582,7 +1575,7 @@ function AjukanKendalaActivity({
               {submitting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>Kirim Kendala</Text>}
             </TouchableOpacity>
           </ScrollView>
-        </Pressable>
+        </Pressable> : null}
       </Pressable>
     </Modal>
   );
