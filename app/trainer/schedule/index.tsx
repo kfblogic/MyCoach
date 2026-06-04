@@ -4,6 +4,7 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   Modal, Pressable, Platform, KeyboardAvoidingView,
   Alert, ActivityIndicator, Dimensions, PanResponder, Animated,
+  Linking, ActionSheetIOS,
 } from "react-native";
 import { Calendar } from "react-native-calendars";
 import { LinearGradient } from "expo-linear-gradient";
@@ -13,6 +14,7 @@ import {
   ExclamationCircleIcon, CalendarDaysIcon, AdjustmentsHorizontalIcon,
   ChevronDownIcon, BellAlertIcon, ArrowRightIcon,
   ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
+  MapPinIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
@@ -57,6 +59,34 @@ const isSessionActive = (s: any) => {
 };
 const canCancel = (date: string, time: string) =>
   toDateTime(date, time).getTime() - Date.now() > 60 * 60 * 1000;
+
+const openNavigation = (
+  destLat: number, destLng: number, destName: string,
+  originLat?: number, originLng?: number
+) => {
+  const label = encodeURIComponent(destName || "Lokasi Customer");
+  const hasOrigin = originLat != null && originLng != null;
+  const googleUrl = hasOrigin
+    ? `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${destLat},${destLng}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${destLat},${destLng}`;
+  const appleUrl = hasOrigin
+    ? `maps://maps.apple.com/?saddr=${originLat},${originLng}&daddr=${destLat},${destLng}&q=${label}`
+    : `maps://maps.apple.com/?daddr=${destLat},${destLng}&q=${label}`;
+  if (Platform.OS === "ios") {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: "Buka Navigasi dengan", options: ["Apple Maps", "Google Maps", "Batal"], cancelButtonIndex: 2 },
+      (index) => {
+        if (index === 0) Linking.openURL(appleUrl);
+        if (index === 1) Linking.openURL(googleUrl);
+      }
+    );
+  } else {
+    Alert.alert("Buka Navigasi", "Pilih aplikasi peta:", [
+      { text: "Google Maps", onPress: () => Linking.openURL(googleUrl) },
+      { text: "Batal", style: "cancel" },
+    ]);
+  }
+};
 
 // ─── WheelPicker ─────────────────────────────────────────────────────────────
 type WPProps<T extends number | string> = { data: T[]; value: T; onChange: (v: T) => void; itemHeight?: number; visibleCount?: number };
@@ -133,6 +163,7 @@ export default function TrainerCalendar() {
   } | null>(null);
   const [trainerId, setTrainerId] = useState("");
   const [trainerName, setTrainerName] = useState("Trainer");
+  const [trainerLocation, setTrainerLocation] = useState<{ latitude: number; longitude: number } | null>(null);
 
   // Swipe-down-to-close for detail bottom sheet
   const sheetTranslateY = useRef(new Animated.Value(0)).current;
@@ -176,8 +207,18 @@ export default function TrainerCalendar() {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user?.id) return;
       setTrainerId(auth.user.id);
-      const { data } = await supabase.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle();
-      if (data?.full_name) setTrainerName(data.full_name);
+      const [{ data: profile }, { data: trainerData }] = await Promise.all([
+        supabase.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle(),
+        supabase.from("trainer").select("locations").eq("id", auth.user.id).maybeSingle(),
+      ]);
+      if (profile?.full_name) setTrainerName(profile.full_name);
+      if (Array.isArray(trainerData?.locations)) {
+        const locs = trainerData!.locations as any[];
+        const defaultLoc = locs.find((l) => l.is_default) || locs[0] || null;
+        if (defaultLoc?.latitude && defaultLoc?.longitude) {
+          setTrainerLocation({ latitude: defaultLoc.latitude, longitude: defaultLoc.longitude });
+        }
+      }
     })();
   }, []);
 
@@ -309,7 +350,7 @@ export default function TrainerCalendar() {
     const finalDate = target?.date || base;
     closeDetail();
     setTimeout(() => router.push({
-      pathname: "/trainer/TrainingFinish",
+      pathname: "/trainer/training-finish",
       params: {
         bookingId: selected.id,
         customerName: selected.customer_name,
@@ -405,7 +446,7 @@ export default function TrainerCalendar() {
     const idx = (selected.sessions || []).findIndex((x: any) => x.date === s.date && normalizeHM(x.time) === startHM);
     closeDetail();
     setTimeout(() => router.push({
-      pathname: "/trainer/TrainingFinish",
+      pathname: "/trainer/training-finish",
       params: {
         bookingId: selected.id,
         customerName: selected.customer_name,
@@ -896,6 +937,43 @@ export default function TrainerCalendar() {
                       </Text>
                     </View>
                   </View>
+
+                  {/* Lokasi latihan customer */}
+                  {selected.address?.latitude && selected.address?.longitude && (
+                    <View style={{
+                      backgroundColor: "#1A1A1A", borderRadius: 14, padding: 14, marginBottom: 20,
+                      borderWidth: 1, borderColor: "#E7CA6620",
+                    }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                        <MapPinIcon size={15} color="#E7CA66" />
+                        <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13 }}>Lokasi Latihan</Text>
+                      </View>
+                      {!!selected.address.name && (
+                        <Text style={{ color: "#fff", fontSize: 13, fontWeight: "600", marginBottom: 2 }}>
+                          {selected.address.name}
+                        </Text>
+                      )}
+                      {!!selected.address.address && (
+                        <Text style={{ color: "#999", fontSize: 11, lineHeight: 16, marginBottom: 10 }}>
+                          {selected.address.address}
+                        </Text>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => openNavigation(
+                          selected.address!.latitude, selected.address!.longitude, selected.address!.name,
+                          trainerLocation?.latitude, trainerLocation?.longitude
+                        )}
+                        style={{
+                          flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                          paddingVertical: 10, borderRadius: 10,
+                          backgroundColor: "#3B82F615", borderWidth: 1, borderColor: "#3B82F640",
+                        }}
+                      >
+                        <MapPinIcon size={14} color="#3B82F6" />
+                        <Text style={{ color: "#3B82F6", fontWeight: "700", fontSize: 12 }}>Buka Navigasi</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
 
                   {/* Sessions list — aksi PER-SESI */}
                   <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 6 }}>Jadwal Sesi</Text>

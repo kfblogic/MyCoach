@@ -429,8 +429,6 @@ export default function ListCoach() {
       const bP = b.min_price ?? Number.MAX_SAFE_INTEGER;
       return aP - bP;
     });
-
-    console.log("[ListCoach] filteredCoaches:", list.length, "mode:", bookingMode);
     return list;
   }, [coaches, bookingMode, sessionFilterEnabled, selectedSessionPackage]);
   useEffect(() => {

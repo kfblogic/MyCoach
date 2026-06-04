@@ -101,6 +101,14 @@ async function fetchBookingForTrainer(
   return { booking: data, fetchError: null };
 }
 
+export type BookingAddress = {
+  name: string;
+  phone: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+};
+
 export type TrainerCalendarRow = {
   id: string;
   status_raw: string;
@@ -115,6 +123,7 @@ export type TrainerCalendarRow = {
   first_date: string | null;
   next_at: number;
   has_pending_sessions: boolean;
+  address: BookingAddress | null;
 };
 
 const hasActiveFutureSessions = (sessions: Session[]): boolean => {
@@ -169,7 +178,7 @@ export function useTrainerCalendar() {
 
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
-        .select("id, customer_id, trainer_id, service_category_id, sessions, created_at")
+        .select("id, customer_id, trainer_id, service_category_id, sessions, address, created_at")
         .eq("trainer_id", trainerId)
         .order("created_at", { ascending: false });
 
@@ -239,6 +248,7 @@ export function useTrainerCalendar() {
             first_date: firstDate,
             next_at,
             has_pending_sessions,
+            address: b.address ?? null,
           };
         })
         .sort((a, b) => a.next_at - b.next_at);

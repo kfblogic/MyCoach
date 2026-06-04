@@ -1,5 +1,6 @@
 // lib/verify-upload.ts
-import * as FileSystem from "expo-file-system/legacy";
+import { File } from "expo-file-system";
+import { Buffer } from "buffer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { supabase } from "@lib/supabase";
 
@@ -7,7 +8,7 @@ import { supabase } from "@lib/supabase";
  * Kompres gambar → JPEG.
  * - Pakai API baru ImageManipulator.manipulate jika ada,
  *   fallback ke manipulateAsync jika belum ada.
- * - Ukuran file diambil dengan getInfoAsync (legacy-safe).
+ * - Ukuran file diambil dengan File.size (new API).
  */
 export async function compressToJpeg(
   uri: string,
@@ -28,11 +29,10 @@ export async function compressToJpeg(
         { compress: quality, format: ImageManipulator.SaveFormat.JPEG }
       );
 
-  // Ambil info memakai legacy API (tidak perlu File())
   let size = 0;
   try {
-    const info: any = await FileSystem.getInfoAsync(result.uri);
-    if (info?.exists && typeof info.size === "number") size = info.size;
+    const file = new File(result.uri as string);
+    if (file.exists) size = file.size ?? 0;
   } catch {
     // abaikan jika gagal baca size
   }
@@ -41,12 +41,11 @@ export async function compressToJpeg(
 }
 
 /**
- * Baca file jadi base64 (legacy-safe)
+ * Baca file jadi base64 (new File API)
  */
-async function fileToBase64(uri: string) {
-  return FileSystem.readAsStringAsync(uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
+async function fileToBase64(uri: string): Promise<string> {
+  const bytes = await new File(uri).bytes();
+  return Buffer.from(bytes).toString("base64");
 }
 
 /**

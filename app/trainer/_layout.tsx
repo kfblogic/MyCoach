@@ -38,7 +38,7 @@ export default function Layout() {
           },
         });
       } else if (data?.type === "pending_confirm_reminder" && data?.booking_id) {
-        router.push({ pathname: "/trainer/trainercalendar", params: { openBookingId: String(data.booking_id) } });
+        router.push({ pathname: "/trainer/schedule", params: { openBookingId: String(data.booking_id) } });
       } else if (data?.booking_id) {
         router.push({ pathname: "/trainer/history", params: { openBookingId: String(data.booking_id) } });
       } else {

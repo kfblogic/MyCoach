@@ -538,7 +538,7 @@ const HomeScreen = () => {
       label: "Sessions",
       valueDisplay: sessionsDisplay,
       icon: ClockIcon,
-      route: "/trainer/trainercalendar",
+      route: "/trainer/schedule",
     },
     {
       label: "Customers",
@@ -895,7 +895,7 @@ const HomeScreen = () => {
               {
                 label: "Schedule",
                 icon: CalendarDaysIcon,
-                route: "/trainer/trainercalendar",
+                route: "/trainer/schedule",
                 copilotName: "schedule-menu",
                 copilotText:
                   "Menu Schedule: menampilkan booking yang ongoing dan upcoming. Trainer dapat menyelesaikan pesanan atau melakukan cancel booking.",
@@ -905,7 +905,7 @@ const HomeScreen = () => {
               {
                 label: "Availability",
                 icon: PlayCircleIcon,
-                route: "/trainer/timetrainer",
+                route: "/trainer/availability",
                 copilotName: "availability-menu",
                 copilotText:
                   "Menu Availability: mengatur ketersediaan pelatihan trainer dengan menentukan tanggal, jam, serta mengaktifkan grup bookings.",
@@ -1005,7 +1005,7 @@ const HomeScreen = () => {
               New Customers
             </Text>
             <TouchableOpacity
-              onPress={() => router.push("/trainer/trainercalendar/")}
+              onPress={() => router.push("/trainer/schedule")}
             >
               <Text className="text-[#d6b25e] text-xs font-semibold">
                 View All →

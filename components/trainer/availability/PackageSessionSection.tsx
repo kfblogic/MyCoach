@@ -82,7 +82,7 @@ export default function PackageSessionsSection(props: Props) {
                 {perSessionPrice ? formatRupiah(perSessionPrice) : "-"}
               </Text>
               <TouchableOpacity
-                onPress={() => router.push("/trainer/specialist")}
+                onPress={() => router.push("/trainer/specializations")}
                 className="mt-1 px-3 py-1.5 rounded-full border border-[#E7CA66]/30 bg-white/5"
                   activeOpacity={0.9}
                   style={{ backgroundColor: colors.surfaceMuted }}

@@ -33,15 +33,12 @@ import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { useLocalSearchParams } from "expo-router";
 import * as Crypto from "expo-crypto";
-import * as FileSystem from "expo-file-system/legacy";
+import { File, Paths } from "expo-file-system";
 import { Buffer } from "buffer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { useTheme } from "@hooks/useTheme";
 
-const FS_CACHE_DIR: string =
-  (FileSystem as any).cacheDirectory ??
-  (FileSystem as any).documentDirectory ??
-  "";
+const FS_CACHE_DIR: string = Paths.cache.uri;
 
 
 // ---------------------- Config ----------------------
@@ -119,9 +116,9 @@ const isLocalAssetUri = (uri: string) =>
 async function normalizeToFileUri(uri: string) {
   if (uri.startsWith("content://")) {
     const ext = (uri.split(".").pop() || "jpg").toLowerCase();
-    const dest = `${FS_CACHE_DIR}chat_upload_${Date.now()}_${generateMessageId()}.${ext}`;
-    await FileSystem.copyAsync({ from: uri, to: dest });
-    return dest;
+    const destFile = new File(Paths.cache, `chat_upload_${Date.now()}_${generateMessageId()}.${ext}`);
+    await new File(uri).copy(destFile);
+    return destFile.uri;
   }
   return uri;
 }
@@ -135,19 +132,15 @@ function base64ToArrayBuffer(b64: string) {
 async function getUploadBytesFromLocalUri(uri: string) {
   const fileUri = await normalizeToFileUri(uri);
 
-  const info = await FileSystem.getInfoAsync(fileUri as any);
-  if (!info?.exists) throw new Error("Local image file not found.");
+  const file = new File(fileUri);
+  if (!file.exists) throw new Error("Local image file not found.");
 
-  // baca sebagai base64 -> bytes
-  const b64 = await FileSystem.readAsStringAsync(fileUri, {
-    encoding: "base64" as any,
-  } as any);
-
-  if (!b64 || b64.length < 16) {
-    throw new Error("Failed to read local image (base64 empty).");
+  const rawBytes = await file.bytes();
+  if (!rawBytes || rawBytes.length < 8) {
+    throw new Error("Failed to read local image (file empty).");
   }
 
-  const bytes = Buffer.from(b64, "base64"); // Buffer = Uint8Array
+  const bytes = Buffer.from(rawBytes);
   if (!bytes || bytes.length <= 0) {
     throw new Error("Local image is empty (0 bytes).");
   }
@@ -167,22 +160,20 @@ async function uploadViaRest(opts: { objectPath: string; fileUri: string; mime: 
 
   const url = `${SUPABASE_URL}/storage/v1/object/${CHAT_BUCKET}/${objectPath}`;
 
-  const BINARY =
-    (FileSystem as any).FileSystemUploadType?.BINARY_CONTENT ??
-    (FileSystem as any).UploadType?.BINARY_CONTENT;
-
-  const res = await (FileSystem as any).uploadAsync(url, fileUri, {
-    httpMethod: "POST",
-    uploadType: BINARY, // raw binary body
+  const bytes = await new File(fileUri).bytes();
+  const res = await fetch(url, {
+    method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": mime,
       "x-upsert": "false",
     },
+    body: bytes,
   });
 
-  if (!res || res.status < 200 || res.status >= 300) {
-    throw new Error(`REST upload failed: ${res?.status} ${res?.body ?? ""}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`REST upload failed: ${res.status} ${body}`);
   }
 }
 

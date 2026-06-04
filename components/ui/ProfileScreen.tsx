@@ -309,7 +309,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             icon={<ChevronRightIcon color="#d6b25e" size={0} />}
                             label="Specializtion"
                             textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                            onPress={() => router.push("/trainer/specialist")}
+                            onPress={() => router.push("/trainer/specializations")}
                             chevron={
                                 <ChevronRightIcon
                                     color="#d6b25e"
