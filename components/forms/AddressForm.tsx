@@ -682,12 +682,13 @@ const AddressForm: React.FC<Props> = ({
       try {
         setResolvingPin(true);
 
-        let g = await googleReverseGeocode(current.latitude, current.longitude);
+        // let g = await googleReverseGeocode(current.latitude, current.longitude);
+        // if (seq !== geoSeq.current) return;
+        // if (!g) {
+        let g = await nominatimReverseGeocode(current.latitude, current.longitude);
+        // console.log(g);
         if (seq !== geoSeq.current) return;
-        if (!g) {
-          g = await nominatimReverseGeocode(current.latitude, current.longitude);
-          if (seq !== geoSeq.current) return;
-        }
+        // }
         if (!g) return;
 
         const addressLine =

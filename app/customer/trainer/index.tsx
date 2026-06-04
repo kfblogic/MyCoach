@@ -342,7 +342,6 @@ export default function ListCoach() {
     centerLocation,
     maxDistanceKm: centerLocation ? 15 : undefined,
   });
-  console.log("[ListCoach] coaches:", coaches.length, "loading:", loading, "center:", centerLocation);
 
   const handleSearchChange = (text: string) => {
     setLocalSearch(text);

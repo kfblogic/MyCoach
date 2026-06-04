@@ -20,7 +20,7 @@ const UpdateAddressScreen: React.FC = () => {
   if (loading) {
     return (
       <GradientPage>
-        <BackHeader title="Edit Alamat" backTo="/trainer/address" />
+        <BackHeader title="Edit Alamat" backTo="back" />
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color="#E7CA66" />
           <Text className="mt-2 text-xs" style={{ color: colors.subtext }}>
