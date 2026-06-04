@@ -1,346 +1,294 @@
 import React from "react";
-import { Linking, Text, TouchableOpacity, View } from "react-native";
+import {
+  Linking,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
-import {
-  ChatBubbleLeftRightIcon,
-  ChevronRightIcon,
-  CurrencyDollarIcon,
-  DocumentTextIcon,
-  GlobeAltIcon,
-  ShieldCheckIcon,
-} from "react-native-heroicons/solid";
+import { ChevronRightIcon } from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
+
 import { useTheme } from "@hooks/useTheme";
 import { logErrorToServer } from "@lib/errorLogger";
 
 const WEBSITE_URL = "https://mycoachid.com";
 const INSTAGRAM_URL = "https://www.instagram.com/mycoach.id";
 
+const FONT = {
+  regular: "AktRegular",
+  medium: "AktMedium",
+  semiBold: "AktSemiBold",
+  bold: "AktBold",
+} as const;
+
+type FontScale = {
+  title: number;
+  body: number;
+  small: number;
+  tiny: number;
+};
+
 interface Props {
   onOpenTNC?: (type: "training" | "payment") => void;
 }
 
-type LinkCardProps = {
+type SupportRowProps = {
   title: string;
   subtitle: string;
-  accent: string;
-  icon: React.ComponentType<{ size?: number; color?: string }>;
   onPress: () => void;
+  isLight: boolean;
+  fs: FontScale;
+  showDivider?: boolean;
 };
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
 
 const openLink = async (url: string): Promise<void> => {
   try {
     await Linking.openURL(url);
   } catch (error) {
-    await logErrorToServer({ error, tag: "SupportSection:openLink", extra: { url } });
+    await logErrorToServer({
+      error,
+      tag: "SupportSection:openLink",
+      extra: { url },
+    });
   }
 };
 
-function LinkCard({
+function SupportRow({
   title,
   subtitle,
-  accent,
-  icon: Icon,
   onPress,
-}: LinkCardProps): React.ReactNode {
-  const { theme, colors } = useTheme();
-  const text = colors.text;
-  const subtext = colors.subtext;
-  const border = colors.border;
-  const surface = colors.surface;
-
+  isLight,
+  fs,
+  showDivider = false,
+}: SupportRowProps): React.ReactNode {
   return (
     <TouchableOpacity
-      activeOpacity={0.88}
+      activeOpacity={0.76}
       onPress={onPress}
       style={{
-        borderRadius: wp("4%"),
-        borderWidth: 1,
-        borderColor: border,
-        backgroundColor: surface,
-        overflow: "hidden",
+        minHeight: hp("6.9%"),
+        paddingHorizontal: wp("4%"),
+        paddingVertical: hp("1.15%"),
+        flexDirection: "row",
+        alignItems: "center",
+        gap: wp("3%"),
       }}
     >
-      <LinearGradient
-        colors={[`${accent}18`, theme === "light" ? "rgba(255,255,255,0)" : "rgba(0,0,0,0)"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+      <View
         style={{
-          padding: wp("4%"),
-          flexDirection: "row",
-          alignItems: "center",
-          gap: wp("3%"),
+          flex: 1,
+          minWidth: 0,
         }}
       >
-        <View
+        <Text
           style={{
-            width: wp("11%"),
-            height: wp("11%"),
-            maxWidth: 48,
-            maxHeight: 48,
-            borderRadius: wp("3.2%"),
-            backgroundColor: `${accent}16`,
-            borderWidth: 1,
-            borderColor: `${accent}30`,
-            alignItems: "center",
-            justifyContent: "center",
+            color: isLight ? "#17140B" : "rgba(255,255,255,0.92)",
+            fontSize: fs.body,
+            fontFamily: FONT.semiBold,
+            letterSpacing: -0.15,
           }}
+          numberOfLines={1}
         >
-          <Icon size={wp("5%")} color={accent} />
-        </View>
+          {title}
+        </Text>
 
-        <View style={{ flex: 1 }}>
-          <Text
-            style={{
-              color: text,
-              fontSize: wp("3.6%"),
-              fontWeight: "900",
-            }}
-            numberOfLines={1}
-          >
-            {title}
-          </Text>
-          <Text
-            style={{
-              color: subtext,
-              fontSize: wp("2.8%"),
-              lineHeight: hp("2%"),
-              marginTop: hp("0.25%"),
-            }}
-            numberOfLines={2}
-          >
-            {subtitle}
-          </Text>
-        </View>
-
-        <View
+        <Text
           style={{
-            width: wp("8%"),
-            height: wp("8%"),
-            maxWidth: 36,
-            maxHeight: 36,
-            borderRadius: wp("4%"),
-            backgroundColor: `${accent}14`,
-            alignItems: "center",
-            justifyContent: "center",
+            color: isLight
+              ? "rgba(23,20,11,0.48)"
+              : "rgba(255,255,255,0.44)",
+            fontSize: fs.small,
+            fontFamily: FONT.regular,
+            marginTop: hp("0.22%"),
+            lineHeight: fs.small + hp("0.55%"),
           }}
+          numberOfLines={1}
         >
-          <ChevronRightIcon size={wp("4%")} color={accent} />
-        </View>
-      </LinearGradient>
+          {subtitle}
+        </Text>
+      </View>
+
+      <ChevronRightIcon
+        size={wp("4.6%")}
+        color={
+          isLight
+            ? "rgba(23,20,11,0.28)"
+            : "rgba(255,255,255,0.28)"
+        }
+      />
+
+      {showDivider ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: wp("4%"),
+            right: wp("4%"),
+            bottom: 0,
+            height: 1,
+            backgroundColor: isLight
+              ? "rgba(23,20,11,0.07)"
+              : "rgba(255,255,255,0.065)",
+          }}
+        />
+      ) : null}
     </TouchableOpacity>
   );
 }
 
-export default function SupportSection({ onOpenTNC }: Props): React.ReactNode {
-  const { theme, colors } = useTheme();
-  const gold = "#E7CA66";
-  const brass = "#C79B44";
+export default function SupportSection({
+  onOpenTNC,
+}: Props): React.ReactNode {
+  const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const isLight = theme === "light";
+
+  const fs: FontScale = {
+    title: clamp(width * 0.052, 19, 24),
+    body: clamp(width * 0.036, 13, 16),
+    small: clamp(width * 0.032, 11, 14),
+    tiny: clamp(width * 0.028, 10, 12),
+  };
 
   return (
     <Animated.View
       entering={FadeInDown.delay(260).duration(560)}
-      style={{ marginTop: hp("3.2%") }}
+      style={{
+        marginTop: hp("3.2%"),
+        marginBottom: hp("2.4%"),
+      }}
     >
       <View
         style={{
-          flexDirection: "row",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-          marginBottom: hp("1.3%"),
-          gap: wp("3%"),
+          marginBottom: hp("1.15%"),
         }}
       >
-        <View style={{ flex: 1 }}>
-          <Text
-            style={{
-              color: colors.text,
-              fontSize: wp("4.5%"),
-              fontWeight: "900",
-            }}
-          >
-            Support Center
-          </Text>
-          <Text
-            style={{
-              color: colors.subtext,
-              fontSize: wp("3%"),
-              lineHeight: hp("2.1%"),
-              marginTop: hp("0.3%"),
-            }}
-          >
-            Bantuan, komunitas, dan ketentuan utama dalam satu tempat.
-          </Text>
-        </View>
-        <View
+        <Text
           style={{
-            borderRadius: wp("5%"),
-            paddingHorizontal: wp("2.6%"),
-            paddingVertical: hp("0.55%"),
-            borderWidth: 1,
-            borderColor: `${gold}35`,
-            backgroundColor: `${gold}12`,
+            color: isLight ? "#17140B" : "#F8F7F2",
+            fontSize: fs.title,
+            fontFamily: FONT.bold,
+            letterSpacing: -0.3,
           }}
         >
-          <Text style={{ color: gold, fontSize: wp("2.5%"), fontWeight: "900" }}>
-            VERIFIED
-          </Text>
-        </View>
-      </View>
+          Support Center
+        </Text>
 
-      <View style={{ gap: hp("1.1%") }}>
-        <LinkCard
-          title="Website MyCoach"
-          subtitle="Info layanan, pembaruan fitur, dan pusat bantuan resmi."
-          accent={gold}
-          icon={GlobeAltIcon}
-          onPress={() => openLink(WEBSITE_URL)}
-        />
-        <LinkCard
-          title="Community Updates"
-          subtitle="Ikuti tips, promo, dan update komunitas MyCoach."
-          accent={brass}
-          icon={ChatBubbleLeftRightIcon}
-          onPress={() => openLink(INSTAGRAM_URL)}
-        />
+        <Text
+          style={{
+            color: isLight
+              ? "rgba(23,20,11,0.48)"
+              : "rgba(255,255,255,0.44)",
+            fontSize: fs.body,
+            fontFamily: FONT.regular,
+            lineHeight: fs.body + hp("0.75%"),
+            marginTop: hp("0.25%"),
+          }}
+        >
+          Bantuan, komunitas, dan ketentuan utama.
+        </Text>
       </View>
 
       <View
         style={{
-          marginTop: hp("2.2%"),
-          borderRadius: wp("4.5%"),
+          borderRadius: wp("4.8%"),
           borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: colors.surface,
+          borderColor: isLight
+            ? "rgba(255,255,255,0.58)"
+            : "rgba(255,255,255,0.085)",
+          backgroundColor: isLight
+            ? "rgba(244,241,232,0.28)"
+            : "rgba(28,27,25,0.38)",
           overflow: "hidden",
+          shadowColor: "#000000",
+          shadowOpacity: isLight ? 0.04 : 0.14,
+          shadowRadius: 14,
+          shadowOffset: { width: 0, height: 8 },
+          elevation: 2,
         }}
       >
-        <LinearGradient
-          colors={[
-            theme === "light" ? "rgba(231,202,102,0.12)" : "rgba(231,202,102,0.10)",
-            "transparent",
-          ]}
-          style={{ padding: wp("4%") }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2.6%") }}>
-            <View
-              style={{
-                width: wp("10%"),
-                height: wp("10%"),
-                maxWidth: 44,
-                maxHeight: 44,
-                borderRadius: wp("3%"),
-                backgroundColor: `${gold}16`,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <ShieldCheckIcon size={wp("5%")} color={gold} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontSize: wp("3.8%"),
-                  fontWeight: "900",
-                }}
-              >
-                Terms & Conditions
-              </Text>
-              <Text
-                style={{
-                  color: colors.subtext,
-                  fontSize: wp("2.8%"),
-                  lineHeight: hp("2%"),
-                  marginTop: hp("0.25%"),
-                }}
-              >
-                Baca aturan training, pembayaran, refund, dan dispute.
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ flexDirection: "row", gap: wp("2.4%"), marginTop: hp("1.5%") }}>
-            <TouchableOpacity
-              activeOpacity={0.88}
-              onPress={() => onOpenTNC?.("training")}
-              style={{
-                flex: 1,
-                borderRadius: wp("3.5%"),
-                borderWidth: 1,
-                borderColor: `${gold}30`,
-                backgroundColor: `${gold}12`,
-                padding: wp("3%"),
-                minHeight: hp("8.2%"),
-              }}
-            >
-              <DocumentTextIcon size={wp("4.6%")} color={gold} />
-              <Text
-                style={{
-                  color: colors.text,
-                  fontSize: wp("3.1%"),
-                  fontWeight: "900",
-                  marginTop: hp("0.7%"),
-                }}
-                numberOfLines={2}
-              >
-                Pelatihan
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              activeOpacity={0.88}
-              onPress={() => onOpenTNC?.("payment")}
-              style={{
-                flex: 1,
-                borderRadius: wp("3.5%"),
-                borderWidth: 1,
-                borderColor: `${brass}30`,
-                backgroundColor: `${brass}12`,
-                padding: wp("3%"),
-                minHeight: hp("8.2%"),
-              }}
-            >
-              <CurrencyDollarIcon size={wp("4.6%")} color={brass} />
-              <Text
-                style={{
-                  color: colors.text,
-                  fontSize: wp("3.1%"),
-                  fontWeight: "900",
-                  marginTop: hp("0.7%"),
-                }}
-                numberOfLines={2}
-              >
-                Pembayaran
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </LinearGradient>
-      </View>
-
-      <View style={{ alignItems: "center", paddingTop: hp("2.4%") }}>
-        <View
+        <BlurView
+          intensity={isLight ? 30 : 50}
+          tint={isLight ? "light" : "dark"}
           style={{
-            width: wp("10%"),
-            height: 1,
-            backgroundColor: colors.border,
-            marginBottom: hp("1%"),
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
           }}
         />
-        <Text
+
+        <LinearGradient
+          pointerEvents="none"
+          colors={
+            isLight
+              ? ([
+                  "rgba(255,255,255,0.34)",
+                  "rgba(245,240,224,0.08)",
+                  "rgba(0,0,0,0.015)",
+                ] as const)
+              : ([
+                  "rgba(255,255,255,0.085)",
+                  "rgba(218,205,164,0.012)",
+                  "rgba(0,0,0,0.12)",
+                ] as const)
+          }
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
           style={{
-            color: colors.subtext,
-            fontSize: wp("2.5%"),
-            fontWeight: "800",
-            letterSpacing: 0,
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 0,
           }}
-        >
-          MYCOACH INDONESIA
-        </Text>
+        />
+
+        <SupportRow
+          title="Website MyCoach"
+          subtitle="Info layanan dan pusat bantuan resmi"
+          onPress={() => openLink(WEBSITE_URL)}
+          isLight={isLight}
+          fs={fs}
+          showDivider
+        />
+
+        <SupportRow
+          title="Community Updates"
+          subtitle="Tips, promo, dan update komunitas"
+          onPress={() => openLink(INSTAGRAM_URL)}
+          isLight={isLight}
+          fs={fs}
+          showDivider
+        />
+
+        <SupportRow
+          title="Ketentuan Pelatihan"
+          subtitle="Aturan booking, sesi, dan pembatalan"
+          onPress={() => onOpenTNC?.("training")}
+          isLight={isLight}
+          fs={fs}
+          showDivider
+        />
+
+        <SupportRow
+          title="Ketentuan Pembayaran"
+          subtitle="Informasi transaksi, refund, dan paket"
+          onPress={() => onOpenTNC?.("payment")}
+          isLight={isLight}
+          fs={fs}
+        />
       </View>
     </Animated.View>
   );

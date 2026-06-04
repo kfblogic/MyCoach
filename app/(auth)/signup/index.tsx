@@ -7,9 +7,11 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
+  KeyboardAvoidingView,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LogoMark } from "@ui/LogoMark";
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -29,8 +31,7 @@ import { ensureRoleRecord } from "@lib/profile";
 import AddressHierarchyPicker, {
   AddressParts,
 } from "@components/address-hierarchy-picker";
-import { useTheme } from "@hooks/useTheme";
-import { SunIcon, MoonIcon, ArrowLeftIcon } from "react-native-heroicons/solid";
+import { ArrowLeftIcon } from "react-native-heroicons/solid";
 
 type AppRole = "customer" | "trainer";
 type SignupMode = "manual" | "google" | "apple";
@@ -78,7 +79,6 @@ const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: s
 );
 
 export default function SignUpCustomer() {
-  const { theme, toggleTheme, colors: themeColors } = useTheme();
   const {
     role: roleParam,
     from,
@@ -803,43 +803,45 @@ export default function SignUpCustomer() {
   };
 
   const OAuthButtons = () => {
+    const disabled = loading || loadingOAuth;
+
+    const buttonStyle = {
+      height: hp("5.6%"),
+      borderRadius: wp("2.1%"),
+      borderWidth: 1,
+      borderColor: "rgba(255,255,255,0.16)",
+      backgroundColor: "rgba(255,255,255,0.045)",
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      justifyContent: "center" as const,
+      opacity: disabled ? 0.62 : 1,
+    };
+
     if (isIOS) {
       return (
         <TouchableOpacity
-          activeOpacity={0.9}
+          activeOpacity={0.86}
           onPress={handleAppleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#1F2937" : "#C79B44",
-            backgroundColor: "#000",
-            opacity: loading ? 0.7 : 1,
-          }}
+          disabled={disabled}
+          style={buttonStyle}
         >
-          <View
+          <Text
             style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: "#000",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 8,
+              color: "#FFFFFF",
+              fontSize: RFValue(18),
+              marginRight: wp("2%"),
             }}
           >
-            <Text style={{ color: "#FFF", fontSize: 18 }}></Text>
-          </View>
+            
+          </Text>
 
-          <Text style={{
-            color: "#F3E8C9",
-            fontSize: RFValue(14),
-            fontWeight: "600",
-          }}>
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontSize: RFValue(13),
+              fontWeight: "600",
+            }}
+          >
             Continue with Apple
           </Text>
         </TouchableOpacity>
@@ -849,36 +851,40 @@ export default function SignUpCustomer() {
     if (isAndroid) {
       return (
         <TouchableOpacity
-          activeOpacity={0.9}
+          activeOpacity={0.86}
           onPress={handleGoogleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
-            backgroundColor: theme === "light" ? "#F9FAFB" : "#1C1B1B",
-            opacity: loading || loadingOAuth ? 0.7 : 1,
-          }}
+          disabled={disabled}
+          style={buttonStyle}
         >
           <View
             style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: "#FFF",
+              width: 20,
+              height: 20,
+              borderRadius: 999,
+              backgroundColor: "#FFFFFF",
               alignItems: "center",
               justifyContent: "center",
-              marginRight: 8,
+              marginRight: wp("2%"),
             }}
           >
-            <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
+            <Text
+              style={{
+                color: "#4285F4",
+                fontSize: RFValue(12),
+                fontWeight: "800",
+              }}
+            >
+              G
+            </Text>
           </View>
 
-          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontSize: RFValue(13),
+              fontWeight: "600",
+            }}
+          >
             Continue with Google
           </Text>
         </TouchableOpacity>
@@ -886,370 +892,605 @@ export default function SignUpCustomer() {
     }
 
     return (
-      <>
+      <View style={{ gap: hp("1%") }}>
         <TouchableOpacity
-          activeOpacity={0.9}
+          activeOpacity={0.86}
           onPress={handleGoogleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
-            backgroundColor: theme === "light" ? "#F9FAFB" : "#1C1B1B",
-            opacity: loading || loadingOAuth ? 0.7 : 1,
-          }}
+          disabled={disabled}
+          style={buttonStyle}
         >
           <View
             style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: "#FFF",
+              width: 20,
+              height: 20,
+              borderRadius: 999,
+              backgroundColor: "#FFFFFF",
               alignItems: "center",
               justifyContent: "center",
-              marginRight: 8,
+              marginRight: wp("2%"),
             }}
           >
-            <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
+            <Text
+              style={{
+                color: "#4285F4",
+                fontSize: RFValue(12),
+                fontWeight: "800",
+              }}
+            >
+              G
+            </Text>
           </View>
 
-          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontSize: RFValue(13),
+              fontWeight: "600",
+            }}
+          >
             Continue with Google
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          activeOpacity={0.9}
+          activeOpacity={0.86}
           onPress={handleAppleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
-            backgroundColor: theme === "light" ? "#F9FAFB" : "#000",
-            opacity: loading || loadingOAuth ? 0.7 : 1,
-          }}
+          disabled={disabled}
+          style={buttonStyle}
         >
-          <View
+          <Text
             style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: theme === "light" ? "#F9FAFB" : "#000",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 8,
+              color: "#FFFFFF",
+              fontSize: RFValue(18),
+              marginRight: wp("2%"),
             }}
           >
-            <Text style={{ color: theme === "light" ? "#000" : "#FFF", fontSize: 18 }}></Text>
-          </View>
+            
+          </Text>
 
-          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
+          <Text
+            style={{
+              color: "#FFFFFF",
+              fontSize: RFValue(13),
+              fontWeight: "600",
+            }}
+          >
             Continue with Apple
           </Text>
         </TouchableOpacity>
-      </>
+      </View>
     );
   };
 
   return (
-    <LinearGradient
-      colors={themeColors.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
-      style={{ flex: 1 }}
-    >
-      <SafeAreaView className="flex-1">
-        {/* Top Header Row for Back & Switch */}
-        <View className="w-full flex-row justify-between items-center px-6 pt-2">
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              if (step === 2) {
-                clearMessages();
-                if (isOAuthProfileCompletionFlow) {
-                  router.replace({
-                    pathname: "/signup/role",
-                    params: {
-                      from: "oauth",
-                      ...(provider ? { provider } : {}),
-                    },
-                  });
-                  return;
-                }
-                setStep(1);
-              } else {
-                router.back();
-              }
-            }}
-            className="rounded-full p-2.5 border"
-            style={{
-              backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
-              borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
-            }}
-          >
-            <ArrowLeftIcon size={wp("5%")} color="#D6B24E" />
-          </TouchableOpacity>
+    <View style={{ flex: 1, backgroundColor: "#050504" }}>
+      {/* Same ambient background as login */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={["#1A1508", "#0E0C07", "#070605", "#030303"]}
+        locations={[0, 0.34, 0.7, 1]}
+        start={{ x: 0.08, y: 0 }}
+        end={{ x: 0.82, y: 1 }}
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+        }}
+      />
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={toggleTheme}
-            className="rounded-full p-2.5 border"
-            style={{
-              backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
-              borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
-            }}
-          >
-            {theme === "light" ? (
-              <MoonIcon size={wp("5%")} color="#D6B24E" />
-            ) : (
-              <SunIcon size={wp("5%")} color="#D6B24E" />
-            )}
-          </TouchableOpacity>
-        </View>
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          "rgba(232,199,90,0.12)",
+          "rgba(232,199,90,0.035)",
+          "rgba(232,199,90,0)",
+        ]}
+        locations={[0, 0.42, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.82, y: 0.72 }}
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+        }}
+      />
 
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: hp("3%") }}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          "rgba(0,0,0,0)",
+          "rgba(0,0,0,0.28)",
+          "rgba(0,0,0,0.92)",
+        ]}
+        locations={[0, 0.58, 1]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+        }}
+      />
+
+      <SafeAreaView style={{ flex: 1 }}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={{ flex: 1 }}
         >
-          <View className="flex-row items-center justify-center mb-6 mt-8">
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingHorizontal: wp("6%"),
+              paddingTop: hp("1.2%"),
+              paddingBottom: hp("3%"),
+            }}
+          >
+            {/* Small logo top-left, back button top-right */}
             <View
               style={{
-                width: wp("35%"),
-                height: 3,
-                backgroundColor: step >= 1 ? (theme === "light" ? "#0A0A0A" : "#ffffff") : (theme === "light" ? "#E5E7EB" : "#4C4C4C"),
-                borderRadius: 5,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
               }}
-            />
-            <View
-              style={{
-                width: wp("35%"),
-                height: 3,
-                backgroundColor: step >= 2 ? (theme === "light" ? "#0A0A0A" : "#ffffff") : (theme === "light" ? "#E5E7EB" : "#4C4C4C"),
-                borderRadius: 5,
-                marginLeft: 8,
-              }}
-            />
-          </View>
+            >
+              <LogoMark size={wp("10.5%")} />
 
-          <View className="items-center mb-6">
-            <Text className="text-center text-[#C79B44] font-bold" style={{ fontSize: RFValue(20) }}>
-              Sign Up {effectiveRole === "trainer" ? "Trainer" : "Customer"}
-            </Text>
-            <Text className="text-center text-[#C79B44] mt-2" style={{ fontSize: RFValue(12) }}>
-              Step {step} / 2
-            </Text>
-          </View>
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => {
+                  if (step === 2) {
+                    clearMessages();
 
-          {errorText && (
-            <View className="px-6 mb-3">
-              <Text className="text-red-400">{errorText}</Text>
-            </View>
-          )}
+                    if (isOAuthProfileCompletionFlow) {
+                      router.replace({
+                        pathname: "/signup/role",
+                        params: {
+                          from: "oauth",
+                          ...(provider ? { provider } : {}),
+                        },
+                      });
+                      return;
+                    }
 
-          {successText && (
-            <View className="px-6 mb-3">
-              <Text className="text-emerald-400">{successText}</Text>
-            </View>
-          )}
+                    setStep(1);
+                    return;
+                  }
 
-          {step === 1 ? (
-            <>
-              <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
-                <TextInput
-                  placeholder="Email"
-                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  value={email}
-                  onChangeText={setEmail}
-                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                  style={{
-                    fontSize: RFValue(14),
-                    paddingVertical: hp("1.8%"),
-                    paddingHorizontal: wp("4%"),
-                  }}
-                  returnKeyType="next"
-                />
-
-                <View className="relative">
-                  <TextInput
-                    placeholder="Password"
-                    placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
-                    secureTextEntry={!showPassword}
-                    value={password}
-                    onChangeText={setPassword}
-                    className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                    style={{
-                      fontSize: RFValue(14),
-                      paddingVertical: hp("1.8%"),
-                      paddingHorizontal: wp("4%"),
-                    }}
-                    returnKeyType="next"
-                  />
-                  <TouchableOpacity
-                    onPress={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-[30%]"
-                  >
-                    {showPassword ? <EyeIcon /> : <EyeOffIcon />}
-                  </TouchableOpacity>
-                </View>
-
-                <View className="relative">
-                  <TextInput
-                    placeholder="Confirm Password"
-                    placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
-                    secureTextEntry={!showConfirm}
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                    className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                    style={{
-                      fontSize: RFValue(14),
-                      paddingVertical: hp("1.8%"),
-                      paddingHorizontal: wp("4%"),
-                    }}
-                    returnKeyType="done"
-                  />
-                  <TouchableOpacity
-                    onPress={() => setShowConfirm(!showConfirm)}
-                    className="absolute right-4 top-[30%]"
-                  >
-                    {showConfirm ? <EyeIcon /> : <EyeOffIcon />}
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <TouchableOpacity activeOpacity={0.9} onPress={goToStep2} disabled={loading || loadingOAuth}>
-                <LinearGradient
-                  colors={["#E7CA66", "#C79B44", "#B8860B"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{
-                    width: wp("80%"),
-                    alignSelf: "center",
-                    paddingVertical: hp("2%"),
-                    borderRadius: 30,
-                    marginTop: hp("4%"),
-                    alignItems: "center",
-                    justifyContent: "center",
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 3.5,
-                    elevation: 5,
-                    opacity: loading || loadingOAuth ? 0.7 : 1,
-                  }}
-                >
-                  <Text className="text-white font-bold" style={{ fontSize: RFValue(14), letterSpacing: 1 }}>
-                    CONTINUE
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
-
-              <View
+                  router.back();
+                }}
                 style={{
-                  marginTop: hp("3%"),
-                  width: wp("80%"),
-                  flexDirection: "row",
+                  width: wp("9.5%"),
+                  height: wp("9.5%"),
+                  maxWidth: 42,
+                  maxHeight: 42,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: "rgba(255,255,255,0.14)",
+                  backgroundColor: "rgba(255,255,255,0.045)",
                   alignItems: "center",
-                  alignSelf: "center",
+                  justifyContent: "center",
                 }}
               >
-                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
-                <Text
-                  style={{
-                    marginHorizontal: 10,
-                    color: "#C79B44",
-                    fontSize: RFValue(12),
-                    letterSpacing: 1,
-                  }}
-                >
-                  OR
-                </Text>
-                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
-              </View>
+                <ArrowLeftIcon
+                  size={wp("4.8%")}
+                  color="rgba(255,255,255,0.76)"
+                />
+              </TouchableOpacity>
+            </View>
 
+            <View style={{ marginTop: hp("4.6%") }}>
+              <Text
+                style={{
+                  color: "#FFFFFF",
+                  fontSize: RFValue(27),
+                  lineHeight: RFValue(33),
+                  fontWeight: "800",
+                  letterSpacing: -0.8,
+                }}
+              >
+                {step === 1
+                  ? "Create your MyCoach account"
+                  : "Complete your profile"}
+              </Text>
+
+              <Text
+                style={{
+                  color: "rgba(255,255,255,0.48)",
+                  fontSize: RFValue(12.5),
+                  lineHeight: RFValue(18),
+                  marginTop: hp("0.7%"),
+                }}
+              >
+                {step === 1
+                  ? `Daftar sebagai ${effectiveRole === "trainer" ? "trainer" : "customer"} untuk mulai menggunakan MyCoach.`
+                  : "Lengkapi informasi dasar agar pengalaman kamu lebih personal."}
+              </Text>
+
+              {/* Compact progress */}
               <View
                 style={{
-                  marginTop: hp("2%"),
-                  width: wp("80%"),
-                  alignSelf: "center",
-                  gap: hp("1.2%"),
+                  marginTop: hp("1.8%"),
+                  marginBottom: hp("2%"),
+                  flexDirection: "row",
+                  gap: wp("2%"),
                 }}
               >
-                {OAuthButtons()}
+                <View
+                  style={{
+                    flex: 1,
+                    height: 2,
+                    borderRadius: 999,
+                    backgroundColor: "#E8C75A",
+                  }}
+                />
+
+                <View
+                  style={{
+                    flex: 1,
+                    height: 2,
+                    borderRadius: 999,
+                    backgroundColor:
+                      step === 2
+                        ? "#E8C75A"
+                        : "rgba(255,255,255,0.12)",
+                  }}
+                />
               </View>
-            </>
-          ) : (
-            <>
-              <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
-                <TextInput
-                  placeholder="Full Name"
-                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
-                  value={fullName}
-                  onChangeText={setFullName}
-                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
+
+              {errorText ? (
+                <View
                   style={{
-                    fontSize: RFValue(14),
-                    paddingVertical: hp("1.8%"),
-                    paddingHorizontal: wp("4%"),
+                    marginBottom: hp("1.2%"),
+                    paddingHorizontal: wp("3.2%"),
+                    paddingVertical: hp("0.9%"),
+                    borderRadius: wp("2.2%"),
+                    borderWidth: 1,
+                    borderColor: "rgba(248,113,113,0.28)",
+                    backgroundColor: "rgba(248,113,113,0.07)",
                   }}
-                  returnKeyType="next"
-                />
+                >
+                  <Text
+                    style={{
+                      color: "#FCA5A5",
+                      fontSize: RFValue(11.5),
+                      lineHeight: RFValue(16),
+                    }}
+                  >
+                    {errorText}
+                  </Text>
+                </View>
+              ) : null}
 
-                <AddressHierarchyPicker
-                  value={addressParts}
-                  onChange={setAddressParts}
-                />
-
-                <TextInput
-                  placeholder="Nomor Handphone"
-                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
-                  keyboardType="phone-pad"
-                  value={phone}
-                  onChangeText={setPhone}
-                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
+              {successText ? (
+                <View
                   style={{
-                    fontSize: RFValue(14),
-                    paddingVertical: hp("1.8%"),
-                    paddingHorizontal: wp("4%"),
+                    marginBottom: hp("1.2%"),
+                    paddingHorizontal: wp("3.2%"),
+                    paddingVertical: hp("0.9%"),
+                    borderRadius: wp("2.2%"),
+                    borderWidth: 1,
+                    borderColor: "rgba(52,211,153,0.28)",
+                    backgroundColor: "rgba(52,211,153,0.07)",
                   }}
-                  returnKeyType="next"
-                />
+                >
+                  <Text
+                    style={{
+                      color: "#6EE7B7",
+                      fontSize: RFValue(11.5),
+                      lineHeight: RFValue(16),
+                    }}
+                  >
+                    {successText}
+                  </Text>
+                </View>
+              ) : null}
 
-                <View style={{ gap: 10, paddingVertical: hp("0.5%") }}>
-                  <Text style={{ color: "#C79B44", fontSize: RFValue(13), marginBottom: 2 }}>
+              {step === 1 ? (
+                <>
+                  <TextInput
+                    placeholder="Email address"
+                    placeholderTextColor="rgba(255,255,255,0.38)"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    value={email}
+                    onChangeText={setEmail}
+                    returnKeyType="next"
+                    style={{
+                      width: "100%",
+                      height: hp("5.9%"),
+                      borderRadius: wp("2.1%"),
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.24)",
+                      backgroundColor: "rgba(18,17,15,0.76)",
+                      color: "#FFFFFF",
+                      paddingHorizontal: wp("4%"),
+                      fontSize: RFValue(14.5),
+                      marginBottom: hp("1.1%"),
+                    }}
+                  />
+
+                  <View
+                    style={{
+                      position: "relative",
+                      marginBottom: hp("1.1%"),
+                    }}
+                  >
+                    <TextInput
+                      placeholder="Password"
+                      placeholderTextColor="rgba(255,255,255,0.38)"
+                      secureTextEntry={!showPassword}
+                      value={password}
+                      onChangeText={setPassword}
+                      returnKeyType="next"
+                      style={{
+                        width: "100%",
+                        height: hp("5.9%"),
+                        borderRadius: wp("2.1%"),
+                        borderWidth: 1,
+                        borderColor: "rgba(255,255,255,0.24)",
+                        backgroundColor: "rgba(18,17,15,0.76)",
+                        color: "#FFFFFF",
+                        paddingLeft: wp("4%"),
+                        paddingRight: wp("13%"),
+                        fontSize: RFValue(14.5),
+                      }}
+                    />
+
+                    <TouchableOpacity
+                      onPress={() => setShowPassword((prev) => !prev)}
+                      activeOpacity={0.76}
+                      style={{
+                        position: "absolute",
+                        right: wp("3.5%"),
+                        top: 0,
+                        bottom: 0,
+                        justifyContent: "center",
+                      }}
+                    >
+                      {showPassword ? (
+                        <EyeIcon
+                          size={RFValue(19)}
+                          color="rgba(255,255,255,0.54)"
+                        />
+                      ) : (
+                        <EyeOffIcon
+                          size={RFValue(19)}
+                          color="rgba(255,255,255,0.54)"
+                        />
+                      )}
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={{ position: "relative" }}>
+                    <TextInput
+                      placeholder="Confirm password"
+                      placeholderTextColor="rgba(255,255,255,0.38)"
+                      secureTextEntry={!showConfirm}
+                      value={confirmPassword}
+                      onChangeText={setConfirmPassword}
+                      returnKeyType="done"
+                      onSubmitEditing={goToStep2}
+                      style={{
+                        width: "100%",
+                        height: hp("5.9%"),
+                        borderRadius: wp("2.1%"),
+                        borderWidth: 1,
+                        borderColor: "rgba(255,255,255,0.24)",
+                        backgroundColor: "rgba(18,17,15,0.76)",
+                        color: "#FFFFFF",
+                        paddingLeft: wp("4%"),
+                        paddingRight: wp("13%"),
+                        fontSize: RFValue(14.5),
+                      }}
+                    />
+
+                    <TouchableOpacity
+                      onPress={() => setShowConfirm((prev) => !prev)}
+                      activeOpacity={0.76}
+                      style={{
+                        position: "absolute",
+                        right: wp("3.5%"),
+                        top: 0,
+                        bottom: 0,
+                        justifyContent: "center",
+                      }}
+                    >
+                      {showConfirm ? (
+                        <EyeIcon
+                          size={RFValue(19)}
+                          color="rgba(255,255,255,0.54)"
+                        />
+                      ) : (
+                        <EyeOffIcon
+                          size={RFValue(19)}
+                          color="rgba(255,255,255,0.54)"
+                        />
+                      )}
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={goToStep2}
+                    disabled={loading || loadingOAuth}
+                    style={{
+                      marginTop: hp("2.2%"),
+                      borderRadius: wp("2.1%"),
+                      overflow: "hidden",
+                      shadowColor: "#D5B356",
+                      shadowOpacity: 0.2,
+                      shadowRadius: 12,
+                      shadowOffset: { width: 0, height: 6 },
+                      elevation: 4,
+                      opacity: loading || loadingOAuth ? 0.65 : 1,
+                    }}
+                  >
+                    <LinearGradient
+                      colors={["#E7CA66", "#D5B356", "#B88B37"]}
+                      locations={[0, 0.5, 1]}
+                      start={{ x: 0.5, y: 0 }}
+                      end={{ x: 0.5, y: 1 }}
+                      style={{
+                        height: hp("5.9%"),
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: "#15130C",
+                          fontSize: RFValue(14.5),
+                          fontWeight: "700",
+                        }}
+                      >
+                        Continue
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+
+                  <View
+                    style={{
+                      marginTop: hp("2.2%"),
+                      flexDirection: "row",
+                      alignItems: "center",
+                    }}
+                  >
+                    <View
+                      style={{
+                        flex: 1,
+                        height: 1,
+                        backgroundColor: "rgba(255,255,255,0.09)",
+                      }}
+                    />
+                    <Text
+                      style={{
+                        marginHorizontal: wp("3%"),
+                        color: "rgba(255,255,255,0.30)",
+                        fontSize: RFValue(10.5),
+                      }}
+                    >
+                      ATAU
+                    </Text>
+                    <View
+                      style={{
+                        flex: 1,
+                        height: 1,
+                        backgroundColor: "rgba(255,255,255,0.09)",
+                      }}
+                    />
+                  </View>
+
+                  <View style={{ marginTop: hp("1.4%") }}>
+                    {OAuthButtons()}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    placeholder="Full name"
+                    placeholderTextColor="rgba(255,255,255,0.38)"
+                    value={fullName}
+                    onChangeText={setFullName}
+                    returnKeyType="next"
+                    style={{
+                      width: "100%",
+                      height: hp("5.9%"),
+                      borderRadius: wp("2.1%"),
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.24)",
+                      backgroundColor: "rgba(18,17,15,0.76)",
+                      color: "#FFFFFF",
+                      paddingHorizontal: wp("4%"),
+                      fontSize: RFValue(14.5),
+                      marginBottom: hp("1.1%"),
+                    }}
+                  />
+
+                  <View
+                    style={{
+                      marginBottom: hp("1.1%"),
+                    }}
+                  >
+                    <AddressHierarchyPicker
+                      value={addressParts}
+                      onChange={setAddressParts}
+                    />
+                  </View>
+
+                  <TextInput
+                    placeholder="Nomor handphone"
+                    placeholderTextColor="rgba(255,255,255,0.38)"
+                    keyboardType="phone-pad"
+                    value={phone}
+                    onChangeText={setPhone}
+                    returnKeyType="next"
+                    style={{
+                      width: "100%",
+                      height: hp("5.9%"),
+                      borderRadius: wp("2.1%"),
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.24)",
+                      backgroundColor: "rgba(18,17,15,0.76)",
+                      color: "#FFFFFF",
+                      paddingHorizontal: wp("4%"),
+                      fontSize: RFValue(14.5),
+                      marginBottom: hp("1.2%"),
+                    }}
+                  />
+
+                  <Text
+                    style={{
+                      color: "rgba(255,255,255,0.52)",
+                      fontSize: RFValue(12),
+                      marginBottom: hp("0.7%"),
+                    }}
+                  >
                     Gender
                   </Text>
 
-                  <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      gap: wp("2.4%"),
+                    }}
+                  >
                     {genderOptions.map((item) => {
                       const active = gender === item.value;
+
                       return (
                         <TouchableOpacity
                           key={item.value}
+                          activeOpacity={0.82}
                           onPress={() => setGender(item.value)}
                           style={{
-                            paddingVertical: 12,
-                            paddingHorizontal: 16,
-                            borderRadius: 16,
+                            flex: 1,
+                            height: hp("5.3%"),
+                            borderRadius: wp("2.1%"),
                             borderWidth: 1,
-                            borderColor: active ? (theme === "light" ? "#C79B44" : "#E7CA66") : "#C79B44",
-                            backgroundColor: active ? (theme === "light" ? "#FEF9C3" : "#2A2110") : (theme === "light" ? "#F9FAFB" : "#1C1B1B"),
+                            borderColor: active
+                              ? "rgba(232,199,90,0.52)"
+                              : "rgba(255,255,255,0.16)",
+                            backgroundColor: active
+                              ? "rgba(232,199,90,0.11)"
+                              : "rgba(255,255,255,0.04)",
+                            alignItems: "center",
+                            justifyContent: "center",
                           }}
                         >
                           <Text
                             style={{
-                              color: active ? (theme === "light" ? "#1A1A1A" : "#FFFFFF") : (theme === "light" ? "#4B5563" : "#F3E8C9"),
+                              color: active
+                                ? "#E8C75A"
+                                : "rgba(255,255,255,0.68)",
+                              fontSize: RFValue(12.5),
                               fontWeight: "600",
                             }}
                           >
@@ -1259,100 +1500,139 @@ export default function SignUpCustomer() {
                       );
                     })}
                   </View>
-                </View>
 
-                <View
-                  style={{
-                    marginTop: hp("1%"),
-                    padding: 12,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: theme === "light" ? "#E5E7EB" : "#3F3F3F",
-                    backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
-                  }}
-                >
-                  <Text style={{ color: "#C79B44", fontSize: RFValue(12) }}>
-                    Email: {email.trim() || "-"}
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity activeOpacity={0.9} onPress={handleFinalStep} disabled={loading || loadingOAuth}>
-                <LinearGradient
-                  colors={["#E7CA66", "#C79B44", "#B8860B"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{
-                    width: wp("80%"),
-                    alignSelf: "center",
-                    paddingVertical: hp("2%"),
-                    borderRadius: 30,
-                    marginTop: hp("4%"),
-                    alignItems: "center",
-                    justifyContent: "center",
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 3.5,
-                    elevation: 5,
-                    opacity: loading || loadingOAuth ? 0.7 : 1,
-                  }}
-                >
-                  {loading || loadingOAuth ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
+                  <View
+                    style={{
+                      marginTop: hp("1.2%"),
+                      paddingHorizontal: wp("3.2%"),
+                      paddingVertical: hp("1%"),
+                      borderRadius: wp("2.1%"),
+                      borderWidth: 1,
+                      borderColor: "rgba(255,255,255,0.12)",
+                      backgroundColor: "rgba(255,255,255,0.035)",
+                    }}
+                  >
                     <Text
-                      className="text-white font-bold"
-                      style={{ fontSize: RFValue(14), letterSpacing: 1 }}
+                      style={{
+                        color: "rgba(255,255,255,0.52)",
+                        fontSize: RFValue(11.5),
+                      }}
+                      numberOfLines={1}
                     >
-                      {signupMode === "manual" ? "SIGN UP" : "SAVE PROFILE"}
+                      Email: {email.trim() || "-"}
                     </Text>
-                  )}
-                </LinearGradient>
-              </TouchableOpacity>
+                  </View>
 
-              <TouchableOpacity
-                onPress={() => {
-                  clearMessages();
-                  if (isOAuthProfileCompletionFlow) {
-                    router.replace({
-                      pathname: "/signup/role",
-                      params: {
-                        from: "oauth",
-                        ...(provider ? { provider } : {}),
-                      },
-                    });
-                    return;
-                  }
-                  setStep(1);
-                }}
-                disabled={loading || loadingOAuth}
-                style={{
-                  alignSelf: "center",
-                  marginTop: hp("2%"),
-                  paddingVertical: 10,
-                }}
-              >
-                <Text style={{ color: "#C79B44", textDecorationLine: "underline" }}>
-                  Back
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={handleFinalStep}
+                    disabled={loading || loadingOAuth}
+                    style={{
+                      marginTop: hp("2.2%"),
+                      borderRadius: wp("2.1%"),
+                      overflow: "hidden",
+                      shadowColor: "#D5B356",
+                      shadowOpacity: 0.2,
+                      shadowRadius: 12,
+                      shadowOffset: { width: 0, height: 6 },
+                      elevation: 4,
+                      opacity: loading || loadingOAuth ? 0.65 : 1,
+                    }}
+                  >
+                    <LinearGradient
+                      colors={["#E7CA66", "#D5B356", "#B88B37"]}
+                      locations={[0, 0.5, 1]}
+                      start={{ x: 0.5, y: 0 }}
+                      end={{ x: 0.5, y: 1 }}
+                      style={{
+                        height: hp("5.9%"),
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      {loading || loadingOAuth ? (
+                        <ActivityIndicator color="#15130C" />
+                      ) : (
+                        <Text
+                          style={{
+                            color: "#15130C",
+                            fontSize: RFValue(14.5),
+                            fontWeight: "700",
+                          }}
+                        >
+                          {signupMode === "manual"
+                            ? "Create account"
+                            : "Save profile"}
+                        </Text>
+                      )}
+                    </LinearGradient>
+                  </TouchableOpacity>
 
-          <View className="items-center mt-4 mb-3">
-            <Text className="text-[#C79B44]" style={{ fontSize: RFValue(12) }}>
-              Have an account?{" "}
+                  <TouchableOpacity
+                    activeOpacity={0.76}
+                    onPress={() => {
+                      clearMessages();
+
+                      if (isOAuthProfileCompletionFlow) {
+                        router.replace({
+                          pathname: "/signup/role",
+                          params: {
+                            from: "oauth",
+                            ...(provider ? { provider } : {}),
+                          },
+                        });
+                        return;
+                      }
+
+                      setStep(1);
+                    }}
+                    disabled={loading || loadingOAuth}
+                    style={{
+                      alignSelf: "flex-start",
+                      marginTop: hp("1.2%"),
+                      paddingVertical: hp("0.5%"),
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: "rgba(255,255,255,0.68)",
+                        fontSize: RFValue(12),
+                      }}
+                    >
+                      Back
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+
+            <View
+              style={{
+                marginTop: "auto",
+                paddingTop: hp("3%"),
+              }}
+            >
               <Text
-                onPress={() => router.replace("/login")}
-                className={`${theme === "light" ? "text-amber-800" : "text-[#E5C880]"} underline font-semibold`}
+                style={{
+                  color: "rgba(255,255,255,0.42)",
+                  fontSize: RFValue(11.5),
+                }}
               >
-                Log in
+                Have an account?{" "}
+                <Text
+                  onPress={() => router.replace("/login")}
+                  style={{
+                    color: "#E8C75A",
+                    fontWeight: "600",
+                  }}
+                >
+                  Log in
+                </Text>
               </Text>
-            </Text>
-          </View>
-        </ScrollView>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   );
 }

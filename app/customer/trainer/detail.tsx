@@ -6,7 +6,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/outline";
-import { Navbar } from "@ui/Navbar";
+import { Navbar } from "my-coach/components/ui/AppNavbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
