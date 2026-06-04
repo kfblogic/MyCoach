@@ -60,18 +60,10 @@ const isSessionActive = (s: any) => {
 const canCancel = (date: string, time: string) =>
   toDateTime(date, time).getTime() - Date.now() > 60 * 60 * 1000;
 
-const openNavigation = (
-  destLat: number, destLng: number, destName: string,
-  originLat?: number, originLng?: number
-) => {
-  const label = encodeURIComponent(destName || "Lokasi Customer");
-  const hasOrigin = originLat != null && originLng != null;
-  const googleUrl = hasOrigin
-    ? `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${destLat},${destLng}`
-    : `https://www.google.com/maps/dir/?api=1&destination=${destLat},${destLng}`;
-  const appleUrl = hasOrigin
-    ? `maps://maps.apple.com/?saddr=${originLat},${originLng}&daddr=${destLat},${destLng}&q=${label}`
-    : `maps://maps.apple.com/?daddr=${destLat},${destLng}&q=${label}`;
+const openNavigation = (lat: number, lng: number, name: string) => {
+  const label = encodeURIComponent(name || "Lokasi Customer");
+  const googleUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  const appleUrl = `maps://maps.apple.com/?daddr=${lat},${lng}&q=${label}`;
   if (Platform.OS === "ios") {
     ActionSheetIOS.showActionSheetWithOptions(
       { title: "Buka Navigasi dengan", options: ["Apple Maps", "Google Maps", "Batal"], cancelButtonIndex: 2 },
@@ -163,7 +155,6 @@ export default function TrainerCalendar() {
   } | null>(null);
   const [trainerId, setTrainerId] = useState("");
   const [trainerName, setTrainerName] = useState("Trainer");
-  const [trainerLocation, setTrainerLocation] = useState<{ latitude: number; longitude: number } | null>(null);
 
   // Swipe-down-to-close for detail bottom sheet
   const sheetTranslateY = useRef(new Animated.Value(0)).current;
@@ -207,18 +198,8 @@ export default function TrainerCalendar() {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user?.id) return;
       setTrainerId(auth.user.id);
-      const [{ data: profile }, { data: trainerData }] = await Promise.all([
-        supabase.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle(),
-        supabase.from("trainer").select("locations").eq("id", auth.user.id).maybeSingle(),
-      ]);
-      if (profile?.full_name) setTrainerName(profile.full_name);
-      if (Array.isArray(trainerData?.locations)) {
-        const locs = trainerData!.locations as any[];
-        const defaultLoc = locs.find((l) => l.is_default) || locs[0] || null;
-        if (defaultLoc?.latitude && defaultLoc?.longitude) {
-          setTrainerLocation({ latitude: defaultLoc.latitude, longitude: defaultLoc.longitude });
-        }
-      }
+      const { data } = await supabase.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle();
+      if (data?.full_name) setTrainerName(data.full_name);
     })();
   }, []);
 
@@ -959,10 +940,7 @@ export default function TrainerCalendar() {
                         </Text>
                       )}
                       <TouchableOpacity
-                        onPress={() => openNavigation(
-                          selected.address!.latitude, selected.address!.longitude, selected.address!.name,
-                          trainerLocation?.latitude, trainerLocation?.longitude
-                        )}
+                        onPress={() => openNavigation(selected.address!.latitude, selected.address!.longitude, selected.address!.name)}
                         style={{
                           flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
                           paddingVertical: 10, borderRadius: 10,
