@@ -1,11 +1,11 @@
+// app/_layout.tsx
 import "../global.css";
 import "./globalLogger";
 
 import React, { useEffect, useCallback } from "react";
 import { Stack } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFonts } from "expo-font";
-import { Moul_400Regular } from "@expo-google-fonts/moul";
+import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
 import { View, StyleSheet, Alert, BackHandler, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
@@ -58,6 +58,7 @@ function RootLayoutContent() {
         }}
       />
 
+      {/* ✅ GLOBAL MAINTENANCE MODAL */}
       <FullScreenMaintenanceModal
         visible={!!maintenanceVisible}
         onClose={exitAppSafely}
@@ -77,34 +78,26 @@ function RootLayoutContent() {
 
 export default function Layout() {
   useUserPresence();
-
-  const [loaded] = useFonts({
-    Moul_400Regular,
-    AktRegular: require("../assets/fonts/Akt-Regular.ttf"),
-    AktMedium: require("../assets/fonts/Akt-Medium.ttf"),
-    AktSemiBold: require("../assets/fonts/Akt-SemiBold.ttf"),
-    AktBold: require("../assets/fonts/Akt-Bold.ttf"),
-    AktExtraBold: require("../assets/fonts/Akt-ExtraBold.ttf"),
-  });
+  const [loaded] = useFonts({ Moul_400Regular });
 
   useEffect(() => {
     const detachRefresh = attachRefreshTokenPersistence();
     const detachEnsureRole = attachEnsureRoleOnSignIn();
-
     return () => {
       detachRefresh?.();
       detachEnsureRole?.();
     };
   }, []);
 
+  // ✅ Minta izin notifikasi secara global saat aplikasi pertama kali dibuka
   useEffect(() => {
     (async () => {
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
-
       if (existingStatus !== "granted") {
         await Notifications.requestPermissionsAsync();
       }
 
+      // Konfigurasi agar notifikasi muncul saat app sedang dibuka
       Notifications.setNotificationHandler({
         handleNotification: async () => ({
           shouldPlaySound: true,
@@ -126,3 +119,4 @@ export default function Layout() {
     </SafeAreaProvider>
   );
 }
+

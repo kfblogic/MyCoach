@@ -19,7 +19,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
-import { Navbar } from "my-coach/components/ui/AppNavbar";
+import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
