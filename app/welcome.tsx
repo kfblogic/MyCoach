@@ -76,7 +76,7 @@ export default function Welcome() {
           <AnimatedContainer style={[btn, { width: wp("70%") }]}>
             <GradientButton
               title="LOGIN"
-              onPress={() => router.push("/login")}
+              onPress={() => router.push("/sign-in")}
             />
           </AnimatedContainer>
 

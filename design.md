@@ -7,18 +7,97 @@ This file defines the styling rules, fonts, color tokens, and layout guidelines 
 - Base configurations are managed in [`tailwind.config.js`](tailwind.config.js) and applied globally in [`global.css`](global.css).
 
 ## Typography
-- **Core Font Family:** `Moul_400Regular` (from `@expo-google-fonts/moul`).
-  - Loaded dynamically in root `_layout.tsx`.
-  - Defined in Tailwind as `font-moul`.
+
+### Font Families
+| Role | Family | Usage |
+|------|---------|-------|
+| Branding / Logo | `Moul_400Regular` (`font-moul`) | Logo mark, splash — loaded via `@expo-google-fonts/moul` |
+| Heading | `Bebas Neue` | Screen titles, section headers |
+| Body / UI | `Open Sauce One` | All other text (subtitle, body, button, caption) |
+
+### Type Scale (dari Figma Style Guide)
+| Token | Font | Size | Weight | Line Height |
+|-------|------|------|--------|-------------|
+| Heading/L | Bebas Neue | 48px | 400 | 1.5 |
+| Heading/M | Bebas Neue | 40px | 400 | 1.5 |
+| Heading/S | Bebas Neue | 32px | 400 | 1.5 |
+| Subtitle 1/Regular | Open Sauce One | 18px | 400 | 1.5 |
+| Subtitle 1/Medium | Open Sauce One | 18px | 500 | 1.5 |
+| Subtitle 1/SemiBold | Open Sauce One | 18px | 600 | 1.5 |
+| Subtitle 2/Regular | Open Sauce One | 16px | 400 | 1.5 |
+| Subtitle 2/Medium | Open Sauce One | 16px | 500 | 1.5 |
+| Subtitle 2/SemiBold | Open Sauce One | 16px | 600 | 1.5 |
+| Body 1/Regular | Open Sauce One | 14px | 400 | 1.5 |
+| Body 1/Medium | Open Sauce One | 14px | 500 | 1.5 |
+| Body 1/SemiBold | Open Sauce One | 14px | 600 | 1.5 |
+| Body 2/Regular | Open Sauce One | 12px | 400 | 1.5 |
+| Body 2/Medium | Open Sauce One | 12px | 500 | 1.5 |
+| Body 2/SemiBold | Open Sauce One | 12px | 600 | 1.5 |
+| Button/Regular | Open Sauce One | 14px | 400 | 1.5 |
+| Button/Medium | Open Sauce One | 14px | 500 | 1.5 |
+| Button/SemiBold | Open Sauce One | 14px | 600 | 1.5 |
+| Button S/Regular | Open Sauce One | 12px | 400 | 1.5 |
+| Button S/Medium | Open Sauce One | 12px | 500 | 1.5 |
+| Button S/SemiBold | Open Sauce One | 12px | 600 | 1.5 |
+| Caption/Regular | Open Sauce One | 10px | 400 | 1.5 |
+| Caption/Medium | Open Sauce One | 10px | 500 | 1.5 |
+| Caption/SemiBold | Open Sauce One | 10px | 600 | 1.5 |
+| Caption S/Regular | Open Sauce One | 8px | 400 | 1.5 |
+| Caption S/Medium | Open Sauce One | 8px | 500 | 1.5 |
+| Caption S/SemiBold | Open Sauce One | 8px | 600 | 1.5 |
+
+> Letter spacing semua token = 0. Semua heading pakai Bebas Neue Regular (bukan Bold).
 
 ## Color System
 
-### Brand Theme Colors
-- **gold0:** `#E7CA66` (Primary accents, highlight buttons)
-- **gold1:** `#C79B44` (Middle accents, active state borders)
-- **gold2:** `#BA8D3A` (Darker accents, pressed states)
-- **coal:** `#0a0a0a` (Default dark background base)
-- **coalDark:** `#000000` (Pitch black background base)
+### Figma Design Tokens (Source of Truth)
+
+#### Neutral
+| Token | Hex |
+|-------|-----|
+| Neutral/10 | `#FFFFFF` |
+| Neutral/20 | `#F5F5F5` |
+| Neutral/30 | `#EDEDED` |
+| Neutral/40 | `#E0E0E0` |
+| Neutral/50 | `#C2C2C2` |
+| Neutral/60 | `#9E9E9E` |
+| Neutral/70 | `#757575` |
+| Neutral/80 | `#616161` |
+| Neutral/90 | `#404040` |
+| Neutral/100 | `#1C1C1C` |
+| Neutral/Background | `#0A0A0A` |
+
+#### Primary (Gold)
+| Token | Hex |
+|-------|-----|
+| Primary/Main | `#EFD36A` |
+| Primary/Surface | `#312E24` |
+| Primary/Border | `#FAF0CD` |
+| Primary/Hover | `#C7B058` |
+
+#### Accent
+| Token | Main | Surface |
+|-------|------|---------|
+| Blue | `#499FE8` | `#202930` |
+| Orange | `#E0974D` | `#2F2821` |
+| Purple | `#8D6AFF` | `#272432` |
+| Yellow | `#CCB914` | `#2D2B1B` |
+| Green | `#2AC659` | `#1D2D22` |
+| Red | `#E56D61` | `#302423` |
+| Grey | `#808080` | `#262626` |
+
+#### Semantic / Support
+| Token | Main | Surface | Border | Hover |
+|-------|------|---------|--------|-------|
+| Success | `#5CB489` | `#EEFFF6` | `#B8DBCA` | `#367A59` |
+| Danger | `#CB3A31` | `#FFF4F2` | `#EEB4B0` | `#BD251C` |
+| Warning | `#FAAD14` | `#FFF7E8` | `#FCE4B6` | `#E19600` |
+
+### Legacy Brand Aliases (masih dipakai di existing code)
+- **gold0:** `#E7CA66` → pakai `Primary/Main #EFD36A` untuk implementasi baru
+- **gold1:** `#C79B44` → pakai `Primary/Hover #C7B058` untuk implementasi baru
+- **gold2:** `#BA8D3A` → pakai `Primary/Hover #C7B058` untuk implementasi baru
+- **coal / coalDark:** `#0A0A0A` / `#000000` → `Neutral/Background #0A0A0A`
 
 ### Theme Gradients & Backgrounds
 
