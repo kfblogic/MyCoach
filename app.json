@@ -7,7 +7,6 @@
     "icon": "./assets/logo.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#090909",
-    "newArchEnabled": true,
     "scheme": "my-coach",
     "splash": {
       "image": "./assets/logo.png",
@@ -44,7 +43,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#000000"
       },
-      "edgeToEdgeEnabled": true,
       "splash": {
         "image": "./assets/logo.png",
         "resizeMode": "contain",
@@ -83,7 +81,8 @@
       ],
       "expo-splash-screen",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      "@react-native-community/datetimepicker"
     ],
     "owner": "mycoach",
     "extra": {

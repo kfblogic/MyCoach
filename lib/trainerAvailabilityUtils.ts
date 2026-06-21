@@ -1,4 +1,4 @@
-import type { AvailabilityRow } from "@hooks/useTrainerAvailabilityRealtime";
+import type { AvailabilityRow } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 import type { SessionPackage } from "@components/trainer/availability/PackageSessionSection";
 
 export const daysList = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];

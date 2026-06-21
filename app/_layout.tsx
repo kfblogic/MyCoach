@@ -1,5 +1,5 @@
 // app/_layout.tsx
-import "../global.css";
+// import "../global.css";
 import "./globalLogger";
 
 import React, { useEffect, useCallback } from "react";

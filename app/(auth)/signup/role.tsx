@@ -25,9 +25,14 @@ type AppRole = "customer" | "trainer";
 
 export default function RoleSelect() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ from?: string }>();
+  const params = useLocalSearchParams<{ from?: string; provider?: string }>();
   const from = params.from;
-  const isExistingUserFlow = from === "login" || from === "oauth" || from === "boot";
+  const provider =
+    params.provider === "apple" || params.provider === "google"
+      ? params.provider
+      : undefined;
+  const isOAuthProfileCompletionFlow = from === "oauth";
+  const isExistingUserFlow = from === "login" || from === "boot";
 
   const c1 = useFadeSlide(0, 28, 420);
   const c2 = useFadeSlide(80, 28, 420);
@@ -38,7 +43,14 @@ export default function RoleSelect() {
   const [submittingRole, setSubmittingRole] = useState<AppRole | null>(null);
 
   const goSignupFlow = (role: AppRole) => {
-    router.push({ pathname: "/signup", params: { role } });
+    router.push({
+      pathname: "/signup",
+      params: {
+        role,
+        ...(isOAuthProfileCompletionFlow ? { from: "oauth" } : {}),
+        ...(provider ? { provider } : {}),
+      },
+    });
   };
 
   const handleExistingUserRole = async (picked: AppRole) => {
@@ -54,6 +66,27 @@ export default function RoleSelect() {
       }
 
       const user = data.user;
+
+      // 1) Cek apakah profil sudah lengkap (misal: phone dan gender sudah diisi)
+      // Jika belum, arahkan ke step 2 untuk melengkapi profil TANPA meresmikan role-nya
+      const { data: existingProfile } = await supabase
+        .from("profiles")
+        .select("phone, gender")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (!existingProfile?.phone || !existingProfile?.gender) {
+        router.replace({
+          pathname: "/signup",
+          params: {
+            role: picked,
+            from: "oauth",
+          },
+        });
+        return;
+      }
+
+      // --- JIKA PROFIL SUDAH LENGKAP (Kasus existing user yang role-nya null/kosong) ---
       const meta: any = user.user_metadata || {};
 
       const rawEmail =
@@ -69,7 +102,7 @@ export default function RoleSelect() {
         meta.picture ??
         null;
 
-      // 1) Update metadata Supabase → simpan role di user_metadata
+      // 2) Update metadata Supabase → simpan role di user_metadata
       try {
         const { error: updMetaErr } = await supabase.auth.updateUser({
           data: {
@@ -88,7 +121,7 @@ export default function RoleSelect() {
         console.log("[RoleSelect] updateUser meta role catch:", e);
       }
 
-      // 2) Cek dulu apakah email sudah dipakai user lain di profiles
+      // 3) Cek dulu apakah email sudah dipakai user lain di profiles
       let safeEmail = rawEmail;
 
       if (rawEmail) {
@@ -115,7 +148,7 @@ export default function RoleSelect() {
         }
       }
 
-      // 3) Upsert ke profiles berbasis id
+      // 4) Upsert ke profiles berbasis id
       const { error: upsertErr } = await supabase.from("profiles").upsert(
         {
           id: user.id,
@@ -137,14 +170,14 @@ export default function RoleSelect() {
         // tapi log error buat dianalisis
       }
 
-      // 4) Pastikan row role spesifik (trainer / customer) ada
+      // 5) Pastikan row role spesifik (trainer / customer) ada
       try {
         void ensureRoleRecord(user.id, picked);
       } catch (e) {
         console.log("[RoleSelect] ensureRoleRecord err:", e);
       }
 
-      // 5) Redirect ke dashboard sesuai role
+      // 6) Redirect ke dashboard sesuai role
       router.replace(picked === "trainer" ? "/trainer" : "/customer");
     } catch (e: any) {
       await logErrorToServer({

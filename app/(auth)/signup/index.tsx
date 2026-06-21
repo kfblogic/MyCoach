@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -66,8 +66,13 @@ const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: s
 );
 
 export default function SignUpCustomer() {
-  const { role: roleParam } = useLocalSearchParams<{ role?: string }>();
+  const {
+    role: roleParam,
+    from,
+    provider,
+  } = useLocalSearchParams<{ role?: string; from?: string; provider?: string }>();
   const selectedRole: AppRole = roleParam === "trainer" ? "trainer" : "customer";
+  const isOAuthProfileCompletionFlow = from === "oauth";
 
   const emailRedirectTo = useMemo(() => {
     if (Platform.OS === "web") {
@@ -200,12 +205,85 @@ export default function SignUpCustomer() {
     });
   };
 
+  const inferOAuthProvider = (user: any): SignupMode => {
+    if (provider === "apple" || provider === "google") {
+      return provider;
+    }
+
+    const identities = Array.isArray(user?.identities) ? user.identities : [];
+    const providerFromIdentity = identities
+      .map((item: any) => item?.provider)
+      .find((item: any) => item === "apple" || item === "google");
+
+    if (providerFromIdentity === "apple" || providerFromIdentity === "google") {
+      return providerFromIdentity;
+    }
+
+    const appProvider = user?.app_metadata?.provider;
+    if (appProvider === "apple" || appProvider === "google") {
+      return appProvider;
+    }
+
+    return "google";
+  };
+
+  useEffect(() => {
+    if (!isOAuthProfileCompletionFlow) return;
+
+    let cancelled = false;
+
+    (async () => {
+      clearMessages();
+
+      try {
+        setLoadingOAuth(true);
+
+        const { data: userData, error: userErr } = await supabase.auth.getUser();
+        if (userErr || !userData.user) {
+          await logErrorToServer({
+            error: userErr ?? new Error("User kosong saat melengkapi OAuth signup"),
+            tag: "signup:oauthCompletion:getUser",
+          });
+          if (!cancelled) {
+            setErrorText("Sesi login tidak ditemukan. Silakan login ulang.");
+          }
+          return;
+        }
+
+        if (cancelled) return;
+
+        await hydrateProfileFromUser(userData.user);
+
+        if (!cancelled) {
+          setSignupMode(inferOAuthProvider(userData.user));
+          setStep(2);
+        }
+      } catch (e: any) {
+        await logErrorToServer({
+          error: e,
+          tag: "signup:oauthCompletion:catch",
+        });
+        if (!cancelled) {
+          setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data OAuth.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingOAuth(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOAuthProfileCompletionFlow, provider]);
+
   const syncProfile = async (user: any) => {
     const meta: any = user?.user_metadata || {};
 
     const payload = {
       id: user.id,
-      email: user.email ?? meta.email ?? null,
+      email: user.email ?? meta.email ?? (email.trim() || null),
       full_name: fullName.trim(),
       phone: phone.trim() || null,
       gender: gender || null,
@@ -1139,6 +1217,16 @@ export default function SignUpCustomer() {
               <TouchableOpacity
                 onPress={() => {
                   clearMessages();
+                  if (isOAuthProfileCompletionFlow) {
+                    router.replace({
+                      pathname: "/signup/role",
+                      params: {
+                        from: "oauth",
+                        ...(provider ? { provider } : {}),
+                      },
+                    });
+                    return;
+                  }
                   setStep(1);
                 }}
                 disabled={loading || loadingOAuth}
