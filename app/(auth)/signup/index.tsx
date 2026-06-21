@@ -78,10 +78,7 @@ const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: s
 );
 
 export default function SignUpCustomer() {
-<<<<<<< HEAD
-=======
   const { theme, toggleTheme, colors: themeColors } = useTheme();
->>>>>>> fb92c287dde103f434ba6f25723544c23882ef0f
   const {
     role: roleParam,
     from,

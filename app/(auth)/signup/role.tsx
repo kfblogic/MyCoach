@@ -26,10 +26,6 @@ type AppRole = "customer" | "trainer";
 
 export default function RoleSelect() {
   const router = useRouter();
-<<<<<<< HEAD
-=======
-  const { theme, toggleTheme, colors: themeColors } = useTheme();
->>>>>>> fb92c287dde103f434ba6f25723544c23882ef0f
   const params = useLocalSearchParams<{ from?: string; provider?: string }>();
   const from = params.from;
   const provider =
