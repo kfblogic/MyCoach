@@ -8,6 +8,7 @@ import type { CategoryGroup } from "@hooks/useCategoriesRealtime";
 import type { TrainerCertificate } from "@hooks/useSpecializationsRealtime";
 import { findCategoryById } from "@utils/categories";
 import { formatRupiah, formatRupiahInput, rupiahInputToNumber } from "@utils/formatRupiah";
+import { useTheme } from "@hooks/useTheme";
 
 type SubmitPayload = {
   groupId: string;
@@ -34,6 +35,10 @@ export default function AddServiceModal({
   saving,
   onSubmit,
 }: Props) {
+  const { theme, colors } = useTheme();
+  const textClass = theme === "light" ? "text-[#0a0a0a]" : "text-gray-200";
+  const mutedClass = theme === "light" ? "text-gray-600" : "text-zinc-500";
+
   const [step, setStep] = useState(1);
   const [chosenGroupId, setChosenGroupId] = useState<string | null>(null);
   const [chosenCategoryId, setChosenCategoryId] = useState<string | null>(null);
@@ -126,21 +131,21 @@ export default function AddServiceModal({
             maxWidth: 780,
             borderRadius: 28,
             padding: wp(5),
-            backgroundColor: "#0A0A0A",
+            backgroundColor: colors.surface,
             borderWidth: 1,
-            borderColor: "#1C1C1C",
+            borderColor: colors.border,
           }}
         >
           <View className="mb-5">
-            <Text className="text-[11px] text-zinc-500 tracking-wider mb-1">Langkah {step} dari 4</Text>
-            <View className="h-1.5 w-full bg-zinc-900 rounded-full overflow-hidden">
+            <Text className={`text-[11px] ${mutedClass} tracking-wider mb-1`}>Langkah {step} dari 4</Text>
+            <View className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: colors.surfaceAlt }}>
               <View style={{ width: `${(step / 4) * 100}%` }} className="h-1.5 bg-[#E7CA66] rounded-full" />
             </View>
           </View>
 
           {step === 1 && (
             <View>
-              <Text className="text-gray-300 mb-3 text-xs">Pilih jenis kategori utama.</Text>
+              <Text className={`${textClass} mb-3 text-xs`}>Pilih jenis kategori utama.</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: hp(0.8) }}>
                 {groups.map((g) => {
                   const active = chosenGroupId === g.id;
@@ -161,19 +166,19 @@ export default function AddServiceModal({
                       }}
                     >
                       <LinearGradient
-                        colors={active ? ["#E7CA66", "#C79B44"] : ["#1A1A1A", "#0E0E0E"]}
+                        colors={active ? ["#E7CA66", "#C79B44"] : theme === "light" ? ["#FFFFFF", "#E5E7EB"] : ["#1A1A1A", "#0E0E0E"]}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={{ padding: 1, borderRadius: 22 }}
                       >
                         <View
                           style={{
-                            backgroundColor: active ? "#121212" : "#080808",
+                            backgroundColor: active ? (theme === "light" ? "#FFFBEB" : "#121212") : colors.surfaceMuted,
                             borderRadius: 20,
                             paddingVertical: hp(2),
                             paddingHorizontal: wp(4),
                             borderWidth: active ? 1.3 : 1,
-                            borderColor: active ? "#E7CA66" : "#1C1C1C",
+                            borderColor: active ? "#E7CA66" : colors.border,
                           }}
                         >
                           <Text
@@ -181,12 +186,12 @@ export default function AddServiceModal({
                             style={{
                               fontSize: wp(3),
                               fontWeight: "600",
-                              color: active ? "#E7CA66" : "#C9C9C9",
+                              color: active ? "#C79B44" : colors.text,
                             }}
                           >
                             {g.name}
                           </Text>
-                          <Text style={{ fontSize: wp(2.4), marginTop: hp(0.5), color: "#7A7A7A" }}>
+                          <Text style={{ fontSize: wp(2.4), marginTop: hp(0.5), color: colors.subtext }}>
                             {g.categories.length} subkategori
                           </Text>
                         </View>
@@ -200,7 +205,7 @@ export default function AddServiceModal({
 
           {step === 2 && (
             <View>
-              <Text className="text-gray-300 mb-3 text-xs">Pilih subkategori yang ingin kamu tawarkan.</Text>
+              <Text className={`${textClass} mb-3 text-xs`}>Pilih subkategori yang ingin kamu tawarkan.</Text>
               <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: hp(42) }}>
                 {groups
                   .find((g) => g.id === chosenGroupId)
@@ -219,16 +224,16 @@ export default function AddServiceModal({
                         style={{
                           paddingVertical: hp(1.5),
                           paddingHorizontal: wp(3),
-                          backgroundColor: active ? "rgba(231,202,102,0.1)" : "#0B0B0B",
+                          backgroundColor: active ? "rgba(231,202,102,0.1)" : colors.surfaceMuted,
                           borderWidth: 1.2,
-                          borderColor: active ? "#E7CA66" : "#1C1C1C",
+                          borderColor: active ? "#E7CA66" : colors.border,
                         }}
                       >
                         <View className="flex-row items-center">
                           <Image source={{ uri: thumb }} style={{ width: wp(11), height: wp(11), borderRadius: 12 }} />
                           <View className="ml-3">
-                            <Text className="text-gray-200 text-xs font-medium">{c.name}</Text>
-                            <Text className="text-[9px] text-zinc-500">Tekan untuk memilih</Text>
+                            <Text className={`${textClass} text-xs font-medium`}>{c.name}</Text>
+                            <Text className={`text-[9px] ${mutedClass}`}>Tekan untuk memilih</Text>
                           </View>
                         </View>
                         {active && <CheckCircleIcon size={18} color="#E7CA66" />}
@@ -243,14 +248,14 @@ export default function AddServiceModal({
             <View>
               {certificates.length === 0 ? (
                 <>
-                  <Text className="text-gray-300 mb-3 text-xs">Kamu belum mengunggah sertifikat apapun.</Text>
+                  <Text className={`${textClass} mb-3 text-xs`}>Kamu belum mengunggah sertifikat apapun.</Text>
                   <TouchableOpacity onPress={onClose} className="px-4 py-3 rounded-2xl bg-[#E7CA66]">
                     <Text className="text-xs font-semibold text-black text-center">Tutup</Text>
                   </TouchableOpacity>
                 </>
               ) : (
                 <>
-                  <Text className="text-gray-300 mb-3 text-xs">Pilih satu sertifikat yang akan dikaitkan dengan jasa ini.</Text>
+                  <Text className={`${textClass} mb-3 text-xs`}>Pilih satu sertifikat yang akan dikaitkan dengan jasa ini.</Text>
                   <ScrollView style={{ maxHeight: hp(32) }} showsVerticalScrollIndicator={false}>
                     {certificates.map((c, idx) => {
                       const active = selectedCertificateIndex === idx;
@@ -261,17 +266,17 @@ export default function AddServiceModal({
                           activeOpacity={0.9}
                           className="mb-2 p-3 rounded-2xl flex-row items-center justify-between"
                           style={{
-                            backgroundColor: active ? "rgba(231,202,102,0.1)" : "#050505",
+                            backgroundColor: active ? "rgba(231,202,102,0.1)" : colors.surfaceMuted,
                             borderWidth: 1.2,
-                            borderColor: active ? "#E7CA66" : "#1C1C1C",
+                            borderColor: active ? "#E7CA66" : colors.border,
                           }}
                         >
                           <View style={{ flex: 1, marginRight: 8 }}>
                             <Text className="text-[11px] text-[#E7CA66] font-semibold">{c.title || "Sertifikat"}</Text>
-                            <Text className="text-[9px] text-zinc-500" numberOfLines={1}>
+                            <Text className={`text-[9px] ${mutedClass}`} numberOfLines={1}>
                               {c.url}
                             </Text>
-                            <Text className="text-[8px] text-zinc-500 mt-0.5">{String((c as any).type || "file").toUpperCase()}</Text>
+                            <Text className={`text-[8px] ${mutedClass} mt-0.5`}>{String((c as any).type || "file").toUpperCase()}</Text>
                           </View>
                           {active && <CheckCircleIcon size={18} color="#E7CA66" />}
                         </TouchableOpacity>
@@ -285,63 +290,67 @@ export default function AddServiceModal({
 
           {step === 4 && (
             <View>
-              <Text className="text-gray-300 mb-3 text-xs">Atur harga per sesi & cek kembali sebelum dikirim.</Text>
+              <Text className={`${textClass} mb-3 text-xs`}>Atur harga per sesi & cek kembali sebelum dikirim.</Text>
 
               <View className="mb-3">
-                <Text className="text-[10px] text-zinc-400 mb-1">Harga per sesi (dalam Rupiah)</Text>
+                <Text className={`text-[10px] ${mutedClass} mb-1`}>Harga per sesi (dalam Rupiah)</Text>
                 <TextInput
                   value={priceInput}
                   onChangeText={(text) => setPriceInput(formatRupiahInput(text))}
                   keyboardType="numeric"
                   placeholder="Contoh: Rp 150.000"
-                  placeholderTextColor="#555"
+                  placeholderTextColor={colors.placeholder}
                   returnKeyType="done"
                   style={{
                     paddingVertical: 10,
                     paddingHorizontal: 12,
                     borderRadius: 12,
                     borderWidth: 1,
-                    borderColor: "#27272a",
-                    backgroundColor: "#050505",
+                    borderColor: colors.border,
+                    backgroundColor: colors.input,
                     color: "#E7CA66",
                     fontSize: 12,
                   }}
                 />
                 {(chosenCategory as any)?.price_per_session ? (
-                  <Text className="text-[9px] text-zinc-500 mt-1">
+                  <Text className={`text-[9px] ${mutedClass} mt-1`}>
                     Maksimal harga per sesi untuk kategori ini:{" "}
                     <Text className="text-[#E7CA66] font-semibold">{formatRupiah((chosenCategory as any).price_per_session)}</Text>
                   </Text>
                 ) : null}
               </View>
 
-              <View className="bg-[#0B0B0B] rounded-2xl p-4 mb-2 border border-zinc-800">
-                <Text className="text-[10px] text-zinc-500">Jenis</Text>
-                <Text className="text-[12px] text-gray-200 font-medium">{groups.find((g) => g.id === chosenGroupId)?.name}</Text>
+              <View className="rounded-2xl p-4 mb-2 border" style={{ backgroundColor: colors.surfaceMuted, borderColor: colors.border }}>
+                <Text className={`text-[10px] ${mutedClass}`}>Jenis</Text>
+                <Text className={`${textClass} text-[12px] font-medium`}>{groups.find((g) => g.id === chosenGroupId)?.name}</Text>
 
-                <Text className="text-[10px] text-zinc-500 mt-2">Kategori</Text>
-                <Text className="text-[12px] text-gray-200 font-medium">{chosenCategoryName}</Text>
+                <Text className={`text-[10px] ${mutedClass} mt-2`}>Kategori</Text>
+                <Text className={`${textClass} text-[12px] font-medium`}>{chosenCategoryName}</Text>
 
-                <Text className="text-[10px] text-zinc-500 mt-2">Sertifikat</Text>
+                <Text className={`text-[10px] ${mutedClass} mt-2`}>Sertifikat</Text>
                 <Text className="text-[11px] text-[#E7CA66]">
                   {selectedCertificateIndex != null
                     ? certificates[selectedCertificateIndex]?.title || certificates[selectedCertificateIndex]?.url
                     : "-"}
                 </Text>
 
-                <Text className="text-[10px] text-zinc-500 mt-2">Harga per sesi</Text>
+                <Text className={`text-[10px] ${mutedClass} mt-2`}>Harga per sesi</Text>
                 <Text className="text-[12px] text-[#E7CA66] font-semibold">{priceInput || "Belum diisi"}</Text>
               </View>
 
-              <Text className="text-[9px] text-zinc-500">
+              <Text className={`text-[9px] ${mutedClass}`}>
                 Setelah disimpan, status jasa akan <Text className="text-[#E7CA66]">Pending Verify</Text> hingga diverifikasi admin.
               </Text>
             </View>
           )}
 
           <View className="mt-6 flex-row justify-between items-center">
-            <TouchableOpacity onPress={back} className="px-5 py-2.5 rounded-2xl border border-zinc-700 bg-[#111]">
-              <Text className="text-[11px] text-gray-300">{step === 1 ? "Batal" : "Kembali"}</Text>
+            <TouchableOpacity
+              onPress={back}
+              className="px-5 py-2.5 rounded-2xl border"
+              style={{ backgroundColor: colors.surfaceMuted, borderColor: colors.border }}
+            >
+              <Text className={`text-[11px] ${textClass}`}>{step === 1 ? "Batal" : "Kembali"}</Text>
             </TouchableOpacity>
 
             <View className="flex-row items-center">

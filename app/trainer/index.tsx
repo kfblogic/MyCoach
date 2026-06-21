@@ -1,5 +1,5 @@
 //app/trainer/index.tsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,9 @@ import {
   TouchableOpacity,
   ScrollView,
   Dimensions,
+  RefreshControl,
+  Animated,
+  Alert,
 } from "react-native";
 import {
   UserGroupIcon,
@@ -25,6 +28,7 @@ import {
   CalendarDaysIcon,
   LightBulbIcon,
   DocumentCheckIcon,
+  LockClosedIcon,
 } from "react-native-heroicons/solid";
 import { StarIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
@@ -36,12 +40,16 @@ import {
   useTrainerBookingsRealtime,
   type TrainerHistoryBooking,
 } from "@hooks/trainer/useTrainerBookingsRealtime";
+import { useNotifications } from "@hooks/useNotifications";
 import {
   CopilotStep,
   walkthroughable,
   useCopilot,
 } from "react-native-copilot";
 import TrainerAgreementModal from "@components/ui/TrainerAgreementModal";
+import SkeletonLoader from "@components/ui/SkeletonLoader";
+import Reanimated, { FadeIn } from "react-native-reanimated";
+import { useTheme } from "@hooks/useTheme";
 
 type VerificationStatus = "approved" | "pending" | "unverified";
 
@@ -137,15 +145,26 @@ const HomeScreen = () => {
     TrainerPointHistory[]
   >([]);
   const [pointsLoading, setPointsLoading] = React.useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const { loading, user, profile } = useProfile();
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const textClass = isLight ? "text-[#0a0a0a]" : "text-white";
+  const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
+  const cardBorderStyle = {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  };
 
   const [verificationStatus, setVerificationStatus] =
     React.useState<VerificationStatus>("unverified");
   const [verifLoading, setVerifLoading] = React.useState<boolean>(true);
+  const { unreadCount } = useNotifications({ role: "trainer" });
 
   // ==== BOOKINGS REALTIME (income, sessions, customers, today) ====
-  const { bookings, loading: bookingsLoading } = useTrainerBookingsRealtime();
+  const { bookings, loading: bookingsLoading, reload: reloadBookings } = useTrainerBookingsRealtime();
 
   const today = todayStr();
 
@@ -177,7 +196,9 @@ const HomeScreen = () => {
   // jumlah customer unik
   const customersCount = useMemo(() => {
     const set = new Set<string>();
-    bookings.forEach((b) => set.add(b.customer_id));
+    bookings
+      .filter((b) => ["completed", "ongoing", "upcoming"].includes(b.status_group))
+      .forEach((b) => set.add(b.customer_id));
     return set.size;
   }, [bookings]);
 
@@ -293,68 +314,99 @@ const HomeScreen = () => {
     };
   }, [bookings]);
 
+  const loadTrainerPoints = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      // ambil saldo total_points & total_income dari trainer
+      const { data: trainerRow, error: trainerErr } = await supabase
+        .from("trainer")
+        .select("total_points, total_income")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (trainerErr) {
+        logErrorToServer({
+          error: trainerErr,
+          tag: "TrainerHomeScreen:load trainerpoints"
+        });
+      }
+
+      if (trainerRow) {
+        setTrainerPoints(trainerRow.total_points ?? 0);
+        setTrainerIncome(trainerRow.total_income ?? 0);
+      }
+
+      // ambil history poin
+      const { data: historyRows, error: histErr } = await supabase
+        .from("trainer_points_history")
+        .select("id, points, amount, status, type, note, created_at")
+        .eq("trainer_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(20);
+
+      if (histErr) {
+        logErrorToServer({
+          error: histErr,
+          tag: "TrainerHomeScreen:load trainer_points_history"
+        });
+      }
+
+      if (historyRows) {
+        setPointsHistory(historyRows as TrainerPointHistory[]);
+      }
+    } catch (e) {
+      logErrorToServer({
+        error: e,
+        tag: "TrainerHomeScreen:loadTrainerPoints(catch)"
+      });
+    } finally {
+      setPointsLoading(false);
+    }
+  }, [user?.id]);
+
   React.useEffect(() => {
     if (!user?.id) return;
 
-    let cancelled = false;
-
-    const loadTrainerPoints = async () => {
-      try {
-        // ambil saldo total_points & total_income dari trainer
-        const { data: trainerRow, error: trainerErr } = await supabase
-          .from("trainer")
-          .select("total_points, total_income")
-          .eq("id", user.id)
-          .maybeSingle();
-
-        if (trainerErr) {
-          logErrorToServer({
-            error: trainerErr,
-            tag: "TrainerHomeScreen:load trainerpoints"
-          })
-        }
-
-        if (!cancelled && trainerRow) {
-          setTrainerPoints(trainerRow.total_points ?? 0);
-          setTrainerIncome(trainerRow.total_income ?? 0);
-        }
-
-        // ambil history poin
-        const { data: historyRows, error: histErr } = await supabase
-          .from("trainer_points_history")
-          .select("id, points, amount, status, type, note, created_at")
-          .eq("trainer_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(20);
-
-        if (histErr) {
-          logErrorToServer({
-            error: histErr,
-            tag: "TrainerHomeScreen:load trainer_points_history"
-          })
-        }
-
-        if (!cancelled && historyRows) {
-          setPointsHistory(historyRows as TrainerPointHistory[]);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          logErrorToServer({
-            error: e,
-            tag: "TrainerHomeScreen:loadTrainerPoints(catch)"
-          })
-        }
-      } finally {
-        if (!cancelled) setPointsLoading(false);
-      }
-    };
-
     loadTrainerPoints();
 
+    // DENGARKAN PERUBAHAN POIN & INCOME SECARA REALTIME
+    const channel = supabase
+      .channel(`rt-trainer-points-${user.id}-${Math.random()}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "trainer",
+          filter: `id=eq.${user.id}`,
+        },
+        () => { loadTrainerPoints(); }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "trainer_points_history",
+          filter: `trainer_id=eq.${user.id}`,
+        },
+        () => { loadTrainerPoints(); }
+      )
+      .subscribe();
+
     return () => {
-      cancelled = true;
+      supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [user?.id, loadTrainerPoints]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([
+      loadTrainerPoints(),
+      reloadBookings()
+    ]);
+    setRefreshing(false);
+  }, [loadTrainerPoints, reloadBookings]);
 
   // ==== FETCH + REALTIME VERIFICATION STATUS (sama seperti sebelumnya) ====
   React.useEffect(() => {
@@ -435,8 +487,8 @@ const HomeScreen = () => {
 
   if (loading) {
     return (
-      <View className="flex-1 bg-black items-center justify-center">
-        <Text className="text-[#d6b25e] text-lg">Loading profile...</Text>
+      <View className="flex-1 items-center justify-center" style={{ backgroundColor: colors.bg }}>
+        <Text className="text-lg" style={{ color: colors.accent }}>Loading profile...</Text>
       </View>
     );
   }
@@ -453,25 +505,44 @@ const HomeScreen = () => {
   const gender = profile?.gender || "-";
   const bio = profile?.bio || "Belum ada bio.";
 
-  const pointsDisplay = pointsLoading ? "..." : String(points);
-  const sessionsDisplay = bookingsLoading ? "..." : String(sessionsToday);
-  const customersDisplay = bookingsLoading ? "..." : String(customersCount);
+  const pointsDisplay = pointsLoading ? (
+    <SkeletonLoader width={50} height={24} />
+  ) : (
+    <Reanimated.View entering={FadeIn.duration(400)}>
+      <Text className="text-[#d6b25e] text-[20px] font-bold">{points}</Text>
+    </Reanimated.View>
+  );
+  const sessionsDisplay = bookingsLoading ? (
+    <SkeletonLoader width={30} height={24} />
+  ) : (
+    <Reanimated.View entering={FadeIn.duration(400)}>
+      <Text className="text-[#d6b25e] text-[20px] font-bold">{sessionsToday}</Text>
+    </Reanimated.View>
+  );
+  const customersDisplay = bookingsLoading ? (
+    <SkeletonLoader width={30} height={24} />
+  ) : (
+    <Reanimated.View entering={FadeIn.duration(400)}>
+      <Text className="text-[#d6b25e] text-[20px] font-bold">{customersCount}</Text>
+    </Reanimated.View>
+  );
+
   const items = [
     {
       label: "Points",
-      value: pointsDisplay,
+      valueDisplay: pointsDisplay,
       icon: StarIcon,
       route: "/trainer/withdraw",
     },
     {
       label: "Sessions",
-      value: sessionsDisplay,
+      valueDisplay: sessionsDisplay,
       icon: ClockIcon,
-      route: "/trainer/trainercalendar",
+      route: "/trainer/schedule",
     },
     {
       label: "Customers",
-      value: customersDisplay,
+      valueDisplay: customersDisplay,
       icon: UserGroupIcon,
       route: "/trainer/history",
     },
@@ -479,17 +550,39 @@ const HomeScreen = () => {
   const firstName = name
     ? name.trim().split(" ")[0].replace(/^\w/, (c: string) => c.toUpperCase())
     : "";
+
+  const isApproved = verificationStatus === "approved";
+  const goVerifyFirst = () => {
+    Alert.alert(
+      "Verifikasi Diperlukan",
+      "Selesaikan verifikasi akun trainer terlebih dahulu untuk mengakses fitur ini.",
+      [
+        { text: "Nanti", style: "cancel" },
+        { text: "Verifikasi Sekarang", onPress: () => router.push("/trainer/profile/verify") },
+      ]
+    );
+  };
   return (
     <LinearGradient
-      colors={["#000000", "#0D0D0D", "#1A1A1A"]}
+      colors={colors.gradient}
       style={{ flex: 1, paddingTop: 50 }}
     >
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#E7CA66"
+            colors={["#E7CA66"]}
+          />
+        }
+      >
         {/* HEADER */}
         <View className="flex-row items-center justify-between px-6 mb-10 mt-2">
           {/* Text Section */}
           <View>
-            <Text className="text-neutral-300 text-sm tracking-wider">
+            <Text className="text-sm tracking-wider" style={{ color: colors.subtext }}>
               Welcome back,
             </Text>
             <Text className="text-[#E7CA66] text-[22px] font-bold tracking-wide">
@@ -507,10 +600,12 @@ const HomeScreen = () => {
               <WalkthroughableTouchable
                 onPress={() => router.push("/trainer/profile/")}
                 style={{
-                  backgroundColor: "#1A1A1A",
+                  backgroundColor: colors.iconSurface,
                   padding: 12,
                   marginRight: 8,
                   borderRadius: 9999,
+                  borderWidth: 1,
+                  borderColor: colors.border,
                 }}
               >
                 <Cog6ToothIcon color="#d6b25e" size={22} />
@@ -524,29 +619,34 @@ const HomeScreen = () => {
               <WalkthroughableTouchable
                 onPress={() => router.push("/trainer/notification/")}
                 style={{
-                  backgroundColor: "#1A1A1A",
+                  backgroundColor: colors.iconSurface,
                   padding: 12,
                   borderRadius: 9999,
                   position: "relative",
+                  borderWidth: 1,
+                  borderColor: colors.border,
                 }}
               >
                 <BellIcon color="#d6b25e" size={24} />
-                <View
-                  style={{
-                    position: "absolute",
-                    top: 8,
-                    right: 8,
-                    width: 10,
-                    height: 10,
-                    backgroundColor: "red",
-                    borderRadius: 9999,
-                  }}
-                />
+            {unreadCount > 0 && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: 8,
+                  right: 8,
+                  width: 10,
+                  height: 10,
+                  backgroundColor: "red",
+                  borderRadius: 9999,
+                }}
+              />
+            )}
               </WalkthroughableTouchable>
             </CopilotStep>
             <TouchableOpacity
               onPress={() => setAgreementVisible(true)}
-              className="w-12 h-12 ml-2 rounded-2xl bg-[#1A1A1A] border border-neutral-700 flex items-center justify-center active:opacity-80"
+              className="w-12 h-12 ml-2 rounded-2xl border flex items-center justify-center active:opacity-80"
+              style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
             >
               <DocumentCheckIcon size={23} color="#d6b25e" />
             </TouchableOpacity>
@@ -566,8 +666,8 @@ const HomeScreen = () => {
 
         {/* STATS: Points, Sessions, Customers */}
         <View
-          className="bg-[#111111] rounded-3xl px-3 py-4 shadow-xl shadow-black/50 mx-6 mb-8 flex-row justify-between"
-          style={{ overflow: "visible" }}
+          className="rounded-3xl px-3 py-4 shadow-xl mx-6 mb-8 flex-row justify-between"
+          style={{ overflow: "visible", ...cardBorderStyle, shadowColor: colors.shadow }}
         >
           {items.map((item, index) => {
             const Icon = item.icon;
@@ -605,15 +705,15 @@ const HomeScreen = () => {
                   style={{
                     flex: 1,
                     marginHorizontal: 4,
-                    backgroundColor: "#1a1a1a",
+                    backgroundColor: colors.surfaceAlt,
                     padding: 16,
                     borderRadius: 16,
                     alignItems: "center",
                     borderWidth: 1,
-                    borderColor: "rgba(255,255,255,0.05)",
+                    borderColor: colors.border,
                     opacity: !isClickable ? 0.4 : 1,
-                    shadowColor: "#000",
-                    shadowOpacity: 0.4,
+                    shadowColor: colors.shadow,
+                    shadowOpacity: isLight ? 0.12 : 0.4,
                     shadowRadius: 6,
                   }}
                 >
@@ -629,11 +729,9 @@ const HomeScreen = () => {
                     <Icon color="#d6b25e" size={22} />
                   </View>
 
-                  <Text className="text-[#d6b25e] text-[20px] font-bold">
-                    {item.value}
-                  </Text>
+                  {item.valueDisplay}
 
-                  <Text className="text-gray-400 text-[12px] mt-1 tracking-wide">
+                  <Text className="text-[12px] mt-1 tracking-wide" style={{ color: colors.subtext }}>
                     {item.label}
                   </Text>
                 </WalkthroughableTouchable>
@@ -642,7 +740,7 @@ const HomeScreen = () => {
           })}
         </View>
 
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl shadow-lg shadow-black/40 mb-6">
+        <View className="mx-6 p-5 rounded-3xl shadow-lg mb-6" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <CopilotStep
             text="Menu Edit Profile: untuk mengubah informasi akun, foto profil, dan detail trainer."
             order={6}
@@ -660,7 +758,7 @@ const HomeScreen = () => {
                 />
 
                 <View className="flex-1">
-                  <Text className="text-white text-xl font-extrabold tracking-wide">
+                  <Text className={`${textClass} text-xl font-extrabold tracking-wide`}>
                     {name}
                   </Text>
                 </View>
@@ -689,12 +787,12 @@ const HomeScreen = () => {
             </WalkthroughableTouchable>
           </CopilotStep>
 
-          <View className="border-t border-[#2a2a2a] mb-4" />
+          <View className="border-t mb-4" style={{ borderColor: colors.border }} />
 
           <View className="space-y-3">
             <View className="flex-row items-center">
               <EnvelopeIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2">
+              <Text className={`${subtextClass} text-sm ml-2`}>
                 <Text className="text-[#d6b25e] font-semibold">Email: </Text>
                 {email}
               </Text>
@@ -702,7 +800,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-center">
               <PhoneIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2">
+              <Text className={`${subtextClass} text-sm ml-2`}>
                 <Text className="text-[#d6b25e] font-semibold">Phone: </Text>
                 {phone}
               </Text>
@@ -710,7 +808,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-start">
               <MapPinIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2 flex-1">
+              <Text className={`${subtextClass} text-sm ml-2 flex-1`}>
                 <Text className="text-[#d6b25e] font-semibold">Address: </Text>
                 {address}
               </Text>
@@ -718,7 +816,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-center">
               <UserCircleIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2">
+              <Text className={`${subtextClass} text-sm ml-2`}>
                 <Text className="text-[#d6b25e] font-semibold">Gender: </Text>
                 {gender}
               </Text>
@@ -726,7 +824,7 @@ const HomeScreen = () => {
 
             <View className="flex-row items-start">
               <DocumentTextIcon color="#d6b25e" size={18} />
-              <Text className="text-gray-300 text-sm ml-2 flex-1 leading-5">
+              <Text className={`${subtextClass} text-sm ml-2 flex-1 leading-5`}>
                 <Text className="text-[#d6b25e] font-semibold">Bio: </Text>
                 {bio}
               </Text>
@@ -769,7 +867,7 @@ const HomeScreen = () => {
 
         {/* MENU GRID */}
         <View className="mx-6 mb-8">
-          <Text className="text-white text-lg font-semibold mb-4">
+          <Text className={`${textClass} text-lg font-semibold mb-4`}>
             Quick Access
           </Text>
 
@@ -792,27 +890,41 @@ const HomeScreen = () => {
                 copilotText:
                   "Menu History: berisi list booking yang sudah completed, canceled, ongoing, dan upcoming.",
                 copilotOrder: 9,
+                needsVerified: true,
               },
               {
                 label: "Schedule",
                 icon: CalendarDaysIcon,
-                route: "/trainer/trainercalendar",
+                route: "/trainer/schedule",
                 copilotName: "schedule-menu",
                 copilotText:
                   "Menu Schedule: menampilkan booking yang ongoing dan upcoming. Trainer dapat menyelesaikan pesanan atau melakukan cancel booking.",
                 copilotOrder: 10,
+                needsVerified: true,
               },
               {
                 label: "Availability",
                 icon: PlayCircleIcon,
-                route: "/trainer/timetrainer",
+                route: "/trainer/availability",
                 copilotName: "availability-menu",
                 copilotText:
                   "Menu Availability: mengatur ketersediaan pelatihan trainer dengan menentukan tanggal, jam, serta mengaktifkan grup bookings.",
                 copilotOrder: 11,
+                needsVerified: true,
+              },
+              {
+                label: "Kesehatan\nCustomer",
+                icon: DocumentCheckIcon,
+                route: "/trainer/customer-health",
+                copilotName: "customer-health-menu",
+                copilotText:
+                  "Menu Kesehatan Customer: lihat data PAR-Q, gaya hidup, dan riwayat latihan semua customer yang pernah booking.",
+                copilotOrder: 12,
+                needsVerified: true,
               },
             ].map((item, index) => {
               const Icon = item.icon;
+              const locked = !!(item as any).needsVerified && !isApproved;
               return (
                 <CopilotStep
                   key={index}
@@ -821,15 +933,21 @@ const HomeScreen = () => {
                   name={item.copilotName}
                 >
                   <WalkthroughableTouchable
-                    onPress={() => router.push(item.route)}
+                    onPress={() => (locked ? goVerifyFirst() : router.push(item.route))}
                     style={{ width: "47%" }} // wajib biar Copilot bisa highlight benar
                   >
-                    <View className="bg-[#111111] mb-4 p-4 rounded-2xl items-center shadow-md shadow-black/40">
+                    <View className="mb-4 p-4 rounded-2xl items-center shadow-md" style={{ ...cardBorderStyle, shadowColor: colors.shadow, opacity: locked ? 0.55 : 1 }}>
                       <Icon color="#d6b25e" size={28} />
 
-                      <Text className="text-gray-300 mt-2 font-semibold text-sm">
+                      <Text className={`${subtextClass} mt-2 font-semibold text-sm`}>
                         {item.label}
                       </Text>
+
+                      {locked && (
+                        <View style={{ position: "absolute", top: 8, right: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#0008", borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 }}>
+                          <LockClosedIcon color="#f59e0b" size={12} />
+                        </View>
+                      )}
                     </View>
                   </WalkthroughableTouchable>
                 </CopilotStep>
@@ -839,12 +957,12 @@ const HomeScreen = () => {
         </View>
 
         {/* TODAY’S SESSION (pakai data beneran) */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/50">
+        <View className="mx-6 p-5 rounded-3xl mb-8 shadow-lg" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <View className="flex-row justify-between items-center mb-3">
-            <Text className="text-white font-semibold text-lg">
+            <Text className={`${textClass} font-semibold text-lg`}>
               Today’s Session
             </Text>
-            <Text className="text-gray-400 text-sm">
+            <Text className={`${subtextClass} text-sm`}>
               {nextTodaySession ? normalizeHM(nextTodaySession.time) : "-"}
             </Text>
           </View>
@@ -863,10 +981,10 @@ const HomeScreen = () => {
                   className="w-10 h-10 rounded-full mr-3"
                 />
                 <View>
-                  <Text className="text-white font-semibold text-sm">
+                  <Text className={`${textClass} font-semibold text-sm`}>
                     {nextTodaySession.booking.customer_name}
                   </Text>
-                  <Text className="text-gray-400 text-xs">
+                  <Text className={`${subtextClass} text-xs`}>
                     {nextTodaySession.booking.category_name ??
                       "Personal Training"}
                   </Text>
@@ -874,20 +992,20 @@ const HomeScreen = () => {
               </View>
             </View>
           ) : (
-            <Text className="text-gray-400 text-sm italic">
+            <Text className={`${subtextClass} text-sm italic`}>
               Tidak ada sesi hari ini.
             </Text>
           )}
         </View>
 
         {/* NEW CUSTOMERS (real data) */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/40">
+        <View className="mx-6 p-5 rounded-3xl mb-8 shadow-lg" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <View className="flex-row justify-between mb-3">
-            <Text className="text-white text-lg font-semibold">
+            <Text className={`${textClass} text-lg font-semibold`}>
               New Customers
             </Text>
             <TouchableOpacity
-              onPress={() => router.push("/trainer/trainercalendar/")}
+              onPress={() => router.push("/trainer/schedule")}
             >
               <Text className="text-[#d6b25e] text-xs font-semibold">
                 View All →
@@ -899,7 +1017,8 @@ const HomeScreen = () => {
             newCustomers.map((c, i) => (
               <View
                 key={c.customer_id}
-                className="flex-row justify-between items-center mb-3 bg-[#1a1a1a] p-3 rounded-2xl"
+                className="flex-row justify-between items-center mb-3 p-3 rounded-2xl"
+                style={{ backgroundColor: colors.surfaceAlt }}
               >
                 <View className="flex-row items-center">
                   <Image
@@ -913,10 +1032,10 @@ const HomeScreen = () => {
                     className="w-10 h-10 rounded-full mr-3"
                   />
                   <View>
-                    <Text className="text-white font-semibold text-sm">
+                    <Text className={`${textClass} font-semibold text-sm`}>
                       {c.customer_name}
                     </Text>
-                    <Text className="text-gray-400 text-xs">
+                    <Text className={`${subtextClass} text-xs`}>
                       {c.totalSessions} Sessions
                     </Text>
                   </View>
@@ -925,16 +1044,16 @@ const HomeScreen = () => {
               </View>
             ))
           ) : (
-            <Text className="text-gray-400 text-sm italic">
+            <Text className={`${subtextClass} text-sm italic`}>
               Belum ada customer.
             </Text>
           )}
         </View>
 
         {/* WEEKLY INCOME CHART (real data) */}
-        <View className="bg-[#111111] mx-6 p-5 rounded-3xl mb-8 shadow-lg shadow-black/40">
+        <View className="mx-6 p-5 rounded-3xl mb-8 shadow-lg" style={{ ...cardBorderStyle, shadowColor: colors.shadow }}>
           <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-white text-lg font-semibold">
+            <Text className={`${textClass} text-lg font-semibold`}>
               Weekly Income
             </Text>
             <Text className="text-[#d6b25e] text-sm font-semibold">
@@ -950,9 +1069,10 @@ const HomeScreen = () => {
             withInnerLines={false}
             withOuterLines={false}
             chartConfig={{
-              backgroundGradientFrom: "#111111",
-              backgroundGradientTo: "#111111",
+              backgroundGradientFrom: isLight ? "#FFFFFF" : "#111111",
+              backgroundGradientTo: isLight ? "#FFFFFF" : "#111111",
               color: (opacity = 1) => `rgba(214, 178, 94, ${opacity})`,
+              labelColor: () => colors.subtext,
               propsForDots: {
                 r: "4",
                 strokeWidth: "2",

@@ -17,6 +17,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 type Role = "trainer" | "customer";
 type Mode = "create" | "edit";
@@ -309,18 +310,51 @@ const chooseBestGoogleResult = (results: GoogleGeocodeResult[]) => {
 };
 
 async function googleReverseGeocode(lat: number, lng: number): Promise<GoogleParsed | null> {
-  if (!GOOGLE_KEY) throw new Error("Missing EXPO_PUBLIC_GOOGLE_MAPS_API_KEY");
-  const url =
-    "https://maps.googleapis.com/maps/api/geocode/json" +
-    `?latlng=${encodeURIComponent(`${lat},${lng}`)}` +
-    `&key=${encodeURIComponent(GOOGLE_KEY)}` +
-    `&language=id&region=id`;
-  const res = await fetch(url);
-  const json = (await res.json()) as GoogleGeocodeResponse;
-  if (json.status !== "OK" || !json.results?.length) return null;
-  const best = chooseBestGoogleResult(json.results);
-  if (!best) return null;
-  return parseGoogleResult(best);
+  if (!GOOGLE_KEY) return null;
+  try {
+    const url =
+      "https://maps.googleapis.com/maps/api/geocode/json" +
+      `?latlng=${encodeURIComponent(`${lat},${lng}`)}` +
+      `&key=${encodeURIComponent(GOOGLE_KEY)}` +
+      `&language=id&region=id`;
+    const res = await fetch(url);
+    const json = (await res.json()) as GoogleGeocodeResponse;
+    if (json.status !== "OK" || !json.results?.length) return null;
+    const best = chooseBestGoogleResult(json.results);
+    if (!best) return null;
+    return parseGoogleResult(best);
+  } catch {
+    return null;
+  }
+}
+
+async function nominatimReverseGeocode(lat: number, lng: number): Promise<GoogleParsed | null> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=id`;
+    const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
+    const json = await res.json();
+    if (!json?.address) return null;
+    const a = json.address as Record<string, string>;
+    // Map Nominatim fields ke GoogleParsed
+    const province = a.state || a.province || "";
+    const regency = a.city || a.county || a.municipality || "";
+    const district = a.city_district || a.suburb || a.quarter || a.municipality || "";
+    const village = a.village || a.hamlet || a.quarter || a.suburb || "";
+    const street = a.road || a.pedestrian || a.path || "";
+    const postalCode = a.postcode || "";
+    return {
+      formattedAddress: json.display_name || "",
+      street,
+      streetNumber: a.house_number || "",
+      postalCode,
+      province,
+      regency,
+      district,
+      village,
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function googleForwardGeocode(query: string): Promise<{ latitude: number; longitude: number } | null> {
@@ -346,6 +380,22 @@ const AddressForm: React.FC<Props> = ({
   onCancel,
 }) => {
   const mapRef = useRef<MapView | null>(null);
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const titleClass = isLight ? "text-[#0a0a0a]" : "text-neutral-50";
+  const bodyClass = isLight ? "text-gray-700" : "text-neutral-300";
+  const subtextClass = isLight ? "text-gray-600" : "text-neutral-400";
+  const valueClass = isLight ? "text-gray-900" : "text-neutral-100";
+  const placeholderClass = isLight ? "text-gray-500" : "text-neutral-500";
+  const inputStyle = {
+    backgroundColor: colors.input,
+    borderColor: colors.border,
+    color: colors.text,
+  };
+  const panelStyle = {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+  };
   const geoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const geoSeq = useRef(0);
@@ -393,6 +443,7 @@ const AddressForm: React.FC<Props> = ({
   const [searchText, setSearchText] = useState("");
   const [searchOptions, setSearchOptions] = useState<SearchOption[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  const [modalSearch, setModalSearch] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -459,6 +510,7 @@ const AddressForm: React.FC<Props> = ({
   const openModal = (type: typeof modalType) => {
     setModalType(type);
     setModalVisible(true);
+    setModalSearch("");
     Keyboard.dismiss();
   };
 
@@ -619,11 +671,6 @@ const AddressForm: React.FC<Props> = ({
         return;
       }
 
-      if (!GOOGLE_KEY) {
-        setPinHint("Google API Key belum di-set (EXPO_PUBLIC_GOOGLE_MAPS_API_KEY).");
-        return;
-      }
-
       setPinHint(null);
 
       const last = lastGeoCoordRef.current;
@@ -635,11 +682,14 @@ const AddressForm: React.FC<Props> = ({
       try {
         setResolvingPin(true);
 
-        const g = await googleReverseGeocode(current.latitude, current.longitude);
+        // let g = await googleReverseGeocode(current.latitude, current.longitude);
+        // if (seq !== geoSeq.current) return;
+        // if (!g) {
+        let g = await nominatimReverseGeocode(current.latitude, current.longitude);
+        // console.log(g);
         if (seq !== geoSeq.current) return;
+        // }
         if (!g) return;
-        console.log(g);
-        console.log(districts);
 
         const addressLine =
           (g.street ? `${g.street}${g.streetNumber ? ` ${g.streetNumber}` : ""}` : "") ||
@@ -960,13 +1010,19 @@ const AddressForm: React.FC<Props> = ({
             ? villages
             : [];
 
-  const title = mode === "create" ? "Add New Address" : "Edit Address";
+  const filteredModalData = modalSearch.trim()
+    ? modalData.filter((item) =>
+        item.name.toLowerCase().includes(modalSearch.trim().toLowerCase())
+      )
+    : modalData;
+
+  const title = mode === "create" ? "Tambah Alamat Baru" : "Edit Alamat";
 
   return (
     <View className="flex-1">
       <View className="px-4 pt-3 pb-2">
-        <Text className="text-xl font-semibold text-neutral-50">{title}</Text>
-        <Text className="mt-1 text-[11px] text-neutral-400">
+        <Text className={`text-xl font-semibold ${titleClass}`}>{title}</Text>
+        <Text className={`mt-1 text-[11px] ${subtextClass}`}>
           Geser peta untuk memilih titik. Wilayah akan terisi otomatis berdasarkan posisi pin, atau pilih manual dari daftar.
         </Text>
       </View>
@@ -978,8 +1034,9 @@ const AddressForm: React.FC<Props> = ({
             value={label}
             onChangeText={setLabel}
             placeholder="Rumah, Kantor, Studio, dll."
-            placeholderTextColor="#7a7a7a"
-            className="bg-[#090909] text-neutral-100 px-3.5 py-3 rounded-2xl border border-neutral-800 text-[12px]"
+            placeholderTextColor={colors.placeholder}
+            className="px-3.5 py-3 rounded-2xl border text-[12px]"
+            style={inputStyle}
           />
         </View>
 
@@ -990,8 +1047,9 @@ const AddressForm: React.FC<Props> = ({
             onChangeText={setPhone}
             keyboardType="phone-pad"
             placeholder="08xxxxxxxxxx"
-            placeholderTextColor="#7a7a7a"
-            className="bg-[#090909] text-neutral-100 px-3.5 py-3 rounded-2xl border border-neutral-800 text-[12px]"
+            placeholderTextColor={colors.placeholder}
+            className="px-3.5 py-3 rounded-2xl border text-[12px]"
+            style={inputStyle}
           />
         </View>
 
@@ -1002,18 +1060,19 @@ const AddressForm: React.FC<Props> = ({
               value={searchText}
               onChangeText={setSearchText}
               placeholder="Ketik nama provinsi/kab/kec/kel..."
-              placeholderTextColor="#7a7a7a"
-              className="bg-[#090909] text-neutral-100 px-3.5 py-3 rounded-2xl border border-neutral-800 text-[12px]"
+              placeholderTextColor={colors.placeholder}
+              className="px-3.5 py-3 rounded-2xl border text-[12px]"
+              style={inputStyle}
               onFocus={() => {
                 if (searchOptions.length > 0) setShowSearchDropdown(true);
               }}
             />
             {showSearchDropdown && searchOptions.length > 0 && (
-              <View className="absolute left-0 right-0 mt-2 bg-[#050505] border border-neutral-800 rounded-2xl max-h-[210px] z-20">
+              <View className="absolute left-0 right-0 mt-2 border rounded-2xl max-h-[210px] z-20" style={panelStyle}>
                 <ScrollView keyboardShouldPersistTaps="handled" className="max-h-[210px]">
                   {searchOptions.map((item) => (
                     <TouchableOpacity key={item.type + item.code} className="px-3 py-2.5" onPress={() => handleSearchSelect(item)}>
-                      <Text className="text-[11px] text-neutral-100">{item.label}</Text>
+                      <Text className={`text-[11px] ${valueClass}`}>{item.label}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -1025,16 +1084,18 @@ const AddressForm: React.FC<Props> = ({
         <View className="px-4 mt-3 space-y-2">
           <View className="flex-row gap-2">
             <TouchableOpacity
-              className="flex-1 bg-[#090909] px-3 py-3 rounded-2xl border border-neutral-800 justify-center"
+              className="flex-1 px-3 py-3 rounded-2xl border justify-center"
+              style={inputStyle}
               onPress={() => !loadingWilayah && openModal("province")}
             >
-              <Text className={`text-[11px] ${provinceName ? "text-neutral-100" : "text-neutral-500"}`}>
+              <Text className={`text-[11px] ${provinceName ? valueClass : placeholderClass}`}>
                 {provinceName || "Pilih Provinsi"}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              className="flex-1 bg-[#090909] px-3 py-3 rounded-2xl border border-neutral-800 justify-center"
+              className="flex-1 px-3 py-3 rounded-2xl border justify-center"
+              style={inputStyle}
               onPress={async () => {
                 if (!provinceCode) {
                   Alert.alert("Pilih Provinsi", "Pilih provinsi terlebih dahulu.");
@@ -1047,7 +1108,7 @@ const AddressForm: React.FC<Props> = ({
                 openModal("regency");
               }}
             >
-              <Text className={`text-[11px] ${regencyName ? "text-neutral-100" : "text-neutral-500"}`}>
+              <Text className={`text-[11px] ${regencyName ? valueClass : placeholderClass}`}>
                 {regencyName || "Pilih Kab/Kota"}
               </Text>
             </TouchableOpacity>
@@ -1055,7 +1116,8 @@ const AddressForm: React.FC<Props> = ({
 
           <View className="flex-row gap-2">
             <TouchableOpacity
-              className="flex-1 bg-[#090909] px-3 py-3 rounded-2xl border border-neutral-800 justify-center"
+              className="flex-1 px-3 py-3 rounded-2xl border justify-center"
+              style={inputStyle}
               onPress={async () => {
                 if (!regencyCode) {
                   Alert.alert("Pilih Kab/Kota", "Pilih kabupaten/kota terlebih dahulu.");
@@ -1068,13 +1130,14 @@ const AddressForm: React.FC<Props> = ({
                 openModal("district");
               }}
             >
-              <Text className={`text-[11px] ${districtName ? "text-neutral-100" : "text-neutral-500"}`}>
+              <Text className={`text-[11px] ${districtName ? valueClass : placeholderClass}`}>
                 {districtName || "Pilih Kecamatan"}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              className="flex-1 bg-[#090909] px-3 py-3 rounded-2xl border border-neutral-800 justify-center"
+              className="flex-1 px-3 py-3 rounded-2xl border justify-center"
+              style={inputStyle}
               onPress={async () => {
                 if (!districtCode) {
                   Alert.alert("Pilih Kecamatan", "Pilih kecamatan terlebih dahulu.");
@@ -1087,7 +1150,7 @@ const AddressForm: React.FC<Props> = ({
                 openModal("village");
               }}
             >
-              <Text className={`text-[11px] ${villageName ? "text-neutral-100" : "text-neutral-500"}`}>
+              <Text className={`text-[11px] ${villageName ? valueClass : placeholderClass}`}>
                 {villageName || "Pilih Kel/Desa"}
               </Text>
             </TouchableOpacity>
@@ -1101,14 +1164,15 @@ const AddressForm: React.FC<Props> = ({
             onChangeText={setAddress}
             multiline
             placeholder="Nama jalan, nomor rumah, blok, patokan, dsb."
-            placeholderTextColor="#7a7a7a"
-            className="bg-[#090909] text-neutral-100 px-3.5 py-3 rounded-2xl border border-neutral-800 text-[12px] min-h-[80px]"
+            placeholderTextColor={colors.placeholder}
+            className="px-3.5 py-3 rounded-2xl border text-[12px] min-h-[80px]"
+            style={inputStyle}
             textAlignVertical="top"
           />
         </View>
 
         <View className="px-4 mt-4">
-          <View className="rounded-3xl border border-neutral-800 overflow-hidden">
+          <View className="rounded-3xl border overflow-hidden" style={{ borderColor: colors.border }}>
             <MapView
               ref={(ref) => {
                 mapRef.current = ref;
@@ -1124,13 +1188,13 @@ const AddressForm: React.FC<Props> = ({
 
             {(resolvingPin || pinHint) && (
               <View className="absolute left-3 top-3 right-3">
-                <View className="bg-black/80 border border-neutral-700 rounded-2xl px-3 py-2">
+                <View className="border rounded-2xl px-3 py-2" style={{ backgroundColor: isLight ? "rgba(255,255,255,0.92)" : "rgba(0,0,0,0.8)", borderColor: colors.border }}>
                   {pinHint ? (
                     <Text className="text-[10px] text-[#E7CA66]">{pinHint}</Text>
                   ) : (
                     <View className="flex-row items-center">
                       <ActivityIndicator color="#E7CA66" />
-                      <Text className="text-[10px] text-neutral-200 ml-2">Mendeteksi alamat dari pin...</Text>
+                      <Text className={`text-[10px] ${bodyClass} ml-2`}>Mendeteksi alamat dari pin...</Text>
                     </View>
                   )}
                 </View>
@@ -1153,9 +1217,9 @@ const AddressForm: React.FC<Props> = ({
         </View>
 
         <View className="px-4 mt-3">
-          <View className="bg-[#050505] border border-neutral-800 rounded-2xl px-3 py-2.5">
+          <View className="border rounded-2xl px-3 py-2.5" style={panelStyle}>
             <Text className="text-[#E7CA66] text-[10px] font-semibold mb-1">Ringkasan Lokasi</Text>
-            <Text className="text-[10px] text-neutral-300">
+            <Text className={`text-[10px] ${bodyClass}`}>
               {villageName
                 ? `${villageName}, ${districtName}, ${regencyName}, ${provinceName}`
                 : districtName
@@ -1164,7 +1228,7 @@ const AddressForm: React.FC<Props> = ({
                     ? `${regencyName}, ${provinceName}`
                     : provinceName || "Belum ada wilayah dipilih"}
             </Text>
-            <Text className="text-[9px] text-neutral-500">
+            <Text className={`text-[9px] ${subtextClass}`}>
               Koordinat: {region.latitude.toFixed(5)}, {region.longitude.toFixed(5)}
             </Text>
           </View>
@@ -1179,80 +1243,133 @@ const AddressForm: React.FC<Props> = ({
           >
             {makeDefault && <CheckIcon size={14} color="#111111" />}
           </TouchableOpacity>
-          <Text className="text-[11px] text-neutral-200">Jadikan sebagai alamat default</Text>
+          <Text className={`text-[11px] ${bodyClass}`}>Jadikan sebagai alamat default</Text>
         </View>
 
-        <View className="mb-[-2] mt-6 mr-2 ml-2 flex-row justify-between ">
-          <View className="mr-1 border border-[#E7CA66]  rounded-full w-fit self-center px-[78px] py-[19px]">
-            <TouchableOpacity disabled={saving} onPress={onCancel} activeOpacity={0.8}>
-              <Text className="text-[#E7CA66] font-semibold text-[12px] text-center">Batal</Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity disabled={saving} onPress={handleSave} activeOpacity={0.9} className="flex-1 py-2 p-2 rounded-full overflow-hidden">
+        <View style={{ marginTop: 28, marginHorizontal: 16, gap: 10, paddingBottom: hp(2) }}>
+          <TouchableOpacity
+            disabled={saving}
+            onPress={handleSave}
+            activeOpacity={0.9}
+            style={{ borderRadius: 16, overflow: "hidden" }}
+          >
             <LinearGradient
-              colors={saving ? ["#7a7a7a", "#5a5a5a"] : ["#E7CA66", "#C79B44"]}
+              colors={saving ? ["#555", "#333"] : ["#E7CA66", "#C79B44"]}
               start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              end={{ x: 1, y: 0 }}
               style={{
-                flexDirection: "row",
+                paddingVertical: hp(1.9),
                 alignItems: "center",
                 justifyContent: "center",
-                paddingHorizontal: wp(1),
-                paddingVertical: hp(1),
-                borderRadius: 50,
               }}
             >
               {saving ? (
-                <ActivityIndicator color="#111" />
+                <ActivityIndicator color="#fff" size="small" />
               ) : (
-                <View className=" flex-1 py-3 rounded items-center justify-center">
-                  <Text className="rounded ml-2 text-[12px] font-extrabold text-[#111]">
-                    {mode === "create" ? "Simpan Alamat" : "Perbarui Alamat"}
-                  </Text>
-                </View>
+                <Text style={{ color: "#111", fontWeight: "800", fontSize: wp(4), letterSpacing: 0.3 }}>
+                  {mode === "create" ? "Simpan Alamat" : "Perbarui Alamat"}
+                </Text>
               )}
             </LinearGradient>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            disabled={saving}
+            onPress={onCancel}
+            activeOpacity={0.7}
+            style={{ paddingVertical: hp(1.4), alignItems: "center" }}
+          >
+            <Text style={{ color: colors.subtext, fontSize: wp(3.4), fontWeight: "600" }}>Batal</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
 
       <Modal visible={modalVisible} transparent animationType="fade">
         <View className="flex-1 bg-black/60 justify-center items-center px-4">
-          <View className="w-full max-w-md bg-[#050505] rounded-2xl border border-neutral-800 p-3 max-h-[80%]">
-            <View className="flex-row items-center mb-2">
-              <Text className="text-[#E7CA66] font-semibold text-[14px]">
-                {modalType === "province"
-                  ? "Pilih Provinsi"
-                  : modalType === "regency"
-                    ? "Pilih Kabupaten/Kota"
-                    : modalType === "district"
-                      ? "Pilih Kecamatan"
-                      : "Pilih Kelurahan/Desa"}
-              </Text>
-              <TouchableOpacity onPress={closeModal} className="ml-auto p-1">
-                <XMarkIcon color="#E7CA66" size={20} />
+          <View className="w-full max-w-md rounded-2xl border p-3 max-h-[80%]" style={panelStyle}>
+            {/* Modal header */}
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text className="text-[#E7CA66] font-bold text-[14px]">
+                  {modalType === "province"
+                    ? "Pilih Provinsi"
+                    : modalType === "regency"
+                      ? "Pilih Kabupaten/Kota"
+                      : modalType === "district"
+                        ? "Pilih Kecamatan"
+                        : "Pilih Kelurahan/Desa"}
+                </Text>
+                {filteredModalData.length !== modalData.length && (
+                  <Text style={{ color: colors.subtext, fontSize: 10, marginTop: 2 }}>
+                    {filteredModalData.length} dari {modalData.length} hasil
+                  </Text>
+                )}
+              </View>
+              <TouchableOpacity
+                onPress={closeModal}
+                style={{
+                  width: 30, height: 30, borderRadius: 15,
+                  backgroundColor: colors.surfaceMuted,
+                  alignItems: "center", justifyContent: "center",
+                }}
+              >
+                <XMarkIcon color="#E7CA66" size={16} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView className="max-h-[65%]" keyboardShouldPersistTaps="handled">
-              {modalData.map((item) => (
-                <TouchableOpacity
-                  key={item.code}
-                  className="py-2 border-b border-neutral-900"
-                  onPress={() => {
-                    if (modalType === "province") handleSelectProvince(item as Province);
-                    else if (modalType === "regency") handleSelectRegency(item as Regency);
-                    else if (modalType === "district") handleSelectDistrict(item as District);
-                    else if (modalType === "village") handleSelectVillage(item as Village);
-                  }}
-                >
-                  <Text className="text-[11px] text-neutral-100">{item.name}</Text>
-                </TouchableOpacity>
-              ))}
+            {/* Modal search input */}
+            <TextInput
+              value={modalSearch}
+              onChangeText={setModalSearch}
+              placeholder="Cari..."
+              placeholderTextColor={colors.placeholder}
+              style={{
+                backgroundColor: colors.input,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                color: colors.text,
+                fontSize: wp(3.2),
+                marginBottom: 8,
+              }}
+            />
+
+            <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
+              {filteredModalData.length === 0 ? (
+                <View style={{ padding: 20, alignItems: "center" }}>
+                  <Text style={{ color: colors.subtext, fontSize: 12 }}>Tidak ada hasil.</Text>
+                </View>
+              ) : (
+                filteredModalData.map((item) => (
+                  <TouchableOpacity
+                    key={item.code}
+                    style={{
+                      paddingVertical: 10, paddingHorizontal: 4,
+                      borderBottomWidth: 1, borderBottomColor: colors.border,
+                    }}
+                    onPress={() => {
+                      if (modalType === "province") handleSelectProvince(item as Province);
+                      else if (modalType === "regency") handleSelectRegency(item as Regency);
+                      else if (modalType === "district") handleSelectDistrict(item as District);
+                      else if (modalType === "village") handleSelectVillage(item as Village);
+                    }}
+                  >
+                    <Text style={{ color: colors.text, fontSize: wp(3.2) }}>{item.name}</Text>
+                  </TouchableOpacity>
+                ))
+              )}
             </ScrollView>
 
-            <TouchableOpacity onPress={closeModal} className="mt-3 py-2.5 rounded-xl bg-[#090909] border border-neutral-700 items-center">
+            <TouchableOpacity
+              onPress={closeModal}
+              style={{
+                marginTop: 10, paddingVertical: 10, borderRadius: 12,
+                borderWidth: 1, alignItems: "center",
+                backgroundColor: colors.surfaceMuted, borderColor: colors.border,
+              }}
+            >
               <Text className="text-[#E7CA66] font-semibold text-[11px]">Tutup</Text>
             </TouchableOpacity>
           </View>

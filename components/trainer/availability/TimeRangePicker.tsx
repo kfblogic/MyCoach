@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import TimeWheelPickerModal from "./TimeWheelPickerModal";
 import { toHHMM } from "@lib/trainerAvailabilityUtils";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = {
   startTime: Date;
@@ -13,6 +14,7 @@ type Props = {
 
 export default function TimeRangePicker(props: Props) {
   const { startTime, endTime, onChangeStart, onChangeEnd, onOpenChange } = props;
+  const { colors } = useTheme();
 
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<"start" | "end">("start");
@@ -38,19 +40,21 @@ export default function TimeRangePicker(props: Props) {
       <View className="flex-row justify-between mt-2">
         <TouchableOpacity
           onPress={() => openFor("start")}
-          className="flex-1 bg-[#0D0D0D] rounded-2xl py-4 mr-2 border border-[#E7CA66]/30 items-center"
+          className="flex-1 rounded-2xl py-4 mr-2 border items-center"
+          style={{ backgroundColor: colors.input, borderColor: colors.border }}
           activeOpacity={0.9}
         >
-          <Text className="text-neutral-300 text-[11px]">Mulai</Text>
+          <Text className="text-[11px]" style={{ color: colors.subtext }}>Mulai</Text>
           <Text className="text-[#E7CA66] text-lg font-semibold">{toHHMM(startTime)}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => openFor("end")}
-          className="flex-1 bg-[#0D0D0D] rounded-2xl py-4 ml-2 border border-[#E7CA66]/30 items-center"
+          className="flex-1 rounded-2xl py-4 ml-2 border items-center"
+          style={{ backgroundColor: colors.input, borderColor: colors.border }}
           activeOpacity={0.9}
         >
-          <Text className="text-neutral-300 text-[11px]">Selesai</Text>
+          <Text className="text-[11px]" style={{ color: colors.subtext }}>Selesai</Text>
           <Text className="text-[#E7CA66] text-lg font-semibold">{toHHMM(endTime)}</Text>
         </TouchableOpacity>
       </View>

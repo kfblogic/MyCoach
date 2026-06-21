@@ -32,6 +32,7 @@ import {
   type NotificationType,
 } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const ACTION_WIDTH = SCREEN_WIDTH * 0.5; // setengah baris
@@ -45,6 +46,8 @@ type DisplayNotification = {
   customer: string;
   category: string;
   dateLabel: string;
+  booking_id?: string;
+  is_read: boolean;
 };
 
 function getIcon(type: NotificationType) {
@@ -95,6 +98,7 @@ function buildDateLabel(n: AppNotification): string {
 }
 
 export default function TrainerNotificationScreen() {
+  const { colors } = useTheme();
   const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
 
   const { notifications, loading, error, removeLocal } = useNotifications({
@@ -113,6 +117,8 @@ export default function TrainerNotificationScreen() {
           customer: data.customer_name || "Customer",
           category: data.service_category_name || "Personal Coaching",
           dateLabel: buildDateLabel(n),
+          booking_id: n.booking_id || data.booking_id,
+          is_read: n.is_read,
         };
       }),
     [notifications]
@@ -182,7 +188,7 @@ export default function TrainerNotificationScreen() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={colors.gradient}
       style={{ flex: 1, paddingBottom: hp(1) }}
     >
       <StatusBar style="light" />
@@ -301,13 +307,29 @@ export default function TrainerNotificationScreen() {
               rightThreshold={ACTION_WIDTH / 2}
               renderRightActions={() => renderRightActions(item.id)}
             >
-              <TouchableWithoutFeedback>
+              <TouchableWithoutFeedback onPress={() => {
+                // Set status menjadi sudah dibaca di database
+                if (!item.is_read) {
+                  supabase.from("notifications")
+                    .update({ is_read: true })
+                    .eq("id", item.id)
+                    .then(); // kita jalankan asinkron tanpa menahan navigasi
+                }
+
+                if (item.booking_id) {
+                  router.push({ pathname: "/trainer/history", params: { openBookingId: item.booking_id } });
+                } else {
+                  router.push("/trainer/history");
+                }
+              }}>
                 <View
                   style={{
                     paddingVertical: hp(1.6),
                     paddingHorizontal: wp(3.2),
                     borderRadius: wp(2.5),
                     marginBottom: hp(1.1),
+                    // Notifikasi yang sudah dibaca sedikit diredam opacity-nya
+                    opacity: item.is_read ? 0.6 : 1,
                   }}
                   className="bg-[#0F0F0F] border border-neutral-800"
                 >

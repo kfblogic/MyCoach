@@ -21,6 +21,7 @@ import { router } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
+import { useTheme } from "@hooks/useTheme";
 
 
 // ========================================================
@@ -210,6 +211,7 @@ const WheelPicker = ({
 // MAIN SCREEN
 // ========================================================
 export default function WithdrawScreen() {
+  const { colors } = useTheme();
   // balance = total_points trainer
   const [balance, setBalance] = useState(0);
   const [showBalance, setShowBalance] = useState(true);
@@ -468,7 +470,7 @@ export default function WithdrawScreen() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#0D0D0D", "#1A1A1A"]}
+      colors={colors.gradient}
       style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}
     >
       {/* TITLE */}

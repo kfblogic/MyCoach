@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
-import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
+import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 import BookingTncModal from "@components/modal/BookingTncModal";
 
@@ -50,7 +50,7 @@ function getInitials(name: string) {
 const pricePerSessionFallback = 175000;
 const DEFAULT_TAX_RATE = 3.7;
 const DEFAULT_SERVICE_FEE = 22000;
-const MIN_LEAD_HOURS = 2;
+const MIN_LEAD_HOURS = 1; // samakan dgn calendarsessions (1 jam, sesuai window notif konfirmasi trainer)
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -88,6 +88,7 @@ const BookingTrainer: React.FC = () => {
     serviceCategoryName?: string;
     serviceDuration?: string;
     mode?: BookingModeKey;
+    skipTnc?: string;
   }>();
 
   const {
@@ -102,7 +103,7 @@ const BookingTrainer: React.FC = () => {
     serviceDuration,
   } = params;
 
-  const { defaultAddress } = useCustomerLocations();
+  const { location: workoutLoc } = useWorkoutLocation();
   
 
   const [showDistanceModal, setShowDistanceModal] = useState(false);
@@ -139,7 +140,7 @@ const BookingTrainer: React.FC = () => {
   const [currentBookingId, setCurrentBookingId] = useState<string | null>(null);
   const [selectedPackage, setSelectedPackage] = useState<PackageInfo | null>(null);
 
-  const [tncAccepted, setTncAccepted] = useState(false);
+  const [tncAccepted, setTncAccepted] = useState(params.skipTnc === "true");
   const [tncVisible, setTncVisible] = useState(false);
 
   const openTnc = () => setTncVisible(true);
@@ -488,7 +489,8 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const fromPackagePage = !!packageId;
 
-  const handleAddressPress = () => router.push("/customer/address");
+  const handleAddressPress = () =>
+    router.push({ pathname: "/customer/location-picker", params: { returnTo: "/customer/booking" } });
 
   const handleEditSessions = () => {
     if (!coachId) {
@@ -613,14 +615,18 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         await validateSessionsOrThrow(coachId, sessions);
 
         // address payload
-        const bookingAddress = selectedAddress
-          ? { name: selectedName, phone: selectedPhone, address: selectedAddress }
-          : defaultAddress
-            ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
-            : null;
+        const bookingAddress = workoutLoc
+          ? {
+              name: workoutLoc.placeName || "Lokasi Latihan",
+              phone: "",
+              address: workoutLoc.addressDetail || workoutLoc.fullAddress || `${workoutLoc.latitude}, ${workoutLoc.longitude}`,
+              latitude: workoutLoc.latitude,
+              longitude: workoutLoc.longitude,
+            }
+          : null;
 
         if (!bookingAddress) {
-          Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
+          Alert.alert("Lokasi Belum Diatur", "Atur lokasi gym dulu di Gym Hub sebelum booking.");
           return;
         }
 
@@ -649,6 +655,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
               total_participants: participantCount,
             };
 
+        // Sessions mulai dengan pending_confirmation, trainer harus konfirmasi dulu (sama seperti flow online)
+        const sessionsWithStatus = (sessions as Session[]).map((s) => ({
+          ...s,
+          status: "pending_confirmation",
+        }));
+
         // ✅ ATOMIC: create booking + minus remaining + insert usage
         const { data: bookingId, error } = await supabase.rpc(
           "consume_package_session_and_create_booking",
@@ -657,7 +669,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             p_customer_id: user.id,
             p_trainer_id: coach.id,
             p_service_category_id: resolvedServiceCategoryId,
-            p_sessions: sessions,
+            p_sessions: sessionsWithStatus,
             p_address: bookingAddress,
             p_booking_type: bookingMode,
             p_members: membersPayload ?? null,
@@ -681,6 +693,25 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         // success
         await AsyncStorage.removeItem("booking_sessions");
         await AsyncStorage.removeItem("booking_members");
+
+        // ✅ Insert notification for trainer
+        // try {
+        //   await supabase.from("notifications").insert({
+        //     user_id: coach.id,
+        //     role: "trainer",
+        //     type: "upcoming",
+        //     title: "Booking Baru (Paket)",
+        //     message: `${bookingAddress.name} membuat booking baru menggunakan paket sesi.`,
+        //     booking_id: String(bookingId),
+        //     data: {
+        //       customer_name: bookingAddress.name,
+        //       service_category_name: serviceCategoryName || "Personal Coaching",
+        //       sessions: sessions
+        //     }
+        //   });
+        // } catch (e) {
+        //   console.log("Failed to insert notification", e);
+        // }
 
         Alert.alert("Berhasil", "Booking berhasil dibuat menggunakan paket sesi.");
         router.replace({ pathname: "/customer/booking/result", params: { bookingId: String(bookingId) } });
@@ -707,14 +738,18 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
       await validateSessionsOrThrow(coachId, sessions);
 
-      const bookingAddress = selectedAddress
-        ? { name: selectedName, phone: selectedPhone, address: selectedAddress }
-        : defaultAddress
-          ? { name: defaultAddress.raw.label, phone: defaultAddress.raw.phone, address: defaultAddress.raw.address }
-          : null;
+      const bookingAddress = workoutLoc
+        ? {
+            name: workoutLoc.placeName || "Lokasi Latihan",
+            phone: "",
+            address: workoutLoc.addressDetail || workoutLoc.fullAddress || `${workoutLoc.latitude}, ${workoutLoc.longitude}`,
+            latitude: workoutLoc.latitude,
+            longitude: workoutLoc.longitude,
+          }
+        : null;
 
       if (!bookingAddress) {
-        Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
+        Alert.alert("Lokasi Belum Diatur", "Atur lokasi gym dulu di Gym Hub sebelum booking.");
         return;
       }
 
@@ -738,13 +773,19 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           };
 
 
+      // Sessions mulai dengan pending_confirmation, trainer harus konfirmasi dulu
+      const sessionsWithStatus = (sessions as Session[]).map((s) => ({
+        ...s,
+        status: "pending_confirmation",
+      }));
+
       const { data: booking, error: bErr } = await supabase
         .from("bookings")
         .insert({
           customer_id: user.id,
           trainer_id: coach.id,
           service_category_id: resolvedServiceCategoryId,
-          sessions,
+          sessions: sessionsWithStatus,
           address: bookingAddress,
           booking_type: bookingMode,
           members: membersPayload,
@@ -779,6 +820,21 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         return;
       }
 
+      // Notifikasi ke trainer untuk konfirmasi booking baru
+      supabase.from("notifications").insert({
+        user_id: coach.id,
+        role: "trainer",
+        type: "upcoming",
+        title: "Booking Baru — Konfirmasi Diperlukan",
+        message: `${bookingAddress?.name || "Customer"} membuat booking baru. Silakan konfirmasi.`,
+        data: {
+          booking_id: booking.id,
+          customer_id: user.id,
+          service_category_name: serviceCategoryName || "Personal Coaching",
+        },
+        is_read: false,
+      }).then(undefined, () => {});
+
       setCurrentBookingId(booking.id);
       setPaymentUrl(String(fnRes.redirect_url));
       setPaymentVisible(true);
@@ -789,10 +845,11 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     }
   };
 
-  const addressName = selectedName || defaultAddress?.raw.label || "Pilih alamat";
-  const addressPhone = selectedPhone || defaultAddress?.raw.phone || "+62";
-  const addressText =
-    selectedAddress || defaultAddress?.raw.address || "Belum ada alamat, tap untuk pilih.";
+  const addressName = workoutLoc?.placeName || "Lokasi gym belum diatur";
+  const addressPhone = "";
+  const addressText = workoutLoc
+    ? (workoutLoc.addressDetail || workoutLoc.fullAddress || `${workoutLoc.latitude?.toFixed(5)}, ${workoutLoc.longitude?.toFixed(5)}`)
+    : "Atur lokasi gym di Gym Hub terlebih dahulu";
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
@@ -933,7 +990,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           disableOnline={fromPackagePage}
         />
 
-        <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />
+        {params.skipTnc !== "true" && <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />}
 
         <BookingTncModal visible={tncVisible} onClose={closeTnc} onAccept={handleTncAccept} onDecline={handleTncDecline} />
 

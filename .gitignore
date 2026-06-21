@@ -10,6 +10,8 @@ web-build/
 expo-env.d.ts
 
 # Native
+.idea/
+.vscode/
 .kotlin/
 *.orig.*
 *.jks

@@ -27,6 +27,7 @@ import {
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl";
+import { useTheme } from "@hooks/useTheme";
 
 const { width } = Dimensions.get("window");
 const isTablet = width >= 768;
@@ -213,6 +214,11 @@ async function uploadRemoteUrlToBucket(
    Component
 ========================= */
 export default function CertificationScreen() {
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const textClass = isLight ? "text-[#0a0a0a]" : "text-white";
+  const bodyClass = isLight ? "text-gray-700" : "text-gray-200";
+  const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
   const router = useRouter();
   const scrollRef = useRef<ScrollView>(null);
 
@@ -462,7 +468,7 @@ export default function CertificationScreen() {
   ========================= */
   return (
     <LinearGradient
-      colors={["#000000", "#141414", "#1A1A1A"]}
+      colors={colors.gradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
@@ -479,8 +485,8 @@ export default function CertificationScreen() {
         >
           <TouchableOpacity
             activeOpacity={0.8}
-            className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
-            style={{ padding: wp(2.5) }}
+            className="rounded-full border"
+            style={{ padding: wp(2.5), backgroundColor: colors.iconSurface, borderColor: colors.border }}
             onPress={handleBack}
           >
             <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
@@ -512,7 +518,7 @@ export default function CertificationScreen() {
               Upload Your Certification
             </Text>
             <Text
-              className="text-gray-400 leading-6 text-center"
+              className={`${subtextClass} leading-6 text-center`}
               style={{
                 fontSize: isTablet ? 15 : wp(3.5),
                 marginHorizontal: wp(4),
@@ -526,10 +532,12 @@ export default function CertificationScreen() {
           {/* UPLOAD AREA */}
           <Animated.View
             entering={FadeInDown.delay(200).springify()}
-            className="border-2 border-dashed border-[#a07c2d]/70 bg-[#131313] rounded-3xl mb-8"
+            className="border-2 border-dashed rounded-3xl mb-8"
             style={{
               padding: isLarge ? 40 : isTablet ? 30 : wp(6),
               alignItems: "center",
+              backgroundColor: colors.surface,
+              borderColor: "#a07c2db3",
             }}
           >
             <Ionicons
@@ -538,12 +546,12 @@ export default function CertificationScreen() {
               color="#d6b25e"
             />
             <Text
-              className="text-gray-200 font-medium mt-3 text-center"
+              className={`${bodyClass} font-medium mt-3 text-center`}
               style={{ fontSize: isTablet ? 18 : wp(4.5) }}
             >
               Tap to browse files or paste URL below
             </Text>
-            <Text className="text-gray-500 text-xs mt-1 text-center">
+            <Text className={`${subtextClass} text-xs mt-1 text-center`}>
               JPG, PNG, PDF — max 50MB
             </Text>
 
@@ -564,15 +572,18 @@ export default function CertificationScreen() {
             entering={FadeInDown.delay(300).springify()}
             className="mb-8"
           >
-            <Text className="text-gray-400 text-sm mb-2">
+            <Text className={`${subtextClass} text-sm mb-2`}>
               or upload from URL
             </Text>
-            <View className="flex-row items-center bg-[#131313] border border-[#a07c2d]/50 rounded-2xl px-3 py-2">
+            <View
+              className="flex-row items-center border rounded-2xl px-3 py-2"
+              style={{ backgroundColor: colors.input, borderColor: colors.border }}
+            >
               <TextInput
                 placeholder="Paste file link here"
-                placeholderTextColor="#666"
-                className="flex-1 text-white"
-                style={{ fontSize: isTablet ? 16 : wp(3.5) }}
+                placeholderTextColor={colors.placeholder}
+                className="flex-1"
+                style={{ fontSize: isTablet ? 16 : wp(3.5), color: colors.text }}
                 value={url}
                 onChangeText={setUrl}
               />
@@ -593,9 +604,9 @@ export default function CertificationScreen() {
             entering={FadeInDown.delay(380).springify()}
             className="mb-6"
           >
-            <Text className="text-gray-400 text-sm mb-2">Saved</Text>
+            <Text className={`${subtextClass} text-sm mb-2`}>Saved</Text>
             {saved.length === 0 ? (
-              <Text className="text-gray-500 text-xs">
+              <Text className={`${subtextClass} text-xs`}>
                 Belum ada certificate tersimpan.
               </Text>
             ) : (
@@ -608,7 +619,8 @@ export default function CertificationScreen() {
                     key={`${item.url}-${idx}`}
                     entering={FadeIn}
                     exiting={FadeOut}
-                    className="flex-row justify-between items-center bg-[#1b1b1b] border border-[#a07c2d]/40 rounded-2xl px-4 py-3"
+                    className="flex-row justify-between items-center border rounded-2xl px-4 py-3"
+                    style={{ backgroundColor: colors.surface, borderColor: colors.border }}
                   >
                     <TouchableOpacity
                       onPress={() => openPreview(item)}
@@ -629,12 +641,12 @@ export default function CertificationScreen() {
                       />
                       <View style={{ marginLeft: 12, flex: 1 }}>
                         <Text
-                          className="text-white font-medium text-sm"
+                          className={`${textClass} font-medium text-sm`}
                           numberOfLines={1}
                         >
                           {item.title}
                         </Text>
-                        <Text className="text-gray-500 text-xs">
+                        <Text className={`${subtextClass} text-xs`}>
                           {item.type.toUpperCase()}
                         </Text>
                       </View>
@@ -658,11 +670,11 @@ export default function CertificationScreen() {
             entering={FadeInDown.delay(420).springify()}
             className="mb-10"
           >
-            <Text className="text-gray-400 text-sm mb-2">
+            <Text className={`${subtextClass} text-sm mb-2`}>
               Draft (belum disimpan)
             </Text>
             {draft.length === 0 ? (
-              <Text className="text-gray-500 text-xs">
+              <Text className={`${subtextClass} text-xs`}>
                 Belum ada draft.
               </Text>
             ) : (
@@ -673,7 +685,8 @@ export default function CertificationScreen() {
                       }`}
                     entering={FadeIn}
                     exiting={FadeOut}
-                    className="bg-[#1b1b1b] border border-[#a07c2d]/40 rounded-2xl px-4 py-3 mb-2"
+                    className="border rounded-2xl px-4 py-3 mb-2"
+                    style={{ backgroundColor: colors.surface, borderColor: colors.border }}
                   >
                     <View className="flex-row items-center">
                       <TouchableOpacity
@@ -697,13 +710,13 @@ export default function CertificationScreen() {
                         />
                         <View style={{ marginLeft: 12, flex: 1 }}>
                           <Text
-                            className="text-white font-medium text-sm"
+                            className={`${textClass} font-medium text-sm`}
                             numberOfLines={1}
                           >
                             {file.name}{" "}
                             <Text className="text-[#d6b25e]">• Draft</Text>
                           </Text>
-                          <Text className="text-gray-500 text-xs">
+                          <Text className={`${subtextClass} text-xs`}>
                             {file.kind === "url" ? "URL" : "Local"} ·{" "}
                             {file.mime}
                           </Text>
@@ -720,7 +733,7 @@ export default function CertificationScreen() {
                     </View>
 
                     {/* Input title untuk final "title" di JSON */}
-                    <Text className="text-gray-400 text-xs mb-1">
+                    <Text className={`${subtextClass} text-xs mb-1`}>
                       Certificate title
                     </Text>
                     <TextInput
@@ -728,8 +741,9 @@ export default function CertificationScreen() {
                       onChangeText={(t) => updateDraftTitle(i, t)}
                       onFocus={scrollToFocusedInput}
                       placeholder="e.g. NASM CPT, CSCS, Yoga Alliance RYT-200"
-                      placeholderTextColor="#555"
-                      className="text-white bg-[#111] rounded-xl px-3 py-2 text-xs"
+                      placeholderTextColor={colors.placeholder}
+                      className="rounded-xl px-3 py-2 text-xs"
+                      style={{ backgroundColor: colors.input, color: colors.text }}
                     />
 
                   </Animated.View>
@@ -745,10 +759,11 @@ export default function CertificationScreen() {
           >
             <TouchableOpacity
               onPress={handleCancel}
-              className="flex-1 border border-gray-700 rounded-2xl py-3 mr-3"
+              className="flex-1 border rounded-2xl py-3 mr-3"
+              style={{ borderColor: colors.border, backgroundColor: colors.surface }}
             >
               <Text
-                className="text-white text-center font-semibold"
+                className={`${textClass} text-center font-semibold`}
                 style={{ fontSize: wp(4) }}
               >
                 Cancel Draft
@@ -798,13 +813,13 @@ export default function CertificationScreen() {
                 marginTop: 16,
                 paddingHorizontal: 16,
                 paddingVertical: 10,
-                backgroundColor: "#111",
+                backgroundColor: colors.surface,
                 borderRadius: 12,
                 borderWidth: 1,
-                borderColor: "#444",
+                borderColor: colors.border,
               }}
             >
-              <Text style={{ color: "#fff" }}>Close</Text>
+              <Text style={{ color: colors.text }}>Close</Text>
             </TouchableOpacity>
           </View>
         </Modal>

@@ -7,6 +7,7 @@ import Animated, { FadeInDown, FadeIn, FadeOut, ZoomIn } from "react-native-rean
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import * as ImagePicker from "expo-image-picker";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = {
   title: string;
@@ -21,6 +22,8 @@ type Props = {
 const { width } = Dimensions.get("window");
 
 export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepted, compress, router }: Props) {
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
   const [previewUri, setPreviewUri] = useState<string | null>(null);
 
   async function handleCapture() {
@@ -55,7 +58,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
           justifyContent: "center",
           alignItems: "center",
           overflow: "hidden",
-          backgroundColor: previewUri ? "rgba(214,178,78,0.15)" : "rgba(255,255,255,0.05)",
+          backgroundColor: previewUri ? "rgba(214,178,78,0.15)" : isLight ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.05)",
         }}
       >
         {!previewUri ? (
@@ -76,7 +79,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
           borderRadius: 20,
           justifyContent: "center",
           alignItems: "center",
-          backgroundColor: "rgba(255,255,255,0.05)",
+          backgroundColor: isLight ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.05)",
           overflow: "hidden",
         }}
       >
@@ -91,13 +94,13 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
     );
 
   return (
-    <LinearGradient colors={["#000000", "#141414", "#0a0a0a"]} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+    <LinearGradient colors={colors.gradient} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
       {/* Header */}
       <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}>
         <TouchableOpacity
           activeOpacity={0.8}
-          className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
-          style={{ padding: wp(2.5) }}
+          className="rounded-full border"
+          style={{ padding: wp(2.5), backgroundColor: colors.iconSurface, borderColor: colors.border }}
           onPress={() => router.replace(backTo)}
         >
           <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
@@ -107,7 +110,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
       {/* Title */}
       <Animated.View entering={FadeInDown.delay(200).springify()} className="items-center mt-32 px-6">
         <Text className="text-[#f2d58a] text-3xl font-bold tracking-wide mb-2">{title}</Text>
-        <Text className="text-[#c9a84a]/90 text-center leading-6">{subtitle}</Text>
+        <Text className={`${isLight ? "text-gray-700" : "text-[#c9a84a]/90"} text-center leading-6`}>{subtitle}</Text>
       </Animated.View>
 
       {/* Frame */}
@@ -119,8 +122,13 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
       <Animated.View entering={FadeInDown.delay(500).springify()} className="absolute bottom-16 w-full items-center">
         {previewUri ? (
           <View style={{ width: "70%", flexDirection: "row", gap: 12 }}>
-            <TouchableOpacity onPress={() => setPreviewUri(null)} activeOpacity={0.8} style={{ flex: 1 }} className="py-4 bg-[#2a2a2a] rounded-full">
-              <Text className="text-center text-white font-semibold">Retake</Text>
+            <TouchableOpacity
+              onPress={() => setPreviewUri(null)}
+              activeOpacity={0.8}
+              style={{ flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
+              className="py-4 rounded-full"
+            >
+              <Text className={`${isLight ? "text-[#0a0a0a]" : "text-white"} text-center font-semibold`}>Retake</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={handleUse} activeOpacity={0.8} style={{ flex: 1 }} className="py-4 bg-[#D6B24E] rounded-full">
               <Text className="text-center text-black font-semibold">Use this</Text>

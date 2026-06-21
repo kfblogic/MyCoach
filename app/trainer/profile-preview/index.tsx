@@ -8,6 +8,7 @@ import {
   Modal,
   TouchableOpacity,
   Dimensions,
+  Animated,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -32,9 +33,12 @@ import {
   useSpecializationsRealtime,
   type TrainerCertificate,
 } from "@hooks/useSpecializationsRealtime";
+import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl"; // ⬅️ pakai signed URL
 import { WebView } from "react-native-webview";
+import SkeletonLoader from "@components/ui/SkeletonLoader";
+import Reanimated, { FadeIn } from "react-native-reanimated";
 
 type TrainerMeta = {
   rating: number | null;
@@ -49,6 +53,7 @@ type NormalizedCertificate = {
 const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
 
 export default function TrainerPreview() {
+  const { colors } = useTheme();
   const router = useRouter();
 
   const { loading: profileLoading, user, profile } = useProfile();
@@ -217,19 +222,6 @@ export default function TrainerPreview() {
     };
   }, [certificates]);
 
-  const loading =
-    profileLoading || bookingsLoading || specsLoading || metaLoading;
-
-  if (loading) {
-    return (
-      <View className="flex-1 bg-black justify-center items-center">
-        <Text className="text-[#E7CA66] text-lg font-semibold">
-          Loading...
-        </Text>
-      </View>
-    );
-  }
-
   const fullName = profile?.full_name || "Trainer";
   const email = profile?.email || user?.email || "-";
   const phone = profile?.phone || "-";
@@ -252,7 +244,7 @@ export default function TrainerPreview() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={colors.gradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
@@ -275,27 +267,39 @@ export default function TrainerPreview() {
           {/* TOP — AVATAR & NAME */}
           <View className="items-center mt-2">
             {/* AVATAR */}
-            <Image
-              source={{ uri: avatarUrl }}
-              style={{
-                width: wp("32%"),
-                height: wp("32%"),
-                borderRadius: wp("20%"),
-              }}
-              className="border-2 border-[#d6b25e] mb-3"
-            />
+            {profileLoading ? (
+              <SkeletonLoader width={wp("32%")} height={wp("32%")} borderRadius={wp("20%")} style={{ marginBottom: 12, borderWidth: 2, borderColor: "#d6b25e" }} />
+            ) : (
+              <Reanimated.View entering={FadeIn.duration(400)}>
+                <Image
+                  source={{ uri: avatarUrl }}
+                  style={{
+                    width: wp("32%"),
+                    height: wp("32%"),
+                    borderRadius: wp("20%"),
+                  }}
+                  className="border-2 border-[#d6b25e] mb-3"
+                />
+              </Reanimated.View>
+            )}
 
             {/* NAME */}
-            <Text
-              style={{
-                color: "white",
-                fontSize: wp("8%"),
-                fontWeight: "800",
-                letterSpacing: 1,
-              }}
-            >
-              {fullName}
-            </Text>
+            {profileLoading ? (
+              <SkeletonLoader width={150} height={30} borderRadius={8} />
+            ) : (
+              <Reanimated.View entering={FadeIn.duration(400)}>
+                <Text
+                  style={{
+                    color: "white",
+                    fontSize: wp("8%"),
+                    fontWeight: "800",
+                    letterSpacing: 1,
+                  }}
+                >
+                  {fullName}
+                </Text>
+              </Reanimated.View>
+            )}
 
             {/* GENDER BADGE */}
             <View className="flex-row items-center mt-2 px-4 py-2 rounded-full bg-[#0D0D0D]/70 border border-[#d6b25e]/40">
@@ -320,9 +324,15 @@ export default function TrainerPreview() {
               <View className="bg-[#d6b25e]/20 w-14 h-14 rounded-2xl items-center justify-center border border-[#d6b25e]/40">
                 <StarIcon color="#d6b25e" size={28} />
               </View>
-              <Text className="text-white text-xl font-bold mt-2">
-                {ratingDisplay}
-              </Text>
+              {metaLoading ? (
+                <SkeletonLoader width={40} height={24} style={{ marginTop: 8 }} />
+              ) : (
+                <Reanimated.View entering={FadeIn.duration(400)}>
+                  <Text className="text-white text-xl font-bold mt-2">
+                    {ratingDisplay}
+                  </Text>
+                </Reanimated.View>
+              )}
               <Text className="text-gray-400 text-xs">Rating</Text>
             </View>
 
@@ -331,9 +341,15 @@ export default function TrainerPreview() {
               <View className="bg-[#d6b25e]/20 w-14 h-14 rounded-2xl items-center justify-center border border-[#d6b25e]/40">
                 <ChartBarIcon color="#d6b25e" size={28} />
               </View>
-              <Text className="text-white text-xl font-bold mt-2">
-                {totalTrainings}
-              </Text>
+              {bookingsLoading ? (
+                <SkeletonLoader width={40} height={24} style={{ marginTop: 8 }} />
+              ) : (
+                <Reanimated.View entering={FadeIn.duration(400)}>
+                  <Text className="text-white text-xl font-bold mt-2">
+                    {totalTrainings}
+                  </Text>
+                </Reanimated.View>
+              )}
               <Text className="text-gray-400 text-xs">Trainings</Text>
             </View>
 
@@ -342,9 +358,15 @@ export default function TrainerPreview() {
               <View className="bg-[#d6b25e]/20 w-14 h-14 rounded-2xl items-center justify-center border border-[#d6b25e]/40">
                 <UsersIcon color="#d6b25e" size={28} />
               </View>
-              <Text className="text-white text-xl font-bold mt-2">
-                {totalClients}
-              </Text>
+              {bookingsLoading ? (
+                <SkeletonLoader width={40} height={24} style={{ marginTop: 8 }} />
+              ) : (
+                <Reanimated.View entering={FadeIn.duration(400)}>
+                  <Text className="text-white text-xl font-bold mt-2">
+                    {totalClients}
+                  </Text>
+                </Reanimated.View>
+              )}
               <Text className="text-gray-400 text-xs">Clients</Text>
             </View>
           </View>
@@ -359,24 +381,21 @@ export default function TrainerPreview() {
             About Trainer
           </Text>
 
-          <Text className="text-gray-300 mb-2">
-            <Text className="text-[#d6b25e]">Email: </Text>
-            {email}
+          <Text className="text-[#d6b25e]">
+            Email: 
+            <Text className="text-gray-300 mb-2"> {email}</Text>
           </Text>
-
-          <Text className="text-gray-300 mb-2">
-            <Text className="text-[#d6b25e]">Phone: </Text>
-            {phone}
+          <Text className="text-[#d6b25e]">
+            Phone: 
+            <Text className="text-gray-300 mb-2"> {phone}</Text>
           </Text>
-
-          <Text className="text-gray-300 mb-2">
-            <Text className="text-[#d6b25e]">Gender: </Text>
-            {gender}
+          <Text className="text-[#d6b25e]">
+            Gender: 
+            <Text className="text-gray-300 mb-2"> {gender}</Text>
           </Text>
-
-          <Text className="text-gray-300 leading-6 mt-2">
-            <Text className="text-[#d6b25e]">Bio: </Text>
-            {bio}
+          <Text className="text-[#d6b25e]">
+            Bio: 
+            <Text className="text-gray-300 mb-2"> {bio}</Text>
           </Text>
         </View>
 

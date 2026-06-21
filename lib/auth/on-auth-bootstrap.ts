@@ -13,7 +13,7 @@ export function attachEnsureRoleOnSignIn() {
       return;
     }
 
-    console.log(session);
+    // console.log(session);
     const uid = session?.user?.id;
     if (!uid) return;
 

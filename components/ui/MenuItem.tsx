@@ -4,6 +4,7 @@ import { TouchableOpacity, View, Text } from "react-native";
 import { ChevronRightIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = {
   icon: React.ReactNode;
@@ -18,11 +19,13 @@ export default function MenuItem({
   icon,
   label,
   onPress,
-  textColor = "text-white",
+  textColor,
   chevron,
   disabled
 }: Props) {
   const { isTablet } = useScreenSize();
+  const { theme } = useTheme();
+  const resolvedTextColor = textColor ?? (theme === "light" ? "text-[#0a0a0a]" : "text-white");
   const right =
     chevron === undefined
       ? <ChevronRightIcon size={wp(isTablet ? 2.2 : 4.2)} color="#d6b25e" />
@@ -39,7 +42,7 @@ export default function MenuItem({
       <View className="flex-row items-center">
         {icon}
         <Text
-          className={`${textColor} font-medium`}
+          className={`${resolvedTextColor} font-medium`}
           style={{ marginLeft: wp(2.5), fontSize: isTablet ? wp(1.5) : wp(4) }}
         >
           {label}

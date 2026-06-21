@@ -63,6 +63,21 @@ export const useLatestBookingPayments = (bookingIds: string[]) => {
 
   useEffect(() => {
     reload();
+
+    if (!bookingIds?.length) return;
+    
+    const channel = supabase
+      .channel(`rt-payments-latest-${Math.random()}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payments" },
+        () => reload()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [idsKey, reload]);
 
   return { loading, map, reload };

@@ -17,6 +17,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 interface RateThisAppProps {
   title?: string;
@@ -37,6 +38,8 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
   const [need, setNeed] = useState("");
   const [suggestion, setSuggestion] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { theme, colors } = useTheme();
+  const textClass = theme === "light" ? "text-[#0a0a0a]" : "text-white";
 
   const handleSubmit = async () => {
     if (submitting) return;
@@ -104,7 +107,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={colors.gradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1, paddingTop: 2 }}
@@ -123,7 +126,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
           {/* Title */}
           {!!title && (
             <Text
-              className="text-white font-semibold mb-4 text-center"
+              className={`${textClass} font-semibold mb-4 text-center`}
               style={{ fontSize: wp(5) }}
             >
               {title}
@@ -132,7 +135,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
 
           {/* Rating */}
           <Text
-            className="text-white font-medium mb-3"
+            className={`${textClass} font-medium mb-3`}
             style={{ fontSize: wp(4) }}
           >
             How do you rate this app?
@@ -148,7 +151,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
               >
                 <StarIcon
                   size={wp(9)}
-                  color={rating >= index ? "#E7CA66" : "#3E3D3D"}
+                  color={rating >= index ? "#E7CA66" : theme === "light" ? "#D1D5DB" : "#3E3D3D"}
                 />
               </TouchableOpacity>
             ))}
@@ -156,7 +159,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
 
           {/* Input bug */}
           <Text
-            className="text-white font-medium mb-2"
+            className={`${textClass} font-medium mb-2`}
             style={{ fontSize: wp(4) }}
           >
             Bug / Error you found
@@ -165,20 +168,22 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
             value={bug}
             onChangeText={setBug}
             placeholder="Describe the issue you experienced"
-            placeholderTextColor="#7A7A7A"
+            placeholderTextColor={colors.placeholder}
             multiline
-            className="text-white bg-[#1F1F1F] rounded-2xl p-4 mb-6"
+            className="rounded-2xl p-4 mb-6"
             style={{
               minHeight: hp(13),
               borderWidth: 1,
-              borderColor: "#E7CA6620",
+              borderColor: colors.border,
+              backgroundColor: colors.input,
+              color: colors.text,
               textAlignVertical: "top",
             }}
           />
 
           {/* Input needs */}
           <Text
-            className="text-white font-medium mb-2"
+            className={`${textClass} font-medium mb-2`}
             style={{ fontSize: wp(4) }}
           >
             Feature or need not yet fulfilled
@@ -187,20 +192,22 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
             value={need}
             onChangeText={setNeed}
             placeholder="Tell us what you wish to have in this app"
-            placeholderTextColor="#7A7A7A"
+            placeholderTextColor={colors.placeholder}
             multiline
-            className="text-white bg-[#1F1F1F] rounded-2xl p-4 mb-6"
+            className="rounded-2xl p-4 mb-6"
             style={{
               minHeight: hp(13),
               borderWidth: 1,
-              borderColor: "#E7CA6630",
+              borderColor: colors.border,
+              backgroundColor: colors.input,
+              color: colors.text,
               textAlignVertical: "top",
             }}
           />
 
           {/* Suggestion */}
           <Text
-            className="text-white font-medium mb-2"
+            className={`${textClass} font-medium mb-2`}
             style={{ fontSize: wp(4) }}
           >
             Suggestions about UI / Information
@@ -209,13 +216,15 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
             value={suggestion}
             onChangeText={setSuggestion}
             placeholder="Share your thoughts for improvements"
-            placeholderTextColor="#7A7A7A"
+            placeholderTextColor={colors.placeholder}
             multiline
-            className="text-white bg-[#1F1F1F] rounded-2xl p-4 mb-8"
+            className="rounded-2xl p-4 mb-8"
             style={{
               minHeight: hp(13),
               borderWidth: 1,
-              borderColor: "#E7CA6630",
+              borderColor: colors.border,
+              backgroundColor: colors.input,
+              color: colors.text,
               textAlignVertical: "top",
             }}
           />

@@ -6,8 +6,10 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
+import { useTheme } from "@hooks/useTheme";
 
 export const LogoMark = ({ size = 80 }) => {
+  const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
@@ -51,12 +53,12 @@ export const LogoMark = ({ size = 80 }) => {
           MyCoach
         </GradientText>
         <Text
-          className="text-white"
+          className={theme === "light" ? "text-[#0a0a0a]" : "text-white"}
           style={{
             fontFamily: "Moul_400Regular",
             fontSize: RFValue(isTablet ? 16 : 12),
             letterSpacing: 2 * scale,
-            marginTop: hp("0.3%"),
+            marginTop: hp("-1%"),
           }}
         >
           INDONESIA

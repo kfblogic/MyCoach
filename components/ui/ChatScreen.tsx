@@ -11,6 +11,8 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
+  Modal,
+  ScrollView,
 } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -24,20 +26,19 @@ import {
   SparklesIcon,
   StarIcon,
   CheckIcon,
+  XMarkIcon,
 } from "react-native-heroicons/solid";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { useLocalSearchParams } from "expo-router";
 import * as Crypto from "expo-crypto";
-import * as FileSystem from "expo-file-system/legacy";
+import { File, Paths } from "expo-file-system";
 import { Buffer } from "buffer";
 import * as ImageManipulator from "expo-image-manipulator";
+import { useTheme } from "@hooks/useTheme";
 
-const FS_CACHE_DIR: string =
-  (FileSystem as any).cacheDirectory ??
-  (FileSystem as any).documentDirectory ??
-  "";
+const FS_CACHE_DIR: string = Paths.cache.uri;
 
 
 // ---------------------- Config ----------------------
@@ -66,7 +67,7 @@ export type Message = {
   imagePath?: string; // storage path (PRIVATE bucket)
   imageSignedUrl?: string; // derived signed url (local state only)
   imageFlagged?: boolean; // NSFW detected
-  uploading?: boolean; 
+  uploading?: boolean;
   location?: { latitude: number; longitude: number; label?: string };
   templateKey?: string;
 };
@@ -115,9 +116,9 @@ const isLocalAssetUri = (uri: string) =>
 async function normalizeToFileUri(uri: string) {
   if (uri.startsWith("content://")) {
     const ext = (uri.split(".").pop() || "jpg").toLowerCase();
-    const dest = `${FS_CACHE_DIR}chat_upload_${Date.now()}_${generateMessageId()}.${ext}`;
-    await FileSystem.copyAsync({ from: uri, to: dest });
-    return dest;
+    const destFile = new File(Paths.cache, `chat_upload_${Date.now()}_${generateMessageId()}.${ext}`);
+    await new File(uri).copy(destFile);
+    return destFile.uri;
   }
   return uri;
 }
@@ -131,19 +132,15 @@ function base64ToArrayBuffer(b64: string) {
 async function getUploadBytesFromLocalUri(uri: string) {
   const fileUri = await normalizeToFileUri(uri);
 
-  const info = await FileSystem.getInfoAsync(fileUri as any);
-  if (!info?.exists) throw new Error("Local image file not found.");
+  const file = new File(fileUri);
+  if (!file.exists) throw new Error("Local image file not found.");
 
-  // baca sebagai base64 -> bytes
-  const b64 = await FileSystem.readAsStringAsync(fileUri, {
-    encoding: "base64" as any,
-  } as any);
-
-  if (!b64 || b64.length < 16) {
-    throw new Error("Failed to read local image (base64 empty).");
+  const rawBytes = await file.bytes();
+  if (!rawBytes || rawBytes.length < 8) {
+    throw new Error("Failed to read local image (file empty).");
   }
 
-  const bytes = Buffer.from(b64, "base64"); // Buffer = Uint8Array
+  const bytes = Buffer.from(rawBytes);
   if (!bytes || bytes.length <= 0) {
     throw new Error("Local image is empty (0 bytes).");
   }
@@ -163,22 +160,20 @@ async function uploadViaRest(opts: { objectPath: string; fileUri: string; mime: 
 
   const url = `${SUPABASE_URL}/storage/v1/object/${CHAT_BUCKET}/${objectPath}`;
 
-  const BINARY =
-    (FileSystem as any).FileSystemUploadType?.BINARY_CONTENT ??
-    (FileSystem as any).UploadType?.BINARY_CONTENT;
-
-  const res = await (FileSystem as any).uploadAsync(url, fileUri, {
-    httpMethod: "POST",
-    uploadType: BINARY, // raw binary body
+  const bytes = await new File(fileUri).bytes();
+  const res = await fetch(url, {
+    method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": mime,
       "x-upsert": "false",
     },
+    body: bytes,
   });
 
-  if (!res || res.status < 200 || res.status >= 300) {
-    throw new Error(`REST upload failed: ${res?.status} ${res?.body ?? ""}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`REST upload failed: ${res.status} ${body}`);
   }
 }
 
@@ -272,175 +267,191 @@ const MessageBubble: React.FC<{
   trainerId: string | null;
   customerId: string | null;
   onRefreshSignedUrl?: (path: string) => void;
-}> = ({ item, meRole, convMeta, myUserId, trainerId, customerId, onRefreshSignedUrl }) => {
-  const isMe = item.role === meRole;
-  const bubbleColor = isMe ? "#E7CA66" : "#1C1B1B";
-  const textColor = isMe ? "#000" : "#EDEDED";
+  onImagePress?: (url: string) => void;
+}> = ({
+  item,
+  meRole,
+  convMeta,
+  myUserId,
+  trainerId,
+  customerId,
+  onRefreshSignedUrl,
+  onImagePress,
+}) => {
+    const isMe = item.role === meRole;
+    const { theme, colors } = useTheme();
+    const bubbleColor = isMe ? "#C79B44" : colors.surface;
+    const textColor = isMe ? "#000" : colors.text;
 
-  const timeStr = new Date(item.createdAt).toLocaleTimeString("id-ID", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+    const timeStr = new Date(item.createdAt).toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
 
-  // status read untuk SEMUA pesan saya di chat ini
-  let showStatus = false;
-  let isRead = false;
+    // status read untuk SEMUA pesan saya di chat ini
+    let showStatus = false;
+    let isRead = false;
 
-  if (isMe && convMeta && myUserId && trainerId && customerId) {
-    const iAmTrainer = myUserId === trainerId;
-    const unreadForOther = iAmTrainer
-      ? convMeta.unread_for_customer ?? 0
-      : convMeta.unread_for_trainer ?? 0;
-    showStatus = true;
-    isRead = unreadForOther === 0;
-  }
+    if (isMe && convMeta && myUserId && trainerId && customerId) {
+      const iAmTrainer = myUserId === trainerId;
+      const unreadForOther = iAmTrainer
+        ? convMeta.unread_for_customer ?? 0
+        : convMeta.unread_for_trainer ?? 0;
+      showStatus = true;
+      isRead = unreadForOther === 0;
+    }
 
-  return (
-    <Animated.View
-      entering={FadeIn.duration(180)}
-      exiting={FadeOut.duration(120)}
-      style={{
-        marginVertical: 4,
-        alignSelf: isMe ? "flex-end" : "flex-start",
-        maxWidth: "86%",
-      }}
-    >
-      <View
+    return (
+      <Animated.View
+        entering={FadeIn.duration(180)}
+        exiting={FadeOut.duration(120)}
         style={{
-          backgroundColor: bubbleColor,
-          padding: 12,
-          borderRadius: 16,
-          borderBottomRightRadius: isMe ? 2 : 16,
-          borderBottomLeftRadius: isMe ? 16 : 2,
-          shadowColor: "#000",
-          shadowOpacity: 0.18,
-          shadowRadius: 6,
-          elevation: 3,
+          marginVertical: 4,
+          alignSelf: isMe ? "flex-end" : "flex-start",
+          maxWidth: "86%",
         }}
       >
-        {item.templateKey && (
-          <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
-            <SparklesIcon size={18} color={isMe ? "#000" : "#E7CA66"} />
-            <Text style={{ color: textColor, marginLeft: 8, fontWeight: "700" }}>
-              {item.templateKey}
-            </Text>
-          </View>
-        )}
-
-        {item.text ? (
-          <Text style={{ color: textColor, fontSize: 14, lineHeight: 20 }}>
-            {item.text}
-          </Text>
-        ) : null}
-
-        {/* IMAGE / NSFW PLACEHOLDER */}
-        {!item.imageFlagged && item.imageSignedUrl ? (
-  <View style={{ marginTop: 8 }}>
-    <Image
-      source={{ uri: item.imageSignedUrl }} // bisa local file:// atau signed url
-      style={{
-        width: wp(60),
-        height: wp(45),
-        borderRadius: 12,
-        backgroundColor: "#00000022",
-      }}
-      resizeMode="cover"
-      onError={() => {
-        if (item.imagePath) onRefreshSignedUrl?.(item.imagePath);
-      }}
-    />
-
-    {item.uploading && (
-      <View
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          borderRadius: 12,
-          backgroundColor: "rgba(0,0,0,0.35)",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <ActivityIndicator color="#E7CA66" />
-        <Text style={{ color: "#E7CA66", marginTop: 8, fontSize: 12, fontWeight: "700" }}>
-          Uploading...
-        </Text>
-      </View>
-    )}
-  </View>
-) : null}
-
-
-        {item.location && (
-          <TouchableOpacity
-            onPress={() => {
-              // opsional: buka maps
-            }}
-            style={{
-              marginTop: 8,
-              padding: 8,
-              borderRadius: 10,
-              backgroundColor: isMe ? "#00000010" : "#00000022",
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <MapPinIcon size={16} color={isMe ? "#000" : "#E7CA66"} />
-              <Text style={{ color: textColor, marginLeft: 8 }}>
-                {item.location.label ?? "Shared location"}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        )}
-
-        {/* meta: jam + status read */}
         <View
           style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: isMe ? "flex-end" : "flex-start",
-            marginTop: 8,
+            backgroundColor: bubbleColor,
+            padding: 12,
+            borderRadius: 16,
+            borderBottomRightRadius: isMe ? 4 : 16,
+            borderBottomLeftRadius: !isMe ? 4 : 16,
+            shadowColor: "#000",
+            shadowOpacity: 0.18,
+            shadowRadius: 6,
+            elevation: 3,
+            borderWidth: isMe ? 0 : 1,
+            borderColor: colors.border,
           }}
         >
-          {isMe && showStatus && (
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              {isRead && (
-                <Text
-                  style={{
-                    color: "#4da6ff",
-                    fontSize: 11,
-                    opacity: 0.9,
-                    marginRight: 4,
-                  }}
-                >
-                  Read
-                </Text>
-              )}
-              <View style={{ position: "relative", width: 18, height: 14, marginRight: 6 }}>
-                <CheckIcon
-                  size={14}
-                  color={isRead ? "#4da6ff" : "#999999"}
-                  style={{ position: "absolute", left: 0, top: 0 }}
-                />
-                <CheckIcon
-                  size={14}
-                  color={isRead ? "#4da6ff" : "#999999"}
-                  style={{ position: "absolute", left: 4, top: 0 }}
-                />
-              </View>
+          {item.templateKey && (
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
+              <SparklesIcon size={18} color={isMe ? "#000" : "#E7CA66"} />
+              <Text style={{ color: textColor, marginLeft: 8, fontWeight: "700" }}>
+                {item.templateKey}
+              </Text>
             </View>
           )}
 
-          <Text style={{ color: textColor, fontSize: 11, opacity: 0.8 }}>{timeStr}</Text>
+          {item.text ? (
+            <Text style={{ color: textColor, fontSize: 14, lineHeight: 20 }}>
+              {item.text}
+            </Text>
+          ) : null}
+
+          {/* IMAGE / NSFW PLACEHOLDER */}
+          {!item.imageFlagged && item.imageSignedUrl ? (
+            <View style={{ marginTop: 8 }}>
+              <TouchableOpacity activeOpacity={0.9} onPress={() => onImagePress?.(item.imageSignedUrl!)}>
+                <Image
+                  source={{ uri: item.imageSignedUrl }} // bisa local file:// atau signed url
+                  style={{
+                    width: wp(60),
+                    height: wp(45),
+                    borderRadius: 12,
+                    backgroundColor: "#00000022",
+                  }}
+                  resizeMode="cover"
+                  onError={() => {
+                    if (item.imagePath) onRefreshSignedUrl?.(item.imagePath);
+                  }}
+                />
+              </TouchableOpacity>
+
+              {item.uploading && (
+                <View
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    borderRadius: 12,
+                    backgroundColor: "rgba(0,0,0,0.35)",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <ActivityIndicator color="#E7CA66" />
+                  <Text style={{ color: "#E7CA66", marginTop: 8, fontSize: 12, fontWeight: "700" }}>
+                    Uploading...
+                  </Text>
+                </View>
+              )}
+            </View>
+          ) : null}
+
+
+          {item.location && (
+            <TouchableOpacity
+              onPress={() => {
+                // opsional: buka maps
+              }}
+              style={{
+                marginTop: 8,
+                padding: 8,
+                borderRadius: 10,
+                backgroundColor: isMe ? "#00000010" : theme === "light" ? "#F3F4F6" : "#00000022",
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <MapPinIcon size={16} color={isMe ? "#000" : "#E7CA66"} />
+                <Text style={{ color: textColor, marginLeft: 8 }}>
+                  {item.location.label ?? "Shared location"}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+
+          {/* meta: jam + status read */}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: isMe ? "flex-end" : "flex-start",
+              marginTop: 8,
+            }}
+          >
+            {isMe && showStatus && (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                {isRead && (
+                  <Text
+                    style={{
+                      color: "#4da6ff",
+                      fontSize: 11,
+                      opacity: 0.9,
+                      marginRight: 4,
+                    }}
+                  >
+                    Read
+                  </Text>
+                )}
+                <View style={{ position: "relative", width: 18, height: 14, marginRight: 6 }}>
+                  <CheckIcon
+                    size={14}
+                    color={isRead ? "#4da6ff" : "#999999"}
+                    style={{ position: "absolute", left: 0, top: 0 }}
+                  />
+                  <CheckIcon
+                    size={14}
+                    color={isRead ? "#4da6ff" : "#999999"}
+                    style={{ position: "absolute", left: 4, top: 0 }}
+                  />
+                </View>
+              </View>
+            )}
+
+            <Text style={{ color: textColor, fontSize: 11, opacity: 0.8 }}>{timeStr}</Text>
+          </View>
         </View>
-      </View>
-    </Animated.View>
-  );
-};
+      </Animated.View>
+    );
+  };
 
 const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick }) => {
+  const { colors } = useTheme();
   const templates = [
     { key: "Good Morning", text: "Good morning! Ready for today's session?" },
     { key: "Reminder", text: "Reminder: don't forget to hydrate before training." },
@@ -449,19 +460,20 @@ const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick })
   ];
 
   return (
-    <View style={{ flexDirection: "row", gap: 8, paddingVertical: 8 }}>
+    <View style={{ paddingVertical: 8 }}>
       <FlatList
         horizontal
         data={templates}
         showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 16 }}
         keyExtractor={(t) => t.key}
         renderItem={({ item }) => (
           <TouchableOpacity
             onPress={() => onPick(item.text)}
             style={{
-              backgroundColor: "#0D0D0D",
+              backgroundColor: colors.surfaceMuted,
               borderWidth: 1,
-              borderColor: "#E7CA66",
+              borderColor: colors.border,
               paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 999,
@@ -479,10 +491,13 @@ const TemplatePicker: React.FC<{ onPick: (key: string) => void }> = ({ onPick })
 const ChatInput: React.FC<{
   onSend: (msg: Partial<Message>) => Promise<void> | void;
   role: Role;
-}> = ({ onSend }) => {
+  insetsBottom?: number;
+  onTyping?: () => void;
+}> = ({ onSend, onTyping }) => {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendingKind, setSendingKind] = useState<"text" | "image" | "location" | null>(null);
+  const { colors } = useTheme();
 
   const safeSend = async (payload: Partial<Message>, kind: "text" | "image" | "location") => {
     if (sending) return;
@@ -499,40 +514,40 @@ const ChatInput: React.FC<{
 
 
   const pickImage = async () => {
-  const p = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!p.granted) return Alert.alert("Permission required", "Please allow gallery access.");
+    const p = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!p.granted) return Alert.alert("Permission required", "Please allow gallery access.");
 
-  const crop = await askCropChoice();
+    const crop = await askCropChoice();
 
-  const res = await ImagePicker.launchImageLibraryAsync({
-    quality: 1,
-    allowsEditing: crop,
-    // aspect: crop ? [4,3] : undefined, // opsional kalau mau fix ratio saat crop
-    mediaTypes: ["images"],
-  });
+    const res = await ImagePicker.launchImageLibraryAsync({
+      quality: 1,
+      allowsEditing: crop,
+      // aspect: crop ? [4,3] : undefined, // opsional kalau mau fix ratio saat crop
+      mediaTypes: ["images"],
+    });
 
-  if (!res.canceled && res.assets?.length) {
-    await safeSend({ imagePath: res.assets[0].uri } as any, "image");
-  }
-};
+    if (!res.canceled && res.assets?.length) {
+      await safeSend({ imagePath: res.assets[0].uri } as any, "image");
+    }
+  };
 
 
   const takePhoto = async () => {
-  const p = await ImagePicker.requestCameraPermissionsAsync();
-  if (!p.granted) return Alert.alert("Permission required", "Please allow camera access.");
+    const p = await ImagePicker.requestCameraPermissionsAsync();
+    if (!p.granted) return Alert.alert("Permission required", "Please allow camera access.");
 
-  const crop = await askCropChoice();
+    const crop = await askCropChoice();
 
-  const res = await ImagePicker.launchCameraAsync({
-    quality: 1,
-    allowsEditing: crop,
-    mediaTypes: ["images"],
-  });
+    const res = await ImagePicker.launchCameraAsync({
+      quality: 1,
+      allowsEditing: crop,
+      mediaTypes: ["images"],
+    });
 
-  if (!res.canceled && res.assets?.length) {
-    await safeSend({ imagePath: res.assets[0].uri } as any, "image");
-  }
-};
+    if (!res.canceled && res.assets?.length) {
+      await safeSend({ imagePath: res.assets[0].uri } as any, "image");
+    }
+  };
 
 
   const shareLocation = async () => {
@@ -552,24 +567,27 @@ const ChatInput: React.FC<{
   };
 
   return (
-    <View style={{ paddingVertical: 8 }}>
+    <View style={{ paddingVertical: 8, paddingBottom: 12 }}>
       <TemplatePicker onPick={(t) => setText(t)} />
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
         <View style={{ flex: 1 }}>
           <TextInput
             value={text}
-            onChangeText={setText}
+            onChangeText={(val) => {
+              setText(val);
+              onTyping?.();
+            }}
             placeholder="Type a message..."
-            placeholderTextColor="#999"
+            placeholderTextColor={colors.placeholder}
             style={{
-              backgroundColor: "#0D0D0D",
+              backgroundColor: colors.input,
               borderRadius: 999,
               paddingHorizontal: 14,
               paddingVertical: Platform.OS === "ios" ? 12 : 8,
-              color: "#fff",
+              color: colors.text,
               borderWidth: 1,
-              borderColor: "#2a2a2a",
+              borderColor: colors.border,
             }}
           />
         </View>
@@ -636,7 +654,9 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   }>();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
+  const { colors } = useTheme();
   const effectiveRole: Role = (params.meRole as Role) || meRole || "customer";
+  const displayOtherName = params.otherName || otherName;
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [convMeta, setConvMeta] = useState<ConvMeta | null>(null);
@@ -649,6 +669,12 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   const [conversationId, setConversationId] = useState<string | null>(
     (params.conversationId as string) || null
   );
+  const [viewerImage, setViewerImage] = useState<string | null>(null);
+
+  const [isOtherTyping, setIsOtherTyping] = useState(false);
+  const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastTypingTimeRef = useRef(0);
 
   const [signedByPath, setSignedByPath] = useState<Record<string, string>>({});
 
@@ -922,53 +948,96 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
     if (messages.length > 0) flatRef.current?.scrollToEnd({ animated: true });
   }, [messages]);
 
+  // ---------------------- Typing Indicator ----------------------
+  useEffect(() => {
+    if (!conversationId) return;
+
+    const channel = supabase.channel(`typing-${conversationId}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel
+      .on("broadcast", { event: "typing" }, () => {
+        setIsOtherTyping(true);
+        if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+        // Indikator typing otomatis hilang setelah 3 detik tidak ada respon ketikan lagi
+        typingTimeoutRef.current = setTimeout(() => {
+          setIsOtherTyping(false);
+        }, 3000);
+      })
+      .subscribe();
+
+    typingChannelRef.current = channel;
+
+    return () => {
+      supabase.removeChannel(channel);
+      typingChannelRef.current = null;
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    };
+  }, [conversationId]);
+
+  const handleTyping = useCallback(() => {
+    const now = Date.now();
+    // Batasi pengiriman broadcast maksimal 1x setiap 2 detik agar irit koneksi database
+    if (now - lastTypingTimeRef.current > 2000) {
+      lastTypingTimeRef.current = now;
+      if (typingChannelRef.current && userId) {
+        typingChannelRef.current.send({
+          type: "broadcast",
+          event: "typing",
+          payload: { userId },
+        });
+      }
+    }
+  }, [userId]);
+
   // ---------------------- Send Message ----------------------
   const handleSend = useCallback(async (payload: Partial<Message>) => {
-  if (!userId || !trainerId || !customerId) {
-    Alert.alert("Error", "User not ready for sending message.");
-    return;
-  }
+    if (!userId || !trainerId || !customerId) {
+      Alert.alert("Error", "User not ready for sending message.");
+      return;
+    }
 
-  const nowIso = new Date().toISOString();
-  const msgId = generateMessageId(); // ✅ satu id untuk placeholder + db
-  const role: Role = userId === trainerId ? "trainer" : "customer";
+    const nowIso = new Date().toISOString();
+    const msgId = generateMessageId(); // ✅ satu id untuk placeholder + db
+    const role: Role = userId === trainerId ? "trainer" : "customer";
 
-  const maybeLocalUri =
-    typeof payload.imagePath === "string" && isLocalAssetUri(payload.imagePath)
-      ? payload.imagePath
-      : undefined;
+    const maybeLocalUri =
+      typeof payload.imagePath === "string" && isLocalAssetUri(payload.imagePath)
+        ? payload.imagePath
+        : undefined;
 
-  // ✅ tampilkan dulu gambar lokal (cepet banget render)
-  if (maybeLocalUri) {
-    setMessages((prev) =>
-      uniqById([
-        ...prev,
-        {
-          id: msgId,
-          role,
-          createdAt: nowIso,
-          imageSignedUrl: maybeLocalUri, // local preview
-          uploading: true,
-        },
-      ])
-    );
-  }
+    // ✅ tampilkan dulu gambar lokal (cepet banget render)
+    if (maybeLocalUri) {
+      setMessages((prev) =>
+        uniqById([
+          ...prev,
+          {
+            id: msgId,
+            role,
+            createdAt: nowIso,
+            imageSignedUrl: maybeLocalUri, // local preview
+            uploading: true,
+          },
+        ])
+      );
+    }
 
-  let finalImagePath: string | null = null;
-  let imageFlagged = false;
-  let signed: string | undefined;
+    let finalImagePath: string | null = null;
+    let imageFlagged = false;
+    let signed: string | undefined;
 
-  // ---- IMAGE FLOW ----
-  if (maybeLocalUri) {
-    try {
-      // (opsional) optimize biar upload lebih cepat
-      const optimizedUri = await optimizeImage(maybeLocalUri);
+    // ---- IMAGE FLOW ----
+    if (maybeLocalUri) {
+      try {
+        // (opsional) optimize biar upload lebih cepat
+        const optimizedUri = await optimizeImage(maybeLocalUri);
 
-      const det = await detectNsfwLocalImage(optimizedUri);
-      // if (det.isNsfw) {
-      //   imageFlagged = true;
-      //   finalImagePath = null;
-      // } else {
+        const det = await detectNsfwLocalImage(optimizedUri);
+        // if (det.isNsfw) {
+        //   imageFlagged = true;
+        //   finalImagePath = null;
+        // } else {
         finalImagePath = await uploadChatImageToBucket({
           trainerId,
           customerId,
@@ -977,159 +1046,161 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
 
         signed = await createSignedUrl(finalImagePath);
         setSignedByPath((prev) => ({ ...prev, [finalImagePath!]: signed! }));
-      // }
-    } catch (e: any) {
-      // kalau gagal, update placeholder jadi gagal + stop uploading
-      setMessages((prev) =>
-        prev.map((m) => (m.id === msgId ? { ...m, uploading: false } : m))
-      );
-      Alert.alert("Error", e?.message ?? "Failed to upload image.");
-      return;
+        // }
+      } catch (e: any) {
+        // kalau gagal, update placeholder jadi gagal + stop uploading
+        setMessages((prev) =>
+          prev.map((m) => (m.id === msgId ? { ...m, uploading: false } : m))
+        );
+        Alert.alert("Error", e?.message ?? "Failed to upload image.");
+        return;
+      }
     }
-  }
 
-  // ---- compose db json ----
-  const lastMessage =
-    payload.text?.trim()
-      ? payload.text.trim()
-      : imageFlagged
-      ? "[NSFW IMAGE BLOCKED]"
-      : finalImagePath
-      ? "[image]"
-      : payload.location
-      ? "[location]"
-      : "[attachment]";
+    // ---- compose db json ----
+    const lastMessage =
+      payload.text?.trim()
+        ? payload.text.trim()
+        : imageFlagged
+          ? "[NSFW IMAGE BLOCKED]"
+          : finalImagePath
+            ? "[image]"
+            : payload.location
+              ? "[location]"
+              : "[attachment]";
 
-  const newJson = {
-    id: msgId, // ✅ pakai id yang sama
-    sender_id: userId,
-    text: payload.text?.trim() ? payload.text.trim() : null,
-    image_path: finalImagePath,
-    image_flagged: imageFlagged,
-    image_url: null,
-    location: payload.location ?? null,
-    template_key: payload.templateKey ?? null,
-    created_at: nowIso,
-  };
+    const newJson = {
+      id: msgId, // ✅ pakai id yang sama
+      sender_id: userId,
+      text: payload.text?.trim() ? payload.text.trim() : null,
+      image_path: finalImagePath,
+      image_flagged: imageFlagged,
+      image_url: null,
+      location: payload.location ?? null,
+      template_key: payload.templateKey ?? null,
+      created_at: nowIso,
+    };
 
-      const senderIsTrainer = userId === trainerId;
-      const senderIsCustomer = userId === customerId;
+    const senderIsTrainer = userId === trainerId;
+    const senderIsCustomer = userId === customerId;
 
-      let convId = conversationId;
+    let convId = conversationId;
 
-      if (!convId) {
-        const unread_for_trainer = senderIsTrainer ? 0 : 1;
-        const unread_for_customer = senderIsCustomer ? 0 : 1;
+    if (!convId) {
+      const unread_for_trainer = senderIsTrainer ? 0 : 1;
+      const unread_for_customer = senderIsCustomer ? 0 : 1;
 
-        const { data: conv, error: convErr } = await supabase
-          .from("conversations")
-          .upsert(
-            {
-              trainer_id: trainerId,
-              customer_id: customerId,
-              messages: [newJson],
-              last_message: lastMessage,
-              last_message_at: nowIso,
-              last_sender_id: userId,
-              unread_for_trainer,
-              unread_for_customer,
-            },
-            { onConflict: "trainer_id,customer_id" }
-          )
-          .select("id, messages, unread_for_trainer, unread_for_customer, last_sender_id")
-          .single();
-
-        if (convErr || !conv) {
-          Alert.alert("Error", "Failed to start conversation.");
-          return;
-        }
-
-        convId = conv.id;
-        setConversationId(convId);
-        setConvMeta({
-          unread_for_trainer: conv.unread_for_trainer ?? 0,
-          unread_for_customer: conv.unread_for_customer ?? 0,
-          last_sender_id: conv.last_sender_id ?? userId,
-        });
-      } else {
-        const { data: conv, error: convErr } = await supabase
-          .from("conversations")
-          .select("messages, unread_for_trainer, unread_for_customer")
-          .eq("id", convId)
-          .maybeSingle();
-
-        if (convErr) {
-          Alert.alert("Error", "Failed to send message.");
-          return;
-        }
-
-        const messagesJson = ([...(conv?.messages as any[]) ?? [], newJson]) as any[];
-
-        const prevUnreadTrainer = conv?.unread_for_trainer ?? 0;
-        const prevUnreadCustomer = conv?.unread_for_customer ?? 0;
-
-        let newUnreadTrainer = prevUnreadTrainer;
-        let newUnreadCustomer = prevUnreadCustomer;
-
-        if (senderIsTrainer) {
-          newUnreadTrainer = 0;
-          newUnreadCustomer = prevUnreadCustomer + 1;
-        } else if (senderIsCustomer) {
-          newUnreadCustomer = 0;
-          newUnreadTrainer = prevUnreadTrainer + 1;
-        }
-
-        const { error: updErr } = await supabase
-          .from("conversations")
-          .update({
-            messages: messagesJson,
+      const { data: conv, error: convErr } = await supabase
+        .from("conversations")
+        .upsert(
+          {
+            trainer_id: trainerId,
+            customer_id: customerId,
+            messages: [newJson],
             last_message: lastMessage,
             last_message_at: nowIso,
             last_sender_id: userId,
-            unread_for_trainer: newUnreadTrainer,
-            unread_for_customer: newUnreadCustomer,
-          })
-          .eq("id", convId);
+            unread_for_trainer,
+            unread_for_customer,
+          },
+          { onConflict: "trainer_id,customer_id" }
+        )
+        .select("id, messages, unread_for_trainer, unread_for_customer, last_sender_id")
+        .single();
 
-        if (updErr) {
-          Alert.alert("Error", "Failed to send message.");
-          return;
-        }
+      if (convErr || !conv) {
+        Alert.alert("Error", "Failed to start conversation.");
+        return;
+      }
 
-        setConvMeta({
+      convId = conv.id;
+      setConversationId(convId);
+      setConvMeta({
+        unread_for_trainer: conv.unread_for_trainer ?? 0,
+        unread_for_customer: conv.unread_for_customer ?? 0,
+        last_sender_id: conv.last_sender_id ?? userId,
+      });
+    } else {
+      const { data: conv, error: convErr } = await supabase
+        .from("conversations")
+        .select("messages, unread_for_trainer, unread_for_customer")
+        .eq("id", convId)
+        .maybeSingle();
+
+      if (convErr) {
+        console.log(convErr);
+        Alert.alert("Error", "Failed to send message.");
+        return;
+      }
+
+      const messagesJson = ([...(conv?.messages as any[]) ?? [], newJson]) as any[];
+
+      const prevUnreadTrainer = conv?.unread_for_trainer ?? 0;
+      const prevUnreadCustomer = conv?.unread_for_customer ?? 0;
+
+      let newUnreadTrainer = prevUnreadTrainer;
+      let newUnreadCustomer = prevUnreadCustomer;
+
+      if (senderIsTrainer) {
+        newUnreadTrainer = 0;
+        newUnreadCustomer = prevUnreadCustomer + 1;
+      } else if (senderIsCustomer) {
+        newUnreadCustomer = 0;
+        newUnreadTrainer = prevUnreadTrainer + 1;
+      }
+
+      const { error: updErr } = await supabase
+        .from("conversations")
+        .update({
+          messages: messagesJson,
+          last_message: lastMessage,
+          last_message_at: nowIso,
+          last_sender_id: userId,
           unread_for_trainer: newUnreadTrainer,
           unread_for_customer: newUnreadCustomer,
-          last_sender_id: userId,
-        });
+        })
+        .eq("id", convId);
+
+      if (updErr) {
+        console.log(updErr);
+        Alert.alert("Error", "Failed to send message.");
+        return;
       }
 
-      // Buat signed url untuk sender biar langsung kebaca
-      if (finalImagePath && !imageFlagged) {
-        try {
-          signed = await createSignedUrl(finalImagePath);
-          setSignedByPath((prev) => ({ ...prev, [finalImagePath]: signed! }));
-        } catch {
-          // ignore
-        }
+      setConvMeta({
+        unread_for_trainer: newUnreadTrainer,
+        unread_for_customer: newUnreadCustomer,
+        last_sender_id: userId,
+      });
+    }
+
+    // Buat signed url untuk sender biar langsung kebaca
+    if (finalImagePath && !imageFlagged) {
+      try {
+        signed = await createSignedUrl(finalImagePath);
+        setSignedByPath((prev) => ({ ...prev, [finalImagePath]: signed! }));
+      } catch {
+        // ignore
       }
+    }
 
-      const mapped: Message = {
-        id: String(newJson.id),
-        role,
-        text: payload.text?.trim() ? payload.text.trim() : undefined,
-        imagePath: finalImagePath ?? undefined,
-        imageFlagged,
-        imageSignedUrl: signed,
-        location: payload.location ?? undefined,
-        templateKey: payload.templateKey ?? undefined,
-        createdAt: nowIso,
-      };
+    const mapped: Message = {
+      id: String(newJson.id),
+      role,
+      text: payload.text?.trim() ? payload.text.trim() : undefined,
+      imagePath: finalImagePath ?? undefined,
+      imageFlagged,
+      imageSignedUrl: signed,
+      location: payload.location ?? undefined,
+      templateKey: payload.templateKey ?? undefined,
+      createdAt: nowIso,
+    };
 
-      setMessages((prev) =>
-    uniqById(
-      prev.map((m) =>
-        m.id === msgId
-          ? {
+    setMessages((prev) =>
+      uniqById(
+        prev.map((m) =>
+          m.id === msgId
+            ? {
               ...m,
               text: payload.text?.trim() ? payload.text.trim() : undefined,
               imagePath: finalImagePath ?? undefined,
@@ -1138,17 +1209,17 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
               uploading: false,
               createdAt: nowIso,
             }
-          : m
+            : m
+        )
       )
-    )
-  );
-    },
+    );
+  },
     [userId, trainerId, customerId, conversationId]
   );
 
   if (loading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
           <ActivityIndicator size="large" color="#E7CA66" />
         </View>
@@ -1157,43 +1228,92 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        {/* Messages */}
-        <FlatList
-          ref={flatRef}
-          data={messages.map((m) => {
-            // inject signed url dari cache (PRIVATE bucket)
-            if (m.imageFlagged) return m;
-            if (m.imagePath && signedByPath[m.imagePath]) {
-              return { ...m, imageSignedUrl: signedByPath[m.imagePath] };
-            }
-            return m;
-          })}
-          keyExtractor={(m) => m.id}
-          contentContainerStyle={{ paddingTop: 0, paddingBottom: insets.bottom + 140, }}
-          renderItem={({ item }) => (
-            <MessageBubble
-              item={item}
-              meRole={effectiveRole}
-              convMeta={convMeta}
-              myUserId={userId}
-              trainerId={trainerId}
-              customerId={customerId}
-              onRefreshSignedUrl={refreshSignedUrl}
-            />
-          )}
-        />
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+        <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+          {/* Messages */}
+          <FlatList
+            ref={flatRef}
+            style={{ flex: 1 }}
+            data={messages.map((m) => {
+              // inject signed url dari cache (PRIVATE bucket)
+              if (m.imageFlagged) return m;
+              if (m.imagePath && signedByPath[m.imagePath]) {
+                return { ...m, imageSignedUrl: signedByPath[m.imagePath] };
+              }
+              return m;
+            })}
+            keyExtractor={(m) => m.id}
+            contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 16, paddingBottom: 16 }}
+            renderItem={({ item }) => (
+              <MessageBubble
+                item={item}
+                meRole={effectiveRole}
+                convMeta={convMeta}
+                myUserId={userId}
+                trainerId={trainerId}
+                customerId={customerId}
+                onRefreshSignedUrl={refreshSignedUrl}
+                onImagePress={(url) => setViewerImage(url)}
+              />
+            )}
+          />
 
-        {/* Input area */}
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 80 : 70}
-        >
-          <ChatInput onSend={handleSend} role={effectiveRole} />
-        </KeyboardAvoidingView>
-      </LinearGradient>
-    </SafeAreaView>
+          {isOtherTyping && (
+            <Animated.View
+              entering={FadeIn.duration(200)}
+              exiting={FadeOut.duration(200)}
+              style={{ paddingHorizontal: 16, paddingBottom: 8, alignSelf: "flex-start" }}
+            >
+              <View
+                style={{
+                  backgroundColor: "#1F1F1F",
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 16,
+                  borderBottomLeftRadius: 4,
+                  flexDirection: "row",
+                  alignItems: "center",
+                }}
+              >
+                <ActivityIndicator size="small" color="#E7CA66" />
+                <Text style={{ color: colors.subtext, fontSize: 11, marginLeft: 6, fontStyle: "italic" }}>
+                  {displayOtherName} sedang mengetik...
+                </Text>
+              </View>
+            </Animated.View>
+          )}
+
+          {/* Input area */}
+          <ChatInput onSend={handleSend} role={effectiveRole} insetsBottom={insets.bottom} onTyping={handleTyping} />
+        </LinearGradient>
+      </SafeAreaView>
+
+      {/* Image Viewer Modal */}
+      <Modal visible={!!viewerImage} transparent animationType="fade" onRequestClose={() => setViewerImage(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.9)", justifyContent: "center", alignItems: "center" }}>
+          <TouchableOpacity
+            style={{ position: "absolute", top: insets.top + 20, right: 20, zIndex: 10, padding: 8, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 999 }}
+            onPress={() => setViewerImage(null)}
+          >
+            <XMarkIcon color="white" size={28} />
+          </TouchableOpacity>
+          {viewerImage && (
+            <ScrollView
+              maximumZoomScale={4}
+              minimumZoomScale={1}
+              contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center" }}
+              style={{ width: "100%", height: "100%" }}
+            >
+              <Image source={{ uri: viewerImage }} style={{ width: wp(100), height: wp(150) }} resizeMode="contain" />
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
   );
 };
 

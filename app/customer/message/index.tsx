@@ -159,7 +159,7 @@ const CustomerChat: React.FC<Props> = () => {
       <View className="flex-row items-center border-b border-[#2A2A2A] pt-20 pb-4 px-4">
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={() => router.push("/customer/message/CustomerChatList")}
+          onPress={() => router.back()}
           className="rounded-full m bg-[#2B2B2B] justify-center items-center"
           style={{
             padding: wp(isTablet ? 1.5 : 2.5),

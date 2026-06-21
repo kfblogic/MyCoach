@@ -2,17 +2,20 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "baseUrl": ".",
     "paths": {
       "my-coach/*": ["./*"],
-      "@components/*": ["components/*"],
-      "@lib/*": ["lib/*"],
-      "@screens/*": ["app/*"],
-      "@hooks/*": ["hooks/*"],
-      "@utils/*": ["utils/*"],
-      "@ui/*": ["components/ui/*"],
-      "@forms/*": ["components/forms/*"],
-      "@assets/*": ["assets/*"]
+      "@components/*": ["./components/*"],
+      "@lib/*": ["./lib/*"],
+      "@screens/*": ["./app/*"],
+      "@hooks/*": ["./hooks/*"],
+      "@utils/*": ["./utils/*"],
+      "@ui/*": ["./components/ui/*"],
+      "@forms/*": ["./components/forms/*"],
+      "@assets/*": ["./assets/*"]
     }
   },
+  "exclude": [
+    "node_modules",
+    "supabase"
+  ]
 }

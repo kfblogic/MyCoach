@@ -32,6 +32,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { GradientButton } from "@ui/GradientButton";
 
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 const TRAINING_REPORT_BUCKET = "training-session-photos"; // ganti sesuai bucket kamu
 
@@ -68,6 +69,7 @@ async function uploadTrainingPhotos(
 
 
 export default function TrainingFinishScreen() {
+  const { colors } = useTheme();
   const router = useRouter();
   const {
     bookingId,
@@ -78,6 +80,7 @@ export default function TrainingFinishScreen() {
     category,
     session,
     day,
+    customerId: customerIdParam,
   } = useLocalSearchParams<{
     bookingId?: string;
     customerName?: string;
@@ -87,6 +90,7 @@ export default function TrainingFinishScreen() {
     category?: string;
     session?: string;
     day?: string;
+    customerId?: string;
   }>();
 
 
@@ -271,31 +275,46 @@ export default function TrainingFinishScreen() {
         return;
       }
 
-      // 5) Panggil RPC untuk tandai sesi selesai + income/point trainer
-      const { data, error } = await supabase.rpc("complete_booking_session", {
-        p_trainer_id: trainerId, // bisa juga null kalau di RPC pakai auth.uid()
-        p_booking_id: bookingId,
-        p_session_date: date,
-        p_session_time: normalizedStart,
-      });
+      // 5) Update status sesi ke waiting_customer_confirm
+      const { data: currentBooking } = await supabase
+        .from("bookings")
+        .select("sessions")
+        .eq("id", bookingId)
+        .maybeSingle();
 
-      if (error) {
-        logErrorToServer({
-          error: error,
-          tag: "TrainingFinish:complete_booking_session"
-        })
-        Alert.alert(
-          "Gagal",
-          error.message || "Tidak bisa menyelesaikan sesi."
-        );
-        return;
+      if (currentBooking?.sessions) {
+        const updatedSessions = (currentBooking.sessions as any[]).map((s: any) => {
+          const sTime = String(s.time ?? "").slice(0, 5);
+          if (s.date === date && sTime === normalizedStart && ["in_progress", "ongoing"].includes(s.status ?? "")) {
+            return { ...s, status: "waiting_customer_confirm", done_at: new Date().toISOString() };
+          }
+          return s;
+        });
+        await supabase
+          .from("bookings")
+          .update({ sessions: updatedSessions, updated_at: new Date().toISOString() })
+          .eq("id", bookingId);
       }
 
-      const pointsAdded = data?.points_added ?? 0;
+      // 6) Notifikasi ke customer
+      await supabase.from("notifications").insert({
+        user_id: customerId,
+        role: "customer",
+        type: "training_done",
+        title: "Pelatihan Selesai — Konfirmasi Diperlukan",
+        message: "Trainer telah menyelesaikan sesi. Silakan konfirmasi dan beri feedback.",
+        data: {
+          booking_id: bookingId,
+          trainer_id: trainerId,
+          session_date: date,
+          session_time: normalizedStart,
+        },
+        is_read: false,
+      }).then(undefined, () => {});
 
       Alert.alert(
-        "Sukses",
-        `Laporan berhasil dikirim, sesi ditandai selesai.\nPoin yang didapat: ${pointsAdded}`,
+        "Laporan Terkirim",
+        "Laporan pelatihan berhasil dikirim. Customer akan mengkonfirmasi selesai pelatihan.",
         [{ text: "Tutup", onPress: () => router.push("/trainer") }]
       );
     } catch (e: any) {
@@ -312,7 +331,7 @@ export default function TrainingFinishScreen() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#0D0D0D", "#1A1A1A"]}
+      colors={colors.gradient}
       style={{ flex: 1, position: "relative" }}
     >
       <SafeAreaView className="flex-1">

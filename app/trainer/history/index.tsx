@@ -12,15 +12,19 @@ import {
   Alert,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { MagnifyingGlassIcon, CalendarIcon, XMarkIcon } from "react-native-heroicons/solid";
+import {
+  MagnifyingGlassIcon, CalendarIcon, XMarkIcon,
+  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
+} from "react-native-heroicons/solid";
 import { Calendar } from "react-native-calendars";
-import HeaderActions from "@ui/BackChatHeader";
+import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
-import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
+import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useNotifications } from "@hooks/useNotifications";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
@@ -28,12 +32,13 @@ import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 import { useLatestBookingPayments } from "@hooks/useLatestBookingPayments";
 import { isPendingPaymentStatus } from "@lib/payment/paymentStatus";
 import { HistoryCard } from "@components/customer/history/HistoryCard";
+import { useTheme } from "@hooks/useTheme";
 
 // ✅ jangan hilangkan
 import SessionDetailModal from "@components/customer/history/SessionDetailModal";
 import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
 
-type StatusGroup = "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+type StatusGroup = "pending_payment" | "pending_confirmation" | "completed" | "ongoing" | "upcoming" | "cancelled";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const toDateTime = (date: string, time: string) => new Date(`${date}T${time.slice(0, 5)}:00`);
@@ -68,9 +73,16 @@ function statusGroupFromSessions(
     (s) => s.date === today && (!s.status || s.status === "upcoming" || s.status === "ongoing"),
   );
 
-  if (hasCancelled && !hasCompleted && !hasActiveToday) return "cancelled";
+  const hasActiveNow = sessions.some(
+    (s) => s.status === "in_progress" || s.status === "waiting_customer_confirm",
+  );
+
+  if (hasCancelled && !hasCompleted && !hasActiveToday && !hasActiveNow) return "cancelled";
+  if (hasActiveNow) return "ongoing";
   if (hasActiveToday) return "ongoing";
   if (hasCompleted) return "completed";
+  const allPending = sessions.length > 0 && sessions.every((s) => s.status === "pending_confirmation");
+  if (allPending) return "pending_confirmation";
   return "upcoming";
 }
 
@@ -86,6 +98,7 @@ export type SessionItem = {
   status_group: StatusGroup;
   status_raw: string;
   notes?: string | null;
+  sessionLabel?: string;
 };
 
 type RescheduleDraft = {
@@ -108,10 +121,13 @@ function withTimeout<T>(p: Promise<T>, ms: number, label = "timeout"): Promise<T
 }
 
 
-const CustomerHistory: React.FC = () => {
+const TrainerHistory: React.FC = () => {
+  const { colors } = useTheme();
   const router = useRouter();
-  const { bookings, loading, reload } = useBookingsRealtime();
+  const params = useLocalSearchParams<{ openBookingId?: string }>();
+  const { bookings, loading, reload } = useTrainerBookingsRealtime();
   const { unreadCount } = useNotifications();
+  const { status: verifStatus, loading: verifLoading } = useVerificationStatus();
 
   const bookingIds = useMemo(() => (bookings || []).map((b: any) => String(b.id)), [bookings]);
   const { map: latestPaymentMap, reload: reloadPayments } = useLatestBookingPayments(bookingIds);
@@ -148,6 +164,8 @@ const CustomerHistory: React.FC = () => {
 }, [paymentVisible, paymentUrl, paymentBookingId]);
 
 
+  // ⬇️ Per-SESI: tiap sesi jadi 1 item agar sesi dengan status berbeda
+  // tidak tergabung dalam satu kartu (lebih jelas & informatif).
   const sessionItems: SessionItem[] = useMemo(() => {
     const items: SessionItem[] = [];
 
@@ -155,38 +173,41 @@ const CustomerHistory: React.FC = () => {
       const sessions = (b.sessions ?? []) as { date: string; time: string; status?: string }[];
       if (!sessions.length) continue;
 
-      const byDate: Record<string, typeof sessions> = {};
-      for (const s of sessions) {
-        if (!s.date) continue;
-        if (!byDate[s.date]) byDate[s.date] = [];
-        byDate[s.date].push(s);
+      const sortedAll = [...sessions]
+        .filter((s) => s.date && s.time)
+        .sort((a, bb) => toDateTime(a.date, a.time).getTime() - toDateTime(bb.date, bb.time).getTime());
+      const total = sortedAll.length;
+
+      const latest = latestPaymentMap[String(b.id)];
+      const latestStatus = latest?.status ?? null;
+      let isExpired = false;
+      if (latest && isPendingPaymentStatus(latestStatus)) {
+        const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
+        if (diffMs >= 60 * 60 * 1000) isExpired = true;
       }
 
-      Object.entries(byDate).forEach(([date, list]) => {
-        const sorted = [...list].sort(
-          (a, bb) => toDateTime(a.date, a.time).getTime() - toDateTime(bb.date, bb.time).getTime(),
-        );
-        const times = sorted.map((s) => s.time.slice(0, 5));
-
-        const baseGroup = statusGroupFromSessions(list);
-
-        // ✅ pending_payment lebih akurat: cek payment terakhir
-        const latest = latestPaymentMap[String(b.id)]?.status ?? null;
+      sortedAll.forEach((s, idx) => {
+        const time = s.time.slice(0, 5);
+        // status grup per-sesi
+        const baseGroup = statusGroupFromSessions([s]);
         const status_group: StatusGroup =
-          baseGroup === "upcoming" && isPendingPaymentStatus(latest) ? "pending_payment" : baseGroup;
+          baseGroup === "upcoming" && isPendingPaymentStatus(latestStatus)
+            ? (isExpired ? "cancelled" : "pending_payment")
+            : baseGroup;
 
         items.push({
-          id: `${b.id}-${date}`,
+          id: `${b.id}-${s.date}-${time}`,
           booking: b,
           bookingId: String(b.id),
-          coach_name: b.coach_name,
-          category_names: b.category_names ?? [],
-          date,
-          times,
-          sessions: sorted,
+          coach_name: b.customer_name || "Customer",
+          category_names: b.category_name ? [b.category_name] : [],
+          date: s.date,
+          times: [time],
+          sessions: [s],
           status_group,
-          status_raw: status_group,
+          status_raw: s.status ?? "upcoming",
           notes: b.notes,
+          sessionLabel: total > 1 ? `Sesi ${idx + 1}/${total}` : undefined,
         });
       });
     }
@@ -266,6 +287,17 @@ const CustomerHistory: React.FC = () => {
     setSessionModalItem(null);
     setSelectedSessionTime(null);
   };
+
+  // Handle buka booking dari notifikasi (openBookingId param)
+  useEffect(() => {
+    if (params.openBookingId && sessionItems.length > 0 && !sessionModalVisible) {
+      const targetItem = sessionItems.find(item => item.bookingId === params.openBookingId);
+      if (targetItem) {
+        openBooking(targetItem);
+        router.setParams({ openBookingId: "" });
+      }
+    }
+  }, [params.openBookingId, sessionItems]);
 
   const buildRangeMarks = (start?: string, end?: string) => {
     const marks: Record<string, any> = {};
@@ -533,6 +565,12 @@ const CustomerHistory: React.FC = () => {
           return;
         }
 
+        const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
+        if (diffMs >= 60 * 60 * 1000) {
+          Alert.alert("Info", "Waktu pembayaran telah habis (lebih dari 1 jam).");
+          return;
+        }
+
         const total = Number(latest.total_amount ?? 0);
         if (!Number.isFinite(total) || total <= 0) {
           Alert.alert("Error", "Total pembayaran tidak valid.");
@@ -644,17 +682,65 @@ const CustomerHistory: React.FC = () => {
     });
   };
 
-  return (
-    <SafeAreaView className="flex-1 bg-[#000000]">
-      <HeaderActions
-        backTo="/customer"
-        showChatDot={unreadCount > 0}
-        onPressChat={() => router.push("/customer/message/CustomerChatList")}
-      />
+  if (!verifLoading && verifStatus !== "approved") {
+    return (
+      <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
+        <LinearGradient colors={colors.gradient} style={{ flex: 1, padding: 16 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, marginBottom: 18 }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
+            </TouchableOpacity>
+            <Text className="text-[#E7CA66] font-extrabold text-xl ml-3">Training History</Text>
+          </View>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}>
+            <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", backgroundColor: "#F59E0B18", borderWidth: 1, borderColor: "#F59E0B40", marginBottom: 16 }}>
+              <LockClosedIcon size={32} color="#F59E0B" />
+            </View>
+            <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, textAlign: "center" }}>Butuh Verifikasi</Text>
+            <Text style={{ color: colors.subtext, fontSize: 13, textAlign: "center", marginTop: 8, lineHeight: 19 }}>
+              Selesaikan verifikasi akun trainer untuk mengakses riwayat latihan.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push("/trainer/profile/verify")}
+              style={{ marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30, backgroundColor: "#E7CA66" }}
+            >
+              <Text style={{ color: "#111", fontWeight: "800", fontSize: 13 }}>Verifikasi Sekarang</Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
 
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, padding: 16 }}>
+  return (
+    <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
+      <LinearGradient colors={colors.gradient} style={{ flex: 1, padding: 16 }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
-          <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-8 text-center">Training History</Text>
+          {/* Inline header (back + title + chat) */}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, marginBottom: 18 }}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
+            </TouchableOpacity>
+            <Text className="text-[#E7CA66] font-extrabold text-xl">Training History</Text>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push("/trainer/message/TrainerChatList")}
+              style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+            >
+              <ChatBubbleOvalLeftEllipsisIcon size={wp("5.5%")} color="#D6B24E" />
+              {unreadCount > 0 && (
+                <View style={{ position: "absolute", top: wp("2.5%"), right: wp("2.5%"), width: wp("2.5%"), height: wp("2.5%"), borderRadius: wp("1.25%"), backgroundColor: "#EF4444" }} />
+              )}
+            </TouchableOpacity>
+          </View>
 
           {/* Filters */}
           <View className="mb-4">
@@ -730,7 +816,7 @@ const CustomerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 // ✅ tombol bayar ulang tidak ada di card
@@ -748,7 +834,7 @@ const CustomerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 />
@@ -757,22 +843,90 @@ const CustomerHistory: React.FC = () => {
               nestedScrollEnabled
             />
 
-            <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Ongoing</Text>
-            <FlatList
-              data={byGroup("ongoing")}
-              keyExtractor={(it) => it.id}
-              renderItem={({ item }) => (
-                <HistoryCard
-                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
-                  subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
-                  statusGroup={item.status_group}
-                  onPress={() => openBooking(item)}
+            {/* Ongoing split: Sedang Berlangsung (in_progress) */}
+            {byGroup("ongoing").filter((r) => r.status_raw === "in_progress").length > 0 && (
+              <>
+                <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Sedang Berlangsung</Text>
+                <FlatList
+                  data={byGroup("ongoing").filter((r) => r.status_raw === "in_progress")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
                 />
-              )}
-              scrollEnabled={false}
-              nestedScrollEnabled
-            />
+              </>
+            )}
+            {/* Ongoing split: Menunggu Konfirmasi Customer (waiting_customer_confirm) */}
+            {byGroup("ongoing").filter((r) => r.status_raw === "waiting_customer_confirm").length > 0 && (
+              <>
+                <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Menunggu Konfirmasi Customer</Text>
+                <FlatList
+                  data={byGroup("ongoing").filter((r) => r.status_raw === "waiting_customer_confirm")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
+                />
+              </>
+            )}
+            {/* Ongoing split: Berlangsung Hari Ini (ongoing = today's confirmed session) */}
+            {byGroup("ongoing").filter((r) => r.status_raw === "ongoing").length > 0 && (
+              <>
+                <Text className="text-[#C79B44] text-lg font-semibold mb-2 mt-4">Berlangsung Hari Ini</Text>
+                <FlatList
+                  data={byGroup("ongoing").filter((r) => r.status_raw === "ongoing")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
+                />
+              </>
+            )}
+
+            {byGroup("pending_confirmation").length > 0 && (
+              <>
+                <Text className="text-[#F59E0B] text-lg font-semibold mb-2 mt-4">Perlu Konfirmasi</Text>
+                <FlatList
+                  data={byGroup("pending_confirmation")}
+                  keyExtractor={(it) => it.id}
+                  renderItem={({ item }) => (
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                  )}
+                  scrollEnabled={false}
+                  nestedScrollEnabled
+                />
+              </>
+            )}
 
             <Text className="text-[#B8860B] text-lg font-semibold mb-2 mt-4">Upcoming</Text>
             <FlatList
@@ -782,7 +936,7 @@ const CustomerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 />
@@ -799,7 +953,7 @@ const CustomerHistory: React.FC = () => {
                 <HistoryCard
                   title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
                   subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times.length === 1 ? item.times[0] : item.times.join(", ")}`}
+                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
                   onPress={() => openBooking(item)}
                 />
@@ -933,4 +1087,4 @@ const CustomerHistory: React.FC = () => {
   );
 };
 
-export default CustomerHistory;
+export default TrainerHistory;

@@ -1,4 +1,4 @@
-export type StatusGroup = "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+export type StatusGroup = "pending_payment" | "pending_confirmation" | "completed" | "ongoing" | "upcoming" | "cancelled";
 
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -41,6 +41,9 @@ export function statusGroupFromBookingSessions(
   if (hasCancelled && !hasCompleted && !hasActiveToday) return "cancelled";
   if (hasActiveToday) return "ongoing";
   if (hasCompleted) return "completed";
+  // Semua sesi masih pending_confirmation → trainer belum konfirmasi
+  const allPending = sessions.length > 0 && sessions.every((s) => s.status === "pending_confirmation");
+  if (allPending) return "pending_confirmation";
   return "upcoming";
 }
 

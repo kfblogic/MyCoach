@@ -18,7 +18,7 @@ import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailab
 
 // === Konstanta baru ===
 const ROLLING_DAYS = 90;       // disable tanggal di luar 90 hari ke depan
-const MIN_LEAD_HOURS = 2;      // lead time minimal
+const MIN_LEAD_HOURS = 1;      // lead time minimal (1 jam sesuai window notif konfirmasi trainer)
 
 
 type Session = {

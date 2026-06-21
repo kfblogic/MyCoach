@@ -10,7 +10,7 @@ import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
-import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
+import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 
 const { width } = Dimensions.get("window");
@@ -43,7 +43,7 @@ export default function CoachDetailScreen() {
   const [coach, setCoach] = useState<CoachDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [navHeight, setNavHeight] = useState(0);
-  const { defaultAddress } = useCustomerLocations();
+  const { location: workoutLoc } = useWorkoutLocation();
 
   // 🔴 Realtime services (trainer_specializations)
   const { items: services, loading: loadingServices } = useSpecializationsRealtime(id);
@@ -116,14 +116,14 @@ export default function CoachDetailScreen() {
 
   // ===== HITUNG JARAK =====
   const distanceText = useMemo(() => {
-    if (!coach || !defaultAddress || !coach.locations.length) return null;
-    const { latitude: clat, longitude: clon } = defaultAddress.raw;
+    if (!coach || !workoutLoc || !coach.locations.length) return null;
+    const { latitude: clat, longitude: clon } = workoutLoc;
     const min = coach.locations.reduce((acc, loc) => {
       const d = distanceKm(clat, clon, loc.latitude, loc.longitude);
       return d < acc ? d : acc;
     }, Number.POSITIVE_INFINITY);
-    return Number.isFinite(min) ? `${min.toFixed(1)} km dari lokasi kamu` : null;
-  }, [coach, defaultAddress]);
+    return Number.isFinite(min) ? `${min.toFixed(1)} km dari lokasi gym` : null;
+  }, [coach, workoutLoc]);
 
   // ===== UI STATE =====
   if (loading) {

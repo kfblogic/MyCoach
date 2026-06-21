@@ -3,6 +3,7 @@ import React from "react";
 import { View, TouchableOpacity } from "react-native";
 import { ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
 import { useRouter } from "expo-router";
+import { useTheme } from "@hooks/useTheme";
 
 interface HeaderActionsProps {
   backTo?: string;        // route tujuan saat klik back
@@ -16,6 +17,11 @@ export default function HeaderActions({
   onPressChat,
 }: HeaderActionsProps) {
   const router = useRouter();
+  const { colors } = useTheme();
+  const buttonStyle = {
+    backgroundColor: colors.iconSurface,
+    borderColor: colors.border,
+  };
 
   return (
     <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center px-6 pt-16 z-10">
@@ -23,7 +29,8 @@ export default function HeaderActions({
       {/* BUTTON BACK */}
       <TouchableOpacity
         activeOpacity={0.8}
-        className="bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
+        className="p-2.5 rounded-full border"
+        style={buttonStyle}
         onPress={() => {
           if (backTo === "back") {
             router.back();
@@ -40,7 +47,8 @@ export default function HeaderActions({
       <TouchableOpacity
         activeOpacity={0.8}
         onPress={onPressChat}
-        className="relative bg-[#2B2518]/80 p-2.5 rounded-full border border-[#D6B24E]/30"
+        className="relative p-2.5 rounded-full border"
+        style={buttonStyle}
       >
         <ChatBubbleOvalLeftEllipsisIcon size={22} color="#D6B24E" />
 

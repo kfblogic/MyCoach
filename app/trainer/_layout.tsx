@@ -1,6 +1,6 @@
 //app/trainer/_layout.tsx
 import React, { useEffect } from "react";
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
 import { View, StyleSheet } from "react-native";
@@ -11,19 +11,45 @@ import { attachRefreshTokenPersistence } from "@lib/auth/persist-refresh-listene
 import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
 import { useUserPresence } from "@hooks/useUserPresence";
 import { CopilotProvider } from "react-native-copilot";
+import * as Notifications from "expo-notifications";
+import { useTheme } from "@hooks/useTheme";
 
 export default function Layout() {
   useUserPresence();
   const [loaded] = useFonts({ Moul_400Regular });
+  const { colors } = useTheme();
 
   useEffect(() => {
     // Pasang kedua listener, dan detach saat unmount
     const detachRefresh = attachRefreshTokenPersistence();
     const detachEnsureRole = attachEnsureRoleOnSignIn();
 
+    // Handle push notification tap for trainer
+    const responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data;
+      if (data?.type === "chat" && data?.customerId) {
+        router.push({
+          pathname: "/trainer/message",
+          params: {
+            otherName: String(data.otherName || "Customer"),
+            meRole: "trainer",
+            customerId: String(data.customerId),
+            conversationId: String(data.conversationId || ""),
+          },
+        });
+      } else if (data?.type === "pending_confirm_reminder" && data?.booking_id) {
+        router.push({ pathname: "/trainer/schedule", params: { openBookingId: String(data.booking_id) } });
+      } else if (data?.booking_id) {
+        router.push({ pathname: "/trainer/history", params: { openBookingId: String(data.booking_id) } });
+      } else {
+        router.push("/trainer/notification");
+      }
+    });
+
     return () => {
       detachRefresh?.();
       detachEnsureRole?.();
+      responseListener.remove();
     };
   }, []);
 
@@ -33,9 +59,9 @@ export default function Layout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <CopilotProvider>
         <SafeAreaProvider>
-          <View style={{ flex: 1, backgroundColor: "#090909" }}>
+          <View style={{ flex: 1, backgroundColor: colors.bg }}>
             <LinearGradient
-              colors={["#0a0a0a", "#000000"]}
+              colors={colors.gradient}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
               style={StyleSheet.absoluteFill}

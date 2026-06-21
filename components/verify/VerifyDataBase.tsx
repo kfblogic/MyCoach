@@ -30,6 +30,7 @@ import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";
 import { useServerDraft, DraftShape } from "@lib/verify/useServerDraft";
 import { useVerifyStore } from "@lib/verify/verify-store";
+import { useTheme } from "@hooks/useTheme";
 
 type Draft = DraftShape;
 
@@ -141,6 +142,10 @@ export default function VerifyDataBase({
   uploadEncryptedAsset,
   router,
 }: Props) {
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const textClass = isLight ? "text-[#0a0a0a]" : "text-white";
+  const subtextClass = isLight ? "text-gray-700" : "text-[#c9a84a]/90";
   const screenWidth = Dimensions.get("window").width;
   const isTablet = screenWidth > 768;
   const minDate = new Date(1900, 0, 1);
@@ -320,11 +325,11 @@ export default function VerifyDataBase({
   // ---------- UI ----------
   return (
     <SafeAreaView
-      className="flex-1 bg-[#0a0a0a]"
+      className="flex-1"
       style={{ paddingTop: Platform.OS === "android" ? hp(2) : 0 }}
     >
       <LinearGradient
-        colors={["#000000", "#1A1A1A", "#0D0D0D"]}
+        colors={colors.gradient}
         style={{ ...StyleSheet.absoluteFillObject }}
       />
 
@@ -339,8 +344,8 @@ export default function VerifyDataBase({
       >
         <TouchableOpacity
           activeOpacity={0.8}
-          className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
-          style={{ padding: wp(2.5) }}
+          className="rounded-full border"
+          style={{ padding: wp(2.5), backgroundColor: colors.iconSurface, borderColor: colors.border }}
           onPress={handleBack}
         >
           <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
@@ -367,7 +372,7 @@ export default function VerifyDataBase({
             Verify Your Identity
           </Text>
           <Text
-            className="text-[#c9a84a]/90 mt-3 leading-6"
+            className={`${subtextClass} mt-3 leading-6`}
             style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
           >
             Complete your data as stated on your ID card. Accuracy ensures
@@ -388,14 +393,14 @@ export default function VerifyDataBase({
               >
                 {item.label}
               </Text>
-              <View className="bg-[#1a1a1a]/60 border border-[#a07c2d]/60 rounded-2xl px-4 py-3 mb-1">
+              <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
                 <TextInput
                   value={(form as any)[item.field]}
                   onChangeText={(v) => handleInput(item.field, v)}
                   placeholder={item.placeholder}
-                  placeholderTextColor="#777"
-                  className="text-white"
-                  style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
+                  placeholderTextColor={colors.placeholder}
+                  className={textClass}
+                  style={{ fontSize: isTablet ? wp(1.8) : wp(4), color: colors.text }}
                   keyboardType={item.keyboardType}
                 />
               </View>
@@ -422,14 +427,14 @@ export default function VerifyDataBase({
               >
                 Age
               </Text>
-              <View className="bg-[#1a1a1a]/60 border border-[#a07c2d]/60 rounded-2xl px-4 py-3 mb-1">
+              <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
                 <TextInput
                   value={form.age}
                   onChangeText={(v) => handleInput("age", v)}
                   placeholder="Age"
-                  placeholderTextColor="#777"
-                  className="text-white"
-                  style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
+                  placeholderTextColor={colors.placeholder}
+                  className={textClass}
+                  style={{ fontSize: isTablet ? wp(1.8) : wp(4), color: colors.text }}
                   keyboardType="numeric"
                 />
               </View>
@@ -456,10 +461,11 @@ export default function VerifyDataBase({
               <TouchableOpacity
                 activeOpacity={0.9}
                 onPress={openDobPicker}
-                className="flex-row items-center justify-between bg-[#1a1a1a]/60 border border-[#a07c2d]/60 rounded-2xl px-4 py-3 mb-1"
+                className="flex-row items-center justify-between border rounded-2xl px-4 py-3 mb-1"
+                style={{ backgroundColor: colors.input, borderColor: colors.border }}
               >
                 <Text
-                  className="text-white"
+                  className={textClass}
                   style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
                 >
                   {form.birthDate || "YYYY-MM-DD"}
@@ -488,14 +494,14 @@ export default function VerifyDataBase({
             >
               Address
             </Text>
-            <View className="bg-[#1a1a1a]/60 border border-[#a07c2d]/60 rounded-2xl px-4 py-3 mb-1">
+            <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
               <TextInput
                 value={form.address}
                 onChangeText={(v) => handleInput("address", v)}
                 placeholder="Your address"
-                placeholderTextColor="#777"
-                className="text-white"
-                style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
+                placeholderTextColor={colors.placeholder}
+                className={textClass}
+                style={{ fontSize: isTablet ? wp(1.8) : wp(4), color: colors.text }}
                 multiline
               />
             </View>
@@ -520,10 +526,12 @@ export default function VerifyDataBase({
         >
           <TouchableOpacity
             onPress={() => router.push(scanIdTo)}
-            className="flex-1 bg-[#131313] border border-[#a07c2d]/70 rounded-2xl px-5 py-4 flex-row justify-between items-center"
+            className="flex-1 border rounded-2xl px-5 py-4 flex-row justify-between items-center"
             style={{
               paddingVertical: isTablet ? hp(2.2) : hp(1.5),
               paddingHorizontal: isTablet ? wp(2) : wp(4),
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
             }}
           >
             <View className="flex-row items-center space-x-3">
@@ -533,7 +541,7 @@ export default function VerifyDataBase({
                 color="#d6b25e"
               />
               <Text
-                className="text-white font-medium ml-2"
+                className={`${textClass} font-medium ml-2`}
                 style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}
               >
                 Scan Your ID
@@ -552,10 +560,12 @@ export default function VerifyDataBase({
 
           <TouchableOpacity
             onPress={() => router.push(scanFaceTo)}
-            className="flex-1 bg-[#131313] border border-[#a07c2d]/70 rounded-2xl px-5 py-4 flex-row justify-between items-center"
+            className="flex-1 border rounded-2xl px-5 py-4 flex-row justify-between items-center"
             style={{
               paddingVertical: isTablet ? hp(2.2) : hp(1.5),
               paddingHorizontal: isTablet ? wp(2) : wp(4),
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
             }}
           >
             <View className="flex-row items-center space-x-3">
@@ -565,7 +575,7 @@ export default function VerifyDataBase({
                 color="#d6b25e"
               />
               <Text
-                className="text-white font-medium ml-2"
+                className={`${textClass} font-medium ml-2`}
                 style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}
               >
                 Scan Face
@@ -607,9 +617,9 @@ export default function VerifyDataBase({
                   onPress={() => router.push(scanIdTo)}
                   style={{
                     flex: 1,
-                    backgroundColor: "#141414",
+                    backgroundColor: colors.surface,
                     borderWidth: 1,
-                    borderColor: "#a07c2d66",
+                    borderColor: colors.border,
                     borderRadius: 16,
                     overflow: "hidden",
                   }}
@@ -624,7 +634,7 @@ export default function VerifyDataBase({
                   />
                   <View style={{ padding: 10 }}>
                     <Text className="text-[#c9a84a] font-medium">KTP</Text>
-                    <Text className="text-gray-400 text-xs">
+                    <Text className={`${subtextClass} text-xs`}>
                       Tap to retake
                     </Text>
                   </View>
@@ -636,9 +646,9 @@ export default function VerifyDataBase({
                   onPress={() => router.push(scanFaceTo)}
                   style={{
                     flex: 1,
-                    backgroundColor: "#141414",
+                    backgroundColor: colors.surface,
                     borderWidth: 1,
-                    borderColor: "#a07c2d66",
+                    borderColor: colors.border,
                     borderRadius: 16,
                     overflow: "hidden",
                   }}
@@ -653,7 +663,7 @@ export default function VerifyDataBase({
                   />
                   <View style={{ padding: 10 }}>
                     <Text className="text-[#c9a84a] font-medium">Face</Text>
-                    <Text className="text-gray-400 text-xs">
+                    <Text className={`${subtextClass} text-xs`}>
                       Tap to retake
                     </Text>
                   </View>
@@ -668,7 +678,7 @@ export default function VerifyDataBase({
           entering={FadeInDown.delay(500).springify()}
           className="mt-10"
         >
-          <View className="border border-[#a07c2d]/50 rounded-2xl p-5 bg-[#141414]/70">
+          <View className="border rounded-2xl p-5" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
             <Text
               className="text-[#e4c46c] font-semibold mb-1"
               style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
@@ -676,7 +686,7 @@ export default function VerifyDataBase({
               ⚠️ Important Information
             </Text>
             <Text
-              className="text-gray-300 text-sm leading-6"
+              className={`${isLight ? "text-gray-700" : "text-gray-300"} text-sm leading-6`}
               style={{
                 fontSize: isTablet ? wp(1.6) : wp(3.6),
               }}
@@ -734,7 +744,7 @@ export default function VerifyDataBase({
           >
             <View
               style={{
-                backgroundColor: "#111",
+                backgroundColor: colors.surface,
                 padding: 12,
                 borderTopLeftRadius: 16,
                 borderTopRightRadius: 16,
@@ -777,8 +787,8 @@ export default function VerifyDataBase({
                 onChange={onChangeDob}
                 minimumDate={minDate}
                 maximumDate={maxDate}
-                themeVariant="dark"
-                textColor={"#fff" as any}
+                themeVariant={isLight ? "light" : "dark"}
+                textColor={colors.text as any}
               />
             </View>
           </View>

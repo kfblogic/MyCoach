@@ -23,6 +23,7 @@ type Booking = {
   address: { name?: string; phone?: string; address?: string };
   notes?: string | null;
   created_at: string;
+  trainer_id: string;
 };
 
 type Payment = {
@@ -180,6 +181,7 @@ if (!uErr && uRow) {
           address: bData.address ?? {},
           notes: bData.notes ?? null,
           created_at: bData.created_at,
+          trainer_id: bData.trainer_id,
         });
 
         setPayment(pData && pData.booking_id === bData.id ? pData : null);

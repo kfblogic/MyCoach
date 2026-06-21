@@ -165,6 +165,24 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         return;
       }
 
+      // === verifications: hanya tampilkan trainer yang sudah approved ===
+      const { data: verifRows, error: vErr } = await supabase
+        .from("verifications")
+        .select("user_id, status")
+        .in("user_id", trainerIds)
+        .eq("status", "approved");
+      if (vErr) {
+        logErrorToServer({
+          error: vErr,
+          tag: "useTrainerRealtime:load verifications"
+        });
+        console.warn("[useTrainerRealtime] verif query error — lanjut tanpa filter verifikasi:", vErr.message);
+        // Jika error, lanjut tanpa filter verifikasi daripada return dan hapus semua trainer
+      }
+      const approvedTrainerIds = new Set(
+        (verifRows ?? []).map((v: any) => String(v.user_id))
+      );
+
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
         .from("trainer_availability")
@@ -287,7 +305,11 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         specsByTrainer.set(row.trainer_id, list);
       });
 
-      const mapped: Trainer[] = (trainerRows ?? []).map((t: any) => {
+      // RLS-safe: jika verif error ATAU empty (RLS block customer read) → tampilkan semua aktif
+      const verifBlocked = !vErr && approvedTrainerIds.size === 0;
+      const mapped: Trainer[] = (trainerRows ?? [])
+        .filter((t: any) => (vErr || verifBlocked) ? true : approvedTrainerIds.has(String(t.id)))
+        .map((t: any) => {
         const profile = profilesById.get(t.id);
         const specs = specsByTrainer.get(t.id) ?? [];
         const approved = specs.filter((s) => s.status === "approved");
@@ -377,6 +399,11 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         { event: "*", schema: "public", table: "trainer_availability" },
         () => load()
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "verifications" },
+        () => load()
+      )
       .subscribe();
 
     return () => {
@@ -386,32 +413,6 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
 
   const filtered = useMemo(() => {
     let result = trainers;
-
-    // === AVAILABLE NOW filter (NEW) ===
-    const now = new Date();
-    const today = jsDayToIntMon1Sun7(now.getDay()); // 1..7
-    const nowStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-    result = result.filter((trainer) => {
-      const avs = availabilityByTrainer[trainer.id] ?? [];
-      if (!avs.length) return false; // tidak punya availability -> anggap tidak tersedia
-      const catIdFilter = opts?.categoryId?.trim();
-      const catFilterName = opts?.categoryName?.trim().toLowerCase();
-      return avs.some((row) => {
-        // NORMALISASI days -> number[]
-        const days = Array.isArray(row.days) ? row.days.map((d: any) => Number(d)) : [];
-        const dayOK = days.includes(today);
-        if (!dayOK) return false;
-
-        const timeOK = isWithin(String(row.start_time), String(row.end_time), nowStr);
-        if (!timeOK) return false;
-
-        // Jika user filter categoryName, cocokkan longgar (lowercase)
-        if (catIdFilter) {
-          if (row.service_category_id && row.service_category_id !== catIdFilter) return false;
-        }
-        return true;
-      });
-    });
 
     // by categoryId
     if (opts?.categoryId) {
@@ -469,7 +470,8 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         })
         .filter(
           (coach) =>
-            coach.distanceKm !== null && coach.distanceKm <= maxD
+            // trainer tanpa lokasi tetap tampil (jarak tidak diketahui)
+            coach.distanceKm === null || coach.distanceKm <= maxD
         )
         .sort(
           (a, b) =>
@@ -481,7 +483,6 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
   }, [
     trainers,
     opts?.categoryId,
-    availabilityByTrainer,
     opts?.categoryName,
     opts?.search,
     opts?.centerLocation,

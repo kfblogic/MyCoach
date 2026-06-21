@@ -22,6 +22,7 @@ import { router } from "expo-router";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";
 import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import { useProfile } from "@hooks/useProfile";
 import { uploadAvatar, updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
@@ -50,6 +51,51 @@ const DEFAULT_ADDRESS: AddressParts = {
   addressDetail: "",
   formattedAddress: "",
 };
+
+const InputField = ({ label, value, onChangeText, placeholder, locked = false, keyboardType = "default", multiline = false, note }: any) => (
+  <View className="mb-4">
+    <Text className="text-[#c6a15b] font-semibold mb-2" style={{ fontSize: wp(4) }}>
+      {label}
+    </Text>
+    <View className="relative">
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor="#777"
+        editable={!locked}
+        multiline={multiline}
+        keyboardType={keyboardType}
+        className="text-white rounded-2xl px-5 py-4 bg-[#161616] border"
+        style={{
+          fontSize: wp(3.8),
+          borderColor: locked ? "#C79B4460" : "#2a2a2a",
+          opacity: locked ? 0.85 : 1,
+          minHeight: multiline ? 100 : undefined,
+          textAlignVertical: multiline ? "top" : "center",
+        }}
+      />
+      {locked && (
+        <View
+          style={{
+            position: "absolute",
+            right: 16,
+            top: "50%",
+            transform: [{ translateY: -10 }],
+            opacity: 0.7,
+          }}
+        >
+          <Text style={{ color: "#C79B44", fontSize: wp(4) }}>🔒</Text>
+        </View>
+      )}
+    </View>
+    {note && (
+      <Text className="text-white/50 mt-1" style={{ fontSize: wp(3) }}>
+        {note}
+      </Text>
+    )}
+  </View>
+);
 
 export const EditProfileForm: React.FC<Props> = ({ role }) => {
   const { loading, user, profile } = useProfile();
@@ -128,11 +174,24 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
       quality: 0.85,
     });
 
     if (!result.canceled && result.assets?.[0]?.uri) {
-      setLocalAvatarUri(result.assets[0].uri);
+      const originalUri = result.assets[0].uri;
+      try {
+        const manipResult = await ImageManipulator.manipulateAsync(
+          originalUri,
+          [{ resize: { width: 800 } }], // Resize gambar ke lebar max 800px
+          { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
+        );
+        setLocalAvatarUri(manipResult.uri);
+      } catch (error) {
+        console.error("Error manipulating image:", error);
+        setLocalAvatarUri(originalUri); // Fallback ke uri asli jika gagal
+      }
     }
   };
 
@@ -143,6 +202,7 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
       a.districtName,
       a.cityName,
       a.provinceName,
+      a.country ?? "Indonesia",
       a.postalCode ? `Kode Pos ${a.postalCode}` : "",
     ]
       .filter(Boolean)
@@ -252,7 +312,7 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={{ flex: 1 }}
     >
       <LinearGradient
@@ -304,85 +364,27 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
           </View>
 
           <View className="space-y-8 mb-5">
-            {[
-              {
-                label: "Full Name",
-                value: name,
-                set: setName,
-                placeholder: "Enter your full name",
-                locked: false,
-              },
-              {
-                label: "Email",
-                value: email,
-                set: setEmail,
-                placeholder: "Enter your email",
-                locked: true,
-              },
-              {
-                label: "Phone Number",
-                value: phone,
-                set: setPhone,
-                placeholder: "Enter your phone number",
-                locked: false,
-              },
-            ].map((f, i) => {
-              const isEmailLocked = f.label === "Email";
-
-              return (
-                <View key={i} className="mb-4">
-                  <View className="flex-row items-center justify-between mb-2">
-                    <Text
-                      className="text-[#c6a15b] font-semibold"
-                      style={{ fontSize: wp(4) }}
-                    >
-                      {f.label}
-                    </Text>
-                  </View>
-
-                  <View className="relative">
-                    <TextInput
-                      value={f.value}
-                      onChangeText={f.set}
-                      placeholder={f.placeholder}
-                      placeholderTextColor="#777"
-                      editable={!isEmailLocked}
-                      className="text-white rounded-2xl px-5 py-4 bg-[#161616] border"
-                      style={{
-                        fontSize: wp(3.8),
-                        borderColor: isEmailLocked ? "#C79B4460" : "#2a2a2a",
-                        opacity: isEmailLocked ? 0.85 : 1,
-                      }}
-                    />
-
-                    {isEmailLocked && (
-                      <View
-                        style={{
-                          position: "absolute",
-                          right: 16,
-                          top: "50%",
-                          transform: [{ translateY: -10 }],
-                          opacity: 0.7,
-                        }}
-                      >
-                        <Text style={{ color: "#C79B44", fontSize: wp(4) }}>
-                          🔒
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {isEmailLocked && (
-                    <Text
-                      className="text-white/50 mt-1"
-                      style={{ fontSize: wp(3) }}
-                    >
-                      Email digunakan sebagai identitas akun dan tidak dapat diubah.
-                    </Text>
-                  )}
-                </View>
-              );
-            })}
+            <InputField
+              label="Full Name"
+              value={name}
+              onChangeText={setName}
+              placeholder="Enter your full name"
+            />
+            <InputField
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="Enter your email"
+              locked={true}
+              note="Email digunakan sebagai identitas akun dan tidak dapat diubah."
+            />
+            <InputField
+              label="Phone Number"
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="Enter your phone number"
+              keyboardType="phone-pad"
+            />
 
             <View className="mt-6">
               <Text
@@ -609,25 +611,12 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
             </View>
 
             <View className="mt-6">
-              <Text
-                className="text-[#c6a15b] font-semibold mb-2"
-                style={{ fontSize: wp(4) }}
-              >
-                Bio
-              </Text>
-              <TextInput
+              <InputField
+                label="Bio"
                 value={bio}
                 onChangeText={setBio}
                 placeholder="Tell something about yourself..."
-                placeholderTextColor="#777"
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-                className="text-white rounded-2xl px-5 py-4 bg-[#161616] border border-[#2a2a2a]"
-                style={{
-                  fontSize: wp(3.8),
-                  borderColor: "#C8A94F50",
-                }}
+                multiline={true}
               />
             </View>
           </View>

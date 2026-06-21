@@ -4,7 +4,7 @@ import { setBiometricRefreshTokenSilentlyIfEnabled } from "@lib/auth/biometric";
 
 export function attachRefreshTokenPersistence() {
   const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
-    console.log("[auth event]", event, "has rt?", !!session?.refresh_token);
+    // console.log("[auth event]", event, "has rt?", !!session?.refresh_token);
     const rt = session?.refresh_token;
     if (!rt) return;
 

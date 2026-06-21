@@ -6,7 +6,12 @@ export type NotificationType =
   | "upcoming"
   | "ongoing"
   | "canceled"
-  | "rescheduled";
+  | "rescheduled"
+  | "booking_confirmed"
+  | "booking_rejected"
+  | "booking_cancelled"
+  | "training_done"
+  | "pending_confirm_reminder";
 
 export type NotificationRole = "trainer" | "customer";
 

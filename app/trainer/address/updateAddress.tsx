@@ -5,10 +5,12 @@ import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import AddressForm from "@forms/AddressForm";
 import { useTrainerLocations } from "@hooks/trainer/useTrainerLocations";
+import { useTheme } from "@hooks/useTheme";
 
 const UpdateAddressScreen: React.FC = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { colors } = useTheme();
   const { addresses, loading } = useTrainerLocations(); // addresses = locations dari Supabase
 
   const current = addresses.find(
@@ -18,10 +20,10 @@ const UpdateAddressScreen: React.FC = () => {
   if (loading) {
     return (
       <GradientPage>
-        <BackHeader title="Update Address" backTo="/trainer/address" />
+        <BackHeader title="Edit Alamat" backTo="back" />
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color="#E7CA66" />
-          <Text className="mt-2 text-xs text-neutral-400">
+          <Text className="mt-2 text-xs" style={{ color: colors.subtext }}>
             Memuat alamat...
           </Text>
         </View>
@@ -32,9 +34,9 @@ const UpdateAddressScreen: React.FC = () => {
   if (!current) {
     return (
       <GradientPage>
-        <BackHeader title="Update Address" backTo="/trainer/address" />
+        <BackHeader title="Edit Alamat" backTo="/trainer/address" />
         <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-sm text-neutral-300 text-center">
+          <Text className="text-sm text-center" style={{ color: colors.subtext }}>
             Alamat tidak ditemukan atau sudah dihapus.
           </Text>
         </View>
@@ -44,7 +46,7 @@ const UpdateAddressScreen: React.FC = () => {
 
   return (
     <GradientPage>
-      <BackHeader title="Update Address" backTo="/trainer/address" />
+      <BackHeader title="Edit Alamat" backTo="/trainer/address" />
 
       <AddressForm
         mode="edit"

@@ -23,6 +23,7 @@ import {
 } from "react-native";
 import { supabase } from "@lib/supabase";
 import { handleLogout } from "@lib/profile";
+import { useTheme } from "@hooks/useTheme";
 
 type BioKind = "face" | "fingerprint" | "iris" | "unknown";
 
@@ -44,6 +45,7 @@ export default function PrivacyScreen({
   title = "Privacy Policy",
 }: PrivacyScreenProps) {
   const { isTablet } = useScreenSize();
+  const { colors } = useTheme();
 
   const [bioKind, setBioKind] = useState<BioKind>("unknown");
   const bioLabel = kindToLabel(bioKind);
@@ -188,6 +190,7 @@ export default function PrivacyScreen({
         <MenuItem
           icon={<TrashIcon color="#EF4444" size={iconSize} />}
           label="Delete Account"
+          textColor="text-red-500"
           onPress={handleDeleteAccount}
           // Kalau MenuItem support disabled, ini akan ikut nge-grey
           disabled={deleting as any}
@@ -202,10 +205,19 @@ export default function PrivacyScreen({
         statusBarTranslucent
       >
         <View style={styles.overlay}>
-          <View style={styles.loaderCard}>
+          <View
+            style={[
+              styles.loaderCard,
+              {
+                backgroundColor: colors.surface,
+                borderWidth: 1,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <ActivityIndicator size="large" color="#E7CA66" />
-            <Text style={styles.loaderTitle}>Menghapus akun kamu…</Text>
-            <Text style={styles.loaderDesc}>
+            <Text style={[styles.loaderTitle, { color: colors.accent }]}>Menghapus akun kamu…</Text>
+            <Text style={[styles.loaderDesc, { color: colors.subtext }]}>
               Mohon tunggu, proses ini bisa memakan beberapa detik.
             </Text>
           </View>

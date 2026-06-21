@@ -74,7 +74,7 @@ export const Navbar = () => {
           <WalkthroughableView>
             <TouchableOpacity
               activeOpacity={0.8}
-              onPress={() => router.push("/customer/history/")}
+              onPress={() => router.push("/customer/activity/")}
             >
               <ClipboardDocumentListIcon size={28} color="white" />
             </TouchableOpacity>

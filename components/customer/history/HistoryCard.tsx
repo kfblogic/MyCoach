@@ -6,6 +6,7 @@ import {
   CalendarDaysIcon,
   XMarkIcon,
   CreditCardIcon,
+  ExclamationCircleIcon,
 } from "react-native-heroicons/solid";
 import { StatusGroup } from "@components/customer/history/historyTypes";
 
@@ -33,6 +34,13 @@ export const HistoryCard: React.FC<Props> = ({
       bgColor: "bg-[#FBBF24]/15",
       Icon: CreditCardIcon,
       badge: "Menunggu pembayaran",
+    },
+    pending_confirmation: {
+      gradient: "from-[#1A1200] via-[#2A1E00] to-[#0D0D0D]",
+      iconColor: "#F59E0B",
+      bgColor: "bg-[#F59E0B]/15",
+      Icon: ExclamationCircleIcon,
+      badge: "Menunggu konfirmasi trainer",
     },
     completed: {
       gradient: "from-[#1A1A1A] via-[#262626] to-[#0D0D0D]",

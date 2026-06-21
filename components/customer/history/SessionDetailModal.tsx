@@ -25,7 +25,7 @@ export type SessionItem = {
   date: string;
   times: string[];
   sessions: { date: string; time: string; status?: string }[];
-  status_group: "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
+  status_group: "pending_payment" | "pending_confirmation" | "completed" | "ongoing" | "upcoming" | "cancelled";
   status_raw: string;
   notes?: string | null;
 };
@@ -100,9 +100,11 @@ const SessionDetailModal: React.FC<Props> = ({
         ? "Ongoing Training"
         : currentSessionStatus === "cancelled" || currentSessionStatus === "cancel_pending"
           ? "Cancelled Training"
-          : showPayNow
-            ? "Payment Pending"
-            : "Upcoming Training";
+          : currentSessionStatus === "pending_confirmation"
+            ? "Menunggu Konfirmasi Trainer"
+            : showPayNow
+              ? "Payment Pending"
+              : "Upcoming Training";
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

@@ -8,6 +8,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { supabase } from "@lib/supabase";
+import { useTheme } from "@hooks/useTheme";
 
 type Props = { title?: string; backTo?: string };
 
@@ -16,6 +17,7 @@ const ONLINE_WINDOW_MS = 5 * 60 * 1000; // 5 menit
 const TrainerChat: React.FC<Props> = ({ backTo }) => {
   const router = useRouter();
   const { isTablet } = useScreenSize();
+  const { colors } = useTheme();
 
   const params = useLocalSearchParams<{
     otherName?: string;
@@ -153,19 +155,24 @@ const TrainerChat: React.FC<Props> = ({ backTo }) => {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={colors.gradient}
       style={{ flex: 1 }}
     >
       {/* Header Customer */}
-      <View className="flex-row items-center border-b border-[#2A2A2A] pt-20 pb-4 px-4">
+      <View
+        className="flex-row items-center border-b pt-20 pb-4 px-4"
+        style={{ borderColor: colors.border }}
+      >
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() =>
             router.push(backTo || "/trainer/message/TrainerChatList")
           }
-          className="rounded-full bg-[#2B2B2B] justify-center items-center p-2 border border-[#E7CA66]/20 mr-2"
+          className="rounded-full justify-center items-center p-2 border mr-2"
           style={{
             padding: wp(isTablet ? 1.5 : 2.5),
+            backgroundColor: colors.iconSurface,
+            borderColor: colors.border,
           }}
         >
           <ArrowLeftIcon size={20} color="#E7CA66" />
@@ -177,7 +184,7 @@ const TrainerChat: React.FC<Props> = ({ backTo }) => {
             className="w-12 h-12 rounded-full mr-3"
           />
         ) : (
-          <View className="w-12 h-12 rounded-full  bg-[#2B2B2B]" />
+          <View className="w-12 h-12 rounded-full" style={{ backgroundColor: colors.surfaceAlt }} />
         )}
 
         <View>
@@ -190,7 +197,7 @@ const TrainerChat: React.FC<Props> = ({ backTo }) => {
                 isOnline ? "bg-green-500" : "bg-gray-500"
               }`}
             />
-            <Text className="text-[#999] text-xs">
+            <Text className="text-xs" style={{ color: colors.subtext }}>
               {statusText}
             </Text>
           </View>

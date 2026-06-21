@@ -27,15 +27,15 @@
         "resizeMode": "contain",
         "backgroundColor": "#090909"
       },
-      "bundleIdentifier": "com.arkehil.mycoach",
+      "bundleIdentifier": "com.mycoachid.app",
       "config": {
-        "googleMapsApiKey": "AIzaSyC4Wb9rFigejQ-d9ghKjYELksF5URdlO_A"
+        "googleMapsApiKey": "AIzaSyDFBlK4n7VYVUBfJ6y64aNSdg1Z3y2rY8I"
       }
     },
     "android": {
       "config": {
         "googleMaps": {
-          "apiKey": "AIzaSyABFXlR5Sx7yTiG7yuo1LfE7UbVYALKcKk"
+          "apiKey": "AIzaSyD5Px-C7xanq0KlSwRU9AJb16S2ukLh_cc"
         }
       },
       "softwareKeyboardLayoutMode": "resize",
@@ -52,7 +52,7 @@
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
       ],
-      "package": "com.arkehil.mycoach"
+      "package": "com.mycoachid.app"
     },
     "androidStatusBar": {
       "barStyle": "light-content",
@@ -65,6 +65,7 @@
     "plugins": [
       "expo-font",
       "expo-router",
+      "expo-notifications",
       [
         "expo-local-authentication",
         {

@@ -29,6 +29,7 @@ import {
 } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
+import { useTheme } from "@hooks/useTheme";
 
 /**
  * Final single-file component
@@ -77,6 +78,10 @@ export const BANKS = [
    Component
    ------------------------- */
 export default function BankConfigAllBanks(): JSX.Element {
+  const { theme, colors } = useTheme();
+  const isLight = theme === "light";
+  const textClass = isLight ? "text-[#0a0a0a]" : "text-gray-200";
+  const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
   // form
   const [selectedBank, setSelectedBank] = useState<any | null>(null);
   const [accountName, setAccountName] = useState<string>("");
@@ -346,10 +351,11 @@ export default function BankConfigAllBanks(): JSX.Element {
         setSelectedBank(bank);
         setShowBankModal(false);
       }}
-      className="flex-row items-center p-3 rounded-xl mb-2 bg-[#232323] border border-[#E7CA66]/10"
+      className="flex-row items-center p-3 rounded-xl mb-2 border"
+      style={{ backgroundColor: colors.surface, borderColor: colors.border }}
       activeOpacity={0.8}
     >
-      <View className="w-12 h-12 rounded-lg bg-[#101010] items-center justify-center mr-3">
+      <View className="w-12 h-12 rounded-lg items-center justify-center mr-3" style={{ backgroundColor: colors.surfaceMuted }}>
         <Image
           source={{ uri: bank.image }}
           className="w-9 h-9"
@@ -358,8 +364,8 @@ export default function BankConfigAllBanks(): JSX.Element {
       </View>
 
       <View className="flex-1">
-        <Text className="text-gray-200">{bank.name}</Text>
-        <Text className="text-gray-400 text-xs">{bank.code}</Text>
+        <Text className={textClass}>{bank.name}</Text>
+        <Text className={`${subtextClass} text-xs`}>{bank.code}</Text>
       </View>
 
       {selectedBank?.code === bank.code && (
@@ -370,7 +376,7 @@ export default function BankConfigAllBanks(): JSX.Element {
 
   return (
     <LinearGradient
-      colors={["#000000", "#0D0D0D", "#1A1A1A"]}
+      colors={colors.gradient}
       className="flex-1"
       style={{
         paddingTop: Platform.OS === "android" ? StatusBar.currentHeight ?? 28 : 40,
@@ -390,7 +396,7 @@ export default function BankConfigAllBanks(): JSX.Element {
 
       {/* Banner info PIN */}
       {hasPinLoading ? (
-        <Text className="text-gray-400 text-center mb-2 text-xs">
+        <Text className={`${subtextClass} text-center mb-2 text-xs`}>
           Mengecek status PIN...
         </Text>
       ) : hasPin === false ? (
@@ -398,7 +404,7 @@ export default function BankConfigAllBanks(): JSX.Element {
           <Text className="text-[#E7CA66] text-sm font-semibold">
             PIN belum disetel
           </Text>
-          <Text className="text-gray-300 text-xs mt-1">
+          <Text className={`${isLight ? "text-amber-900" : "text-gray-300"} text-xs mt-1`}>
             Untuk keamanan, kamu perlu membuat PIN terlebih dahulu sebelum
             menyimpan rekening bank. Buka menu{" "}
             <Text className="font-semibold">Profile → Privacy → PIN</Text>.
@@ -415,14 +421,14 @@ export default function BankConfigAllBanks(): JSX.Element {
           showsVerticalScrollIndicator={false}
         >
           {/* Saved card */}
-          <View className="bg-[#1B1B1B] p-4 rounded-2xl border border-[#E7CA66]/20 mb-4">
+          <View className="p-4 rounded-2xl border mb-4" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
             {saved ? (
               <>
-                <Text className="text-gray-300 font-semibold mb-2">
+                <Text className={`${textClass} font-semibold mb-2`}>
                   Saved Bank
                 </Text>
                 <View className="flex-row items-center">
-                  <View className="w-14 h-14 rounded-lg bg-[#101010] items-center justify-center mr-3">
+                  <View className="w-14 h-14 rounded-lg items-center justify-center mr-3" style={{ backgroundColor: colors.surfaceMuted }}>
                     <Image
                       source={{ uri: saved.logo ?? GENERIC_BANK_LOGO }}
                       className="w-10 h-10"
@@ -434,10 +440,10 @@ export default function BankConfigAllBanks(): JSX.Element {
                     <Text className="text-[#E7CA66] text-base font-bold">
                       {saved.bank.name}
                     </Text>
-                    <Text className="text-gray-200 mt-1">
+                    <Text className={`${textClass} mt-1`}>
                       {saved.accountNumber}
                     </Text>
-                    <Text className="text-gray-400 text-xs">
+                    <Text className={`${subtextClass} text-xs`}>
                       a.n {saved.accountName}
                     </Text>
                   </View>
@@ -448,22 +454,23 @@ export default function BankConfigAllBanks(): JSX.Element {
                 </View>
               </>
             ) : (
-              <Text className="text-gray-400 text-center">
+              <Text className={`${subtextClass} text-center`}>
                 No saved bank yet.
               </Text>
             )}
           </View>
 
           {/* Select bank */}
-          <Text className="text-gray-300 mb-2 font-semibold">Select Bank</Text>
+          <Text className={`${textClass} mb-2 font-semibold`}>Select Bank</Text>
 
           <TouchableOpacity
             onPress={() => setShowBankModal(true)}
-            className="bg-[#1B1B1B] p-3 rounded-xl border border-[#E7CA66]/20 mb-4 flex-row items-center justify-between"
+            className="p-3 rounded-xl border mb-4 flex-row items-center justify-between"
+            style={{ backgroundColor: colors.input, borderColor: colors.border }}
             activeOpacity={0.8}
           >
             <View>
-              <Text className="text-gray-200">
+              <Text className={textClass}>
                 {selectedBank ? selectedBank.name : "Choose a bank"}
               </Text>
             </View>
@@ -471,28 +478,30 @@ export default function BankConfigAllBanks(): JSX.Element {
           </TouchableOpacity>
 
           {/* Account holder name */}
-          <Text className="text-gray-300 mb-2 font-semibold">
+          <Text className={`${textClass} mb-2 font-semibold`}>
             Account Holder Name
           </Text>
           <TextInput
             placeholder="Name as on account"
-            placeholderTextColor="#777"
+            placeholderTextColor={colors.placeholder}
             value={accountName}
             onChangeText={setAccountName}
-            className="bg-[#1B1B1B] p-3 rounded-xl border border-[#E7CA66]/20 text-gray-200 mb-4"
+            className="p-3 rounded-xl border mb-4"
+            style={{ backgroundColor: colors.input, borderColor: colors.border, color: colors.text }}
           />
 
           {/* Account number */}
-          <Text className="text-gray-300 mb-2 font-semibold">
+          <Text className={`${textClass} mb-2 font-semibold`}>
             Account Number
           </Text>
           <TextInput
             placeholder="Enter account number"
-            placeholderTextColor="#777"
+            placeholderTextColor={colors.placeholder}
             keyboardType="numeric"
             value={accountNumber}
             onChangeText={(v) => setAccountNumber(v.replace(/[^0-9]/g, ""))}
-            className="bg-[#1B1B1B] p-3 rounded-xl border border-[#E7CA66]/20 text-gray-200 mb-6"
+            className="p-3 rounded-xl border mb-6"
+            style={{ backgroundColor: colors.input, borderColor: colors.border, color: colors.text }}
           />
 
           <TouchableOpacity
@@ -505,7 +514,7 @@ export default function BankConfigAllBanks(): JSX.Element {
             </Text>
           </TouchableOpacity>
 
-          <Text className="text-gray-400 text-sm">
+          <Text className={`${subtextClass} text-sm`}>
             Saved bank information will be used for fund disbursements. You will
             be asked to enter your PIN to confirm.
           </Text>
@@ -514,7 +523,7 @@ export default function BankConfigAllBanks(): JSX.Element {
         {/* Bank selection modal */}
         <Modal visible={showBankModal} transparent animationType="slide">
           <View className="flex-1 bg-black/70 justify-end">
-            <View className="bg-[#1B1B1B] p-4 rounded-t-3xl border border-[#E7CA66]/20 max-h-[80%]">
+            <View className="p-4 rounded-t-3xl border max-h-[80%]" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
               <View className="flex-row justify-between items-center mb-3">
                 <Text className="text-[#E7CA66] font-bold text-lg">
                   Choose Bank
@@ -525,14 +534,15 @@ export default function BankConfigAllBanks(): JSX.Element {
               </View>
 
               {/* Search */}
-              <View className="flex-row items-center bg-[#111] p-2 rounded-xl border border-[#E7CA66]/10 mb-3">
+              <View className="flex-row items-center p-2 rounded-xl border mb-3" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
                 <MagnifyingGlassIcon color="#E7CA66" size={18} />
                 <TextInput
                   value={search}
                   onChangeText={setSearch}
                   placeholder="Search bank..."
-                  placeholderTextColor="#888"
-                  className="ml-2 flex-1 text-gray-200"
+                  placeholderTextColor={colors.placeholder}
+                  className="ml-2 flex-1"
+                  style={{ color: colors.text }}
                 />
               </View>
 
@@ -550,11 +560,11 @@ export default function BankConfigAllBanks(): JSX.Element {
         {/* PIN modal */}
         <Modal visible={pinModal} transparent animationType="fade">
           <View className="flex-1 bg-black/70 justify-center items-center px-6">
-            <View className="bg-[#1B1B1B] w-full p-5 rounded-2xl border border-[#E7CA66]/20">
+            <View className="w-full p-5 rounded-2xl border" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
               <Text className="text-[#E7CA66] font-bold text-center text-lg mb-2">
                 Enter PIN
               </Text>
-              <Text className="text-gray-400 text-center mb-4">
+              <Text className={`${subtextClass} text-center mb-4`}>
                 Enter your 6-digit PIN to confirm saving bank info.
               </Text>
 
@@ -585,8 +595,9 @@ export default function BankConfigAllBanks(): JSX.Element {
                           if (k === "ok") return confirmPin();
                           pressPin(k);
                         }}
-                        className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
+                        className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : ""
                           } justify-center items-center`}
+                        style={k === "ok" ? undefined : { backgroundColor: colors.surfaceMuted }}
                         activeOpacity={0.85}
                       >
                         <Text

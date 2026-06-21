@@ -1,702 +1,740 @@
-// app/customer/booking/pick-location.tsx
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-    View,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    ScrollView,
-    ActivityIndicator,
-    Platform,
-    FlatList,
-    Pressable,
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  ActivityIndicator,
+  Platform,
+  FlatList,
+  ScrollView,
+  Modal,
+  Pressable,
+  KeyboardAvoidingView,
+  useWindowDimensions,
 } from "react-native";
-import MapView, {
-    Marker,
-    Circle,
-    Region,
-    PROVIDER_GOOGLE,
-} from "react-native-maps";
-import * as Location from "expo-location";
+import MapView, { Marker, Circle, Region, PROVIDER_GOOGLE, MapPressEvent } from "react-native-maps";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { supabase } from "@lib/supabase";
-import { logErrorToServer } from "@lib/errorLogger";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import * as Location from "expo-location";
 
 type Params = {
-    categoryId?: string;
-    category?: string;
-    returnTo?: string;
+  categoryId?: string;
+  category?: string;
+  returnTo?: string;
 };
 
 type Suggestion = {
-    placeId: string;
-    text: string;
-    secondaryText?: string;
+  id: string;
+  title: string;
+  subtitle: string;
+  type: "venue" | "manual";
+  latitude: number;
+  longitude: number;
 };
 
-type SearchPlace = {
-    id: string;
-    displayName?: { text?: string };
-    formattedAddress?: string;
-    location?: { latitude: number; longitude: number };
-    primaryType?: string;
-    rating?: number;
-    googleMapsUri?: string;
+type SelectedLocation = {
+  id: string;
+  placeName: string;
+  addressDetail: string;
+  fullAddress: string;
+  latitude: number;
+  longitude: number;
+  isManual: boolean;
+  updatedAt: number;
 };
 
-type SelectedPoint = {
-    latitude: number;
-    longitude: number;
-    address: string;
-    placeId?: string | null;
+const STORAGE_KEYS = {
+  selected: "customer_selected_workout_location_v1",
+  history: "customer_workout_location_history_v1",
 };
 
-const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
+const HISTORY_LIMIT = 8;
 
-function makeSessionToken() {
-    return `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random()
-        .toString(36)
-        .slice(2)}`;
+const INITIAL_REGION: Region = {
+  latitude: -6.2,
+  longitude: 106.816666,
+  latitudeDelta: 0.02,
+  longitudeDelta: 0.02,
+};
+
+const MOCK_SUGGESTIONS: Suggestion[] = [
+  {
+    id: "s1",
+    title: "Sudirman Gym Center",
+    subtitle: "Gym • Jakarta Selatan",
+    type: "venue",
+    latitude: -6.2088,
+    longitude: 106.8294,
+  },
+  {
+    id: "s2",
+    title: "Hotel Santika",
+    subtitle: "Hotel • Jakarta Pusat",
+    type: "venue",
+    latitude: -6.1832,
+    longitude: 106.8272,
+  },
+  {
+    id: "s3",
+    title: "Rumah saya",
+    subtitle: "Manual location • isi alamat detail sendiri",
+    type: "manual",
+    latitude: -6.2451,
+    longitude: 106.8652,
+  },
+  {
+    id: "s4",
+    title: "Lapangan Komplek",
+    subtitle: "Manual location • titik latihan pribadi",
+    type: "manual",
+    latitude: -6.2278,
+    longitude: 106.8428,
+  },
+];
+
+function buildFullAddress(placeName: string, detail: string) {
+  return detail.trim() ? [placeName, detail].filter(Boolean).join(" • ") : placeName;
+}
+
+async function resolveAddressFromCoords(lat: number, lng: number): Promise<string | null> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=id`;
+    const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
+    const json = await res.json();
+    if (!json?.address) return null;
+    const a = json.address as Record<string, string>;
+    const parts = [
+      a.village || a.hamlet || a.quarter || a.suburb,
+      a.city_district || a.municipality,
+      a.city || a.county,
+      a.state,
+    ].filter(Boolean);
+    return parts.join(", ") || json.display_name || null;
+  } catch {
+    return null;
+  }
+}
+
+async function getCurrentUserLocation(): Promise<{ latitude: number; longitude: number } | null> {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== "granted") return null;
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeText(text: string) {
+  return text.toLowerCase().trim();
+}
+
+function getRandomId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function uniqueByKey(items: SelectedLocation[]) {
+  const map = new Map<string, SelectedLocation>();
+  for (const item of items) {
+    const key = `${item.latitude.toFixed(5)}-${item.longitude.toFixed(5)}-${normalizeText(item.placeName)}-${normalizeText(item.addressDetail)}`;
+    const prev = map.get(key);
+    if (!prev || prev.updatedAt < item.updatedAt) map.set(key, item);
+  }
+  return [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, HISTORY_LIMIT);
+}
+
+function LocationCard({ item, onPress }: { item: SelectedLocation; onPress: () => void }) {
+  return (
+    <TouchableOpacity activeOpacity={0.9} onPress={onPress} className="mb-3 rounded-2xl border border-white/10 bg-[#121212] p-4">
+      <View className="flex-row items-start gap-3">
+        <View className="h-10 w-10 items-center justify-center rounded-2xl bg-[#E7CA66]/10">
+          <Ionicons name={item.isManual ? "home-outline" : "location-outline"} size={18} color="#E7CA66" />
+        </View>
+
+        <View className="flex-1">
+          <View className="flex-row items-center gap-2">
+            <Text className="text-[14px] font-extrabold text-white" numberOfLines={1}>
+              {item.placeName}
+            </Text>
+            {item.isManual ? (
+              <View className="rounded-full bg-[#E7CA66]/10 px-2 py-0.5">
+                <Text className="text-[10px] font-bold text-[#E7CA66]">Manual</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text className="mt-1 text-[11px] leading-4 text-white/60" numberOfLines={2}>
+            {item.addressDetail || item.fullAddress}
+          </Text>
+        </View>
+
+        <Ionicons name="chevron-forward" size={16} color="#E7CA66" />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+function SearchBar({
+  query,
+  onChangeQuery,
+  onSearch,
+}: {
+  query: string;
+  onChangeQuery: (text: string) => void;
+  onSearch: () => void;
+}) {
+  return (
+    <View className="flex-row items-center gap-3 rounded-2xl border border-[#C79B44] bg-[#1C1B1B] px-4 py-3">
+      <Ionicons name="search" size={18} color="#E7CA66" />
+      <TextInput
+        value={query}
+        onChangeText={onChangeQuery}
+        placeholder="Cari gym, hotel, mall, atau alamat..."
+        placeholderTextColor="#9C8B5A"
+        className="flex-1 text-[14px] text-white"
+        returnKeyType="search"
+        onSubmitEditing={onSearch}
+      />
+      <TouchableOpacity onPress={onSearch} activeOpacity={0.85} className="rounded-xl bg-white/5 px-3 py-2">
+        <Text className="font-bold text-[#E7CA66]">Cari</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function MapPanel({
+  selected,
+  minimized,
+  onToggleMinimize,
+  onClose,
+  onMapPress,
+  onMarkerDragEnd,
+  mapRef,
+  onMyLocation,
+  locatingUser,
+}: {
+  selected: SelectedLocation | null;
+  minimized: boolean;
+  onToggleMinimize: () => void;
+  onClose: () => void;
+  onMapPress: (event: MapPressEvent) => void;
+  onMarkerDragEnd: (event: any) => void;
+  mapRef: React.RefObject<MapView | null>;
+  onMyLocation: () => void;
+  locatingUser: boolean;
+}) {
+  return (
+    <View className="overflow-hidden rounded-[24px] border border-white/10 bg-[#141414]">
+      <View className="flex-row items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+        <View className="flex-1">
+          <Text className="font-extrabold text-white">Peta lokasi</Text>
+          <Text className="mt-1 text-[11px] text-white/55" numberOfLines={1}>
+            Geser pin atau tap area peta untuk memilih titik latihan.
+          </Text>
+        </View>
+
+        <View className="flex-row items-center gap-2">
+          <TouchableOpacity onPress={onMyLocation} disabled={locatingUser} className="h-10 w-10 items-center justify-center rounded-xl bg-[#E7CA66]/10">
+            {locatingUser
+              ? <ActivityIndicator size={16} color="#E7CA66" />
+              : <Ionicons name="navigate" size={16} color="#E7CA66" />
+            }
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onToggleMinimize} className="h-10 w-10 items-center justify-center rounded-xl bg-white/5">
+            <Ionicons name={minimized ? "expand" : "contract"} size={18} color="#E7CA66" />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onClose} className="h-10 w-10 items-center justify-center rounded-xl bg-white/5">
+            <Ionicons name="close" size={18} color="#E7CA66" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View className={minimized ? "h-48" : "h-80"}>
+        <MapView
+          ref={mapRef}
+          style={{ flex: 1 }}
+          provider={PROVIDER_GOOGLE}
+          initialRegion={selected ? { latitude: selected.latitude, longitude: selected.longitude, latitudeDelta: 0.012, longitudeDelta: 0.012 } : INITIAL_REGION}
+          showsUserLocation={true}
+          showsMyLocationButton={false}
+          onPress={onMapPress}
+        >
+          {selected ? (
+            <>
+              <Marker coordinate={{ latitude: selected.latitude, longitude: selected.longitude }} draggable onDragEnd={onMarkerDragEnd} />
+              <Circle
+                center={{ latitude: selected.latitude, longitude: selected.longitude }}
+                radius={60}
+                strokeColor="rgba(231,202,102,0.8)"
+                fillColor="rgba(231,202,102,0.18)"
+              />
+            </>
+          ) : null}
+        </MapView>
+      </View>
+
+      <View className="gap-3 p-4">
+        <View>
+          <Text className="text-[12px] font-bold text-[#E7CA66]">Titik terpilih</Text>
+          <Text className="mt-1 text-white leading-5" numberOfLines={3}>
+            {selected ? selected.fullAddress : "Belum ada titik yang dipilih"}
+          </Text>
+          {selected ? (
+            <Text className="mt-1 text-[11px] text-white/50">
+              {selected.latitude.toFixed(6)}, {selected.longitude.toFixed(6)}
+            </Text>
+          ) : null}
+        </View>
+
+        <View className="rounded-2xl border border-white/10 bg-black/20 p-3">
+          <Text className="text-[12px] font-bold text-white">Catatan</Text>
+          <Text className="mt-1 text-[11px] leading-4 text-white/55">
+            Jika lokasi tidak punya nama venue, isi nama sendiri seperti “Rumah saya”.
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
 }
 
 export default function LocationPickerScreen() {
-    const params = useLocalSearchParams<Params>();
-    const mapRef = useRef<MapView>(null);
-    const sessionTokenRef = useRef<string>(makeSessionToken());
-    const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const params = useLocalSearchParams<Params>();
+  const { width } = useWindowDimensions();
+  const compact = width < 380;
+  const mapRef = useRef<MapView | null>(null);
 
-    const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
-    const [searching, setSearching] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [query, setQuery] = useState("");
+  const [showMapPanel, setShowMapPanel] = useState(false);
+  const [mapMinimized, setMapMinimized] = useState(false);
+  const [manualMode, setManualMode] = useState(false);
+  const [selected, setSelected] = useState<SelectedLocation | null>(null);
+  const [history, setHistory] = useState<SelectedLocation[]>([]);
+  const [manualName, setManualName] = useState("");
+  const [manualDetail, setManualDetail] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [resolvedLabel, setResolvedLabel] = useState<string | null>(null);
+  const [resolvingLabel, setResolvingLabel] = useState(false);
+  const [locatingUser, setLocatingUser] = useState(false);
 
-    const [query, setQuery] = useState("");
-    const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-    const [searchResults, setSearchResults] = useState<SearchPlace[]>([]);
-    const [permissionDenied, setPermissionDenied] = useState(false);
+  const suggestions = useMemo(() => {
+    const q = normalizeText(query);
+    if (!q) return MOCK_SUGGESTIONS;
+    return MOCK_SUGGESTIONS.filter((item) => normalizeText(item.title).includes(q) || normalizeText(item.subtitle).includes(q));
+  }, [query]);
 
-    const [region, setRegion] = useState<Region>({
-        latitude: -6.200000,
-        longitude: 106.816666,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
+  useEffect(() => {
+    const init = async () => {
+      try {
+        const [savedSelected, savedHistory] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.selected),
+          AsyncStorage.getItem(STORAGE_KEYS.history),
+        ]);
+
+        if (savedSelected) {
+          const parsed = JSON.parse(savedSelected) as SelectedLocation;
+          setSelected(parsed);
+          setManualName(parsed.placeName);
+          setManualDetail(parsed.addressDetail);
+          setManualMode(parsed.isManual);
+        }
+
+        if (savedHistory) {
+          const parsedHistory = JSON.parse(savedHistory) as SelectedLocation[];
+          if (Array.isArray(parsedHistory)) setHistory(uniqueByKey(parsedHistory));
+        }
+      } catch (e) {
+        console.log("hydrate error", e);
+      } finally {
+        setHydrated(true);
+      }
+    };
+
+    init();
+  }, []);
+
+  const goToMyLocation = useCallback(async () => {
+    setLocatingUser(true);
+    const coords = await getCurrentUserLocation();
+    setLocatingUser(false);
+    if (!coords) return;
+    // Animasikan peta ke posisi user
+    mapRef.current?.animateToRegion({
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      latitudeDelta: 0.012,
+      longitudeDelta: 0.012,
+    }, 800);
+    // Update selected location ke posisi user
+    setShowMapPanel(true);
+    setMapMinimized(false);
+    setManualMode(true);
+    const label = await resolveAddressFromCoords(coords.latitude, coords.longitude);
+    setResolvedLabel(label);
+    setSelected({
+      id: getRandomId(),
+      placeName: "Lokasi Saya",
+      addressDetail: label || `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`,
+      fullAddress: label || `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      isManual: true,
+      updatedAt: Date.now(),
     });
+    setManualName("Lokasi Saya");
+    setManualDetail(label || "");
+  }, []);
 
-    const [selected, setSelected] = useState<SelectedPoint | null>(null);
+  const persistSelected = async (next: SelectedLocation) => {
+    await AsyncStorage.setItem(STORAGE_KEYS.selected, JSON.stringify(next));
+    const nextHistory = uniqueByKey([{ ...next, updatedAt: Date.now() }, ...history]);
+    await AsyncStorage.setItem(STORAGE_KEYS.history, JSON.stringify(nextHistory));
+    setHistory(nextHistory);
+  };
 
-    const currentCenter = useMemo(
-        () => ({
-            latitude: region.latitude,
-            longitude: region.longitude,
-        }),
-        [region.latitude, region.longitude]
-    );
+  const routeToTrainer = async (next: SelectedLocation) => {
+    await persistSelected(next);
+    setSelected(next);
 
-    const reverseGeocode = async (latitude: number, longitude: number) => {
-        try {
-            const result = await Location.reverseGeocodeAsync({ latitude, longitude });
-            const first = result?.[0];
-
-            if (!first) return `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-
-            const parts = [
-                first.street,
-                first.district,
-                first.city,
-                first.region,
-                first.postalCode,
-                first.country,
-            ].filter(Boolean);
-
-            return parts.length
-                ? parts.join(", ")
-                : `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-        } catch {
-            return `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-        }
-    };
-
-    const setPoint = async (
-        latitude: number,
-        longitude: number,
-        address?: string,
-        placeId?: string | null
-    ) => {
-        const finalAddress = address ?? (await reverseGeocode(latitude, longitude));
-
-        setSelected({
-            latitude,
-            longitude,
-            address: finalAddress,
-            placeId: placeId ?? null,
-        });
-
-        const nextRegion: Region = {
-            latitude,
-            longitude,
-            latitudeDelta: region.latitudeDelta,
-            longitudeDelta: region.longitudeDelta,
-        };
-
-        setRegion(nextRegion);
-        mapRef.current?.animateToRegion(nextRegion, 250);
-    };
-
-    useEffect(() => {
-        const init = async () => {
-            try {
-                setLoading(true);
-
-                const { status } = await Location.requestForegroundPermissionsAsync();
-                if (status !== "granted") {
-                    setPermissionDenied(true);
-                    return;
-                }
-
-                const current = await Location.getCurrentPositionAsync({
-                    accuracy: Location.Accuracy.Highest,
-                });
-
-                const latitude = current.coords.latitude;
-                const longitude = current.coords.longitude;
-                const address = await reverseGeocode(latitude, longitude);
-
-                const initialRegion: Region = {
-                    latitude,
-                    longitude,
-                    latitudeDelta: 0.02,
-                    longitudeDelta: 0.02,
-                };
-
-                setRegion(initialRegion);
-                setSelected({
-                    latitude,
-                    longitude,
-                    address,
-                    placeId: null,
-                });
-            } catch (e) {
-                await logErrorToServer({
-                    error: e,
-                    tag: "location-picker:init",
-                });
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        init();
-    }, []);
-
-    const fetchAutocomplete = async (text: string) => {
-        if (!GOOGLE_KEY || text.trim().length < 3) {
-            setSuggestions([]);
-            return;
-        }
-
-        try {
-            const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Goog-Api-Key": GOOGLE_KEY,
-                    "X-Goog-FieldMask":
-                        "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat.secondaryText.text",
-                },
-                body: JSON.stringify({
-                    input: text,
-                    sessionToken: sessionTokenRef.current,
-                    locationBias: {
-                        circle: {
-                            center: {
-                                latitude: currentCenter.latitude,
-                                longitude: currentCenter.longitude,
-                            },
-                            radius: 30000,
-                        },
-                    },
-                }),
-            });
-
-            const json = await res.json();
-
-            const items: Suggestion[] = (json?.suggestions ?? [])
-                .map((s: any) => s?.placePrediction)
-                .filter(Boolean)
-                .map((p: any) => ({
-                    placeId: String(p.placeId),
-                    text: String(p.text?.text ?? ""),
-                    secondaryText: p.structuredFormat?.secondaryText?.text,
-                }));
-
-            setSuggestions(items);
-        } catch (e) {
-            console.log("autocomplete error:", e);
-            setSuggestions([]);
-        }
-    };
-
-    const searchPlaces = async (text: string) => {
-        const q = text.trim();
-        if (!GOOGLE_KEY || q.length < 2) {
-            setSearchResults([]);
-            return;
-        }
-
-        try {
-            setSearching(true);
-
-            const res = await fetch(
-                "https://places.googleapis.com/v1/places:searchText",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "X-Goog-Api-Key": GOOGLE_KEY,
-                        "X-Goog-FieldMask":
-                            "places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.rating,places.userRatingCount",
-                    },
-                    body: JSON.stringify({
-                        textQuery: q,
-                        pageSize: 20,
-
-                        // 🔥 INI YANG BIKIN MIRIP GOOGLE MAPS
-                        locationBias: {
-                            circle: {
-                                center: currentCenter,
-                                radius: 50000, // 50km
-                            },
-                        },
-
-                        // 🔥 ranking terbaik dulu
-                        rankPreference: "RELEVANCE",
-                    }),
-                }
-            );
-
-            const json = await res.json();
-            const items: SearchPlace[] = json?.places ?? [];
-
-            setSearchResults(items);
-
-            // 🔥 AUTO FOCUS KE HASIL PERTAMA
-            if (items.length > 0) {
-                const first = items[0];
-                if (first.location) {
-                    mapRef.current?.animateToRegion(
-                        {
-                            latitude: first.location.latitude,
-                            longitude: first.location.longitude,
-                            latitudeDelta: 0.01,
-                            longitudeDelta: 0.01,
-                        },
-                        400
-                    );
-                }
-            }
-        } catch (e) {
-            console.log("search error:", e);
-            setSearchResults([]);
-        } finally {
-            setSearching(false);
-        }
-    };
-    const quickSearch = async (type: string) => {
-        await searchPlaces(type);
-    };
-    const onChangeQuery = (text: string) => {
-        setQuery(text);
-
-        if (debounceRef.current) {
-            clearTimeout(debounceRef.current);
-        }
-
-        debounceRef.current = setTimeout(() => {
-            fetchAutocomplete(text);
-        }, 300);
-    };
-
-    const selectSuggestion = async (placeId: string) => {
-        if (!GOOGLE_KEY) return;
-
-        try {
-            setLoading(true);
-
-            const res = await fetch(`https://places.googleapis.com/v1/places/${placeId}`, {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Goog-Api-Key": GOOGLE_KEY,
-                    "X-Goog-FieldMask": "id,displayName,formattedAddress,location",
-                },
-            });
-
-            const json = await res.json();
-
-            const lat = json?.location?.latitude;
-            const lng = json?.location?.longitude;
-            const address =
-                json?.formattedAddress ??
-                json?.displayName?.text ??
-                query.trim() ??
-                "Selected location";
-
-            if (typeof lat !== "number" || typeof lng !== "number") {
-                throw new Error("Koordinat lokasi tidak ditemukan.");
-            }
-
-            await setPoint(lat, lng, address, placeId);
-            setSuggestions([]);
-            setSearchResults([]);
-            setQuery(address);
-        } catch (e: any) {
-            await logErrorToServer({
-                error: e,
-                tag: "location-picker:selectSuggestion",
-            });
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const selectSearchResult = async (place: SearchPlace) => {
-        const lat = place.location?.latitude;
-        const lng = place.location?.longitude;
-
-        if (!lat || !lng) return;
-
-        await setPoint(lat, lng, place.formattedAddress, place.id);
-
-        // 🔥 zoom lebih dekat
-        mapRef.current?.animateToRegion(
-            {
-                latitude: lat,
-                longitude: lng,
-                latitudeDelta: 0.005,
-                longitudeDelta: 0.005,
-            },
-            400
-        );
-    };
-
-    const confirmLocation = async () => {
-        if (!selected) return;
-
-        try {
-            setSaving(true);
-
-            const { data: userData, error: userErr } = await supabase.auth.getUser();
-            if (userErr || !userData.user) {
-                throw new Error("User belum login.");
-            }
-
-            const user = userData.user;
-
-            const { error: upsertErr } = await supabase
-                .from("customer")
-                .upsert(
-                    {
-                        id: user.id,
-                        workout_address: selected.address,
-                        workout_latitude: selected.latitude,
-                        workout_longitude: selected.longitude,
-                        workout_place_id: selected.placeId,
-                    },
-                    { onConflict: "id" }
-                );
-
-            if (upsertErr) throw upsertErr;
-
-            router.push({
-                pathname: "/customer/trainer",
-                params: {
-                    categoryId: params.categoryId,
-                    category: params.category,
-                },
-            });
-        } catch (e: any) {
-            await logErrorToServer({
-                error: e,
-                tag: "location-picker:confirmLocation",
-            });
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    if (loading && !selected) {
-        return (
-            <SafeAreaView
-                style={{
-                    flex: 1,
-                    backgroundColor: "#0D0D0D",
-                    justifyContent: "center",
-                    alignItems: "center",
-                }}
-            >
-                <ActivityIndicator color="#E7CA66" />
-                <Text style={{ color: "#fff", marginTop: 12 }}>Memuat peta...</Text>
-            </SafeAreaView>
-        );
+    if (params.returnTo) {
+      router.push(params.returnTo as any);
+      return;
     }
 
-    if (permissionDenied) {
-        return (
-            <SafeAreaView style={{ flex: 1, backgroundColor: "#0D0D0D", padding: 20 }}>
-                <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>
-                    Izin lokasi ditolak
-                </Text>
-                <Text style={{ color: "#CFCFCF", marginTop: 8 }}>
-                    Aktifkan izin lokasi agar aplikasi bisa memilih titik latihan secara akurat.
-                </Text>
+    router.push({
+      pathname: "/customer/trainer",
+      params: {
+        categoryId: params.categoryId,
+        category: params.category,
+        workoutLocation: JSON.stringify(next),
+      },
+    });
+  };
+
+  const openNewLocation = () => {
+    setShowMapPanel(true);
+    setMapMinimized(false);
+    setManualMode(true);
+    setSelected({
+      id: getRandomId(),
+      placeName: "",
+      addressDetail: "",
+      fullAddress: "",
+      latitude: INITIAL_REGION.latitude,
+      longitude: INITIAL_REGION.longitude,
+      isManual: true,
+      updatedAt: Date.now(),
+    });
+    setManualName("");
+    setManualDetail("");
+  };
+
+  const chooseSuggestion = async (item: Suggestion) => {
+    const isVenue = item.type === "venue";
+
+    const next: SelectedLocation = {
+      id: item.id,
+      placeName: item.title,
+      addressDetail: isVenue ? "" : item.subtitle,
+      fullAddress: isVenue ? item.title : buildFullAddress(item.title, item.subtitle),
+      latitude: item.latitude,
+      longitude: item.longitude,
+      isManual: !isVenue,
+      updatedAt: Date.now(),
+    };
+
+    setSelected(next);
+    setManualMode(!isVenue);
+    setManualName(isVenue ? item.title : "");
+    setManualDetail(isVenue ? "" : item.subtitle);
+    setShowMapPanel(true);
+    setMapMinimized(false);
+
+    if (isVenue) {
+      await routeToTrainer(next);
+    }
+  };
+
+  const pickHistory = async (item: SelectedLocation) => {
+    const next = { ...item, updatedAt: Date.now() };
+    setSelected(next);
+    setManualMode(next.isManual);
+    setManualName(next.placeName);
+    setManualDetail(next.addressDetail);
+    setShowMapPanel(true);
+    setMapMinimized(false);
+    await routeToTrainer(next);
+  };
+
+  const resolveAndUpdateLabel = async (latitude: number, longitude: number) => {
+    setResolvingLabel(true);
+    const label = await resolveAddressFromCoords(latitude, longitude);
+    setResolvingLabel(false);
+    setResolvedLabel(label);
+    return label;
+  };
+
+  const onMapPress = async (event: MapPressEvent) => {
+    const { latitude, longitude } = event.nativeEvent.coordinate;
+    const label = await resolveAndUpdateLabel(latitude, longitude);
+
+    const next: SelectedLocation = {
+      id: getRandomId(),
+      placeName: manualMode ? manualName.trim() || "Lokasi manual" : selected?.placeName || "Titik terpilih",
+      addressDetail: manualMode ? manualDetail.trim() || label || "Alamat detail belum diisi" : selected?.addressDetail || label || "",
+      fullAddress: manualMode
+        ? buildFullAddress(manualName.trim() || "Lokasi manual", manualDetail.trim() || label || "Alamat detail belum diisi")
+        : selected?.placeName || label || "Titik terpilih",
+      latitude,
+      longitude,
+      isManual: manualMode,
+      updatedAt: Date.now(),
+    };
+
+    setSelected(next);
+  };
+
+  const onMarkerDragEnd = async (event: any) => {
+    const { latitude, longitude } = event.nativeEvent.coordinate;
+    if (!selected) return;
+    const label = await resolveAndUpdateLabel(latitude, longitude);
+    setSelected({ ...selected, latitude, longitude, addressDetail: label || selected.addressDetail, updatedAt: Date.now() });
+  };
+
+  const confirmLocation = async () => {
+    if (!selected) return;
+
+    const finalName = (manualMode ? manualName : selected.placeName).trim();
+    const finalDetail = manualMode ? manualDetail.trim() : selected.addressDetail.trim();
+
+    if (!finalName) return;
+    if (manualMode && !finalDetail) return;
+
+    const next: SelectedLocation = {
+      ...selected,
+      placeName: finalName,
+      addressDetail: finalDetail,
+      fullAddress: finalDetail ? buildFullAddress(finalName, finalDetail) : finalName,
+      isManual: manualMode || selected.isManual,
+      updatedAt: Date.now(),
+    };
+
+    try {
+      setSaving(true);
+      await routeToTrainer(next);
+    } catch (e) {
+      console.log("save selected location error", e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const canConfirm = !!selected && (!manualMode || (manualName.trim().length > 0 && manualDetail.trim().length > 0));
+
+  return (
+    <SafeAreaView className="flex-1 bg-[#0D0D0D]">
+      <HeaderActions showChatDot backTo="back" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
+
+      <View className="px-4 pt-24">
+        <View className="flex-row items-center justify-between">
+          <Text className={`${compact ? "text-[18px]" : "text-[20px]"} font-extrabold text-white`}>
+            Pilih lokasi latihan
+          </Text>
+          <View className="rounded-full bg-[#E7CA66]/10 px-3 py-1">
+            <Text className="text-[11px] font-bold text-[#E7CA66]">Tersimpan lokal</Text>
+          </View>
+        </View>
+        <Text className="mt-1 text-[12px] leading-5 text-white/60">
+          Venue yang terdeteksi langsung cukup pakai nama tempat. Lokasi pribadi tetap butuh nama dan alamat detail.
+        </Text>
+      </View>
+
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+          <View className="px-4 pt-4">
+            <View className="rounded-2xl border border-white/10 bg-[#141414] p-4">
+              <View className="mb-3 flex-row items-center justify-between gap-3">
+                <View className="flex-1 pr-2">
+                  <Text className="text-[16px] font-extrabold text-white">History lokasi</Text>
+                  <Text className="mt-1 text-[11px] text-white/55">Tap salah satu lokasi untuk langsung lanjut ke trainer.</Text>
+                </View>
+
+                <View className="flex-row items-center gap-2">
+                  <TouchableOpacity onPress={goToMyLocation} disabled={locatingUser} activeOpacity={0.9} className="flex-row items-center gap-1.5 rounded-2xl bg-[#E7CA66]/10 border border-[#E7CA66]/30 px-3 py-2.5">
+                    {locatingUser
+                      ? <ActivityIndicator size={14} color="#E7CA66" />
+                      : <Ionicons name="navigate" size={14} color="#E7CA66" />
+                    }
+                    <Text className="text-[12px] font-bold text-[#E7CA66]">Lokasi Saya</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={openNewLocation} activeOpacity={0.9} className="flex-row items-center gap-2 rounded-2xl bg-[#E7CA66] px-3 py-2.5">
+                    <Text className="text-[12px] font-extrabold text-black">Pilih di Peta</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {history.length ? (
+                <View className="max-h-80">
+                  <FlatList
+                    data={history}
+                    keyExtractor={(item) => item.id}
+                    renderItem={({ item }) => <LocationCard item={item} onPress={() => pickHistory(item)} />}
+                    scrollEnabled={history.length > 4}
+                  />
+                </View>
+              ) : (
+                <View className="items-center rounded-2xl border border-white/10 bg-[#101010] p-4">
+                  <Ionicons name="location-outline" size={20} color="#E7CA66" />
+                  <Text className="mt-2 font-bold text-white">Belum ada history lokasi</Text>
+                  <Text className="mt-1 text-center text-[11px] leading-4 text-white/55">
+                    Gunakan tombol lokasi baru untuk memilih titik latihan pertama.
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View className="mt-4 rounded-2xl border border-white/10 bg-[#141414] p-4">
+              <Text className="mb-3 text-[16px] font-extrabold text-white">Pencarian lokasi</Text>
+              <SearchBar query={query} onChangeQuery={setQuery} onSearch={openNewLocation} />
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 12 }}>
+                {["gym", "hotel", "cafe", "mall", "rumah saya"].map((item) => (
+                  <TouchableOpacity
+                    key={item}
+                    onPress={() => {
+                      setQuery(item);
+                      openNewLocation();
+                    }}
+                    className="rounded-full border border-white/10 bg-[#1E1E1E] px-4 py-2"
+                  >
+                    <Text className="text-[12px] text-white">{item}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View className="mt-3 overflow-hidden rounded-2xl border border-white/10 bg-[#101010]">
+                <View className="border-b border-white/10 px-4 py-3">
+                  <Text className="font-bold text-[#E7CA66]">Hasil pencarian simulasi</Text>
+                </View>
+                {suggestions.map((item) => (
+                  <TouchableOpacity key={item.id} onPress={() => chooseSuggestion(item)} className="border-t border-white/10 px-4 py-3">
+                    <Text className="text-[13px] font-semibold text-white">{item.title}</Text>
+                    <Text className="mt-1 text-[11px] text-white/55">{item.subtitle}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </View>
+
+          {showMapPanel && (
+            <View className="mt-4 px-4">
+              <MapPanel
+                selected={selected}
+                minimized={mapMinimized}
+                onToggleMinimize={() => setMapMinimized((v) => !v)}
+                onClose={() => setShowMapPanel(false)}
+                onMapPress={onMapPress}
+                onMarkerDragEnd={onMarkerDragEnd}
+                mapRef={mapRef}
+                onMyLocation={goToMyLocation}
+                locatingUser={locatingUser}
+              />
+
+              <View className="mt-4 gap-3 rounded-[24px] border border-white/10 bg-[#141414] p-4">
+                <View>
+                  <Text className="text-[12px] font-bold text-[#E7CA66]">Titik terpilih</Text>
+                  <Text className="mt-1 text-white" numberOfLines={3}>
+                    {selected ? selected.fullAddress : "Belum ada titik yang dipilih"}
+                  </Text>
+                  {resolvingLabel ? (
+                    <Text className="mt-1 text-[11px] text-[#E7CA66]/70">Mendeteksi alamat...</Text>
+                  ) : resolvedLabel ? (
+                    <Text className="mt-1 text-[11px] text-white/60" numberOfLines={2}>
+                      {resolvedLabel}
+                    </Text>
+                  ) : null}
+                  {selected ? (
+                    <Text className="mt-1 text-[11px] text-white/50">
+                      {selected.latitude.toFixed(6)}, {selected.longitude.toFixed(6)}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <View className="rounded-2xl border border-white/10 bg-black/20 p-3">
+                  <Text className="text-[12px] font-bold text-white">Aturan lokasi</Text>
+                  <Text className="mt-1 text-[11px] leading-4 text-white/55">
+                    Venue terdeteksi tidak perlu isi alamat detail. Lokasi pribadi tetap perlu nama dan detail alamat.
+                  </Text>
+                </View>
+
+                {manualMode ? (
+                  <View className="gap-3">
+                    <View className="rounded-2xl border border-white/10 bg-[#181818] px-3 py-3">
+                      <Text className="mb-1 text-[12px] text-[#C79B44]">Nama lokasi</Text>
+                      <TextInput
+                        value={manualName}
+                        onChangeText={setManualName}
+                        placeholder="Contoh: Rumah saya"
+                        placeholderTextColor="#8B8B8B"
+                        className="text-[14px] text-white"
+                      />
+                    </View>
+
+                    <View className="rounded-2xl border border-white/10 bg-[#181818] px-3 py-3">
+                      <Text className="mb-1 text-[12px] text-[#C79B44]">Alamat detail</Text>
+                      <TextInput
+                        value={manualDetail}
+                        onChangeText={setManualDetail}
+                        placeholder="Contoh: Jl. Melati No. 12, RT 03/RW 06"
+                        placeholderTextColor="#8B8B8B"
+                        className="min-h-[60px] text-[14px] text-white"
+                        multiline
+                      />
+                    </View>
+                  </View>
+                ) : (
+                  <View className="rounded-2xl border border-white/10 bg-[#181818] px-3 py-3">
+                    <Text className="mb-1 text-[12px] text-[#C79B44]">Nama lokasi venue</Text>
+                    <Text className="text-[14px] font-semibold text-white">
+                      {selected?.placeName || "Venue belum dipilih"}
+                    </Text>
+                  </View>
+                )}
+
                 <TouchableOpacity
-                    onPress={() => Location.requestForegroundPermissionsAsync()}
-                    style={{
-                        marginTop: 16,
-                        backgroundColor: "#E7CA66",
-                        paddingVertical: 14,
-                        borderRadius: 14,
-                        alignItems: "center",
-                    }}
+                  onPress={confirmLocation}
+                  disabled={!canConfirm || saving}
+                  className={`items-center rounded-2xl py-4 ${canConfirm && !saving ? "bg-[#E7CA66]" : "bg-[#E7CA66]/60"}`}
+                  activeOpacity={0.9}
                 >
-                    <Text style={{ color: "#000", fontWeight: "700" }}>Coba lagi</Text>
+                  {saving ? (
+                    <ActivityIndicator color="#000" />
+                  ) : (
+                    <Text className="font-extrabold text-black">
+                      {manualMode ? "Konfirmasi lokasi" : "Lanjut ke trainer"}
+                    </Text>
+                  )}
                 </TouchableOpacity>
-            </SafeAreaView>
-        );
-    }
-
-    return (
-        <SafeAreaView style={{ flex: 1, backgroundColor: "#0D0D0D" }}>
-            <HeaderActions
-                backTo="/customer"
-                showChatDot={true}
-                onPressChat={() => router.push("/customer/message/TrainerChatList")}
-            />
-            <View style={{ padding: 16, gap: 24, paddingTop: 64 }}>
-                <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>
-                    Pilih lokasi latihan
-                </Text>
-
-                <View
-                    style={{
-                        backgroundColor: "#1C1B1B",
-                        borderColor: "#C79B44",
-                        borderWidth: 1,
-                        borderRadius: 16,
-                        paddingHorizontal: 14,
-                        paddingVertical: 10,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 10,
-                    }}
-                >
-                    <Ionicons name="search" size={18} color="#E7CA66" />
-                    <TextInput
-                        value={query}
-                        onChangeText={onChangeQuery}
-                        placeholder="Cari hotel, gedung, mall, gym, alamat..."
-                        placeholderTextColor="#9C8B5A"
-                        style={{ color: "#fff", flex: 1 }}
-                        returnKeyType="search"
-                        onSubmitEditing={() => searchPlaces(query)}
-                    />
-                    <TouchableOpacity onPress={() => searchPlaces(query)}>
-                        <Text style={{ color: "#E7CA66", fontWeight: "700" }}>Cari</Text>
-                    </TouchableOpacity>
-                </View>
-
-                {!!suggestions.length && (
-                    <View
-                        style={{
-                            backgroundColor: "#141414",
-                            borderWidth: 1,
-                            borderColor: "rgba(255,255,255,0.1)",
-                            borderRadius: 16,
-                            overflow: "hidden",
-                            maxHeight: 220,
-                        }}
-                    >
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                            {["gym", "hotel", "cafe", "mall"].map((item) => (
-                                <TouchableOpacity
-                                    key={item}
-                                    onPress={() => quickSearch(item)}
-                                    style={{
-                                        backgroundColor: "#1E1E1E",
-                                        paddingHorizontal: 14,
-                                        paddingVertical: 8,
-                                        borderRadius: 20,
-                                        marginRight: 8,
-                                    }}
-                                >
-                                    <Text style={{ color: "#fff" }}>{item}</Text>
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
-                    </View>
-                )}
-
-                {!!searchResults.length && (
-                    <View
-                        style={{
-                            backgroundColor: "#141414",
-                            borderWidth: 1,
-                            borderColor: "rgba(255,255,255,0.1)",
-                            borderRadius: 16,
-                            overflow: "hidden",
-                            maxHeight: 250,
-                        }}
-                    >
-                        <View style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
-                            <Text style={{ color: "#E7CA66", fontWeight: "700" }}>
-                                Hasil pencarian
-                            </Text>
-                        </View>
-
-                        <FlatList
-                            data={searchResults}
-                            keyboardShouldPersistTaps="handled"
-                            keyExtractor={(item) => item.id}
-                            renderItem={({ item }) => (
-                                <TouchableOpacity
-                                    onPress={() => selectSearchResult(item)}
-                                    style={{
-                                        paddingHorizontal: 14,
-                                        paddingVertical: 12,
-                                        borderTopWidth: 1,
-                                        borderTopColor: "rgba(255,255,255,0.06)",
-                                    }}
-                                >
-                                    <Text style={{ color: "#fff", fontWeight: "600" }} numberOfLines={2}>
-                                        {item.displayName?.text ?? "Untitled place"}
-                                    </Text>
-                                    <Text style={{ color: "#A3A3A3", fontSize: 11, marginTop: 3 }} numberOfLines={2}>
-                                        {item.formattedAddress ?? ""}
-                                    </Text>
-                                </TouchableOpacity>
-                            )}
-                        />
-                    </View>
-                )}
+              </View>
             </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-            <View
-                style={{
-                    flex: 1,
-                    borderTopLeftRadius: 28,
-                    borderTopRightRadius: 28,
-                    overflow: "hidden",
-                }}
-            >
-                <MapView
-                    ref={mapRef}
-                    style={{ flex: 1 }}
-                    provider={Platform.OS === "android" ? PROVIDER_GOOGLE : undefined}
-                    initialRegion={region}
-                    region={region}
-                    onRegionChangeComplete={(r) => setRegion(r)}
-                    onPress={async (e) => {
-                        const { latitude, longitude } = e.nativeEvent.coordinate;
-                        const address = await reverseGeocode(latitude, longitude);
-                        await setPoint(latitude, longitude, address, null);
-                    }}
-                    showsUserLocation
-                    showsMyLocationButton
-                >
-                    {selected && (
-                        <>
-                            <Marker
-                                coordinate={{
-                                    latitude: selected.latitude,
-                                    longitude: selected.longitude,
-                                }}
-                                draggable
-                                onDragEnd={async (e) => {
-                                    const { latitude, longitude } = e.nativeEvent.coordinate;
-                                    const address = await reverseGeocode(latitude, longitude);
-                                    await setPoint(latitude, longitude, address, selected.placeId ?? null);
-                                }}
-                            />
-                            <Circle
-                                center={{
-                                    latitude: selected.latitude,
-                                    longitude: selected.longitude,
-                                }}
-                                radius={50}
-                                strokeColor="rgba(231,202,102,0.8)"
-                                fillColor="rgba(231,202,102,0.18)"
-                            />
-                        </>
-                    )}
-                    {searchResults.map((place) => {
-                        if (!place.location) return null;
-
-                        return (
-                            <Marker
-                                key={place.id}
-                                coordinate={{
-                                    latitude: place.location.latitude,
-                                    longitude: place.location.longitude,
-                                }}
-                                title={place.displayName?.text}
-                                description={place.formattedAddress}
-                                pinColor="#E7CA66"
-                            />
-                        );
-                    })}
-                </MapView>
-
-                <View
-                    style={{
-                        position: "absolute",
-                        left: 16,
-                        right: 16,
-                        bottom: 16,
-                        backgroundColor: "#111111",
-                        borderRadius: 20,
-                        borderWidth: 1,
-                        borderColor: "rgba(255,255,255,0.08)",
-                        padding: 16,
-                    }}
-                >
-                    <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 12 }}>
-                        Titik terpilih
-                    </Text>
-                    <Text style={{ color: "#fff", marginTop: 6 }} numberOfLines={3}>
-                        {selected?.address ?? "Belum ada titik yang dipilih"}
-                    </Text>
-
-                    {selected && (
-                        <Text style={{ color: "#9CA3AF", fontSize: 11, marginTop: 4 }}>
-                            {selected.latitude.toFixed(6)}, {selected.longitude.toFixed(6)}
-                        </Text>
-                    )}
-
-                    <TouchableOpacity
-                        onPress={confirmLocation}
-                        disabled={!selected || saving}
-                        style={{
-                            marginTop: 12,
-                            backgroundColor: "#E7CA66",
-                            paddingVertical: 14,
-                            borderRadius: 14,
-                            alignItems: "center",
-                            opacity: !selected || saving ? 0.7 : 1,
-                        }}
-                    >
-                        {saving ? (
-                            <ActivityIndicator color="#000" />
-                        ) : (
-                            <Text style={{ color: "#000", fontWeight: "800" }}>
-                                Pakai lokasi ini
-                            </Text>
-                        )}
-                    </TouchableOpacity>
-                </View>
+      {!hydrated ? (
+        <Modal transparent animationType="fade" visible>
+          <View className="flex-1 items-center justify-center bg-black/60">
+            <View className="rounded-2xl border border-white/10 bg-[#141414] px-5 py-4">
+              <ActivityIndicator color="#E7CA66" />
+              <Text className="mt-3 text-white">Menyiapkan data lokal...</Text>
             </View>
-        </SafeAreaView>
-    );
+          </View>
+        </Modal>
+      ) : null}
+    </SafeAreaView>
+  );
 }

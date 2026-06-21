@@ -12,7 +12,7 @@ export type BookingRow = {
   created_at: string;
 };
 
-export type HistoryGroup = "upcoming" | "ongoing" | "completed" | "cancelled";
+export type HistoryGroup = "pending_payment" | "completed" | "ongoing" | "upcoming" | "cancelled";
 
 export type EnrichedBooking = {
   id: string;
@@ -26,6 +26,7 @@ export type EnrichedBooking = {
   first_date: string | null;  // YYYY-MM-DD (sesi terawal)
   address: { name?: string; phone?: string; address?: string } | null;
   notes?: string | null;
+  total_amount: number;
   created_at: string;
 };
 
@@ -51,6 +52,11 @@ const minSessionDate = (sessions: { date: string }[]) => {
   return sorted[0] ?? null;
 };
 
+const isPendingPaymentStatus = (status?: string | null) => {
+  if (!status) return false;
+  return ["pending", "pending_payment", "authorize", "challenge"].includes(status.toLowerCase());
+};
+
 function groupFromSessions(sessions: any[]): HistoryGroup {
   const today = todayStr();
 
@@ -63,12 +69,12 @@ function groupFromSessions(sessions: any[]): HistoryGroup {
     st === "cancelled" || st === "cancel_pending";
 
   const hasTodayActive = normalized.some(
-    (s) => s.date === today && !isCancelled(s.status)
+    (s) => s.date === today && !isCancelled(s.status) && s.status !== "completed"
   );
   if (hasTodayActive) return "ongoing";
 
   const hasFutureActive = normalized.some(
-    (s) => s.date > today && !isCancelled(s.status)
+    (s) => s.date > today && !isCancelled(s.status) && s.status !== "completed"
   );
   if (hasFutureActive) return "upcoming";
 
@@ -118,8 +124,9 @@ export function useBookingsRealtime() {
         return;
       }
 
-      const trainerIds = Array.from(new Set((bRows ?? []).map((b) => b.trainer_id)));
-      if (trainerIds.length === 0) {
+      const rows = bRows ?? [];
+      const trainerIds = Array.from(new Set(rows.map((b) => b.trainer_id)));
+      if (rows.length === 0 || trainerIds.length === 0) {
         setBookings([]);
         return;
       }
@@ -137,7 +144,7 @@ export function useBookingsRealtime() {
 
       const catIds = Array.from(
         new Set(
-          (bRows ?? [])
+          rows
             .map((b: any) => b.service_category_id)
             .filter((x: string | null | undefined) => !!x)
         )
@@ -163,11 +170,51 @@ export function useBookingsRealtime() {
         (profiles ?? []).map((p: any) => [p.id, p.full_name || "Coach"])
       );
 
-      const mapped: EnrichedBooking[] = (bRows ?? []).map((b: any) => {
+      // Ambil data payments
+      const bookingIds = rows.map((b: any) => b.id);
+      const { data: payRows, error: payErr } = await supabase
+        .from("payments")
+        .select("booking_id, total_amount, status, created_at")
+        .in("booking_id", bookingIds)
+        .order("created_at", { ascending: false });
+
+      if (payErr) {
+        logErrorToServer({
+          error: payErr,
+          tag: "useBookingsRealtime: load payment",
+        });
+      }
+
+      const latestPaymentByBooking = new Map<string, any>();
+      (payRows ?? []).forEach((p: any) => {
+        if (!latestPaymentByBooking.has(p.booking_id)) {
+          latestPaymentByBooking.set(p.booking_id, p);
+        }
+      });
+
+      const mapped: EnrichedBooking[] = rows.map((b: any) => {
         const first = minSessionDate(b.sessions ?? []);
-        const statusGroup = groupFromSessions(b.sessions ?? []);
+        const baseGroup = groupFromSessions(b.sessions ?? []);
         const catId: string | null = b.service_category_id ?? null;
         const catName = catId ? catNameMap.get(catId) : undefined;
+
+        const latestPayment = latestPaymentByBooking.get(b.id);
+        const paymentStatus = latestPayment?.status ?? null;
+        
+        let isExpired = false;
+        if (latestPayment && isPendingPaymentStatus(paymentStatus)) {
+          const diffMs = new Date().getTime() - new Date(latestPayment.created_at).getTime();
+          if (diffMs >= 60 * 60 * 1000) { // 1 jam
+            isExpired = true;
+          }
+        }
+
+        const statusGroup: HistoryGroup =
+          baseGroup === "upcoming" && isPendingPaymentStatus(paymentStatus)
+            ? (isExpired ? "cancelled" : "pending_payment")
+            : baseGroup;
+
+        const total = Number(latestPayment?.total_amount ?? 0);
 
         return {
           id: b.id,
@@ -181,6 +228,7 @@ export function useBookingsRealtime() {
           first_date: first,
           address: b.address ?? null,
           notes: b.notes ?? null,
+          total_amount: total,
           created_at: b.created_at,
         };
       });
@@ -195,12 +243,18 @@ export function useBookingsRealtime() {
     load();
 
     // Realtime channel: dengarkan semua perubahan bookings milik user
+    const channelName = `rt-customer-bookings-${Math.random()}`;
     const ch = supabase
-      .channel("realtime-customer-bookings")
+      .channel(channelName)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "bookings" },
         // muat ulang agar join ke profiles/specs juga ikut update
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payments" },
         () => load()
       )
       .subscribe();
@@ -214,7 +268,8 @@ export function useBookingsRealtime() {
   const completed = useMemo(() => bookings.filter(b => b.status_group === "completed"), [bookings]);
   const ongoing   = useMemo(() => bookings.filter(b => b.status_group === "ongoing"),   [bookings]);
   const upcoming  = useMemo(() => bookings.filter(b => b.status_group === "upcoming"),  [bookings]);
+  const pending_payment = useMemo(() => bookings.filter(b => b.status_group === "pending_payment"), [bookings]);
   const cancelled = useMemo(() => bookings.filter(b => b.status_group === "cancelled"), [bookings]);
 
-  return { bookings, completed, ongoing, upcoming, cancelled, loading, reload: load };
+  return { bookings, completed, ongoing, upcoming, pending_payment, cancelled, loading, reload: load };
 }

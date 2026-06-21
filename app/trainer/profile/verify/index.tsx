@@ -10,8 +10,12 @@ import {
 } from "react-native-responsive-screen";
 import { router } from "expo-router";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
+import { useTheme } from "@hooks/useTheme";
 
 export default function VerifyIdentityTrainer() {
+  const { theme, colors } = useTheme();
+  const textClass = theme === "light" ? "text-[#0a0a0a]" : "text-white";
+  const subtextClass = theme === "light" ? "text-gray-700" : "text-[#c9a84a]";
   const {
     loading,
     status, 
@@ -40,7 +44,7 @@ export default function VerifyIdentityTrainer() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1A1A1A", "#0D0D0D"]}
+      colors={colors.gradient}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
@@ -52,8 +56,8 @@ export default function VerifyIdentityTrainer() {
       >
         <TouchableOpacity
           activeOpacity={0.8}
-          className="bg-[#1b1b1b]/80 rounded-full border border-[#D6B24E]/30"
-          style={{ padding: wp(2.5) }}
+          className="rounded-full border"
+          style={{ padding: wp(2.5), backgroundColor: colors.iconSurface, borderColor: colors.border }}
           onPress={goBack}
         >
           <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
@@ -65,19 +69,19 @@ export default function VerifyIdentityTrainer() {
         <Text className="text-[#d6b25e] text-2xl font-bold">
           Verify your identity
         </Text>
-        <Text className="text-[#c9a84a] mt-2">
+        <Text className={`${subtextClass} mt-2`}>
           Upload your ID card, selfie, and certificates to complete trainer
           verification.
         </Text>
 
         {loading && (
-          <Text className="text-[#c9a84a] mt-2">
+          <Text className={`${subtextClass} mt-2`}>
             Checking verification status...
           </Text>
         )}
 
         {!loading && status !== "empty" && (
-          <Text className="text-[#c9a84a] mt-2">
+          <Text className={`${subtextClass} mt-2`}>
             Status: {status.toUpperCase()}
           </Text>
         )}
@@ -87,12 +91,12 @@ export default function VerifyIdentityTrainer() {
       <TouchableOpacity
         onPress={goIdCard}
         disabled={isIdLocked}
-        className="flex-row items-center justify-between border border-[#a07c2d] rounded-xl px-5 py-4 mx-6 mt-10"
-        style={{ opacity: isIdLocked ? 0.6 : 1 }}
+        className="flex-row items-center justify-between border rounded-xl px-5 py-4 mx-6 mt-10"
+        style={{ opacity: isIdLocked ? 0.6 : 1, backgroundColor: colors.surface, borderColor: colors.border }}
       >
         <View className="flex-row items-center space-x-3">
           <Ionicons name="card" size={24} color="#d6b25e" />
-          <Text className="text-white text-base font-medium ml-2">
+          <Text className={`${textClass} text-base font-medium ml-2`}>
             ID card & Selfie
           </Text>
         </View>
