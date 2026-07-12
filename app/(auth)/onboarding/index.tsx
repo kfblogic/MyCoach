@@ -81,14 +81,6 @@ export default function Onboarding() {
         )}
       />
 
-      <SafeAreaView style={{ position: "absolute", left: 0, right: 0, top: 0 }} pointerEvents="box-none">
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: wp("6%"), paddingTop: hp("1%") }}>
-          <TouchableOpacity activeOpacity={0.8} onPress={finish} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: C.textPrimary }}>Skip</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-
       <SafeAreaView style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
         <View style={{ paddingHorizontal: wp("7%") }}>
           <View style={{ flexDirection: "row", gap: 6, marginBottom: hp("2.5%") }}>

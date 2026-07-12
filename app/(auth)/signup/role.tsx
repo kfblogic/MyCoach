@@ -200,9 +200,9 @@ export default function RoleSelect() {
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  backgroundColor: role === "trainer" ? C.primarySurface : C.surface,
+                  backgroundColor: C.surface,
                   borderWidth: 1,
-                  borderColor: role === "trainer" ? C.primary : C.border,
+                  borderColor: C.border,
                   borderRadius: 16,
                   padding: wp("5%"),
                   opacity: submittingRole && !busy ? 0.5 : 1,
@@ -212,7 +212,7 @@ export default function RoleSelect() {
                   {busy ? (
                     <ActivityIndicator color={C.primary} />
                   ) : (
-                    <Icon size={RFValue(40)} color={role === "trainer" ? C.primary : C.textSecondary} />
+                    <Icon size={RFValue(40)} color={C.textSecondary} />
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
@@ -220,7 +220,7 @@ export default function RoleSelect() {
                     style={{
                       fontFamily: F.heading,
                       fontSize: RFValue(20),
-                      color: role === "trainer" ? C.primary : C.textPrimary,
+                      color: C.textPrimary,
                       letterSpacing: 0.5,
                       marginBottom: 4,
                     }}

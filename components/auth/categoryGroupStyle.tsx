@@ -1,0 +1,50 @@
+// Icon+warna per grup kategori (7 grup fixed, lihat context.md "Taksonomi kategori").
+// DB tidak simpan icon/warna per grup — mapping lokal, fallback default utk grup baru.
+import React from "react";
+import { View } from "react-native";
+import {
+  FireIcon,
+  SparklesIcon,
+  TrophyIcon,
+  ShieldCheckIcon,
+  MapIcon,
+  HeartIcon,
+  LightBulbIcon,
+  ChartBarIcon,
+} from "react-native-heroicons/solid";
+
+type GroupStyle = { Icon: typeof FireIcon; fg: string; bg: string };
+
+const STYLES: Record<string, GroupStyle> = {
+  "Fitness & Body Training": { Icon: FireIcon, fg: "#EFD36A", bg: "#312E24" },
+  "Mind-Body & Wellness": { Icon: SparklesIcon, fg: "#E56D61", bg: "#302423" },
+  "Sports Skill Coaching": { Icon: TrophyIcon, fg: "#499FE8", bg: "#202930" },
+  "Combat & Self Defense": { Icon: ShieldCheckIcon, fg: "#E0974D", bg: "#2F2821" },
+  "Outdoor & Adventure": { Icon: MapIcon, fg: "#2AC659", bg: "#1D2D22" },
+  "Rehab & Corrective Training": { Icon: HeartIcon, fg: "#8D6AFF", bg: "#272432" },
+  "Performance & Mental Coaching": { Icon: LightBulbIcon, fg: "#808080", bg: "#262626" },
+};
+
+const DEFAULT_STYLE: GroupStyle = { Icon: ChartBarIcon, fg: "#EFD36A", bg: "#312E24" };
+
+export function getGroupStyle(groupName: string): GroupStyle {
+  return STYLES[groupName] ?? DEFAULT_STYLE;
+}
+
+export function GroupIconBadge({ groupName, size = 36 }: { groupName: string; size?: number }) {
+  const { Icon, fg, bg } = getGroupStyle(groupName);
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: bg,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Icon size={size * 0.5} color={fg} />
+    </View>
+  );
+}

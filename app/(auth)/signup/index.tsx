@@ -26,6 +26,7 @@ import { C, F } from "@components/auth/AuthTokens";
 import { EyeIcon, EyeOffIcon, GoogleIcon } from "@components/auth/icons";
 import AuthStepShell from "@components/auth/AuthStepShell";
 import DateField from "@components/auth/DateField";
+import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
@@ -448,7 +449,7 @@ export default function SignUpCustomer() {
           segments={3}
           activeIndex={step}
           onBack={() => (step === 1 ? router.back() : setStep((s) => (s - 1) as 1 | 2 | 3))}
-          onSkip={step === 1 ? skipToPassword : undefined}
+          onSkip={step === 2 ? skipToPassword : undefined}
         />
 
         <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -508,19 +509,20 @@ export default function SignUpCustomer() {
               <View>
                 {label("What is your gender?")}
                 <View style={{ flexDirection: "row", gap: 10 }}>
-                  {([{ label: "Male", value: "male" as GenderValue }, { label: "Female", value: "female" as GenderValue }]).map((item) => {
+                  {([{ label: "Male", glyph: "♂", value: "male" as GenderValue }, { label: "Female", glyph: "♀", value: "female" as GenderValue }]).map((item) => {
                     const active = gender === item.value;
                     return (
                       <TouchableOpacity
                         key={item.value}
                         onPress={() => setGender(item.value)}
                         style={{
-                          flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1,
+                          flex: 1, flexDirection: "row", paddingVertical: 12, borderRadius: 12, borderWidth: 1,
                           borderColor: active ? C.primary : C.border,
                           backgroundColor: active ? C.primarySurface : C.surface,
-                          alignItems: "center",
+                          alignItems: "center", justifyContent: "center", gap: 6,
                         }}
                       >
+                        <Text style={{ fontSize: RFValue(14), color: active ? C.primary : C.textSecondary }}>{item.glyph}</Text>
                         <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: active ? C.primary : C.textSecondary }}>{item.label}</Text>
                       </TouchableOpacity>
                     );
@@ -563,24 +565,22 @@ export default function SignUpCustomer() {
               <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted, marginBottom: 4 }}>Multiple selections allowed</Text>
               {INTEREST_OPTIONS.map((item) => {
                 const active = interests.includes(item);
+                const { Icon, fg, bg } = getGroupStyle(item);
                 return (
                   <TouchableOpacity
                     key={item}
                     onPress={() => toggleInterest(item)}
                     style={{
-                      flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-                      paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%"), borderRadius: 12,
+                      flexDirection: "row", alignItems: "center", gap: wp("3%"),
+                      paddingVertical: hp("1.4%"), paddingHorizontal: wp("4%"), borderRadius: 12,
                       borderWidth: 1, borderColor: active ? C.primary : C.border,
                       backgroundColor: active ? C.primarySurface : C.surface,
                     }}
                   >
-                    <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{item}</Text>
-                    <View
-                      style={{
-                        width: 20, height: 20, borderRadius: 10, borderWidth: 1.5,
-                        borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : "transparent",
-                      }}
-                    />
+                    <View style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+                      <Icon size={RFValue(16)} color={fg} />
+                    </View>
+                    <Text style={{ flex: 1, fontFamily: F.body, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{item}</Text>
                   </TouchableOpacity>
                 );
               })}

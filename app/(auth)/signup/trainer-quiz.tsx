@@ -9,29 +9,42 @@ import {
   ActivityIndicator,
   Platform,
   StatusBar,
+  Switch,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import * as Notifications from "expo-notifications";
+import { Image } from "expo-image";
 import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { ChevronDownIcon, ChevronUpIcon } from "react-native-heroicons/outline";
 
 import { supabase } from "@lib/supabase";
 import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
-import { ensureRoleRecord } from "@lib/profile";
+import { ensureRoleRecord, uploadAvatar } from "@lib/profile";
 import { useCategoriesRealtime, type CategoryGroup } from "@hooks/useCategoriesRealtime";
 import { uploadLocalToBucket, saveCertificates, guessMime } from "@lib/trainer/certificateActions";
 import { insertTrainerSpecialization } from "@lib/trainer/specializationActions";
 import { C, F } from "@components/auth/AuthTokens";
-import { EyeIcon, EyeOffIcon, GoogleIcon } from "@components/auth/icons";
+import { EyeIcon, EyeOffIcon, GoogleIcon, CameraFillIcon, NoSignIcon, BackIcon } from "@components/auth/icons";
+import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import AuthStepShell from "@components/auth/AuthStepShell";
 import DateField from "@components/auth/DateField";
 import LocationSearchSheet, { LocationResult } from "@components/auth/LocationSearchSheet";
+
+const formatBytes = (bytes?: number) => {
+  if (!bytes) return "";
+  const mb = bytes / (1024 * 1024);
+  return mb >= 0.1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+};
 
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
@@ -49,7 +62,7 @@ type CategoryConfig = {
   packages: { sessions: number; price: string }[];
 };
 
-type DraftCertFile = { uri: string; name: string; mime: string; title: string };
+type DraftCertFile = { uri: string; name: string; mime: string; title: string; size?: number };
 
 const defaultCategoryConfig = (): CategoryConfig => ({
   bookingTypes: [],
@@ -100,15 +113,20 @@ export default function TrainerQuiz() {
   const [location, setLocation] = useState<LocationResult | null>(null);
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
 
-  // Step 2
+  // Step 2 (Add Your Profile Photo)
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+
+  // Step 3 (Build Your Coaching Profile)
   const [bio, setBio] = useState("");
   const [experience, setExperience] = useState("");
   const [hasCertifications, setHasCertifications] = useState<boolean | null>(null);
   const [certDrafts, setCertDrafts] = useState<DraftCertFile[]>([]);
 
-  // Step 3 + 4
+  // Step 4 (What Do You Offer) + Service Settings (per-category, dibuka lewat "Edit")
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [categoryConfig, setCategoryConfig] = useState<Record<string, CategoryConfig>>({});
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
 
   // Step 5
   const [password, setPassword] = useState("");
@@ -162,7 +180,7 @@ export default function TrainerQuiz() {
     const meta: any = user?.user_metadata || {};
     const { data: profile } = await supabase
       .from("profiles")
-      .select("full_name, gender, email, birth_date, bio")
+      .select("full_name, gender, email, birth_date, bio, avatar_url")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -170,7 +188,45 @@ export default function TrainerQuiz() {
     setFullName(profile?.full_name ?? meta.full_name ?? meta.name ?? "");
     setGender((profile?.gender ?? meta.gender ?? "") as GenderValue | "");
     setBio(profile?.bio ?? "");
+    setAvatarUri(profile?.avatar_url ?? meta.avatar_url ?? meta.picture ?? null);
     if (profile?.birth_date) setBirthDate(new Date(profile.birth_date));
+  };
+
+  const pickAvatarFrom = async (source: "camera" | "library") => {
+    const perm = source === "camera"
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (perm.status !== "granted") {
+      setErrorText(source === "camera" ? "Izin akses kamera ditolak." : "Izin akses galeri ditolak.");
+      return;
+    }
+    const pickOpts = { allowsEditing: true, aspect: [1, 1] as [number, number], quality: 0.85 };
+    const result = source === "camera"
+      ? await ImagePicker.launchCameraAsync(pickOpts)
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], ...pickOpts });
+    if (result.canceled || !result.assets?.[0]?.uri) return;
+    try {
+      const manip = await ImageManipulator.manipulateAsync(
+        result.assets[0].uri,
+        [{ resize: { width: 800 } }],
+        { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      setAvatarUri(manip.uri);
+    } catch (e) {
+      setAvatarUri(result.assets[0].uri);
+    }
+  };
+
+  const pickAvatar = () => {
+    Alert.alert("Ubah Foto Profil", undefined, [
+      { text: "Ambil Foto", onPress: () => pickAvatarFrom("camera") },
+      { text: "Pilih dari Galeri", onPress: () => pickAvatarFrom("library") },
+      { text: "Batal", style: "cancel" },
+    ]);
+  };
+
+  const toggleGroupCollapse = (groupId: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
   const inferOAuthProvider = (user: any): SignupMode => {
@@ -213,7 +269,7 @@ export default function TrainerQuiz() {
       if (!pick.assets || pick.assets.length === 0) return;
       const toAppend: DraftCertFile[] = pick.assets.map((a) => {
         const name = a.name ?? a.uri.split("/").pop() ?? "file";
-        return { uri: a.uri!, name, mime: a.mimeType ?? guessMime(name), title: name };
+        return { uri: a.uri!, name, mime: a.mimeType ?? guessMime(name), title: name, size: a.size };
       });
       setCertDrafts((prev) => [...prev, ...toAppend]);
     } catch (e: any) {
@@ -227,6 +283,17 @@ export default function TrainerQuiz() {
   const finalizeTrainerProfile = async (user: any) => {
     const meta: any = user?.user_metadata || {};
 
+    let finalAvatarUrl: string | null = meta.avatar_url ?? meta.picture ?? null;
+    if (avatarUri?.startsWith("file")) {
+      try {
+        finalAvatarUrl = await uploadAvatar(user.id, avatarUri);
+      } catch (e) {
+        await logErrorToServer({ error: e, tag: "trainer-quiz:uploadAvatar" });
+      }
+    } else if (avatarUri) {
+      finalAvatarUrl = avatarUri;
+    }
+
     const profilePayload = {
       id: user.id,
       email: user.email ?? meta.email ?? (email.trim() || null),
@@ -235,7 +302,7 @@ export default function TrainerQuiz() {
       birth_date: birthDate ? birthDate.toISOString().slice(0, 10) : null,
       bio: bio.trim() || null,
       role: "trainer",
-      avatar_url: meta.avatar_url ?? meta.picture ?? null,
+      avatar_url: finalAvatarUrl,
     };
     const { error: profErr } = await supabase.from("profiles").upsert(profilePayload, { onConflict: "id" });
     if (profErr) { await logErrorToServer({ error: profErr, tag: "trainer-quiz:profilesUpsert" }); throw profErr; }
@@ -475,12 +542,6 @@ export default function TrainerQuiz() {
     setStep(2);
   };
 
-  const goNextFrom3Or4 = async () => {
-    clearError();
-    if (selectedCategoryIds.length > 0) { setStep(4); return; }
-    await goToStep5OrFinish();
-  };
-
   const goToStep5OrFinish = async () => {
     clearError();
     if (signupMode === "manual") { setStep(5); return; }
@@ -505,11 +566,161 @@ export default function TrainerQuiz() {
 
   const titles: Record<number, { h: string; sub: string }> = {
     1: { h: "LET'S GET TO KNOW YOU", sub: "Tell us a little about yourself so clients can find and connect with you." },
-    2: { h: "BUILD YOUR COACHING PROFILE", sub: "Share your background and expertise so we can match you with the right clients." },
-    3: { h: "WHAT DO YOU OFFER", sub: "Let others know what services you provide and when you're available." },
-    4: { h: "SERVICE SETTINGS", sub: "Atur tipe sesi, durasi, dan harga untuk tiap kategori yang kamu pilih." },
+    2: { h: "ADD YOUR PROFILE PHOTO", sub: "A professional photo helps clients recognize and trust you." },
+    3: { h: "BUILD YOUR COACHING PROFILE", sub: "Share your background and expertise so we can match you with the right clients." },
+    4: { h: "WHAT DO YOU OFFER", sub: "Let others know what services you provide and when you're available." },
     5: { h: "CREATE PASSWORD", sub: "Buat password untuk mengamankan akun kamu." },
   };
+
+  if (editingCategoryId) {
+    const editingGroup = categoryGroups.find((g) => g.categories.some((c) => c.id === editingCategoryId));
+    const editingCat = editingGroup?.categories.find((c) => c.id === editingCategoryId);
+    const cfg = categoryConfig[editingCategoryId] ?? defaultCategoryConfig();
+    const isOn = selectedCategoryIds.includes(editingCategoryId);
+    const groupStyle = getGroupStyle(editingGroup?.name ?? "");
+    const closeOverlay = () => setEditingCategoryId(null);
+
+    return (
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <StatusBar barStyle="light-content" backgroundColor={C.bg} />
+        <SafeAreaView style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: wp("5%"), paddingTop: hp("1%"), paddingBottom: hp("1.5%") }}>
+            <TouchableOpacity
+              activeOpacity={0.8} onPress={closeOverlay}
+              style={{ width: wp("10%"), height: wp("10%"), borderRadius: wp("5%"), backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center", marginRight: wp("3%") }}
+            >
+              <BackIcon size={18} color={C.primary} />
+            </TouchableOpacity>
+            <Text style={{ fontFamily: F.heading, fontSize: RFValue(20), color: C.textPrimary, letterSpacing: 0.5 }}>{editingCat?.name ?? "Kategori"}</Text>
+          </View>
+
+          <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: wp("4%"), marginBottom: hp("2.5%") }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: wp("3%") }}>
+                <View style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: groupStyle.bg, alignItems: "center", justifyContent: "center" }}>
+                  <groupStyle.Icon size={RFValue(16)} color={groupStyle.fg} />
+                </View>
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textPrimary }}>{editingCat?.name ?? "Kategori"}</Text>
+              </View>
+              <Switch
+                value={isOn}
+                onValueChange={() => toggleCategory(editingCategoryId)}
+                trackColor={{ false: C.border, true: C.success }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <Text style={{ fontFamily: F.heading, fontSize: RFValue(18), color: C.textPrimary, letterSpacing: 0.5, marginBottom: 4 }}>SESSION TYPES</Text>
+            {label("Which session types do you offer? Multiple selections allowed")}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: hp("2%") }}>
+              {BOOKING_TYPES.map((bt) => {
+                const active = cfg.bookingTypes.includes(bt);
+                return (
+                  <TouchableOpacity
+                    key={bt} onPress={() => toggleBookingType(editingCategoryId, bt)}
+                    style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface }}
+                  >
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: active ? C.primary : C.textSecondary }}>{bt}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={{ marginBottom: hp("2%") }}>
+              {label("How many times per sessions?")}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {DURATIONS.map((d) => {
+                  const active = cfg.duration === d;
+                  return (
+                    <TouchableOpacity
+                      key={d} onPress={() => updateConfig(editingCategoryId, { duration: d })}
+                      style={{ flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface, alignItems: "center" }}
+                    >
+                      <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: active ? C.primary : C.textSecondary }}>{d} min</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ marginBottom: hp("2%") }}>
+              {label("How would you like to offer this service? Multiple selections allowed")}
+              <View style={{ gap: 10 }}>
+                {([
+                  { label: "Regular Sessions", desc: "Allow clients to book individual sessions based on their needs", value: "regular" as PriceMode },
+                  { label: "Package Sessions", desc: "Offer pre-defined session bundles at a special package rate", value: "package" as PriceMode },
+                ]).map((item) => {
+                  const active = cfg.priceMode === item.value;
+                  return (
+                    <TouchableOpacity
+                      key={item.value} onPress={() => updateConfig(editingCategoryId, { priceMode: item.value })}
+                      style={{ padding: wp("4%"), borderRadius: 12, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface }}
+                    >
+                      <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{item.label}</Text>
+                      <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textSecondary, marginTop: 2 }}>{item.desc}</Text>
+
+                      {active && item.value === "regular" && (
+                        <View style={{ marginTop: 10 }}>
+                          {label("Price per session")}
+                          <TextInput
+                            placeholder="Rp 0" placeholderTextColor={C.placeholder} keyboardType="numeric"
+                            value={cfg.regularPrice} onChangeText={(t) => updateConfig(editingCategoryId, { regularPrice: t })}
+                            style={inputStyle()}
+                          />
+                        </View>
+                      )}
+
+                      {active && item.value === "package" && (
+                        <View style={{ marginTop: 10, gap: 8 }}>
+                          {cfg.packages.map((pkg, idx) => (
+                            <View key={idx}>
+                              {label(`${pkg.sessions} Session`)}
+                              <TextInput
+                                placeholder="Rp 0" placeholderTextColor={C.placeholder} keyboardType="numeric"
+                                value={pkg.price}
+                                onChangeText={(t) => {
+                                  const next = cfg.packages.map((p, i) => (i === idx ? { ...p, price: t } : p));
+                                  updateConfig(editingCategoryId, { packages: next });
+                                }}
+                                style={inputStyle()}
+                              />
+                            </View>
+                          ))}
+                          <View style={{ flexDirection: "row", gap: 8 }}>
+                            {[10, 15].map((n) => (
+                              <TouchableOpacity
+                                key={n}
+                                onPress={() => {
+                                  if (cfg.packages.some((p) => p.sessions === n)) return;
+                                  updateConfig(editingCategoryId, { packages: [...cfg.packages, { sessions: n, price: "" }] });
+                                }}
+                                style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: C.primary }}
+                              >
+                                <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(11), color: C.primary }}>+ {n} Session</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <TouchableOpacity onPress={closeOverlay} style={{ flex: 1, borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.primary }}>Previous</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={closeOverlay} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>Next</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -519,6 +730,7 @@ export default function TrainerQuiz() {
           segments={5}
           activeIndex={step}
           onBack={() => (step === 1 ? router.back() : setStep((s) => (s - 1) as any))}
+          onSkip={step === 3 ? () => setStep(4) : undefined}
         />
 
         <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -552,13 +764,14 @@ export default function TrainerQuiz() {
               <View>
                 {label("What is your gender?")}
                 <View style={{ flexDirection: "row", gap: 10 }}>
-                  {([{ label: "Male", value: "male" as GenderValue }, { label: "Female", value: "female" as GenderValue }]).map((item) => {
+                  {([{ label: "Male", glyph: "♂", value: "male" as GenderValue }, { label: "Female", glyph: "♀", value: "female" as GenderValue }]).map((item) => {
                     const active = gender === item.value;
                     return (
                       <TouchableOpacity
                         key={item.value} onPress={() => setGender(item.value)}
-                        style={{ flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface, alignItems: "center" }}
+                        style={{ flex: 1, flexDirection: "row", paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface, alignItems: "center", justifyContent: "center", gap: 6 }}
                       >
+                        <Text style={{ fontSize: RFValue(14), color: active ? C.primary : C.textSecondary }}>{item.glyph}</Text>
                         <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: active ? C.primary : C.textSecondary }}>{item.label}</Text>
                       </TouchableOpacity>
                     );
@@ -604,6 +817,50 @@ export default function TrainerQuiz() {
           )}
 
           {step === 2 && (
+            <View style={{ gap: hp("2%") }}>
+              <View style={{ alignItems: "center" }}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={pickAvatar}
+                  style={{
+                    width: wp("38%"), height: wp("38%"), borderRadius: wp("19%"),
+                    backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
+                    alignItems: "center", justifyContent: "center", overflow: "hidden",
+                  }}
+                >
+                  {avatarUri ? (
+                    <Image source={{ uri: avatarUri }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+                  ) : (
+                    <CameraFillIcon size={36} color={C.textSecondary} />
+                  )}
+                </TouchableOpacity>
+              </View>
+
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textSecondary, textAlign: "center" }}>
+                Use a clear, high-quality photo with your face visible.
+              </Text>
+
+              <View style={{ flexDirection: "row", justifyContent: "space-around", marginTop: hp("1%") }}>
+                {["No Glasses", "No Mask", "No Face Mask"].map((hint) => (
+                  <View key={hint} style={{ alignItems: "center", gap: 6 }}>
+                    <NoSignIcon size={20} color={C.textSecondary} />
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(10), color: C.textSecondary }}>{hint}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 10, marginTop: hp("2%") }}>
+                <TouchableOpacity onPress={() => setStep(1)} style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
+                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textSecondary }}>Previous</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setStep(3)} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
+                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>Next</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {step === 3 && (
             <View style={{ gap: hp("1.5%") }}>
               <View>
                 {label("Tell us about yourself")}
@@ -655,17 +912,26 @@ export default function TrainerQuiz() {
               {hasCertifications && (
                 <View style={{ gap: 10 }}>
                   {certDrafts.map((d, i) => (
-                    <View key={`${d.uri}-${i}`} style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10 }}>
+                    <View key={`${d.uri}-${i}`} style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: 10, gap: 8 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: C.primarySurface, alignItems: "center", justifyContent: "center" }}>
+                          <Text style={{ fontSize: RFValue(12) }}>🎓</Text>
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontFamily: F.bodyMedium, fontSize: RFValue(12), color: C.textPrimary }} numberOfLines={1}>{d.name}</Text>
+                          {!!d.size && <Text style={{ fontFamily: F.body, fontSize: RFValue(10), color: C.textMuted }}>{formatBytes(d.size)}</Text>}
+                        </View>
+                        <TouchableOpacity onPress={() => removeCertDraft(i)}>
+                          <Text style={{ color: C.error, fontFamily: F.bodySemiBold, fontSize: RFValue(16) }}>×</Text>
+                        </TouchableOpacity>
+                      </View>
                       <TextInput
                         value={d.title}
                         onChangeText={(t) => setCertDrafts((prev) => prev.map((it, idx) => (idx === i ? { ...it, title: t } : it)))}
-                        placeholder="Nama sertifikat"
+                        placeholder="Certification Name"
                         placeholderTextColor={C.placeholder}
-                        style={{ flex: 1, fontFamily: F.body, fontSize: RFValue(13), color: C.textPrimary }}
+                        style={{ fontFamily: F.body, fontSize: RFValue(13), color: C.textPrimary }}
                       />
-                      <TouchableOpacity onPress={() => removeCertDraft(i)}>
-                        <Text style={{ color: C.error, fontFamily: F.bodySemiBold, fontSize: RFValue(16) }}>×</Text>
-                      </TouchableOpacity>
                     </View>
                   ))}
                   <TouchableOpacity
@@ -678,57 +944,10 @@ export default function TrainerQuiz() {
               )}
 
               <View style={{ flexDirection: "row", gap: 10, marginTop: hp("1%") }}>
-                <TouchableOpacity onPress={() => setStep(1)} style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
-                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textSecondary }}>Previous</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setStep(3)} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
-                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>Next</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {step === 3 && (
-            <View style={{ gap: hp("2%") }}>
-              <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted }}>Multiple selections allowed</Text>
-              {categoryGroups.length === 0 ? (
-                <ActivityIndicator color={C.primary} />
-              ) : (
-                categoryGroups.map((group: CategoryGroup) => (
-                  <View key={group.id} style={{ gap: 8 }}>
-                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: C.textPrimary }}>{group.name}</Text>
-                    {group.categories.map((cat) => {
-                      const active = selectedCategoryIds.includes(cat.id);
-                      return (
-                        <TouchableOpacity
-                          key={cat.id}
-                          onPress={() => toggleCategory(cat.id)}
-                          style={{
-                            flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-                            paddingVertical: hp("1.6%"), paddingHorizontal: wp("4%"), borderRadius: 12,
-                            borderWidth: 1, borderColor: active ? C.primary : C.border,
-                            backgroundColor: active ? C.primarySurface : C.surface,
-                          }}
-                        >
-                          <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{cat.name}</Text>
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                            {active && (
-                              <Text onPress={() => setStep(4)} style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(11), color: C.link }}>Edit</Text>
-                            )}
-                            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : "transparent" }} />
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ))
-              )}
-
-              <View style={{ flexDirection: "row", gap: 10, marginTop: hp("1%") }}>
                 <TouchableOpacity onPress={() => setStep(2)} style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
                   <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textSecondary }}>Previous</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={goNextFrom3Or4} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
+                <TouchableOpacity onPress={() => setStep(4)} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
                   <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>Next</Text>
                 </TouchableOpacity>
               </View>
@@ -736,108 +955,63 @@ export default function TrainerQuiz() {
           )}
 
           {step === 4 && (
-            <View style={{ gap: hp("2.5%") }}>
-              {selectedCategoryIds.map((categoryId) => {
-                const cat = categoryGroups.flatMap((g) => g.categories).find((c) => c.id === categoryId);
-                const cfg = categoryConfig[categoryId] ?? defaultCategoryConfig();
-                return (
-                  <View key={categoryId} style={{ borderWidth: 1, borderColor: C.border, borderRadius: 14, padding: wp("4%"), gap: hp("1.4%") }}>
-                    <Text style={{ fontFamily: F.heading, fontSize: RFValue(16), color: C.primary }}>{cat?.name ?? "Kategori"}</Text>
-
-                    <View>
-                      {label("Session Types (Multiple selections allowed)")}
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                        {BOOKING_TYPES.map((bt) => {
-                          const active = cfg.bookingTypes.includes(bt);
-                          return (
-                            <TouchableOpacity
-                              key={bt} onPress={() => toggleBookingType(categoryId, bt)}
-                              style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface }}
-                            >
-                              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: active ? C.primary : C.textSecondary }}>{bt}</Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-
-                    <View>
-                      {label("How many times per session?")}
-                      <View style={{ flexDirection: "row", gap: 8 }}>
-                        {DURATIONS.map((d) => {
-                          const active = cfg.duration === d;
-                          return (
-                            <TouchableOpacity
-                              key={d} onPress={() => updateConfig(categoryId, { duration: d })}
-                              style={{ flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface, alignItems: "center" }}
-                            >
-                              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: active ? C.primary : C.textSecondary }}>{d} min</Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-
-                    <View>
-                      {label("How would you like to offer this service?")}
-                      <View style={{ flexDirection: "row", gap: 10, marginBottom: 10 }}>
-                        {([{ label: "Regular Sessions", value: "regular" as PriceMode }, { label: "Package Sessions", value: "package" as PriceMode }]).map((item) => {
-                          const active = cfg.priceMode === item.value;
-                          return (
-                            <TouchableOpacity
-                              key={item.value} onPress={() => updateConfig(categoryId, { priceMode: item.value })}
-                              style={{ flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySurface : C.surface, alignItems: "center" }}
-                            >
-                              <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(12), color: active ? C.primary : C.textSecondary }}>{item.label}</Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-
-                      {cfg.priceMode === "regular" ? (
-                        <TextInput
-                          placeholder="Rp 0" placeholderTextColor={C.placeholder} keyboardType="numeric"
-                          value={cfg.regularPrice} onChangeText={(t) => updateConfig(categoryId, { regularPrice: t })}
-                          style={inputStyle()}
-                        />
-                      ) : (
-                        <View style={{ gap: 8 }}>
-                          {cfg.packages.map((pkg, idx) => (
-                            <View key={idx} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textSecondary, width: wp("18%") }}>{pkg.sessions} Session</Text>
-                              <TextInput
-                                placeholder="Rp 0" placeholderTextColor={C.placeholder} keyboardType="numeric"
-                                value={pkg.price}
-                                onChangeText={(t) => {
-                                  const next = cfg.packages.map((p, i) => (i === idx ? { ...p, price: t } : p));
-                                  updateConfig(categoryId, { packages: next });
-                                }}
-                                style={[inputStyle(), { flex: 1 }]}
-                              />
+            <View style={{ gap: hp("2%") }}>
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted }}>Multiple selections allowed</Text>
+              {categoryGroups.length === 0 ? (
+                <ActivityIndicator color={C.primary} />
+              ) : (
+                categoryGroups.map((group: CategoryGroup) => {
+                  const collapsed = !!collapsedGroups[group.id];
+                  return (
+                    <View key={group.id} style={{ gap: 8 }}>
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => toggleGroupCollapse(group.id)}
+                        style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+                      >
+                        <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: C.textPrimary }}>{group.name}</Text>
+                        {collapsed ? <ChevronDownIcon size={16} color={C.textSecondary} /> : <ChevronUpIcon size={16} color={C.textSecondary} />}
+                      </TouchableOpacity>
+                      {!collapsed && group.categories.map((cat) => {
+                        const active = selectedCategoryIds.includes(cat.id);
+                        const { Icon, fg, bg } = getGroupStyle(group.name);
+                        return (
+                          <View
+                            key={cat.id}
+                            style={{
+                              flexDirection: "row", alignItems: "center", gap: wp("3%"),
+                              paddingVertical: hp("1.2%"), paddingHorizontal: wp("4%"), borderRadius: 12,
+                              borderWidth: 1, borderColor: active ? C.primary : C.border,
+                              backgroundColor: active ? C.primarySurface : C.surface,
+                            }}
+                          >
+                            <View style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+                              <Icon size={RFValue(16)} color={fg} />
                             </View>
-                          ))}
-                          <View style={{ flexDirection: "row", gap: 8 }}>
-                            {[10, 15].map((n) => (
+                            <Text style={{ flex: 1, fontFamily: F.body, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{cat.name}</Text>
+                            {active && (
                               <TouchableOpacity
-                                key={n}
-                                onPress={() => {
-                                  if (cfg.packages.some((p) => p.sessions === n)) return;
-                                  updateConfig(categoryId, { packages: [...cfg.packages, { sessions: n, price: "" }] });
-                                }}
-                                style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: C.border }}
+                                onPress={() => setEditingCategoryId(cat.id)}
+                                style={{ borderWidth: 1, borderColor: C.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}
                               >
-                                <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textSecondary }}>+ {n} Session</Text>
+                                <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(10), color: C.primary }}>Edit</Text>
                               </TouchableOpacity>
-                            ))}
+                            )}
+                            <Switch
+                              value={active}
+                              onValueChange={() => toggleCategory(cat.id)}
+                              trackColor={{ false: C.border, true: C.success }}
+                              thumbColor="#FFFFFF"
+                            />
                           </View>
-                        </View>
-                      )}
+                        );
+                      })}
                     </View>
-                  </View>
-                );
-              })}
+                  );
+                })
+              )}
 
-              <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flexDirection: "row", gap: 10, marginTop: hp("1%") }}>
                 <TouchableOpacity onPress={() => setStep(3)} style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
                   <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textSecondary }}>Previous</Text>
                 </TouchableOpacity>
