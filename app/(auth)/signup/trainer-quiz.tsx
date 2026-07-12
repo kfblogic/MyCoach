@@ -545,7 +545,17 @@ export default function TrainerQuiz() {
   const goToStep5OrFinish = async () => {
     clearError();
     if (signupMode === "manual") { setStep(5); return; }
-    await finishOAuthProfile();
+    // Akun OAuth sudah sign-in sejak awal (tidak ada step password) — "Finish" di
+    // sini adalah aksi tulis-ke-DB yang final. Konfirmasi dulu supaya tap tanpa
+    // sengaja tidak langsung menyimpan & mengaktifkan akun coach.
+    Alert.alert(
+      "Selesaikan Pendaftaran?",
+      "Profil coach kamu akan disimpan dan akun langsung aktif.",
+      [
+        { text: "Batal", style: "cancel" },
+        { text: "Selesaikan", onPress: () => { void finishOAuthProfile(); } },
+      ]
+    );
   };
 
   const inputStyle = () => ({

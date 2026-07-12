@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Platform,
   StatusBar,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -205,20 +206,34 @@ export default function SignUpCustomer() {
     setStep(2);
   };
 
+  // Akun OAuth sudah sign-in sejak awal (tidak ada step password) — Finish/Skip di
+  // step ini adalah aksi tulis-ke-DB yang final. Konfirmasi dulu supaya tap tanpa
+  // sengaja tidak langsung menyimpan & mengaktifkan akun.
+  const confirmFinishOAuth = () => {
+    Alert.alert(
+      "Selesaikan Pendaftaran?",
+      "Profil kamu akan disimpan dan akun langsung aktif.",
+      [
+        { text: "Batal", style: "cancel" },
+        { text: "Selesaikan", onPress: () => { void finishOAuthProfile(); } },
+      ]
+    );
+  };
+
   const goToStep3OrFinish = async () => {
     clearMessages();
     if (signupMode === "manual") {
       setStep(3);
       return;
     }
-    await finishOAuthProfile();
+    confirmFinishOAuth();
   };
 
   const skipToPassword = () => {
     clearMessages();
     setInterests([]);
-    setStep(signupMode === "manual" ? 3 : 1);
-    if (signupMode !== "manual") void finishOAuthProfile();
+    if (signupMode === "manual") { setStep(3); return; }
+    confirmFinishOAuth();
   };
 
   const handleManualSignUp = async () => {

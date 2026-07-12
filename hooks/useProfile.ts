@@ -1,5 +1,5 @@
 // hooks/useProfile.ts
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@lib/supabase";
 import { getCurrentUser, getProfile, ProfileRow } from "@lib/profile";
@@ -18,6 +18,13 @@ export function useProfile(): State {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<(ProfileRow & { __cacheUpdatedAt?: number }) | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // supabase-js reuses a channel object if the topic string is already open
+  // (see RealtimeClient.channel()) — a shared "rt-profiles-<id>" topic across
+  // the several screens that mount useProfile() at once (native-stack keeps
+  // prior screens alive) makes the 2nd .on() call hit an already-subscribed
+  // channel and throw. Suffix with a per-hook-instance id so each mount gets
+  // its own channel.
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -92,7 +99,7 @@ export function useProfile(): State {
     if (!user?.id) return;
 
     const channel = supabase
-      .channel(`rt-profiles-${user.id}`)
+      .channel(`rt-profiles-${user.id}-${instanceId}`)
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${user.id}` },
