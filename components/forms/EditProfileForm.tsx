@@ -604,7 +604,6 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
                   <AddressHierarchyPicker
                     value={addressParts}
                     onChange={setAddressParts}
-                    apiBaseUrl="https://api-regional-indonesia.vercel.app"
                   />
                 </View>
               )}

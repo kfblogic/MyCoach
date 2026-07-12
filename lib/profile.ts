@@ -238,7 +238,7 @@ export async function handleLogout(opts?: LogoutOptions) {
     }
 
 0
-    router.replace("/login");
+    router.replace("/sign-in");
   } catch (e: any) {
     const msg = e?.message ?? "";
 

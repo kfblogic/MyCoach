@@ -9,6 +9,7 @@ import {
   Platform,
   StatusBar,
   Alert,
+  KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -28,6 +29,7 @@ import { EyeIcon, EyeOffIcon, GoogleIcon } from "@components/auth/icons";
 import AuthStepShell from "@components/auth/AuthStepShell";
 import DateField from "@components/auth/DateField";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
+import { safeBack } from "@lib/auth/safeBack";
 
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
@@ -463,10 +465,11 @@ export default function SignUpCustomer() {
         <AuthStepShell
           segments={3}
           activeIndex={step}
-          onBack={() => (step === 1 ? router.back() : setStep((s) => (s - 1) as 1 | 2 | 3))}
+          onBack={() => (step === 1 ? safeBack("/signup/role") : setStep((s) => (s - 1) as 1 | 2 | 3))}
           onSkip={step === 2 ? skipToPassword : undefined}
         />
 
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={{ marginTop: hp("1%"), marginBottom: hp("3%") }}>
             <Text style={{ fontFamily: F.heading, fontSize: RFValue(24), color: C.textPrimary, letterSpacing: 1 }}>
@@ -676,6 +679,7 @@ export default function SignUpCustomer() {
             </Text>
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

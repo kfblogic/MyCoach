@@ -9,6 +9,7 @@ import { logErrorToServer } from "@lib/errorLogger";
 import { C, F } from "@components/auth/AuthTokens";
 import { OtpVerifyIcon, BackIcon } from "@components/auth/icons";
 import OtpInput from "@components/auth/OtpInput";
+import { safeBack } from "@lib/auth/safeBack";
 
 const RESEND_SECONDS = 60;
 
@@ -112,7 +113,7 @@ export default function Otp() {
         >
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => router.back()}
+            onPress={() => safeBack("/sign-in")}
             style={{
               width: wp("10%"),
               height: wp("10%"),
@@ -199,7 +200,7 @@ export default function Otp() {
               )}
             </Text>
             <Text
-              onPress={() => router.back()}
+              onPress={() => safeBack("/sign-in")}
               style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.link, marginTop: 8 }}
             >
               Entered the wrong email? Change Email

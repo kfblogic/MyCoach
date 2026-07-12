@@ -11,6 +11,7 @@ import {
   StatusBar,
   Switch,
   Alert,
+  KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -36,9 +37,10 @@ import { insertTrainerSpecialization } from "@lib/trainer/specializationActions"
 import { C, F } from "@components/auth/AuthTokens";
 import { EyeIcon, EyeOffIcon, GoogleIcon, CameraFillIcon, NoSignIcon, BackIcon } from "@components/auth/icons";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
+import { safeBack } from "@lib/auth/safeBack";
 import AuthStepShell from "@components/auth/AuthStepShell";
 import DateField from "@components/auth/DateField";
-import LocationSearchSheet, { LocationResult } from "@components/auth/LocationSearchSheet";
+import LocationHierarchyPicker, { AddressParts, DEFAULT_ADDRESS_PARTS } from "@components/auth/LocationHierarchyPicker";
 
 const formatBytes = (bytes?: number) => {
   if (!bytes) return "";
@@ -110,8 +112,7 @@ export default function TrainerQuiz() {
   const [fullName, setFullName] = useState("");
   const [birthDate, setBirthDate] = useState<Date | null>(null);
   const [gender, setGender] = useState<GenderValue | "">("");
-  const [location, setLocation] = useState<LocationResult | null>(null);
-  const [locationSheetOpen, setLocationSheetOpen] = useState(false);
+  const [address, setAddress] = useState<AddressParts>(DEFAULT_ADDRESS_PARTS);
 
   // Step 2 (Add Your Profile Photo)
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -315,19 +316,22 @@ export default function TrainerQuiz() {
     try { void ensureRoleRecord(user.id, "trainer"); } catch (e) { /* ignore */ }
 
     const trainerPayload: Record<string, any> = { id: user.id, years_experience: experience || null };
-    if (location) {
+    if (address.provinceId) {
       trainerPayload.locations = [
         {
           id: `${Date.now()}`,
-          label: location.label,
+          label: address.addressDetail.trim() || address.villageName || address.cityName,
           phone: "",
-          province_code: "", province_name: "",
-          regency_code: "", regency_name: "",
-          district_code: "", district_name: "",
-          village_code: "", village_name: "",
-          address: location.label,
-          latitude: location.latitude,
-          longitude: location.longitude,
+          province_code: address.provinceId, province_name: address.provinceName,
+          regency_code: address.cityId, regency_name: address.cityName,
+          district_code: address.districtId, district_name: address.districtName,
+          village_code: address.villageId, village_name: address.villageName,
+          postal_code: address.postalCode,
+          address: address.formattedAddress,
+          // ponytail: wizard tidak punya pin peta (Figma juga tidak) — koordinat
+          // 0 sampai trainer atur pin presisi di layar Lokasi/Alamat existing.
+          latitude: 0,
+          longitude: 0,
           is_default: true,
         },
       ];
@@ -604,6 +608,7 @@ export default function TrainerQuiz() {
             <Text style={{ fontFamily: F.heading, fontSize: RFValue(20), color: C.textPrimary, letterSpacing: 0.5 }}>{editingCat?.name ?? "Kategori"}</Text>
           </View>
 
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 12, padding: wp("4%"), marginBottom: hp("2.5%") }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: wp("3%") }}>
@@ -727,6 +732,7 @@ export default function TrainerQuiz() {
               </TouchableOpacity>
             </View>
           </ScrollView>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </View>
     );
@@ -739,10 +745,11 @@ export default function TrainerQuiz() {
         <AuthStepShell
           segments={5}
           activeIndex={step}
-          onBack={() => (step === 1 ? router.back() : setStep((s) => (s - 1) as any))}
+          onBack={() => (step === 1 ? safeBack("/signup/role") : setStep((s) => (s - 1) as any))}
           onSkip={step === 3 ? () => setStep(4) : undefined}
         />
 
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={{ marginTop: hp("1%"), marginBottom: hp("3%") }}>
             <Text style={{ fontFamily: F.heading, fontSize: RFValue(22), color: C.textPrimary, letterSpacing: 1 }}>{titles[step].h}</Text>
@@ -790,11 +797,7 @@ export default function TrainerQuiz() {
               </View>
               <View>
                 {label("Where are you based?")}
-                <TouchableOpacity activeOpacity={0.8} onPress={() => setLocationSheetOpen(true)} style={inputStyle()}>
-                  <Text style={{ fontFamily: F.body, fontSize: RFValue(14), color: location ? C.textPrimary : C.placeholder }}>
-                    {location?.label ?? "Select Location"}
-                  </Text>
-                </TouchableOpacity>
+                <LocationHierarchyPicker value={address} onChange={setAddress} />
               </View>
 
               <TouchableOpacity
@@ -1073,12 +1076,7 @@ export default function TrainerQuiz() {
             </Text>
           </View>
         </ScrollView>
-
-        <LocationSearchSheet
-          visible={locationSheetOpen}
-          onClose={() => setLocationSheetOpen(false)}
-          onSelect={(res) => { setLocation(res); setLocationSheetOpen(false); }}
-        />
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );
