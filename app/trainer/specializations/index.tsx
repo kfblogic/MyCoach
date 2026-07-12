@@ -23,6 +23,7 @@ import FloatingAddButton from "@components/trainer/specialist/FloatingAddButton"
 import AddServiceModal from "@components/trainer/specialist/AddServiceModal";
 import CertificatePreviewModal from "@components/trainer/specialist/CertificatePreviewModal";
 import { useTheme } from "@hooks/useTheme";
+import { insertTrainerSpecialization } from "@lib/trainer/specializationActions";
 
 const buildServices = (specItems: any[], groups: CategoryGroup[]): TrainerServiceView[] => {
   if (!groups.length) return [];
@@ -106,15 +107,14 @@ const SpecializationScreen: React.FC = () => {
     try {
       setSaving(true);
 
-      const { error } = await supabase.from("trainer_specializations").insert({
-        trainer_id: trainerId,
-        category_id: payload.categoryId,
-        certificate: payload.certificate,
-        status: "pending",
-        price: payload.price,
-      });
-
-      if (error) {
+      try {
+        await insertTrainerSpecialization({
+          trainerId,
+          categoryId: payload.categoryId,
+          certificate: payload.certificate,
+          price: payload.price,
+        });
+      } catch (error) {
         logErrorToServer({ error, tag: "spesialist:saveService(error save jasa)" });
         Alert.alert("Gagal", "Gagal menyimpan jasa. Coba lagi.");
         return;

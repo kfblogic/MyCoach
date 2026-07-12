@@ -11,7 +11,9 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { LogoMark } from "@ui/LogoMark";
+import AutoRotatingBackground from "@components/auth/AutoRotatingBackground";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
@@ -35,56 +37,8 @@ import { ensureRoleRecord } from "@lib/profile";
 import * as SecureStore from "expo-secure-store";
 import Svg, { Path } from "react-native-svg";
 import * as AppleAuthentication from "expo-apple-authentication";
-
-// Figma Design Tokens
-const C = {
-  bg: "#0A0A0A",
-  surface: "#1C1C1C",
-  surfaceAlt: "#262626",
-  border: "#404040",
-  borderFocus: "#EFD36A",
-  primary: "#EFD36A",
-  primaryHover: "#C7B058",
-  textPrimary: "#FFFFFF",
-  textSecondary: "#9E9E9E",
-  textMuted: "#757575",
-  placeholder: "#757575",
-  error: "#E56D61",
-  success: "#2AC659",
-  link: "#EFD36A",
-  divider: "#262626",
-};
-
-const F = {
-  heading: "Bebas Neue",
-  body: "Open Sauce One",
-};
-
-const EyeIcon = ({ size = 20, color = C.textMuted }: { size?: number; color?: string }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M1.5 12s3.5-6.5 10.5-6.5S22.5 12 22.5 12s-3.5 6.5-10.5 6.5S1.5 12 1.5 12z"
-      stroke={color}
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill={color} />
-  </Svg>
-);
-
-const EyeOffIcon = ({ size = 20, color = C.textMuted }: { size?: number; color?: string }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M3 3l18 18" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-    <Path
-      d="M10.5 10.5A3 3 0 0113.5 13.5M9.3 5.6A10.45 10.45 0 0112 5.5C19 5.5 22.5 12 22.5 12a11.17 11.17 0 01-4.67 4.67M5.63 5.63A10.86 10.86 0 001.5 12s3.5 6.5 10.5 6.5a10.9 10.9 0 004.37-.87"
-      stroke={color}
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
+import { C, F } from "@components/auth/AuthTokens";
+import { EyeIcon, EyeOffIcon, GoogleIcon } from "@components/auth/icons";
 
 const FingerIcon = ({ size = 22, color = C.primary }: { size?: number; color?: string }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -95,15 +49,6 @@ const FingerIcon = ({ size = 22, color = C.primary }: { size?: number; color?: s
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-  </Svg>
-);
-
-const GoogleIcon = ({ size = 18 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
-    <Path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
-    <Path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
-    <Path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
   </Svg>
 );
 
@@ -327,8 +272,8 @@ export default function SignIn() {
 
     try {
       const { data: profCheck } = await supabase
-        .from("profiles").select("phone, gender").eq("id", userId).maybeSingle();
-      if (!profCheck?.phone || !profCheck?.gender) {
+        .from("profiles").select("gender, birth_date").eq("id", userId).maybeSingle();
+      if (!profCheck?.gender || !profCheck?.birth_date) {
         return `/signup?role=${role}&from=oauth`;
       }
     } catch (e) { /* ignore */ }
@@ -589,291 +534,155 @@ export default function SignIn() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <StatusBar barStyle="light-content" backgroundColor={C.bg} />
-      <SafeAreaView style={{ flex: 1 }}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1 }}
-        >
-          <ScrollView
-            contentContainerStyle={{ flexGrow: 1 }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View
-              style={{
-                flex: 1,
-                paddingHorizontal: wp("7%"),
-                paddingTop: hp("4%"),
-                paddingBottom: hp("4%"),
-              }}
-            >
-              {/* Logo */}
-              <AnimatedContainer style={h}>
-                <View style={{ alignItems: "center", marginBottom: hp("4%") }}>
-                  <LogoMark size={wp("22%")} />
-                </View>
-              </AnimatedContainer>
-
-              {/* Title */}
-              <AnimatedContainer style={f1}>
-                <View style={{ marginBottom: hp("4%") }}>
-                  <Text
-                    style={{
-                      fontFamily: F.heading,
-                      fontSize: RFValue(28),
-                      color: C.textPrimary,
-                      letterSpacing: 1,
-                      marginBottom: 4,
-                    }}
-                  >
-                    MASUK
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: F.body,
-                      fontSize: RFValue(13),
-                      color: C.textSecondary,
-                      lineHeight: RFValue(13) * 1.5,
-                    }}
-                  >
-                    Selamat datang kembali di MyCoach
-                  </Text>
-                </View>
-              </AnimatedContainer>
-
-              {/* Error */}
-              {errorText && (
-                <View
-                  style={{
-                    backgroundColor: "#302423",
-                    borderRadius: 10,
-                    padding: 12,
-                    marginBottom: 14,
-                    borderLeftWidth: 3,
-                    borderLeftColor: C.error,
-                  }}
-                >
-                  <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.error }}>
-                    {errorText}
-                  </Text>
-                </View>
-              )}
-
-              {showResend && (
-                <TouchableOpacity
-                  onPress={handleResend}
-                  disabled={loading || !email.trim()}
-                  style={{ marginBottom: 12 }}
-                  activeOpacity={0.8}
-                >
-                  <View
-                    style={{
-                      paddingVertical: 10,
-                      borderRadius: 10,
-                      alignItems: "center",
-                      borderWidth: 1,
-                      borderColor: C.primaryHover,
-                      opacity: loading ? 0.7 : 1,
-                    }}
-                  >
-                    <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.primary, fontWeight: "600" }}>
-                      Kirim Ulang Email Verifikasi
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {/* Email Input */}
-              <AnimatedContainer style={f1}>
-                <View style={{ marginBottom: hp("1.5%") }}>
-                  <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textSecondary, marginBottom: 6, fontWeight: "500" }}>
-                    Email
-                  </Text>
-                  <TextInput
-                    placeholder="contoh@email.com"
-                    placeholderTextColor={C.placeholder}
-                    style={inputStyle(emailFocused)}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    value={email}
-                    onChangeText={setEmail}
-                    onFocus={() => setEmailFocused(true)}
-                    onBlur={() => setEmailFocused(false)}
-                    returnKeyType="next"
-                  />
-                </View>
-              </AnimatedContainer>
-
-              {/* Password Input */}
-              <AnimatedContainer style={f2}>
-                <View style={{ marginBottom: hp("0.5%") }}>
-                  <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textSecondary, marginBottom: 6, fontWeight: "500" }}>
-                    Password
-                  </Text>
-                  <View style={{ position: "relative" }}>
-                    <TextInput
-                      placeholder="Masukkan password"
-                      placeholderTextColor={C.placeholder}
-                      secureTextEntry={!visible}
-                      style={inputStyle(passwordFocused)}
-                      value={password}
-                      onChangeText={setPassword}
-                      onFocus={() => setPasswordFocused(true)}
-                      onBlur={() => setPasswordFocused(false)}
-                      returnKeyType="go"
-                      onSubmitEditing={handleLogin}
-                    />
-                    <TouchableOpacity
-                      style={{ position: "absolute", right: wp("4%"), top: "30%" }}
-                      onPress={() => setVisible((v) => !v)}
-                    >
-                      {visible ? <EyeIcon /> : <EyeOffIcon />}
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* Forgot Password */}
-                <TouchableOpacity
-                  onPress={() => router.push("/forgotpassword")}
-                  style={{ alignSelf: "flex-end", marginTop: 8, marginBottom: hp("3%") }}
-                >
-                  <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.link }}>
-                    Lupa password?
-                  </Text>
-                </TouchableOpacity>
-              </AnimatedContainer>
-
-              {/* Login Button */}
-              <AnimatedContainer style={btn}>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={handleLogin}
-                  disabled={loading}
-                  style={{
-                    backgroundColor: loading ? C.primaryHover : C.primary,
-                    borderRadius: 12,
-                    paddingVertical: hp("1.8%"),
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginBottom: hp("2%"),
-                    opacity: loading ? 0.8 : 1,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontFamily: F.body,
-                      fontSize: RFValue(14),
-                      fontWeight: "700",
-                      color: "#1C1C1C",
-                      letterSpacing: 0.5,
-                    }}
-                  >
-                    {loading ? "Memuat..." : "Masuk"}
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Biometric */}
-                {bioAvailable && bioReady && (
-                  <TouchableOpacity
-                    onPress={handleBiometric}
-                    disabled={loading}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      paddingVertical: hp("1.6%"),
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: C.border,
-                      marginBottom: hp("2%"),
-                    }}
-                  >
-                    <FingerIcon size={18} color={C.primary} />
-                    <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: C.textPrimary, marginLeft: 8 }}>
-                      Masuk dengan {bioLabel}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                {/* Divider */}
-                <View style={{ flexDirection: "row", alignItems: "center", marginVertical: hp("2%") }}>
-                  <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />
-                  <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted, marginHorizontal: 14, letterSpacing: 1 }}>
-                    ATAU
-                  </Text>
-                  <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />
-                </View>
-
-                {/* Google */}
-                {Platform.OS === "android" && (
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={handleLoginWithGoogle}
-                    disabled={loading}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      paddingVertical: hp("1.6%"),
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: C.border,
-                      backgroundColor: C.surface,
-                      marginBottom: hp("1.2%"),
-                      opacity: loading ? 0.7 : 1,
-                    }}
-                  >
-                    <GoogleIcon size={18} />
-                    <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: C.textPrimary, marginLeft: 10, fontWeight: "500" }}>
-                      Lanjutkan dengan Google
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                {/* Apple */}
-                {Platform.OS === "ios" && (
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={handleLoginWithApple}
-                    disabled={loading}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      paddingVertical: hp("1.6%"),
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: C.border,
-                      backgroundColor: "#000",
-                      marginBottom: hp("1.2%"),
-                      opacity: loading ? 0.7 : 1,
-                    }}
-                  >
-                    <Text style={{ color: "#FFF", fontSize: 18, marginRight: 8 }}></Text>
-                    <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: "#FFFFFF", fontWeight: "500" }}>
-                      Lanjutkan dengan Apple
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </AnimatedContainer>
-
-              {/* Footer */}
-              <View style={{ alignItems: "center", marginTop: hp("4%") }}>
-                <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textSecondary }}>
-                  Belum punya akun?{" "}
-                  <Text
-                    onPress={() => router.replace("/signup/role")}
-                    style={{ color: C.link, fontWeight: "600" }}
-                  >
-                    Daftar sekarang
-                  </Text>
-                </Text>
-              </View>
+      <AutoRotatingBackground />
+      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <LinearGradient
+        colors={["rgba(10,10,10,0.35)", "rgba(10,10,10,0.55)", C.bg]}
+        locations={[0, 0.45, 0.92]}
+        style={{ flex: 1 }}
+      >
+        <SafeAreaView style={{ flex: 1 }}>
+          {/* Logo di tengah, besar */}
+          <AnimatedContainer style={h}>
+            <View style={{ alignItems: "center", paddingTop: hp("2%") }}>
+              <LogoMark size={wp("30%")} forceDark />
             </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+          </AnimatedContainer>
+
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+            <ScrollView
+              contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+            >
+              <View style={{ paddingHorizontal: wp("7%"), paddingBottom: hp("3%") }}>
+                {/* Title */}
+                <AnimatedContainer style={f1}>
+                  <View style={{ marginBottom: hp("2.2%") }}>
+                    <Text style={{ fontFamily: F.heading, fontSize: RFValue(24), color: C.textPrimary, letterSpacing: 1, marginBottom: 2 }}>
+                      MASUK
+                    </Text>
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textSecondary, lineHeight: RFValue(12) * 1.4 }}>
+                      Selamat datang kembali di MyCoach
+                    </Text>
+                  </View>
+                </AnimatedContainer>
+
+                {errorText && (
+                  <View style={{ backgroundColor: "#302423", borderRadius: 10, padding: 10, marginBottom: 10, borderLeftWidth: 3, borderLeftColor: C.error }}>
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.error }}>{errorText}</Text>
+                  </View>
+                )}
+
+                {showResend && (
+                  <TouchableOpacity onPress={handleResend} disabled={loading || !email.trim()} style={{ marginBottom: 10 }} activeOpacity={0.8}>
+                    <View style={{ paddingVertical: 9, borderRadius: 10, alignItems: "center", borderWidth: 1, borderColor: C.primaryHover, opacity: loading ? 0.7 : 1 }}>
+                      <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.primary, fontWeight: "600" }}>
+                        Kirim Ulang Email Verifikasi
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                )}
+
+                {/* Email */}
+                <AnimatedContainer style={f1}>
+                  <View style={{ marginBottom: hp("1.1%") }}>
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(10), color: C.textSecondary, marginBottom: 5, fontWeight: "500" }}>Email</Text>
+                    <TextInput
+                      placeholder="contoh@email.com" placeholderTextColor={C.placeholder}
+                      style={inputStyle(emailFocused)} autoCapitalize="none" keyboardType="email-address"
+                      value={email} onChangeText={setEmail}
+                      onFocus={() => setEmailFocused(true)} onBlur={() => setEmailFocused(false)}
+                      returnKeyType="next"
+                    />
+                  </View>
+                </AnimatedContainer>
+
+                {/* Password */}
+                <AnimatedContainer style={f2}>
+                  <View style={{ marginBottom: hp("0.3%") }}>
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(10), color: C.textSecondary, marginBottom: 5, fontWeight: "500" }}>Password</Text>
+                    <View style={{ position: "relative" }}>
+                      <TextInput
+                        placeholder="Masukkan password" placeholderTextColor={C.placeholder}
+                        secureTextEntry={!visible} style={inputStyle(passwordFocused)}
+                        value={password} onChangeText={setPassword}
+                        onFocus={() => setPasswordFocused(true)} onBlur={() => setPasswordFocused(false)}
+                        returnKeyType="go" onSubmitEditing={handleLogin}
+                      />
+                      <TouchableOpacity style={{ position: "absolute", right: wp("4%"), top: "28%" }} onPress={() => setVisible((v) => !v)}>
+                        {visible ? <EyeIcon /> : <EyeOffIcon />}
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <TouchableOpacity onPress={() => router.push("/forgotpassword")} style={{ alignSelf: "flex-end", marginTop: 6, marginBottom: hp("1.6%") }}>
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.link }}>Lupa password?</Text>
+                  </TouchableOpacity>
+                </AnimatedContainer>
+
+                {/* Actions */}
+                <AnimatedContainer style={btn}>
+                  <TouchableOpacity
+                    activeOpacity={0.85} onPress={handleLogin} disabled={loading}
+                    style={{ backgroundColor: loading ? C.primaryHover : C.primary, borderRadius: 12, paddingVertical: hp("1.5%"), alignItems: "center", justifyContent: "center", marginBottom: hp("1.1%"), opacity: loading ? 0.8 : 1 }}
+                  >
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(13), fontWeight: "700", color: "#1C1C1C", letterSpacing: 0.5 }}>
+                      {loading ? "Memuat..." : "Masuk"}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {bioAvailable && bioReady && (
+                    <TouchableOpacity
+                      onPress={handleBiometric} disabled={loading}
+                      style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: hp("1.3%"), borderRadius: 12, borderWidth: 1, borderColor: C.border, marginBottom: hp("1.1%"), backgroundColor: "rgba(28,28,28,0.55)" }}
+                    >
+                      <FingerIcon size={16} color={C.primary} />
+                      <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textPrimary, marginLeft: 8 }}>Masuk dengan {bioLabel}</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <View style={{ flexDirection: "row", alignItems: "center", marginVertical: hp("1.1%") }}>
+                    <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(10), color: C.textMuted, marginHorizontal: 12, letterSpacing: 1 }}>ATAU</Text>
+                    <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />
+                  </View>
+
+                  {Platform.OS === "android" && (
+                    <TouchableOpacity
+                      activeOpacity={0.85} onPress={handleLoginWithGoogle} disabled={loading}
+                      style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: hp("1.3%"), borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: "rgba(28,28,28,0.55)", marginBottom: hp("0.9%"), opacity: loading ? 0.7 : 1 }}
+                    >
+                      <GoogleIcon size={16} />
+                      <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textPrimary, marginLeft: 10, fontWeight: "500" }}>Lanjutkan dengan Google</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {Platform.OS === "ios" && (
+                    <TouchableOpacity
+                      activeOpacity={0.85} onPress={handleLoginWithApple} disabled={loading}
+                      style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: hp("1.3%"), borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: "#000", marginBottom: hp("0.9%"), opacity: loading ? 0.7 : 1 }}
+                    >
+                      <Text style={{ color: "#FFF", fontSize: 16, marginRight: 8 }}></Text>
+                      <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: "#FFFFFF", fontWeight: "500" }}>Lanjutkan dengan Apple</Text>
+                    </TouchableOpacity>
+                  )}
+                </AnimatedContainer>
+
+                <View style={{ alignItems: "center", marginTop: hp("1%") }}>
+                  <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textSecondary }}>
+                    Belum punya akun?{" "}
+                    <Text onPress={() => router.replace("/signup/role")} style={{ color: C.link, fontWeight: "600" }}>
+                      Daftar sekarang
+                    </Text>
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </LinearGradient>
     </View>
   );
 }

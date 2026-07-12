@@ -7,34 +7,38 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
+  StatusBar,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Notifications from "expo-notifications";
 import { RFValue } from "react-native-responsive-fontsize";
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from "react-native-responsive-screen";
-import Svg, { Path } from "react-native-svg";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 import { supabase } from "@lib/supabase";
 import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 import { ensureRoleRecord } from "@lib/profile";
-import AddressHierarchyPicker, {
-  AddressParts,
-} from "@components/address-hierarchy-picker";
-import { useTheme } from "@hooks/useTheme";
-import { SunIcon, MoonIcon, ArrowLeftIcon } from "react-native-heroicons/solid";
+import { C, F } from "@components/auth/AuthTokens";
+import { EyeIcon, EyeOffIcon, GoogleIcon } from "@components/auth/icons";
+import AuthStepShell from "@components/auth/AuthStepShell";
+import DateField from "@components/auth/DateField";
 
-type AppRole = "customer" | "trainer";
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
+
+const INTEREST_OPTIONS = [
+  "Fitness & Body Training",
+  "Mind-Body & Wellness",
+  "Sports Skill Coaching",
+  "Combat & Self Defense",
+  "Outdoor & Adventure",
+  "Rehab & Corrective Training",
+  "Performance & Mental Coaching",
+];
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -45,46 +49,8 @@ Notifications.setNotificationHandler({
   }),
 });
 
-const EyeIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M1.5 12s3.5-6.5 10.5-6.5S22.5 12 22.5 12s-3.5 6.5-10.5 6.5S1.5 12 1.5 12z"
-      stroke={color}
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill={color} />
-  </Svg>
-);
-
-const EyeOffIcon = ({ size = 22, color = "#E5C880" }: { size?: number; color?: string }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M3 3l18 18"
-      stroke={color}
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Path
-      d="M10.5 10.5A3 3 0 0113.5 13.5M9.3 5.6A10.45 10.45 0 0112 5.5C19 5.5 22.5 12 22.5 12a11.17 11.17 0 01-4.67 4.67M5.63 5.63A10.86 10.86 0 001.5 12s3.5 6.5 10.5 6.5a10.9 10.9 0 004.37-.87"
-      stroke={color}
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 export default function SignUpCustomer() {
-  const { theme, toggleTheme, colors: themeColors } = useTheme();
-  const {
-    role: roleParam,
-    from,
-    provider,
-  } = useLocalSearchParams<{ role?: string; from?: string; provider?: string }>();
-  const selectedRole: AppRole = roleParam === "trainer" ? "trainer" : "customer";
+  const { from, provider } = useLocalSearchParams<{ from?: string; provider?: string }>();
   const isOAuthProfileCompletionFlow = from === "oauth";
 
   const emailRedirectTo = useMemo(() => {
@@ -94,320 +60,175 @@ export default function SignUpCustomer() {
     return "my-coach://callback";
   }, []);
 
-  const effectiveRole = useMemo<AppRole>(
-    () => (roleParam === "trainer" ? "trainer" : "customer"),
-    [roleParam]
-  );
-
   const isIOS = Platform.OS === "ios";
   const isAndroid = Platform.OS === "android";
 
-  const genderOptions: { label: string; value: GenderValue }[] = [
-    { label: "Male", value: "male" },
-    { label: "Female", value: "female" },
-  ];
-
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [signupMode, setSignupMode] = useState<SignupMode>("manual");
 
   const [loading, setLoading] = useState(false);
   const [loadingOAuth, setLoadingOAuth] = useState(false);
-
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-
   const [errorText, setErrorText] = useState<string | null>(null);
   const [successText, setSuccessText] = useState<string | null>(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
   const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [birthDate, setBirthDate] = useState<Date | null>(null);
   const [gender, setGender] = useState<GenderValue | "">("");
+  const [height, setHeight] = useState("");
+  const [weight, setWeight] = useState("");
+  const [interests, setInterests] = useState<string[]>([]);
 
-  const [addressParts, setAddressParts] = useState<AddressParts>({
-    country: "Indonesia",
-    provinceId: "",
-    provinceName: "",
-    cityId: "",
-    cityName: "",
-    districtId: "",
-    districtName: "",
-    villageId: "",
-    villageName: "",
-    postalCode: "",
-    addressDetail: "",
-    formattedAddress: "",
-  });
+  const clearMessages = () => { setErrorText(null); setSuccessText(null); };
 
-  const clearMessages = () => {
-    setErrorText(null);
-    setSuccessText(null);
+  const toggleInterest = (item: string) => {
+    setInterests((prev) => (prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]));
   };
 
   const sendSuccessNotification = async (title: string, body: string) => {
     try {
       const { status } = await Notifications.getPermissionsAsync();
-      if (status !== "granted") {
-        return;
-      }
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title,
-          body,
-        },
-        trigger: null, // tampilkan segera
-      });
-    } catch (e) {
-      console.log("Error scheduling notification", e);
-    }
+      if (status !== "granted") return;
+      await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null });
+    } catch (e) { /* ignore */ }
   };
 
   const validateStep1 = () => {
-    if (!email.trim() || !password || !confirmPassword) {
-      return "Email, password, dan konfirmasi password wajib diisi.";
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      return "Format email tidak valid.";
-    }
-    if (password.length < 6) {
-      return "Password minimal 6 karakter.";
-    }
-    if (password !== confirmPassword) {
-      return "Konfirmasi password tidak cocok.";
-    }
+    if (!email.trim()) return "Email wajib diisi.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Format email tidak valid.";
+    if (!fullName.trim()) return "Nama lengkap wajib diisi.";
     return null;
   };
 
-  const validateStep2 = () => {
-    const missing = [];
-    if (!fullName.trim()) missing.push("Full name");
-    if (!addressParts.provinceId || !addressParts.cityId || !addressParts.districtId) {
-      missing.push("Alamat bertingkat");
-    }
-    if (!addressParts.addressDetail.trim()) missing.push("Alamat detail");
-    if (!phone.trim()) missing.push("Nomor handphone");
-    if (!gender) missing.push("Gender");
-
-    if (missing.length > 0) {
-      if (missing.length === 1) {
-        return `${missing[0]} wajib diisi.`;
-      }
-      const last = missing.pop();
-      return `${missing.join(", ")} dan ${last} wajib diisi.`;
-    }
+  const validatePassword = () => {
+    if (!password || !confirmPassword) return "Password dan konfirmasi password wajib diisi.";
+    if (password.length < 6) return "Password minimal 6 karakter.";
+    if (password !== confirmPassword) return "Konfirmasi password tidak cocok.";
     return null;
   };
 
   const hydrateProfileFromUser = async (user: any) => {
     const meta: any = user?.user_metadata || {};
-
     const { data: profile } = await supabase
       .from("profiles")
-      .select(
-        "full_name, phone, gender, email, country, province, city, district, village, postal_code, address_detail"
-      )
+      .select("full_name, gender, email, birth_date, height, weight")
       .eq("id", user.id)
       .maybeSingle();
 
-    setEmail(user.email ?? meta.email ?? meta.user_email ?? meta.mail ?? profile?.email ?? "");
-    setFullName(profile?.full_name ?? meta.full_name ?? meta.name ?? meta.user_name ?? meta.given_name ?? "");
-    setPhone(profile?.phone ?? meta.phone ?? "");
+    setEmail(user.email ?? meta.email ?? profile?.email ?? "");
+    setFullName(profile?.full_name ?? meta.full_name ?? meta.name ?? "");
     setGender((profile?.gender ?? meta.gender ?? "") as GenderValue | "");
-
-    setAddressParts({
-      country: profile?.country ?? meta.country ?? "Indonesia",
-      provinceId: "",
-      provinceName: profile?.province ?? meta.province ?? "",
-      cityId: "",
-      cityName: profile?.city ?? meta.city ?? "",
-      districtId: "",
-      districtName: profile?.district ?? meta.district ?? "",
-      villageId: "",
-      villageName: profile?.village ?? meta.village ?? "",
-      postalCode: profile?.postal_code ?? meta.postal_code ?? "",
-      addressDetail: profile?.address_detail ?? meta.address_detail ?? "",
-      formattedAddress: [
-        profile?.address_detail ?? meta.address_detail,
-        profile?.village ?? meta.village,
-        profile?.district ?? meta.district,
-        profile?.city ?? meta.city,
-        profile?.province ?? meta.province,
-        profile?.country ?? meta.country ?? "Indonesia",
-        (profile?.postal_code ?? meta.postal_code) ? `Kode Pos ${profile?.postal_code ?? meta.postal_code}` : "",
-      ]
-        .filter(Boolean)
-        .join(", "),
-    });
+    setHeight(profile?.height ? String(profile.height) : "");
+    setWeight(profile?.weight ? String(profile.weight) : "");
+    if (profile?.birth_date) setBirthDate(new Date(profile.birth_date));
   };
 
   const inferOAuthProvider = (user: any): SignupMode => {
-    if (provider === "apple" || provider === "google") {
-      return provider;
-    }
-
+    if (provider === "apple" || provider === "google") return provider;
     const identities = Array.isArray(user?.identities) ? user.identities : [];
-    const providerFromIdentity = identities
-      .map((item: any) => item?.provider)
-      .find((item: any) => item === "apple" || item === "google");
-
-    if (providerFromIdentity === "apple" || providerFromIdentity === "google") {
-      return providerFromIdentity;
-    }
-
+    const p = identities.map((i: any) => i?.provider).find((i: any) => i === "apple" || i === "google");
+    if (p === "apple" || p === "google") return p;
     const appProvider = user?.app_metadata?.provider;
-    if (appProvider === "apple" || appProvider === "google") {
-      return appProvider;
-    }
-
+    if (appProvider === "apple" || appProvider === "google") return appProvider;
     return "google";
   };
 
   useEffect(() => {
     if (!isOAuthProfileCompletionFlow) return;
-
     let cancelled = false;
-
     (async () => {
       clearMessages();
-
       try {
         setLoadingOAuth(true);
-
         const { data: userData, error: userErr } = await supabase.auth.getUser();
         if (userErr || !userData.user) {
-          await logErrorToServer({
-            error: userErr ?? new Error("User kosong saat melengkapi OAuth signup"),
-            tag: "signup:oauthCompletion:getUser",
-          });
-          if (!cancelled) {
-            setErrorText("Sesi login tidak ditemukan. Silakan login ulang.");
-          }
+          if (!cancelled) setErrorText("Sesi login tidak ditemukan. Silakan login ulang.");
           return;
         }
-
         if (cancelled) return;
-
         await hydrateProfileFromUser(userData.user);
-
-        if (!cancelled) {
-          setSignupMode(inferOAuthProvider(userData.user));
-          setStep(2);
-        }
+        if (!cancelled) setSignupMode(inferOAuthProvider(userData.user));
       } catch (e: any) {
-        await logErrorToServer({
-          error: e,
-          tag: "signup:oauthCompletion:catch",
-        });
-        if (!cancelled) {
-          setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data OAuth.");
-        }
+        if (!cancelled) setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data OAuth.");
       } finally {
-        if (!cancelled) {
-          setLoadingOAuth(false);
-        }
+        if (!cancelled) setLoadingOAuth(false);
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [isOAuthProfileCompletionFlow, provider]);
 
   const syncProfile = async (user: any) => {
     const meta: any = user?.user_metadata || {};
-    console.log(addressParts);
-
     const payload = {
       id: user.id,
       email: user.email ?? meta.email ?? (email.trim() || null),
       full_name: fullName.trim(),
-      phone: phone.trim() || null,
       gender: gender || null,
-      role: selectedRole,
-      country: addressParts.country || "Indonesia",
-      province: addressParts.provinceName || null,
-      city: addressParts.cityName || null,
-      district: addressParts.districtName || null,
-      village: addressParts.villageName || null,
-      postal_code: addressParts.postalCode || null,
-      address_detail: addressParts.addressDetail.trim() || null,
-      address: addressParts.formattedAddress || null,
+      birth_date: birthDate ? birthDate.toISOString().slice(0, 10) : null,
+      height: height ? Number(height) : null,
+      weight: weight ? Number(weight) : null,
+      role: "customer",
       avatar_url: meta.avatar_url ?? meta.picture ?? null,
     };
-
-    const { error: upsertErr } = await supabase
-      .from("profiles")
-      .upsert(payload, { onConflict: "id" });
-
-    if (upsertErr) {
-      await logErrorToServer({
-        error: upsertErr,
-        tag: "signup:profilesUpsert",
-      });
-      throw upsertErr;
-    }
+    const { error: upsertErr } = await supabase.from("profiles").upsert(payload, { onConflict: "id" });
+    if (upsertErr) { await logErrorToServer({ error: upsertErr, tag: "signup:profilesUpsert" }); throw upsertErr; }
 
     try {
       await supabase.auth.updateUser({
         data: {
           full_name: payload.full_name ?? undefined,
-          phone: payload.phone ?? undefined,
           gender: payload.gender ?? undefined,
-          address: payload.address ?? undefined,
-          country: payload.country ?? undefined,
-          province: payload.province ?? undefined,
-          city: payload.city ?? undefined,
-          district: payload.district ?? undefined,
-          village: payload.village ?? undefined,
-          postal_code: payload.postal_code ?? undefined,
-          address_detail: payload.address_detail ?? undefined,
-          role: selectedRole,
+          role: "customer",
         },
       });
-    } catch (e) {
-      console.log("[signup] updateUser ignored:", e);
-    }
+    } catch (e) { /* ignore */ }
 
     await keepOnlyActiveUserSlice();
-    try {
-      void ensureRoleRecord(user.id, selectedRole);
-    } catch (e) {
-      console.log("[signup] ensureRoleRecord err:", e);
+    try { void ensureRoleRecord(user.id, "customer"); } catch (e) { /* ignore */ }
+
+    if (interests.length > 0) {
+      try {
+        await supabase.from("customer").update({ fitness_interests: interests }).eq("id", user.id);
+      } catch (e) { /* ignore */ }
     }
   };
 
   const goToStep2 = () => {
     clearMessages();
     const v = validateStep1();
-    if (v) {
-      setErrorText(v);
+    if (v) { setErrorText(v); return; }
+    setStep(2);
+  };
+
+  const goToStep3OrFinish = async () => {
+    clearMessages();
+    if (signupMode === "manual") {
+      setStep(3);
       return;
     }
-    setSignupMode("manual");
-    setStep(2);
+    await finishOAuthProfile();
+  };
+
+  const skipToPassword = () => {
+    clearMessages();
+    setInterests([]);
+    setStep(signupMode === "manual" ? 3 : 1);
+    if (signupMode !== "manual") void finishOAuthProfile();
   };
 
   const handleManualSignUp = async () => {
     clearMessages();
-
-    const v2 = validateStep2();
-    if (v2) {
-      setErrorText(v2);
-      return;
-    }
-
+    const vPass = validatePassword();
+    if (vPass) { setErrorText(vPass); return; }
     const v1 = validateStep1();
-    if (v1) {
-      setErrorText(v1);
-      return;
-    }
+    if (v1) { setErrorText(v1); return; }
 
     try {
       setLoading(true);
-
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -415,944 +236,432 @@ export default function SignUpCustomer() {
           emailRedirectTo,
           data: {
             full_name: fullName.trim(),
-            phone: phone.trim(),
             gender,
-            role: selectedRole,
+            role: "customer",
             signup_mode: "manual",
-            country: addressParts.country || "Indonesia",
-            province: addressParts.provinceName || "",
-            city: addressParts.cityName || "",
-            district: addressParts.districtName || "",
-            village: addressParts.villageName || "",
-            postal_code: addressParts.postalCode || "",
-            address_detail: addressParts.addressDetail || "",
-            address: addressParts.formattedAddress || "",
           },
         },
       });
-
       if (signUpError) {
         const msg = (signUpError.message || "").toLowerCase();
-
-        if (
-          signUpError.code === "user_already_exists" ||
-          msg.includes("already registered") ||
-          msg.includes("already exists")
-        ) {
+        if (signUpError.code === "user_already_exists" || msg.includes("already registered") || msg.includes("already exists")) {
           setErrorText("Email sudah terdaftar. Silakan login atau gunakan email lain.");
           return;
         }
-
         throw signUpError;
       }
 
       if (data.session) {
         const { data: userData, error: userErr } = await supabase.auth.getUser();
-        if (!userErr && userData.user) {
-          await syncProfile(userData.user);
-        }
-
+        if (!userErr && userData.user) await syncProfile(userData.user);
         await sendSuccessNotification("Pendaftaran Berhasil!", "Selamat datang di MyCoach. Akun kamu sudah aktif.");
-
-        router.replace(selectedRole === "trainer" ? "/trainer" : "/customer");
+        router.replace("/customer");
         return;
       }
 
-      setSuccessText(
-        "Registrasi berhasil. Silakan cek email dan klik link verifikasi untuk mengaktifkan akun."
-      );
-
-      await sendSuccessNotification("Pendaftaran Berhasil!", "Silakan cek email untuk memverifikasi akun kamu.");
-
-      setTimeout(() => {
-        router.replace("/login");
-      }, 1600);
+      // Email belum terverifikasi — arahkan ke OTP jika project ini pakai email OTP,
+      // fallback ke pesan link verifikasi kalau belum diaktifkan di dashboard.
+      router.replace({ pathname: "/otp", params: { email: email.trim(), role: "customer" } });
     } catch (err: any) {
-      await logErrorToServer({
-        error: err,
-        tag: "signup:handleManualSignUp",
-      });
+      await logErrorToServer({ error: err, tag: "signup:handleManualSignUp" });
       setErrorText(err?.message ?? "Terjadi kesalahan saat registrasi.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
+  };
+
+  const finishOAuthProfile = async () => {
+    clearMessages();
+    try {
+      setLoadingOAuth(true);
+      const { data: userData, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userData.user) { setErrorText("Sesi login tidak ditemukan. Silakan login ulang."); return; }
+      await syncProfile(userData.user);
+      await sendSuccessNotification("Pendaftaran Berhasil!", "Profil kamu berhasil diperbarui.");
+      router.replace("/customer");
+    } catch (e: any) {
+      setErrorText(e?.message ?? "Terjadi kesalahan saat menyimpan profil.");
+    } finally { setLoadingOAuth(false); }
   };
 
   const finishOAuthSignup = async (providerTag: "google" | "apple") => {
     clearMessages();
-
     try {
       setLoadingOAuth(true);
-
       const { data: userData, error: userErr } = await supabase.auth.getUser();
-      if (userErr || !userData.user) {
-        await logErrorToServer({
-          error: userErr ?? new Error(`${providerTag}: user kosong setelah OAuth`),
-          tag: `signup:${providerTag}:getUser`,
-        });
-        setErrorText("Gagal mengambil data user dari OAuth.");
-        return;
-      }
-
-      const user = userData.user;
-      await hydrateProfileFromUser(user);
-
+      if (userErr || !userData.user) { setErrorText("Gagal mengambil data user dari OAuth."); return; }
+      await hydrateProfileFromUser(userData.user);
       setSignupMode(providerTag);
-      setStep(2);
     } catch (e: any) {
-      await logErrorToServer({
-        error: e,
-        tag: `signup:${providerTag}:finishOAuthSignup`,
-      });
       setErrorText(e?.message ?? `Terjadi kesalahan saat sign up dengan ${providerTag}.`);
-    } finally {
-      setLoadingOAuth(false);
-    }
+    } finally { setLoadingOAuth(false); }
   };
 
   const handleGoogleSignUp = async () => {
     clearMessages();
-
     try {
       setLoadingOAuth(true);
-
-      const redirectTo = emailRedirectTo;
-
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: {
-          redirectTo,
-          skipBrowserRedirect: Platform.OS !== "web",
-          queryParams: {
-            access_type: "offline",
-            prompt: "consent",
-          },
-        },
+        options: { redirectTo: emailRedirectTo, skipBrowserRedirect: Platform.OS !== "web", queryParams: { access_type: "offline", prompt: "consent" } },
       });
-
-      if (error) {
-        await logErrorToServer({ error, tag: "signup:google:signInWithOAuth" });
-        setErrorText("Gagal memulai sign up dengan Google.");
-        return;
-      }
-
-      if (Platform.OS === "web") {
-        if (data?.url) {
-          window.location.href = data.url;
-        } else {
-          setErrorText("Tidak dapat membuka halaman Google.");
-        }
-        return;
-      }
-
-      if (!data?.url) {
-        setErrorText("Tidak dapat membuka halaman Google.");
-        return;
-      }
-
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-
+      if (error) { setErrorText("Gagal memulai sign up dengan Google."); return; }
+      if (Platform.OS === "web") { if (data?.url) window.location.href = data.url; return; }
+      if (!data?.url) { setErrorText("Tidak dapat membuka halaman Google."); return; }
+      const result = await WebBrowser.openAuthSessionAsync(data.url, emailRedirectTo);
       if (result.type !== "success" || !result.url) {
-        setErrorText(
-          result.type === "dismiss"
-            ? "Sign up dengan Google dibatalkan."
-            : "Sign up dengan Google tidak selesai."
-        );
+        setErrorText(result.type === "dismiss" ? "Sign up dengan Google dibatalkan." : "Sign up dengan Google tidak selesai.");
         return;
       }
-
       const parsed = parseSupabaseAuthUrl(result.url);
-      if (parsed.error) {
-        setErrorText(parsed.error_description || parsed.error);
-        return;
-      }
-
+      if (parsed.error) { setErrorText(parsed.error_description || parsed.error); return; }
       let { access_token, refresh_token, code } = parsed;
-
       if (!access_token && !refresh_token && code) {
-        const { data: exData, error: exErr } =
-          await supabase.auth.exchangeCodeForSession(code);
-        if (exErr) {
-          await logErrorToServer({
-            error: exErr,
-            tag: "signup:google:exchangeCodeForSession",
-          });
-          setErrorText("Gagal menukarkan code Google.");
-          return;
-        }
+        const { data: exData, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+        if (exErr) { setErrorText("Gagal menukarkan code Google."); return; }
         access_token = exData.session?.access_token ?? undefined;
         refresh_token = exData.session?.refresh_token ?? undefined;
       }
-
-      if (!access_token || !refresh_token) {
-        setErrorText("Callback Google tidak mengandung token login.");
-        return;
-      }
-
-      const { error: setErr } = await supabase.auth.setSession({
-        access_token,
-        refresh_token,
-      });
-
-      if (setErr) {
-        await logErrorToServer({ error: setErr, tag: "signup:google:setSession" });
-        setErrorText("Gagal mengatur sesi Google.");
-        return;
-      }
-
+      if (!access_token || !refresh_token) { setErrorText("Callback Google tidak mengandung token login."); return; }
+      const { error: setErr } = await supabase.auth.setSession({ access_token, refresh_token });
+      if (setErr) { setErrorText("Gagal mengatur sesi Google."); return; }
       await finishOAuthSignup("google");
     } catch (e: any) {
-      await logErrorToServer({
-        error: e,
-        tag: "signup:handleGoogleSignUp",
-      });
+      await logErrorToServer({ error: e, tag: "signup:handleGoogleSignUp" });
       setErrorText(e?.message ?? "Terjadi kesalahan saat sign up dengan Google.");
-    } finally {
-      setLoadingOAuth(false);
-    }
+    } finally { setLoadingOAuth(false); }
   };
 
   const handleAppleSignUp = async () => {
     clearMessages();
-
     try {
       setLoadingOAuth(true);
-
       if (Platform.OS === "ios") {
         const credential = await AppleAuthentication.signInAsync({
-          requestedScopes: [
-            AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-            AppleAuthentication.AppleAuthenticationScope.EMAIL,
-          ],
+          requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
         });
-
-        if (!credential.identityToken) {
-          throw new Error("Tidak ada identityToken dari Apple.");
-        }
-
-        const { error: signErr } = await supabase.auth.signInWithIdToken({
-          provider: "apple",
-          token: credential.identityToken,
-        });
-
-        if (signErr) {
-          await logErrorToServer({ error: signErr, tag: "signup:apple:signInWithIdToken" });
-          setErrorText("Gagal sign up dengan Apple.");
-          return;
-        }
-
+        if (!credential.identityToken) throw new Error("Tidak ada identityToken dari Apple.");
+        const { error: signErr } = await supabase.auth.signInWithIdToken({ provider: "apple", token: credential.identityToken });
+        if (signErr) { setErrorText("Gagal sign up dengan Apple."); return; }
         if (credential.fullName) {
           const parts: string[] = [];
           if (credential.fullName.givenName) parts.push(credential.fullName.givenName);
-          if (credential.fullName.middleName) parts.push(credential.fullName.middleName);
           if (credential.fullName.familyName) parts.push(credential.fullName.familyName);
-
-          const fullNameFromApple = parts.join(" ");
-
-          try {
-            await supabase.auth.updateUser({
-              data: {
-                full_name: fullNameFromApple || undefined,
-                given_name: credential.fullName.givenName ?? undefined,
-                family_name: credential.fullName.familyName ?? undefined,
-                signup_mode: "apple",
-              },
-            });
-          } catch (e) {
-            console.log("[signup] Apple updateUser ignored:", e);
-          }
+          try { await supabase.auth.updateUser({ data: { full_name: parts.join(" ") || undefined } }); } catch (e) { /* ignore */ }
         }
-
         await finishOAuthSignup("apple");
         return;
       }
-
-      const redirectTo = emailRedirectTo;
-
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "apple",
-        options: {
-          redirectTo,
-          skipBrowserRedirect: Platform.OS !== "web",
-        },
+        options: { redirectTo: emailRedirectTo, skipBrowserRedirect: Platform.OS !== "web" },
       });
-
-      if (error) {
-        await logErrorToServer({ error, tag: "signup:apple:signInWithOAuth" });
-        setErrorText("Gagal memulai sign up dengan Apple.");
-        return;
-      }
-
-      if (Platform.OS === "web") {
-        if (data?.url) {
-          window.location.href = data.url;
-        } else {
-          setErrorText("Tidak dapat membuka halaman Apple.");
-        }
-        return;
-      }
-
-      if (!data?.url) {
-        setErrorText("Tidak dapat membuka halaman Apple.");
-        return;
-      }
-
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-
+      if (error) { setErrorText("Gagal memulai sign up dengan Apple."); return; }
+      if (Platform.OS === "web") { if (data?.url) window.location.href = data.url; return; }
+      if (!data?.url) { setErrorText("Tidak dapat membuka halaman Apple."); return; }
+      const result = await WebBrowser.openAuthSessionAsync(data.url, emailRedirectTo);
       if (result.type !== "success" || !result.url) {
-        setErrorText(
-          result.type === "dismiss"
-            ? "Sign up dengan Apple dibatalkan."
-            : "Sign up dengan Apple tidak selesai."
-        );
+        setErrorText(result.type === "dismiss" ? "Sign up dengan Apple dibatalkan." : "Sign up dengan Apple tidak selesai.");
         return;
       }
-
       const parsed = parseSupabaseAuthUrl(result.url);
-      if (parsed.error) {
-        setErrorText(parsed.error_description || parsed.error);
-        return;
-      }
-
+      if (parsed.error) { setErrorText(parsed.error_description || parsed.error); return; }
       let { access_token, refresh_token, code } = parsed;
-
       if (!access_token && !refresh_token && code) {
-        const { data: exData, error: exErr } =
-          await supabase.auth.exchangeCodeForSession(code);
-        if (exErr) {
-          await logErrorToServer({
-            error: exErr,
-            tag: "signup:apple:exchangeCodeForSession",
-          });
-          setErrorText("Gagal menukarkan code Apple.");
-          return;
-        }
+        const { data: exData, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+        if (exErr) { setErrorText("Gagal menukarkan code Apple."); return; }
         access_token = exData.session?.access_token ?? undefined;
         refresh_token = exData.session?.refresh_token ?? undefined;
       }
-
-      if (!access_token || !refresh_token) {
-        setErrorText("Callback Apple tidak mengandung token login.");
-        return;
-      }
-
-      const { error: setErr } = await supabase.auth.setSession({
-        access_token,
-        refresh_token,
-      });
-
-      if (setErr) {
-        await logErrorToServer({ error: setErr, tag: "signup:apple:setSession" });
-        setErrorText("Gagal mengatur sesi Apple.");
-        return;
-      }
-
+      if (!access_token || !refresh_token) { setErrorText("Callback Apple tidak mengandung token login."); return; }
+      const { error: setErr } = await supabase.auth.setSession({ access_token, refresh_token });
+      if (setErr) { setErrorText("Gagal mengatur sesi Apple."); return; }
       await finishOAuthSignup("apple");
     } catch (e: any) {
-      await logErrorToServer({
-        error: e,
-        tag: "signup:handleAppleSignUp",
-      });
       setErrorText(e?.message ?? "Terjadi kesalahan saat sign up dengan Apple.");
-    } finally {
-      setLoadingOAuth(false);
-    }
+    } finally { setLoadingOAuth(false); }
   };
 
-  const handleFinalStep = async () => {
-    if (signupMode === "manual") {
-      await handleManualSignUp();
-      return;
-    }
+  const inputStyle = () => ({
+    backgroundColor: C.surface,
+    borderColor: C.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: wp("4%"),
+    paddingVertical: hp("1.8%"),
+    fontSize: RFValue(14),
+    fontFamily: F.body,
+    color: C.textPrimary,
+  });
 
-    clearMessages();
-
-    const v2 = validateStep2();
-    if (v2) {
-      setErrorText(v2);
-      return;
-    }
-
-    try {
-      setLoadingOAuth(true);
-
-      const { data: userData, error: userErr } = await supabase.auth.getUser();
-      if (userErr || !userData.user) {
-        await logErrorToServer({
-          error: userErr ?? new Error("User kosong di step profil OAuth"),
-          tag: "signup:oAuthFinal:getUser",
-        });
-        setErrorText("Sesi login tidak ditemukan. Silakan login ulang.");
-        return;
-      }
-
-      await syncProfile(userData.user);
-
-      await sendSuccessNotification("Pendaftaran Berhasil!", "Profil kamu berhasil diperbarui.");
-
-      router.replace(selectedRole === "trainer" ? "/trainer" : "/customer");
-    } catch (e: any) {
-      await logErrorToServer({
-        error: e,
-        tag: "signup:oAuthFinal:catch",
-      });
-      setErrorText(e?.message ?? "Terjadi kesalahan saat menyimpan profil.");
-    } finally {
-      setLoadingOAuth(false);
-    }
-  };
+  const label = (text: string) => (
+    <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textSecondary, marginBottom: 6, fontWeight: "500" }}>{text}</Text>
+  );
 
   const OAuthButtons = () => {
+    const Button = ({ onPress, bg, children }: { onPress: () => void; bg: string; children: React.ReactNode }) => (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={onPress}
+        disabled={loading || loadingOAuth}
+        style={{
+          flexDirection: "row", alignItems: "center", justifyContent: "center",
+          paddingVertical: hp("1.6%"), borderRadius: 12, borderWidth: 1,
+          borderColor: C.border, backgroundColor: bg,
+          opacity: loading || loadingOAuth ? 0.6 : 1, marginBottom: hp("1.2%"),
+        }}
+      >
+        {children}
+      </TouchableOpacity>
+    );
     if (isIOS) {
       return (
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={handleAppleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#1F2937" : "#C79B44",
-            backgroundColor: "#000",
-            opacity: loading ? 0.7 : 1,
-          }}
-        >
-          <View
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: "#000",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 8,
-            }}
-          >
-            <Text style={{ color: "#FFF", fontSize: 18 }}></Text>
-          </View>
-
-          <Text style={{
-            color: "#F3E8C9",
-            fontSize: RFValue(14),
-            fontWeight: "600",
-          }}>
-            Continue with Apple
-          </Text>
-        </TouchableOpacity>
+        <Button onPress={handleAppleSignUp} bg="#000">
+          <Text style={{ fontFamily: F.bodyMedium, fontSize: RFValue(13), color: "#FFF" }}>Lanjutkan dengan Apple</Text>
+        </Button>
       );
     }
-
     if (isAndroid) {
       return (
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={handleGoogleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
-            backgroundColor: theme === "light" ? "#F9FAFB" : "#1C1B1B",
-            opacity: loading || loadingOAuth ? 0.7 : 1,
-          }}
-        >
-          <View
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: "#FFF",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 8,
-            }}
-          >
-            <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
-          </View>
-
-          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
-            Continue with Google
-          </Text>
-        </TouchableOpacity>
+        <Button onPress={handleGoogleSignUp} bg={C.surface}>
+          <GoogleIcon size={18} />
+          <Text style={{ fontFamily: F.bodyMedium, fontSize: RFValue(13), color: C.textPrimary, marginLeft: 10 }}>Lanjutkan dengan Google</Text>
+        </Button>
       );
     }
-
     return (
       <>
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={handleGoogleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
-            backgroundColor: theme === "light" ? "#F9FAFB" : "#1C1B1B",
-            opacity: loading || loadingOAuth ? 0.7 : 1,
-          }}
-        >
-          <View
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: "#FFF",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 8,
-            }}
-          >
-            <Text style={{ fontWeight: "bold", color: "#4285F4", fontSize: 14 }}>G</Text>
-          </View>
-
-          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
-            Continue with Google
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={handleAppleSignUp}
-          disabled={loading || loadingOAuth}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            paddingVertical: hp("1.6%"),
-            borderRadius: 30,
-            borderWidth: 1,
-            borderColor: theme === "light" ? "#D1D5DB" : "#C79B44",
-            backgroundColor: theme === "light" ? "#F9FAFB" : "#000",
-            opacity: loading || loadingOAuth ? 0.7 : 1,
-          }}
-        >
-          <View
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: 11,
-              backgroundColor: theme === "light" ? "#F9FAFB" : "#000",
-              alignItems: "center",
-              justifyContent: "center",
-              marginRight: 8,
-            }}
-          >
-            <Text style={{ color: theme === "light" ? "#000" : "#FFF", fontSize: 18 }}></Text>
-          </View>
-
-          <Text style={{ color: theme === "light" ? "#1F2937" : "#F3E8C9", fontSize: RFValue(14), fontWeight: "600" }}>
-            Continue with Apple
-          </Text>
-        </TouchableOpacity>
+        <Button onPress={handleGoogleSignUp} bg={C.surface}>
+          <GoogleIcon size={18} />
+          <Text style={{ fontFamily: F.bodyMedium, fontSize: RFValue(13), color: C.textPrimary, marginLeft: 10 }}>Lanjutkan dengan Google</Text>
+        </Button>
+        <Button onPress={handleAppleSignUp} bg="#000">
+          <Text style={{ fontFamily: F.bodyMedium, fontSize: RFValue(13), color: "#FFF" }}>Lanjutkan dengan Apple</Text>
+        </Button>
       </>
     );
   };
 
   return (
-    <LinearGradient
-      colors={themeColors.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
-      style={{ flex: 1 }}
-    >
-      <SafeAreaView className="flex-1">
-        {/* Top Header Row for Back & Switch */}
-        <View className="w-full flex-row justify-between items-center px-6 pt-2">
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              if (step === 2) {
-                clearMessages();
-                if (isOAuthProfileCompletionFlow) {
-                  router.replace({
-                    pathname: "/signup/role",
-                    params: {
-                      from: "oauth",
-                      ...(provider ? { provider } : {}),
-                    },
-                  });
-                  return;
-                }
-                setStep(1);
-              } else {
-                router.back();
-              }
-            }}
-            className="rounded-full p-2.5 border"
-            style={{
-              backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
-              borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
-            }}
-          >
-            <ArrowLeftIcon size={wp("5%")} color="#D6B24E" />
-          </TouchableOpacity>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar barStyle="light-content" backgroundColor={C.bg} />
+      <SafeAreaView style={{ flex: 1 }}>
+        <AuthStepShell
+          segments={3}
+          activeIndex={step}
+          onBack={() => (step === 1 ? router.back() : setStep((s) => (s - 1) as 1 | 2 | 3))}
+          onSkip={step === 1 ? skipToPassword : undefined}
+        />
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={toggleTheme}
-            className="rounded-full p-2.5 border"
-            style={{
-              backgroundColor: theme === "light" ? "rgba(240, 240, 240, 0.9)" : "rgba(30, 30, 30, 0.8)",
-              borderColor: theme === "light" ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.1)",
-            }}
-          >
-            {theme === "light" ? (
-              <MoonIcon size={wp("5%")} color="#D6B24E" />
-            ) : (
-              <SunIcon size={wp("5%")} color="#D6B24E" />
-            )}
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: hp("3%") }}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View className="flex-row items-center justify-center mb-6 mt-8">
-            <View
-              style={{
-                width: wp("35%"),
-                height: 3,
-                backgroundColor: step >= 1 ? (theme === "light" ? "#0A0A0A" : "#ffffff") : (theme === "light" ? "#E5E7EB" : "#4C4C4C"),
-                borderRadius: 5,
-              }}
-            />
-            <View
-              style={{
-                width: wp("35%"),
-                height: 3,
-                backgroundColor: step >= 2 ? (theme === "light" ? "#0A0A0A" : "#ffffff") : (theme === "light" ? "#E5E7EB" : "#4C4C4C"),
-                borderRadius: 5,
-                marginLeft: 8,
-              }}
-            />
-          </View>
-
-          <View className="items-center mb-6">
-            <Text className="text-center text-[#C79B44] font-bold" style={{ fontSize: RFValue(20) }}>
-              Sign Up {effectiveRole === "trainer" ? "Trainer" : "Customer"}
+        <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={{ marginTop: hp("1%"), marginBottom: hp("3%") }}>
+            <Text style={{ fontFamily: F.heading, fontSize: RFValue(24), color: C.textPrimary, letterSpacing: 1 }}>
+              {step === 1 ? "TELL US ABOUT YOURSELF" : step === 2 ? "PERSONALIZE YOUR EXPERIENCE" : "CREATE PASSWORD"}
             </Text>
-            <Text className="text-center text-[#C79B44] mt-2" style={{ fontSize: RFValue(12) }}>
-              Step {step} / 2
+            <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: C.textSecondary, marginTop: 4, lineHeight: RFValue(13) * 1.5 }}>
+              {step === 1
+                ? "Help us calculate your health metrics and personalize your fitness plan"
+                : step === 2
+                ? "Help us recommend activities that fit your lifestyle and health needs"
+                : "Buat password untuk mengamankan akun kamu"}
             </Text>
           </View>
 
           {errorText && (
-            <View className="px-6 mb-3">
-              <Text className="text-red-400">{errorText}</Text>
+            <View style={{ backgroundColor: C.errorSurface, borderRadius: 10, padding: 12, marginBottom: 14, borderLeftWidth: 3, borderLeftColor: C.error }}>
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.error }}>{errorText}</Text>
             </View>
           )}
-
           {successText && (
-            <View className="px-6 mb-3">
-              <Text className="text-emerald-400">{successText}</Text>
+            <View style={{ backgroundColor: C.successSurface, borderRadius: 10, padding: 12, marginBottom: 14, borderLeftWidth: 3, borderLeftColor: C.success }}>
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.success }}>{successText}</Text>
             </View>
           )}
 
-          {step === 1 ? (
-            <>
-              <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
+          {step === 1 && (
+            <View style={{ gap: hp("1.5%") }}>
+              <View>
+                {label("Email")}
                 <TextInput
-                  placeholder="Email"
-                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
+                  placeholder="contoh@email.com"
+                  placeholderTextColor={C.placeholder}
                   keyboardType="email-address"
                   autoCapitalize="none"
+                  editable={signupMode === "manual"}
                   value={email}
                   onChangeText={setEmail}
-                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                  style={{
-                    fontSize: RFValue(14),
-                    paddingVertical: hp("1.8%"),
-                    paddingHorizontal: wp("4%"),
-                  }}
-                  returnKeyType="next"
+                  style={[inputStyle(), signupMode !== "manual" ? { opacity: 0.6 } : null]}
                 />
+              </View>
 
-                <View className="relative">
+              <View>
+                {label("Nama Lengkap")}
+                <TextInput
+                  placeholder="Nama lengkap kamu"
+                  placeholderTextColor={C.placeholder}
+                  value={fullName}
+                  onChangeText={setFullName}
+                  style={inputStyle()}
+                />
+              </View>
+
+              <DateField label="What is your age?" value={birthDate} onChange={setBirthDate} />
+
+              <View>
+                {label("What is your gender?")}
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  {([{ label: "Male", value: "male" as GenderValue }, { label: "Female", value: "female" as GenderValue }]).map((item) => {
+                    const active = gender === item.value;
+                    return (
+                      <TouchableOpacity
+                        key={item.value}
+                        onPress={() => setGender(item.value)}
+                        style={{
+                          flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1,
+                          borderColor: active ? C.primary : C.border,
+                          backgroundColor: active ? C.primarySurface : C.surface,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: active ? C.primary : C.textSecondary }}>{item.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View>
+                {label("What's your current body profile?")}
+                <View style={{ flexDirection: "row", gap: 10 }}>
+                  <TextInput placeholder="cm" placeholderTextColor={C.placeholder} keyboardType="numeric" value={height} onChangeText={setHeight} style={[inputStyle(), { flex: 1 }]} />
+                  <TextInput placeholder="kg" placeholderTextColor={C.placeholder} keyboardType="numeric" value={weight} onChangeText={setWeight} style={[inputStyle(), { flex: 1 }]} />
+                </View>
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={goToStep2}
+                disabled={loading || loadingOAuth}
+                style={{ backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center", marginTop: hp("1%"), opacity: loading || loadingOAuth ? 0.7 : 1 }}
+              >
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C", letterSpacing: 0.5 }}>Next</Text>
+              </TouchableOpacity>
+
+              {signupMode === "manual" && !isOAuthProfileCompletionFlow && (
+                <>
+                  <View style={{ flexDirection: "row", alignItems: "center", marginVertical: hp("1.5%") }}>
+                    <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted, marginHorizontal: 14, letterSpacing: 1 }}>ATAU</Text>
+                    <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />
+                  </View>
+                  <OAuthButtons />
+                </>
+              )}
+            </View>
+          )}
+
+          {step === 2 && (
+            <View style={{ gap: 10 }}>
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted, marginBottom: 4 }}>Multiple selections allowed</Text>
+              {INTEREST_OPTIONS.map((item) => {
+                const active = interests.includes(item);
+                return (
+                  <TouchableOpacity
+                    key={item}
+                    onPress={() => toggleInterest(item)}
+                    style={{
+                      flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+                      paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%"), borderRadius: 12,
+                      borderWidth: 1, borderColor: active ? C.primary : C.border,
+                      backgroundColor: active ? C.primarySurface : C.surface,
+                    }}
+                  >
+                    <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{item}</Text>
+                    <View
+                      style={{
+                        width: 20, height: 20, borderRadius: 10, borderWidth: 1.5,
+                        borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : "transparent",
+                      }}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
+
+              <View style={{ flexDirection: "row", gap: 10, marginTop: hp("2%") }}>
+                <TouchableOpacity
+                  onPress={() => setStep(1)}
+                  style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}
+                >
+                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textSecondary }}>Previous</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={goToStep3OrFinish}
+                  disabled={loadingOAuth}
+                  style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center", opacity: loadingOAuth ? 0.7 : 1 }}
+                >
+                  {loadingOAuth ? <ActivityIndicator color="#1C1C1C" /> : (
+                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>{signupMode === "manual" ? "Next" : "Finish"}</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {step === 3 && (
+            <View style={{ gap: hp("1.5%") }}>
+              <View>
+                {label("Password 8 Character")}
+                <View style={{ position: "relative" }}>
                   <TextInput
-                    placeholder="Password"
-                    placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
+                    placeholder="Minimal 6 karakter"
+                    placeholderTextColor={C.placeholder}
                     secureTextEntry={!showPassword}
                     value={password}
                     onChangeText={setPassword}
-                    className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                    style={{
-                      fontSize: RFValue(14),
-                      paddingVertical: hp("1.8%"),
-                      paddingHorizontal: wp("4%"),
-                    }}
-                    returnKeyType="next"
+                    style={inputStyle()}
                   />
-                  <TouchableOpacity
-                    onPress={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-[30%]"
-                  >
+                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ position: "absolute", right: wp("4%"), top: "30%" }}>
                     {showPassword ? <EyeIcon /> : <EyeOffIcon />}
                   </TouchableOpacity>
                 </View>
+              </View>
 
-                <View className="relative">
+              <View>
+                {label("Password Confirmation")}
+                <View style={{ position: "relative" }}>
                   <TextInput
-                    placeholder="Confirm Password"
-                    placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
+                    placeholder="Ulangi password"
+                    placeholderTextColor={C.placeholder}
                     secureTextEntry={!showConfirm}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
-                    className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                    style={{
-                      fontSize: RFValue(14),
-                      paddingVertical: hp("1.8%"),
-                      paddingHorizontal: wp("4%"),
-                    }}
-                    returnKeyType="done"
+                    style={inputStyle()}
                   />
-                  <TouchableOpacity
-                    onPress={() => setShowConfirm(!showConfirm)}
-                    className="absolute right-4 top-[30%]"
-                  >
+                  <TouchableOpacity onPress={() => setShowConfirm(!showConfirm)} style={{ position: "absolute", right: wp("4%"), top: "30%" }}>
                     {showConfirm ? <EyeIcon /> : <EyeOffIcon />}
                   </TouchableOpacity>
                 </View>
               </View>
 
-              <TouchableOpacity activeOpacity={0.9} onPress={goToStep2} disabled={loading || loadingOAuth}>
-                <LinearGradient
-                  colors={["#E7CA66", "#C79B44", "#B8860B"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{
-                    width: wp("80%"),
-                    alignSelf: "center",
-                    paddingVertical: hp("2%"),
-                    borderRadius: 30,
-                    marginTop: hp("4%"),
-                    alignItems: "center",
-                    justifyContent: "center",
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 3.5,
-                    elevation: 5,
-                    opacity: loading || loadingOAuth ? 0.7 : 1,
-                  }}
-                >
-                  <Text className="text-white font-bold" style={{ fontSize: RFValue(14), letterSpacing: 1 }}>
-                    CONTINUE
-                  </Text>
-                </LinearGradient>
-              </TouchableOpacity>
-
-              <View
-                style={{
-                  marginTop: hp("3%"),
-                  width: wp("80%"),
-                  flexDirection: "row",
-                  alignItems: "center",
-                  alignSelf: "center",
-                }}
-              >
-                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
-                <Text
-                  style={{
-                    marginHorizontal: 10,
-                    color: "#C79B44",
-                    fontSize: RFValue(12),
-                    letterSpacing: 1,
-                  }}
-                >
-                  OR
-                </Text>
-                <View style={{ flex: 1, height: 1, backgroundColor: "#3F3F3F" }} />
-              </View>
-
-              <View
-                style={{
-                  marginTop: hp("2%"),
-                  width: wp("80%"),
-                  alignSelf: "center",
-                  gap: hp("1.2%"),
-                }}
-              >
-                {OAuthButtons()}
-              </View>
-            </>
-          ) : (
-            <>
-              <View style={{ paddingHorizontal: wp("10%"), gap: hp("1.2%") }}>
-                <TextInput
-                  placeholder="Full Name"
-                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
-                  value={fullName}
-                  onChangeText={setFullName}
-                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                  style={{
-                    fontSize: RFValue(14),
-                    paddingVertical: hp("1.8%"),
-                    paddingHorizontal: wp("4%"),
-                  }}
-                  returnKeyType="next"
-                />
-
-                <AddressHierarchyPicker
-                  value={addressParts}
-                  onChange={setAddressParts}
-                />
-
-                <TextInput
-                  placeholder="Nomor Handphone"
-                  placeholderTextColor={theme === "light" ? "#7C7257" : "#d3c49c"}
-                  keyboardType="phone-pad"
-                  value={phone}
-                  onChangeText={setPhone}
-                  className={`border border-[#C79B44] rounded-xl ${theme === "light" ? "bg-[#F3F4F6] text-[#0A0A0A]" : "bg-[#1C1B1B] text-[#F3E8C9]"}`}
-                  style={{
-                    fontSize: RFValue(14),
-                    paddingVertical: hp("1.8%"),
-                    paddingHorizontal: wp("4%"),
-                  }}
-                  returnKeyType="next"
-                />
-
-                <View style={{ gap: 10, paddingVertical: hp("0.5%") }}>
-                  <Text style={{ color: "#C79B44", fontSize: RFValue(13), marginBottom: 2 }}>
-                    Gender
-                  </Text>
-
-                  <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-                    {genderOptions.map((item) => {
-                      const active = gender === item.value;
-                      return (
-                        <TouchableOpacity
-                          key={item.value}
-                          onPress={() => setGender(item.value)}
-                          style={{
-                            paddingVertical: 12,
-                            paddingHorizontal: 16,
-                            borderRadius: 16,
-                            borderWidth: 1,
-                            borderColor: active ? (theme === "light" ? "#C79B44" : "#E7CA66") : "#C79B44",
-                            backgroundColor: active ? (theme === "light" ? "#FEF9C3" : "#2A2110") : (theme === "light" ? "#F9FAFB" : "#1C1B1B"),
-                          }}
-                        >
-                          <Text
-                            style={{
-                              color: active ? (theme === "light" ? "#1A1A1A" : "#FFFFFF") : (theme === "light" ? "#4B5563" : "#F3E8C9"),
-                              fontWeight: "600",
-                            }}
-                          >
-                            {item.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                <View
-                  style={{
-                    marginTop: hp("1%"),
-                    padding: 12,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: theme === "light" ? "#E5E7EB" : "#3F3F3F",
-                    backgroundColor: theme === "light" ? "#F9FAFB" : "#111111",
-                  }}
-                >
-                  <Text style={{ color: "#C79B44", fontSize: RFValue(12) }}>
-                    Email: {email.trim() || "-"}
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity activeOpacity={0.9} onPress={handleFinalStep} disabled={loading || loadingOAuth}>
-                <LinearGradient
-                  colors={["#E7CA66", "#C79B44", "#B8860B"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{
-                    width: wp("80%"),
-                    alignSelf: "center",
-                    paddingVertical: hp("2%"),
-                    borderRadius: 30,
-                    marginTop: hp("4%"),
-                    alignItems: "center",
-                    justifyContent: "center",
-                    shadowColor: "#000",
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 3.5,
-                    elevation: 5,
-                    opacity: loading || loadingOAuth ? 0.7 : 1,
-                  }}
-                >
-                  {loading || loadingOAuth ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <Text
-                      className="text-white font-bold"
-                      style={{ fontSize: RFValue(14), letterSpacing: 1 }}
-                    >
-                      {signupMode === "manual" ? "SIGN UP" : "SAVE PROFILE"}
-                    </Text>
-                  )}
-                </LinearGradient>
-              </TouchableOpacity>
-
               <TouchableOpacity
-                onPress={() => {
-                  clearMessages();
-                  if (isOAuthProfileCompletionFlow) {
-                    router.replace({
-                      pathname: "/signup/role",
-                      params: {
-                        from: "oauth",
-                        ...(provider ? { provider } : {}),
-                      },
-                    });
-                    return;
-                  }
-                  setStep(1);
-                }}
-                disabled={loading || loadingOAuth}
-                style={{
-                  alignSelf: "center",
-                  marginTop: hp("2%"),
-                  paddingVertical: 10,
-                }}
+                activeOpacity={0.85}
+                onPress={handleManualSignUp}
+                disabled={loading}
+                style={{ backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center", justifyContent: "center", marginTop: hp("1%"), opacity: loading ? 0.7 : 1 }}
               >
-                <Text style={{ color: "#C79B44", textDecorationLine: "underline" }}>
-                  Back
-                </Text>
+                {loading ? <ActivityIndicator color="#1C1C1C" /> : (
+                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C", letterSpacing: 0.5 }}>Daftar Sekarang</Text>
+                )}
               </TouchableOpacity>
-            </>
+            </View>
           )}
 
-          <View className="items-center mt-4 mb-3">
-            <Text className="text-[#C79B44]" style={{ fontSize: RFValue(12) }}>
-              Have an account?{" "}
-              <Text
-                onPress={() => router.replace("/login")}
-                className={`${theme === "light" ? "text-amber-800" : "text-[#E5C880]"} underline font-semibold`}
-              >
-                Log in
-              </Text>
+          <View style={{ alignItems: "center", marginTop: hp("4%") }}>
+            <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textSecondary }}>
+              Sudah punya akun?{" "}
+              <Text onPress={() => router.replace("/sign-in")} style={{ color: C.link, fontWeight: "600" }}>Masuk sekarang</Text>
             </Text>
           </View>
         </ScrollView>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   );
 }

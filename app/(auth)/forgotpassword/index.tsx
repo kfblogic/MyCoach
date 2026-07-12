@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -6,75 +6,21 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Animated,
+  StatusBar,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { RFValue } from "react-native-responsive-fontsize";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
+import { C, F } from "@components/auth/AuthTokens";
+import { LockQuestionIcon, BackIcon } from "@components/auth/icons";
 
-/* ---------------------- Alert Message Component ---------------------- */
-const AlertMessage = ({
-  type,
-  message,
-}: {
-  type: "success" | "error";
-  message: string;
-}) => {
-  const fadeAnim = new Animated.Value(0);
-  const translate = new Animated.Value(-10);
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 250,
-        useNativeDriver: true,
-      }),
-      Animated.timing(translate, {
-        toValue: 0,
-        duration: 250,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []);
-
-  return (
-    <Animated.View
-      style={{
-        opacity: fadeAnim,
-        transform: [{ translateY: translate }],
-        paddingVertical: hp("1.2%"),
-        paddingHorizontal: wp("4%"),
-        borderRadius: 10,
-        marginBottom: hp("1.5%"),
-        backgroundColor: type === "success" ? "#084c40" : "#5c1f1f",
-        borderLeftWidth: 4,
-        borderLeftColor: type === "success" ? "#2bd4a8" : "#ff6b6b",
-      }}
-    >
-      <Text
-        style={{
-          color: "#fff",
-          fontSize: RFValue(12.5),
-        }}
-      >
-        {message}
-      </Text>
-    </Animated.View>
-  );
-};
-
-/* ---------------------- Main Forgot Password Page ---------------------- */
 export default function ForgotPassword() {
-  const { role } = useLocalSearchParams<{ role?: string }>();
-  const effectiveRole = role === "trainer" ? "trainer" : "customer";
-
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -86,43 +32,23 @@ export default function ForgotPassword() {
 
     const trimmed = email.trim().toLowerCase();
 
-    if (!trimmed) {
-      return setErrorText("Email wajib diisi.");
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      return setErrorText("Format email tidak valid.");
-    }
+    if (!trimmed) return setErrorText("Email wajib diisi.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return setErrorText("Format email tidak valid.");
 
     try {
       setLoading(true);
-      const redirectTo =
-        "my-coach://forgotpassword/new-password";
-
-      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
-        redirectTo,
-      });
+      const redirectTo = "my-coach://forgotpassword/new-password";
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, { redirectTo });
 
       if (error) {
-        // Supabase sengaja kasih error generik, jangan bocorkan apakah email terdaftar
-        logErrorToServer({
-          error: error,
-          tag: "ForgotPassword:submitEmail"
-        })
-        setErrorText(
-          "Gagal mengirim tautan reset password. Coba beberapa saat lagi."
-        );
+        logErrorToServer({ error, tag: "ForgotPassword:submitEmail" });
+        setErrorText("Gagal mengirim tautan reset password. Coba beberapa saat lagi.");
         return;
       }
 
-      // Pesan generik (baik email ada ataupun tidak)
-      setSuccessText(
-        "Jika email terdaftar, tautan reset password sudah dikirim. Silakan cek email kamu."
-      );
+      setSuccessText("Jika email terdaftar, tautan reset password sudah dikirim. Silakan cek email kamu.");
     } catch (err) {
-      logErrorToServer({
-        error: err,
-        tag: "ForgotPassword:submitEmail(catch)"
-      })
+      logErrorToServer({ error: err, tag: "ForgotPassword:submitEmail(catch)" });
       setErrorText("Terjadi kesalahan saat memproses. Coba lagi.");
     } finally {
       setLoading(false);
@@ -130,137 +56,132 @@ export default function ForgotPassword() {
   };
 
   return (
-    <LinearGradient
-      colors={["#000000", "#0E0E0E", "#1A1A1A"]}
-      style={{ flex: 1 }}
-    >
-      <SafeAreaView className="flex-1">
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            paddingHorizontal: wp("7%"),
-            paddingTop: hp("7%"),
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <StatusBar barStyle="light-content" backgroundColor={C.bg} />
+      <SafeAreaView style={{ flex: 1 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            paddingHorizontal: wp("5%"),
+            paddingTop: hp("1%"),
+            paddingBottom: hp("1.5%"),
           }}
         >
-          {/* Title */}
-          <View className="items-center mb-6">
-            <Text
-              className="text-[#D6B24E] font-bold"
-              style={{ fontSize: RFValue(22) }}
-            >
-              Forgot Password
-            </Text>
-            <Text
-              className="text-gray-400 mt-1"
-              style={{ fontSize: RFValue(12) }}
-            >
-              {effectiveRole === "trainer"
-                ? "Trainer Account"
-                : "Customer Account"}
-            </Text>
-          </View>
-
-          {/* Alert Message */}
-          {errorText && <AlertMessage type="error" message={errorText} />}
-          {successText && (
-            <AlertMessage type="success" message={successText} />
-          )}
-
-          {/* Card Container */}
-          <View
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.back()}
             style={{
-              backgroundColor: "#111111",
-              borderRadius: 18,
-              padding: wp("5%"),
-              paddingVertical: hp("3%"),
+              width: wp("10%"),
+              height: wp("10%"),
+              borderRadius: wp("5%"),
+              backgroundColor: C.surface,
               borderWidth: 1,
-              borderColor: "#2A2A2A",
-              shadowColor: "#C79B44",
-              shadowOpacity: 0.15,
-              shadowRadius: 8,
-              elevation: 4,
+              borderColor: C.border,
+              alignItems: "center",
+              justifyContent: "center",
+              marginRight: wp("3%"),
             }}
           >
-            {/* Email Input */}
+            <BackIcon size={18} color={C.primary} />
+          </TouchableOpacity>
+          <Text style={{ fontFamily: F.heading, fontSize: RFValue(20), color: C.textPrimary, letterSpacing: 0.5 }}>
+            Forgot Password
+          </Text>
+        </View>
+
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingTop: hp("4%"), flexGrow: 1 }}
+        >
+          <View style={{ alignItems: "center", marginBottom: hp("4%") }}>
+            <LockQuestionIcon size={72} />
             <Text
               style={{
-                color: "#C79B44",
-                marginBottom: hp("1%"),
-                fontSize: RFValue(12),
+                fontFamily: F.heading,
+                fontSize: RFValue(26),
+                color: C.textPrimary,
+                letterSpacing: 0.5,
+                marginTop: hp("2%"),
+                textAlign: "center",
               }}
             >
-              Email Address
+              FORGOT PASSWORD?
             </Text>
+            <Text
+              style={{
+                fontFamily: F.body,
+                fontSize: RFValue(13),
+                color: C.textSecondary,
+                textAlign: "center",
+                lineHeight: RFValue(13) * 1.5,
+                marginTop: 8,
+                paddingHorizontal: wp("4%"),
+              }}
+            >
+              No worries, enter your email and we'll send you a reset link
+            </Text>
+          </View>
 
+          {errorText && (
+            <View style={{ backgroundColor: C.errorSurface, borderRadius: 10, padding: 12, marginBottom: 14, borderLeftWidth: 3, borderLeftColor: C.error }}>
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.error }}>{errorText}</Text>
+            </View>
+          )}
+          {successText && (
+            <View style={{ backgroundColor: C.successSurface, borderRadius: 10, padding: 12, marginBottom: 14, borderLeftWidth: 3, borderLeftColor: C.success }}>
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.success }}>{successText}</Text>
+            </View>
+          )}
+
+          <View style={{ marginBottom: hp("2%") }}>
+            <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textSecondary, marginBottom: 6, fontWeight: "500" }}>
+              Email
+            </Text>
             <TextInput
-              placeholder="Enter your email"
-              placeholderTextColor="#bba774"
+              placeholder="contoh@email.com"
+              placeholderTextColor={C.placeholder}
               keyboardType="email-address"
+              autoCapitalize="none"
               value={email}
               onChangeText={setEmail}
-              autoCapitalize="none"
               style={{
-                backgroundColor: "#1A1A1A",
-                borderColor: "#C79B44",
+                backgroundColor: C.surface,
+                borderColor: C.border,
                 borderWidth: 1,
                 borderRadius: 12,
-                paddingVertical: hp("1.8%"),
                 paddingHorizontal: wp("4%"),
-                fontSize: RFValue(13),
-                color: "#F4E9C9",
+                paddingVertical: hp("1.8%"),
+                fontSize: RFValue(14),
+                fontFamily: F.body,
+                color: C.textPrimary,
               }}
             />
-
-            {/* Button */}
-            <TouchableOpacity
-              activeOpacity={0.9}
-              onPress={submitEmail}
-              disabled={loading}
-            >
-              <LinearGradient
-                colors={["#E7C978", "#C79B44", "#A87B28"]}
-                style={{
-                  marginTop: hp("3%"),
-                  paddingVertical: hp("1.7%"),
-                  borderRadius: 30,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  shadowColor: "#C79B44",
-                  shadowOpacity: 0.45,
-                  shadowRadius: 8,
-                  opacity: loading ? 0.8 : 1,
-                }}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text
-                    style={{
-                      color: "white",
-                      fontSize: RFValue(13),
-                      fontWeight: "700",
-                      letterSpacing: 0.5,
-                    }}
-                  >
-                    SEND RESET LINK
-                  </Text>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
           </View>
 
-          {/* Back */}
-          <View className="items-center mt-6">
-            <Text
-              onPress={() => router.back()}
-              className="text-[#E5C880] underline"
-              style={{ fontSize: RFValue(12) }}
-            >
-              Back to Login
-            </Text>
-          </View>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={submitEmail}
+            disabled={loading}
+            style={{
+              backgroundColor: loading ? C.primaryHover : C.primary,
+              borderRadius: 12,
+              paddingVertical: hp("1.8%"),
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: loading ? 0.8 : 1,
+            }}
+          >
+            {loading ? (
+              <ActivityIndicator color="#1C1C1C" />
+            ) : (
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C", letterSpacing: 0.5 }}>
+                Submit
+              </Text>
+            )}
+          </TouchableOpacity>
         </ScrollView>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   );
 }

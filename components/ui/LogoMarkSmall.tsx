@@ -8,8 +8,15 @@ import {
 import { RFValue } from "react-native-responsive-fontsize";
 import { useTheme } from "@hooks/useTheme";
 
-export const LogoMarkSmall = ({ size = 80 }) => {
+type Props = {
+  size?: number;
+  /** Lihat LogoMark.tsx — skip theme global, subtext selalu putih. */
+  forceDark?: boolean;
+};
+
+export const LogoMarkSmall = ({ size = 80, forceDark = false }: Props) => {
   const { theme } = useTheme();
+  const isLight = !forceDark && theme === "light";
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
@@ -53,7 +60,7 @@ export const LogoMarkSmall = ({ size = 80 }) => {
           MyCoach
         </GradientText>
         <Text
-          className={theme === "light" ? "text-[#0a0a0a]" : "text-white"}
+          className={isLight ? "text-[#0a0a0a]" : "text-white"}
           style={{
             fontFamily: "Moul_400Regular",
             fontSize: RFValue(isTablet ? 8 : 10),

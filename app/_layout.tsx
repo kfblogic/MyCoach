@@ -6,6 +6,14 @@ import React, { useEffect, useCallback } from "react";
 import { Stack } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
+import { BebasNeue_400Regular } from "@expo-google-fonts/bebas-neue";
+// TODO: OpenSauceOne_* pakai Inter sebagai pengganti sementara — ganti ke file
+// asli Open Sauce One (Fontshare) di assets/fonts/OpenSauceOne/ saat tersedia.
+import {
+  Inter_400Regular as OpenSauceOne_400Regular,
+  Inter_500Medium as OpenSauceOne_500Medium,
+  Inter_600SemiBold as OpenSauceOne_600SemiBold,
+} from "@expo-google-fonts/inter";
 import { View, StyleSheet, Alert, BackHandler, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
@@ -78,7 +86,13 @@ function RootLayoutContent() {
 
 export default function Layout() {
   useUserPresence();
-  const [loaded] = useFonts({ Moul_400Regular });
+  const [loaded] = useFonts({
+    Moul_400Regular,
+    BebasNeue_400Regular,
+    OpenSauceOne_400Regular,
+    OpenSauceOne_500Medium,
+    OpenSauceOne_600SemiBold,
+  });
 
   useEffect(() => {
     const detachRefresh = attachRefreshTokenPersistence();

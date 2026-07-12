@@ -28,22 +28,20 @@ import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl";
 import { useTheme } from "@hooks/useTheme";
+import {
+  CertItem,
+  CERT_BUCKET,
+  guessMime,
+  mimeToType,
+  fallbackTitle,
+  loadTrainerCertificates,
+  saveCertificates,
+  uploadLocalToBucket,
+} from "@lib/trainer/certificateActions";
 
 const { width } = Dimensions.get("window");
 const isTablet = width >= 768;
 const isLarge = width >= 1024;
-
-/* =========================
-   FINAL FORMAT DI DB
-   certificates: [
-     { title: string, url: string, type: "pdf" | "image" }
-   ]
-========================= */
-export type CertItem = {
-  title: string;
-  url: string;            // storage path: trainer/<uid>/...
-  type: "pdf" | "image";  // hanya 2 jenis sesuai requirement
-};
 
 /* Draft disimpan di kolom certificates_draft (jsonb juga) */
 type DraftCert =
@@ -70,45 +68,9 @@ async function getUserId() {
   return data.user?.id ?? null;
 }
 
-function guessMime(name: string, fallback = "application/octet-stream") {
-  const ext = (name.split(".").pop() || "").toLowerCase();
-  if (["jpg", "jpeg"].includes(ext)) return "image/jpeg";
-  if (ext === "png") return "image/png";
-  if (ext === "pdf") return "application/pdf";
-  return fallback;
-}
-
-function mimeToType(mime: string): "pdf" | "image" {
-  if (mime === "application/pdf") return "pdf";
-  if (mime.startsWith("image/")) return "image";
-  // fallback: anggap image biar nggak kosong, tapi idealnya filter di depan
-  return "image";
-}
-
-function fallbackTitle(name: string, provided?: string) {
-  if (provided && provided.trim()) return provided.trim();
-  const base = name.replace(/\.[^.]+$/, "");
-  return base.replace(/[_\-]+/g, " ").trim() || "Certificate";
-}
-
 /* =========================
-   DB helpers
+   DB helpers (draft-only; saved certificates use lib/trainer/certificateActions)
 ========================= */
-async function loadTrainerRow(uid: string) {
-  const { data, error } = await supabase
-    .from("trainer")
-    .select("certificates, certificates_draft")
-    .eq("id", uid)
-    .maybeSingle();
-
-  if (error) throw error;
-
-  return {
-    saved: (data?.certificates ?? []) as CertItem[],
-    draft: (data?.certificates_draft ?? []) as DraftCert[],
-  };
-}
-
 async function saveDraft(uid: string, draft: DraftCert[]) {
   const { error } = await supabase
     .from("trainer")
@@ -127,53 +89,6 @@ async function clearDraft(uid: string) {
       { onConflict: "id" }
     );
   if (error) throw error;
-}
-
-async function saveCertificates(uid: string, items: CertItem[]) {
-  const { error } = await supabase
-    .from("trainer")
-    .upsert(
-      { id: uid, certificates: items },
-      { onConflict: "id" }
-    );
-  if (error) throw error;
-}
-
-/* =========================
-   Storage helpers
-========================= */
-const CERT_BUCKET = "certificate";
-
-/**
- * Upload file lokal ke bucket dan kembalikan CertItem
- */
-async function uploadLocalToBucket(
-  uid: string,
-  fileUri: string,
-  filename: string,
-  mime: string,
-  title?: string
-): Promise<CertItem> {
-  const resp = await fetch(fileUri);
-  const buf = await resp.arrayBuffer();
-
-  const safeName = filename.replace(/[^\w.\-]+/g, "_");
-  const objectPath = `trainer/${uid}/${Date.now()}_${safeName}`;
-
-  const { error } = await supabase.storage
-    .from(CERT_BUCKET)
-    .upload(objectPath, buf, {
-      upsert: false,
-      contentType: mime
-    });
-
-  if (error) throw error;
-
-  return {
-    title: fallbackTitle(filename, title),
-    url: objectPath,
-    type: mimeToType(mime),
-  };
 }
 
 /**
@@ -251,11 +166,11 @@ export default function CertificationScreen() {
       const uid = await getUserId();
       if (!uid) return;
       try {
-        const { saved: s, draft: d } = await loadTrainerRow(uid);
+        const { saved: s, draft: d } = await loadTrainerCertificates(uid);
         setSaved(s || []);
         setDraft(d || []);
       } catch (e: any) {
-        console.warn("loadTrainerRow error:", e?.message || e);
+        console.warn("loadTrainerCertificates error:", e?.message || e);
       }
     })();
   }, []);

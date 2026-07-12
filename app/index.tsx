@@ -1,10 +1,12 @@
 // app/index.tsx
 import React, { useEffect } from "react";
-import { View, ActivityIndicator } from "react-native";
+import { View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { LogoMark } from "@ui/LogoMark";
 import { AnimatedContainer, usePopIn } from "@ui/Ani";
+import { AppLoader } from "@ui/AppLoader";
 import { supabase } from "@lib/supabase";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 type Role = "customer" | "trainer";
 
@@ -14,7 +16,8 @@ async function resolveBootPath(): Promise<string> {
   const session = data.session;
 
   if (!session?.user?.id) {
-    return "/welcome"; // atau "/login" kalau kamu mau skip welcome
+    const hasSeenOnboarding = await AsyncStorage.getItem("has_seen_onboarding_v1");
+    return hasSeenOnboarding ? "/welcome" : "/onboarding";
   }
 
   const uid = session.user.id;
@@ -68,15 +71,14 @@ export default function Splash() {
   }, [router]);
 
   return (
-    <View className="flex-1 items-center justify-center">
+    <LinearGradient
+      colors={["#1C1708", "#0A0A0A", "#000000"]}
+      locations={[0, 0.55, 1]}
+      style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+    >
       <AnimatedContainer style={pop}>
-        <LogoMark size={88} />
+        <AppLoader label="Memuat akun kamu..." />
       </AnimatedContainer>
-
-      {/* optional biar ada “tanda loading” halus */}
-      <View style={{ marginTop: 16, opacity: 0.6 }}>
-        <ActivityIndicator />
-      </View>
-    </View>
+    </LinearGradient>
   );
 }
