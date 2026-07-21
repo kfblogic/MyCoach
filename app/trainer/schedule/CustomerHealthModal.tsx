@@ -1,24 +1,13 @@
 // CustomerHealthModal.tsx
-// Modal trainer isi data kesehatan customer (PAR-Q + Gaya Hidup)
-// Muncul saat customer belum punya profil kesehatan (first training).
-// Data disimpan ke tabel customer_health_profiles di Supabase.
-//
-// SQL (jalankan di Supabase SQL Editor):
-// CREATE TABLE IF NOT EXISTS customer_health_profiles (
-//   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-//   customer_id UUID REFERENCES profiles(id) ON DELETE CASCADE UNIQUE,
-//   parq_data JSONB NOT NULL DEFAULT '[]',
-//   lifestyle_data JSONB NOT NULL DEFAULT '[]',
-//   filled_by_trainer_id UUID,
-//   filled_by_trainer_name TEXT,
-//   created_at TIMESTAMPTZ DEFAULT NOW(),
-//   updated_at TIMESTAMPTZ DEFAULT NOW()
-// );
-// ALTER TABLE customer_health_profiles ENABLE ROW LEVEL SECURITY;
-// CREATE POLICY "Trainer can insert/update" ON customer_health_profiles FOR ALL USING (true) WITH CHECK (true);
-// CREATE POLICY "Everyone can read" ON customer_health_profiles FOR SELECT USING (true);
+// Trainer isi Health Assessment customer (Goals, PAR-Q, Lifestyle, Body
+// Measurement, Physical) sebelum sesi pertama. Rebuild total mengikuti
+// Figma_Trainer/Bookings/Health Assesment.png s/d -5 + Succesful.png
+// (5-step wizard chip-based, BUKAN lagi 2-step free-text lama).
+// Data disimpan ke tabel customer_health_profiles (goals_data,
+// parq_data, lifestyle_data, body_measurement_data, physical_data —
+// lihat supabase/migrations/health_assessment_extra_columns.sql).
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -32,10 +21,13 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import {
   ArrowLeftIcon,
-  ExclamationTriangleIcon,
+  ChevronDownIcon,
+  ViewfinderCircleIcon,
   HeartIcon,
-  ClipboardDocumentListIcon,
-  CheckCircleIcon,
+  BoltIcon,
+  IdentificationIcon,
+  UserIcon,
+  ClipboardDocumentCheckIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
@@ -50,138 +42,238 @@ const TEXT = "#F3E8C9";
 const TEXT_SUB = "#A89060";
 const BORDER = "#2E2A1E";
 
-// ─── PAR-Q ────────────────────────────────────────────────────────────────────
-const PAR_Q = [
-  "Apakah dokter pernah mengatakan bahwa customer memiliki penyakit jantung dan hanya boleh melakukan aktivitas fisik yang direkomendasikan dokter?",
-  "Apakah customer pernah merasakan nyeri di dada saat melakukan aktivitas fisik?",
-  "Apakah customer pernah merasakan nyeri dada saat tidak melakukan aktivitas fisik dalam beberapa bulan terakhir?",
-  "Apakah customer pernah kehilangan kesadaran (pingsan) atau pusing yang menyebabkan kehilangan keseimbangan?",
-  "Apakah customer memiliki masalah tulang atau sendi yang bisa memburuk akibat aktivitas fisik?",
-  "Apakah dokter meresepkan obat untuk tekanan darah atau kondisi jantung customer?",
-  "Apakah ada alasan medis lain mengapa customer tidak boleh melakukan aktivitas fisik?",
+const STEPS_TOTAL = 5;
+
+// ─── Option lists (Figma) ──────────────────────────────────────────────────────
+const GOAL_OPTIONS = [
+  "Weight Loss", "Muscle Gain", "Improve Strength", "Improve Endurance",
+  "Improve Flexibility", "General Fitness", "Body Recomposition", "Rehabilitation", "Other",
 ];
-
-type QType = "text" | "yesno" | "yesno_text" | "scale" | "days" | "low_med_high";
-interface LifeQ { id: number; question: string; type: QType; placeholder?: string; required?: boolean; }
-
-const LIFESTYLE_QS: LifeQ[] = [
-  { id: 1, type: "text", question: "Aktivitas olahraga apa yang saat ini diikuti customer?", placeholder: "Contoh: lari, angkat beban..." },
-  { id: 2, type: "days", question: "Berapa hari per minggu customer berolahraga minimal 60 menit intensitas sedang?", required: true },
-  { id: 3, type: "scale", question: "Skala 0–10: Seberapa penting tujuan kebugaran bagi customer?", required: true },
-  { id: 4, type: "scale", question: "Skala 0–10: Seberapa sehat pola makan customer secara keseluruhan?", required: true },
-  { id: 5, type: "yesno_text", question: "Apakah customer mengikuti diet tertentu? Jika ya, diet apa?", placeholder: "Contoh: diet keto..." },
-  { id: 6, type: "low_med_high", question: "Bagaimana asupan garam harian customer?", required: true },
-  { id: 7, type: "low_med_high", question: "Bagaimana asupan gula harian customer?", required: true },
-  { id: 8, type: "low_med_high", question: "Bagaimana asupan lemak harian customer?", required: true },
-  { id: 9, type: "scale", question: "Skala 0–10: Seberapa efektif customer mengendalikan godaan makanan cepat saji?", required: true },
-  { id: 10, type: "text", question: "Berapa banyak minuman beralkohol yang dikonsumsi per minggu?", placeholder: "Contoh: tidak ada, 1-2 gelas..." },
-  { id: 11, type: "yesno_text", question: "Apakah customer mengonsumsi minuman berkafein? Berapa banyak?", placeholder: "Contoh: 3-4 cangkir kopi..." },
-  { id: 12, type: "yesno", question: "Apakah customer merasa cukup tidur dan bangun segar setiap hari?", required: true },
-  { id: 13, type: "scale", question: "Skala 0–10: Tingkat stres rata-rata customer?", required: true },
-  { id: 14, type: "text", question: "Teknik apa yang digunakan customer untuk mengelola stres?", placeholder: "Contoh: meditasi, olahraga..." },
-  { id: 15, type: "yesno", question: "Apakah customer merokok tembakau atau menggunakan vaporizer?", required: true },
-  { id: 16, type: "yesno_text", question: "Apakah customer pernah mengalami cedera/operasi dengan rehabilitasi selesai?", placeholder: "Jelaskan riwayat cedera..." },
-  { id: 17, type: "yesno_text", question: "Apakah customer memiliki kondisi kesehatan kronis (kardiovaskular, hipertensi, diabetes)?", placeholder: "Mohon jelaskan kondisi..." },
-  { id: 18, type: "yesno_text", question: "Apakah customer sedang mengonsumsi obat-obatan? Sudah ada izin dokter?", placeholder: "Sebutkan obat-obatan..." },
+const MEDICAL_CONDITIONS = ["Diabetes", "Hypertension", "Asthma", "Pain Management", "Heart Disease", "Other"];
+const PREVIOUS_INJURY = ["Knee Injury", "Back Injury", "Other"];
+const FITNESS_EXPERIENCE = ["Beginner", "Intermediate", "Advanced"];
+const ACTIVITY_LEVEL = [
+  { label: "Sedentary", desc: "Little or no exercise" },
+  { label: "Lightly Active", desc: "Light activity or exercise 1-2 days per week" },
+  { label: "Moderately Active", desc: "Regular exercise 3-4 days per week" },
+  { label: "Very Active", desc: "Intense exercise or physical activity 5+ days per week" },
 ];
-
-// ─── Sub-components ────────────────────────────────────────────────────────────
-const YesNoToggle = ({ value, onChange }: { value: boolean | null; onChange: (v: boolean) => void }) => (
-  <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
-    {[
-      { label: "Ya", val: true, activeColor: "#EF4444", activeBg: "#2D0A0A" },
-      { label: "Tidak", val: false, activeColor: "#10B981", activeBg: "#052E16" },
-    ].map((opt) => {
-      const active = value === opt.val;
-      return (
-        <TouchableOpacity
-          key={opt.label}
-          onPress={() => onChange(opt.val)}
-          style={{
-            flex: 1, paddingVertical: 10, borderRadius: 12, borderWidth: 1.5,
-            borderColor: active ? opt.activeColor : BORDER,
-            backgroundColor: active ? opt.activeBg : CARD2,
-            alignItems: "center",
-          }}
-        >
-          <Text style={{ color: active ? opt.activeColor : TEXT_SUB, fontWeight: "600", fontSize: 13 }}>
-            {opt.label}
-          </Text>
-        </TouchableOpacity>
-      );
-    })}
-  </View>
-);
-
-const ScalePicker = ({ value, onChange }: { value: number | null; onChange: (v: number) => void }) => (
-  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-    {Array.from({ length: 11 }, (_, i) => {
-      const active = value === i;
-      return (
-        <TouchableOpacity
-          key={i} onPress={() => onChange(i)}
-          style={{
-            width: 34, height: 34, borderRadius: 17, borderWidth: 1.5,
-            borderColor: active ? GOLD_LIGHT : BORDER,
-            backgroundColor: active ? "#2A2110" : CARD2,
-            alignItems: "center", justifyContent: "center",
-          }}
-        >
-          <Text style={{ color: active ? GOLD_LIGHT : TEXT_SUB, fontWeight: active ? "700" : "400", fontSize: 12 }}>{i}</Text>
-        </TouchableOpacity>
-      );
-    })}
-  </View>
-);
-
-const DayPicker = ({ value, onChange }: { value: number | null; onChange: (v: number) => void }) => (
-  <View style={{ flexDirection: "row", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-    {Array.from({ length: 8 }, (_, i) => {
-      const active = value === i;
-      return (
-        <TouchableOpacity
-          key={i} onPress={() => onChange(i)}
-          style={{
-            width: 38, height: 38, borderRadius: 10, borderWidth: 1.5,
-            borderColor: active ? GOLD_LIGHT : BORDER,
-            backgroundColor: active ? "#2A2110" : CARD2,
-            alignItems: "center", justifyContent: "center",
-          }}
-        >
-          <Text style={{ color: active ? GOLD_LIGHT : TEXT_SUB, fontWeight: active ? "700" : "400", fontSize: 13 }}>{i}</Text>
-        </TouchableOpacity>
-      );
-    })}
-  </View>
-);
-
-const LMHPicker = ({ value, onChange }: { value: "Rendah" | "Sedang" | "Tinggi" | null; onChange: (v: "Rendah" | "Sedang" | "Tinggi") => void }) => (
-  <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-    {(["Rendah", "Sedang", "Tinggi"] as const).map((opt) => {
-      const active = value === opt;
-      const colors = { Rendah: "#10B981", Sedang: "#F59E0B", Tinggi: "#EF4444" };
-      const bgs = { Rendah: "#052E16", Sedang: "#1A1200", Tinggi: "#2D0A0A" };
-      return (
-        <TouchableOpacity
-          key={opt} onPress={() => onChange(opt)}
-          style={{
-            flex: 1, paddingVertical: 10, borderRadius: 12, borderWidth: 1.5,
-            borderColor: active ? colors[opt] : BORDER,
-            backgroundColor: active ? bgs[opt] : CARD2,
-            alignItems: "center",
-          }}
-        >
-          <Text style={{ color: active ? colors[opt] : TEXT_SUB, fontWeight: "600", fontSize: 12 }}>{opt}</Text>
-        </TouchableOpacity>
-      );
-    })}
-  </View>
-);
+const EXERCISE_DURATION = ["<30 min", "30-60 min", "60-90 min", ">90 min"];
+const SLEEP_DURATION = ["<5 hrs", "5-6 hrs", "7-8 hrs", ">8 hrs"];
+const LOW_MED_HIGH = ["Low", "Moderate", "High"];
+const HABIT_FREQ = ["Never", "Occasionally", "Daily"];
+const WATER_INTAKE = ["<1 L/day", "1-2 L/day", ">3 L/day"];
+const POSTURE = [
+  "Normal", "Rounded Shoulder", "Forward Head", "Kyphosis", "Lordosis",
+  "Scoliosis", "Knee Valgus", "Knee Varus", "Flat Feet", "Others",
+];
+const LEVEL_4 = ["Poor", "Fair", "Good", "Excellent"];
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-type ParqAnswers = (boolean | null)[];
-interface LifeAnswers { [id: number]: { bool?: boolean | null; text?: string; num?: number | null; lmh?: "Rendah" | "Sedang" | "Tinggi" | null } }
+interface GoalsData { primaryGoal: string; secondaryGoal: string; targetWeight: string }
+interface ParqData { medicalConditions: string[]; previousInjury: string[]; medication: boolean | null }
+interface LifestyleData {
+  fitnessExperience: string; activityLevel: string; exerciseDuration: string; sleepDuration: string;
+  stressLevel: string; smokingHabit: string; alcoholConsumption: string; waterIntake: string;
+  dietaryPreference: boolean | null; dietaryPreferenceDetail: string;
+}
+interface BodyMeasurementData { height: string; weight: string; bmi: string; waistCircumference: string; bodyFat: string }
+interface PhysicalData {
+  posture: string[]; mobility: string; flexibility: string; balance: string; core: string; cardiovascular: string;
+  movementLimitation: boolean | null; movementLimitationDetail: string; overallFitnessLevel: string;
+}
 
+const emptyGoals: GoalsData = { primaryGoal: "", secondaryGoal: "", targetWeight: "" };
+const emptyParq: ParqData = { medicalConditions: [], previousInjury: [], medication: null };
+const emptyLifestyle: LifestyleData = {
+  fitnessExperience: "", activityLevel: "", exerciseDuration: "", sleepDuration: "",
+  stressLevel: "", smokingHabit: "", alcoholConsumption: "", waterIntake: "",
+  dietaryPreference: null, dietaryPreferenceDetail: "",
+};
+const emptyBody: BodyMeasurementData = { height: "", weight: "", bmi: "", waistCircumference: "", bodyFat: "" };
+const emptyPhysical: PhysicalData = {
+  posture: [], mobility: "", flexibility: "", balance: "", core: "", cardiovascular: "",
+  movementLimitation: null, movementLimitationDetail: "", overallFitnessLevel: "",
+};
+
+interface ProfileRow {
+  goals_data?: Partial<GoalsData> | null;
+  parq_data?: Partial<ParqData> | null;
+  lifestyle_data?: Partial<LifestyleData> | null;
+  body_measurement_data?: Partial<BodyMeasurementData> | null;
+  physical_data?: Partial<PhysicalData> | null;
+  filled_by_trainer_name?: string | null;
+  created_at?: string | null;
+}
+
+// ─── Small shared UI ────────────────────────────────────────────────────────────
+function FieldLabel({ text, multi }: { text: string; multi?: boolean }) {
+  return (
+    <View style={{ marginBottom: 8 }}>
+      <Text style={{ color: TEXT, fontSize: 13, fontWeight: "600" }}>{text}</Text>
+      {multi && <Text style={{ color: TEXT_SUB, fontSize: 10, marginTop: 2 }}>Multiple selections allowed</Text>}
+    </View>
+  );
+}
+
+function Chip({
+  label, subtitle, active, onPress, basis,
+}: { label: string; subtitle?: string; active: boolean; onPress: () => void; basis: string }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.8}
+      style={{
+        width: basis as any, borderRadius: 12, borderWidth: 1.5,
+        borderColor: active ? GOLD_LIGHT : BORDER,
+        backgroundColor: CARD2,
+        paddingVertical: subtitle ? 10 : 11, paddingHorizontal: 10,
+        alignItems: subtitle ? "flex-start" : "center",
+      }}
+    >
+      <Text style={{ color: active ? GOLD_LIGHT : TEXT_SUB, fontWeight: active ? "700" : "500", fontSize: 12.5 }}>
+        {label}
+      </Text>
+      {subtitle && (
+        <Text style={{ color: TEXT_SUB, fontSize: 10, marginTop: 3, lineHeight: 14 }}>{subtitle}</Text>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+function ChipGrid({
+  options, selected, onToggle, columns = 2,
+}: { options: string[] | { label: string; desc: string }[]; selected: string[]; onToggle: (v: string) => void; columns?: number }) {
+  const gapPct = 2.5;
+  const basis = `${100 / columns - gapPct}%`;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: `${gapPct}%` as any, rowGap: 10 }}>
+      {options.map((opt) => {
+        const label = typeof opt === "string" ? opt : opt.label;
+        const subtitle = typeof opt === "string" ? undefined : opt.desc;
+        return (
+          <Chip
+            key={label}
+            label={label}
+            subtitle={subtitle}
+            active={selected.includes(label)}
+            onPress={() => onToggle(label)}
+            basis={basis}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+function SingleChoice({
+  options, value, onChange, columns = 2,
+}: { options: string[] | { label: string; desc: string }[]; value: string; onChange: (v: string) => void; columns?: number }) {
+  return <ChipGrid options={options} selected={value ? [value] : []} onToggle={onChange} columns={columns} />;
+}
+
+function MultiChoice({
+  options, values, onChange, columns = 2,
+}: { options: string[]; values: string[]; onChange: (v: string[]) => void; columns?: number }) {
+  const toggle = (v: string) => onChange(values.includes(v) ? values.filter((x) => x !== v) : [...values, v]);
+  return <ChipGrid options={options} selected={values} onToggle={toggle} columns={columns} />;
+}
+
+function YesNo({ value, onChange }: { value: boolean | null; onChange: (v: boolean) => void }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 10 }}>
+      {(["Yes", "No"] as const).map((label) => {
+        const val = label === "Yes";
+        const active = value === val;
+        return (
+          <TouchableOpacity
+            key={label}
+            onPress={() => onChange(val)}
+            style={{
+              flex: 1, paddingVertical: 11, borderRadius: 12, borderWidth: 1.5,
+              borderColor: active ? GOLD_LIGHT : BORDER, backgroundColor: CARD2, alignItems: "center",
+            }}
+          >
+            <Text style={{ color: active ? GOLD_LIGHT : TEXT_SUB, fontWeight: active ? "700" : "500", fontSize: 12.5 }}>{label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+function DetailInput({ value, onChangeText, placeholder }: { value: string; onChangeText: (v: string) => void; placeholder: string }) {
+  return (
+    <TextInput
+      value={value} onChangeText={onChangeText}
+      placeholder={placeholder} placeholderTextColor="#5A4E30"
+      style={{
+        marginTop: 8, backgroundColor: CARD2, borderWidth: 1, borderColor: BORDER, borderRadius: 10,
+        padding: 11, color: TEXT, fontSize: 13,
+      }}
+    />
+  );
+}
+
+function NumberField({ value, onChangeText, suffix }: { value: string; onChangeText: (v: string) => void; suffix: string }) {
+  return (
+    <View style={{
+      flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+      backgroundColor: CARD2, borderWidth: 1, borderColor: value ? GOLD + "60" : BORDER, borderRadius: 10,
+      paddingHorizontal: 12, paddingVertical: 4,
+    }}>
+      <TextInput
+        value={value} onChangeText={onChangeText} keyboardType="decimal-pad"
+        placeholder="0" placeholderTextColor="#5A4E30"
+        style={{ flex: 1, color: TEXT, fontSize: 14, paddingVertical: 10 }}
+      />
+      <Text style={{ color: TEXT_SUB, fontSize: 12 }}>{suffix}</Text>
+    </View>
+  );
+}
+
+function DropdownField({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View>
+      <TouchableOpacity
+        onPress={() => setOpen((o) => !o)}
+        style={{
+          flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+          backgroundColor: CARD2, borderWidth: 1, borderColor: value ? GOLD + "60" : BORDER,
+          borderRadius: 10, paddingHorizontal: 12, paddingVertical: 13,
+        }}
+      >
+        <Text style={{ color: value ? TEXT : "#5A4E30", fontSize: 13 }}>{value || "Select..."}</Text>
+        <ChevronDownIcon size={16} color={GOLD} />
+      </TouchableOpacity>
+      {open && (
+        <View style={{ backgroundColor: CARD2, borderWidth: 1, borderColor: BORDER, borderRadius: 10, marginTop: 4 }}>
+          {options.map((opt, i) => (
+            <TouchableOpacity
+              key={opt}
+              onPress={() => { onChange(opt); setOpen(false); }}
+              style={{ padding: 12, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: BORDER }}
+            >
+              <Text style={{ color: opt === value ? GOLD_LIGHT : TEXT, fontSize: 13 }}>{opt}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function SectionHeader({ icon, title }: { icon: React.ReactNode; title: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 }}>
+      {icon}
+      <Text style={{ color: TEXT, fontWeight: "700", fontSize: 15 }}>{title}</Text>
+    </View>
+  );
+}
+
+// ─── Props ────────────────────────────────────────────────────────────────────
 export interface CustomerHealthModalProps {
   visible: boolean;
   customerId: string;
@@ -194,20 +286,27 @@ export interface CustomerHealthModalProps {
 
 // ─── Main Component ────────────────────────────────────────────────────────────
 export default function CustomerHealthModal({
-  visible,
-  customerId,
-  customerName,
-  trainerId,
-  trainerName,
-  onClose,
-  onHealthChecked,
+  visible, customerId, customerName, trainerId, trainerName, onClose, onHealthChecked,
 }: CustomerHealthModalProps) {
   const [checking, setChecking] = useState(false);
   const [hasProfile, setHasProfile] = useState<boolean | null>(null);
-  const [step, setStep] = useState<0 | 1 | 2>(0); // 0=check, 1=PARQ, 2=lifestyle
-  const [parqAnswers, setParqAnswers] = useState<ParqAnswers>(Array(PAR_Q.length).fill(null));
-  const [lifeAnswers, setLifeAnswers] = useState<LifeAnswers>({});
+  const [profile, setProfile] = useState<ProfileRow | null>(null);
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [goals, setGoals] = useState<GoalsData>(emptyGoals);
+  const [parq, setParq] = useState<ParqData>(emptyParq);
+  const [lifestyle, setLifestyle] = useState<LifestyleData>(emptyLifestyle);
+  const [body, setBody] = useState<BodyMeasurementData>(emptyBody);
+  const [physical, setPhysical] = useState<PhysicalData>(emptyPhysical);
   const [submitting, setSubmitting] = useState(false);
+
+  const bmi = useMemo(() => {
+    const h = parseFloat(body.height), w = parseFloat(body.weight);
+    if (!h || !w) return "";
+    return (w / ((h / 100) ** 2)).toFixed(1);
+  }, [body.height, body.weight]);
+
+  useEffect(() => { setBody((p) => ({ ...p, bmi })); }, [bmi]);
 
   const checkProfile = useCallback(async () => {
     if (!customerId) return;
@@ -215,20 +314,19 @@ export default function CustomerHealthModal({
     try {
       const { data, error } = await supabase
         .from("customer_health_profiles")
-        .select("id")
+        .select("goals_data, parq_data, lifestyle_data, body_measurement_data, physical_data, filled_by_trainer_name, created_at")
         .eq("customer_id", customerId)
         .maybeSingle();
 
       if (error && error.code !== "PGRST116") {
-        // table might not exist yet - treat as no profile
         setHasProfile(false);
         setStep(1);
         return;
       }
 
       if (data) {
+        setProfile(data as ProfileRow);
         setHasProfile(true);
-        onHealthChecked(true);
       } else {
         setHasProfile(false);
         setStep(1);
@@ -236,83 +334,131 @@ export default function CustomerHealthModal({
     } finally {
       setChecking(false);
     }
-  }, [customerId, onHealthChecked]);
+  }, [customerId]);
 
-  // Check on open
-  React.useEffect(() => {
-    if (visible && hasProfile === null) {
-      checkProfile();
-    }
+  useEffect(() => {
+    if (visible && hasProfile === null) checkProfile();
     if (!visible) {
       setHasProfile(null);
-      setStep(0);
-      setParqAnswers(Array(PAR_Q.length).fill(null));
-      setLifeAnswers({});
+      setProfile(null);
+      setStep(1);
+      setGoals(emptyGoals);
+      setParq(emptyParq);
+      setLifestyle(emptyLifestyle);
+      setBody(emptyBody);
+      setPhysical(emptyPhysical);
     }
   }, [visible]);
 
-  const updateLife = useCallback((id: number, patch: Partial<LifeAnswers[number]>) => {
-    setLifeAnswers((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), ...patch } }));
-  }, []);
+  const alertIncomplete = (msg: string) => Alert.alert("Belum Lengkap", msg);
 
-  const validateLifestyle = (): string | null => {
-    for (const q of LIFESTYLE_QS.filter((q) => q.required)) {
-      const ans = lifeAnswers[q.id];
-      if (q.type === "scale" || q.type === "days") {
-        if (ans?.num == null) return `Harap isi: "${q.question.slice(0, 50)}..."`;
-      }
-      if (q.type === "yesno") {
-        if (ans?.bool == null) return `Harap jawab: "${q.question.slice(0, 50)}..."`;
-      }
-      if (q.type === "low_med_high") {
-        if (!ans?.lmh) return `Harap pilih: "${q.question.slice(0, 50)}..."`;
-      }
+  const canProceed = (s: number): boolean => {
+    if (s === 1) {
+      if (!goals.primaryGoal) { alertIncomplete("Pilih Primary Goal dulu."); return false; }
+      return true;
     }
-    return null;
+    if (s === 2) {
+      if (parq.medication == null) { alertIncomplete("Jawab pertanyaan Medication."); return false; }
+      return true;
+    }
+    if (s === 3) {
+      const required: (keyof LifestyleData)[] = [
+        "fitnessExperience", "activityLevel", "exerciseDuration", "sleepDuration",
+        "stressLevel", "smokingHabit", "alcoholConsumption", "waterIntake",
+      ];
+      for (const k of required) {
+        if (!lifestyle[k]) { alertIncomplete("Lengkapi semua pertanyaan Lifestyle."); return false; }
+      }
+      if (lifestyle.dietaryPreference == null) { alertIncomplete("Jawab pertanyaan Dietary Preference."); return false; }
+      return true;
+    }
+    if (s === 4) {
+      if (!body.height || !body.weight) { alertIncomplete("Isi Height & Weight dulu."); return false; }
+      return true;
+    }
+    if (s === 5) {
+      const required: (keyof PhysicalData)[] = ["mobility", "flexibility", "balance", "core", "cardiovascular", "overallFitnessLevel"];
+      for (const k of required) {
+        if (!physical[k]) { alertIncomplete("Lengkapi semua penilaian Physical."); return false; }
+      }
+      if (physical.movementLimitation == null) { alertIncomplete("Jawab pertanyaan Movement Limitation."); return false; }
+      return true;
+    }
+    return true;
   };
 
-  const handleSubmit = async () => {
-    const err = validateLifestyle();
-    if (err) { Alert.alert("Belum Lengkap", err); return; }
+  const goNext = () => {
+    if (!canProceed(step)) return;
+    if (step === 5) { handleSubmit(); return; }
+    setStep((s) => (Math.min(s + 1, 5) as typeof step));
+  };
+  const goPrev = () => setStep((s) => (Math.max(s - 1, 1) as typeof step));
 
+  const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      const parqData = PAR_Q.map((q, i) => ({ question: q, answer: parqAnswers[i] ? "Ya" : "Tidak" }));
-      const lifestyleData = LIFESTYLE_QS.map((q) => {
-        const ans = lifeAnswers[q.id] ?? {};
-        let answer = "-";
-        if (q.type === "text") answer = ans.text || "-";
-        else if (q.type === "yesno") answer = ans.bool === true ? "Ya" : ans.bool === false ? "Tidak" : "-";
-        else if (q.type === "yesno_text") answer = ans.bool === true ? `Ya — ${ans.text || ""}` : ans.bool === false ? "Tidak" : "-";
-        else if (q.type === "scale" || q.type === "days") answer = ans.num != null ? String(ans.num) : "-";
-        else if (q.type === "low_med_high") answer = ans.lmh || "-";
-        return { question: q.question, answer };
-      });
-
       const { error } = await supabase.from("customer_health_profiles").upsert({
         customer_id: customerId,
-        parq_data: parqData,
-        lifestyle_data: lifestyleData,
+        goals_data: goals,
+        parq_data: parq,
+        lifestyle_data: lifestyle,
+        body_measurement_data: body,
+        physical_data: physical,
         filled_by_trainer_id: trainerId,
         filled_by_trainer_name: trainerName,
         updated_at: new Date().toISOString(),
       }, { onConflict: "customer_id" });
 
-      if (error) {
-        Alert.alert("Gagal Menyimpan", error.message);
-        return;
-      }
-
-      setHasProfile(true);
-      onHealthChecked(true);
-    } catch (e: any) {
-      Alert.alert("Error", "Gagal menyimpan data kesehatan customer.");
+      if (error) { Alert.alert("Gagal Menyimpan", error.message); return; }
+      setStep(6);
+    } catch {
+      Alert.alert("Error", "Gagal menyimpan data health assessment customer.");
     } finally {
       setSubmitting(false);
     }
   };
 
   if (!visible) return null;
+
+  const NextButton = ({ label }: { label: string }) => (
+    <TouchableOpacity onPress={goNext} disabled={submitting} style={{ flex: step === 1 ? 1 : 2 }}>
+      <LinearGradient
+        colors={submitting ? ["#3A3324", "#2E2820"] : ["#E7CA66", "#C79B44", "#B8860B"]}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={{ paddingVertical: 14, borderRadius: 30, alignItems: "center" }}
+      >
+        <Text style={{ color: "#fff", fontWeight: "bold", fontSize: 14 }}>{submitting ? "MENYIMPAN..." : label}</Text>
+      </LinearGradient>
+    </TouchableOpacity>
+  );
+
+  const NavRow = ({ nextLabel }: { nextLabel: string }) => (
+    <View style={{ flexDirection: "row", gap: 10, marginTop: 24 }}>
+      {step > 1 && (
+        <TouchableOpacity
+          onPress={goPrev}
+          style={{ flex: 1, paddingVertical: 14, borderRadius: 30, alignItems: "center", borderWidth: 1.5, borderColor: GOLD }}
+        >
+          <Text style={{ color: GOLD_LIGHT, fontWeight: "bold", fontSize: 14 }}>Previous</Text>
+        </TouchableOpacity>
+      )}
+      <NextButton label={nextLabel} />
+    </View>
+  );
+
+  const formatDate = (d?: string | null) => {
+    if (!d) return "-";
+    try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
+    catch { return "-"; }
+  };
+  const validUntil = (d?: string | null) => {
+    if (!d) return "-";
+    try {
+      const dt = new Date(d);
+      dt.setMonth(dt.getMonth() + 2);
+      return dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    } catch { return "-"; }
+  };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -324,220 +470,277 @@ export default function CustomerHealthModal({
           borderBottomWidth: 1, borderBottomColor: BORDER,
         }}>
           <TouchableOpacity
-            onPress={onClose}
+            onPress={step === 6 ? onClose : (hasProfile ? onClose : (step > 1 ? goPrev : onClose))}
             style={{ padding: 8, borderRadius: 999, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER }}
           >
             <ArrowLeftIcon size={wp("5%")} color="#D6B24E" />
           </TouchableOpacity>
-          <View style={{ flex: 1, marginLeft: 14 }}>
-            <Text style={{ color: GOLD_LIGHT, fontWeight: "bold", fontSize: 15 }}>
-              {step === 1 ? "PAR-Q — " : step === 2 ? "Gaya Hidup — " : "Profil Kesehatan — "}
-              {customerName}
-            </Text>
-            <Text style={{ color: TEXT_SUB, fontSize: 11, marginTop: 1 }}>
-              {step === 1 ? "Kesiapan Aktivitas Fisik" : step === 2 ? "Kesehatan & Gaya Hidup" : "Mengecek data..."}
-            </Text>
-          </View>
-          {step > 0 && (
-            <View style={{
-              width: 36, height: 36, borderRadius: 18,
-              backgroundColor: step === 1 ? "#2A1C00" : "#052E16",
-              borderWidth: 1, borderColor: step === 1 ? GOLD : "#10B981",
-              alignItems: "center", justifyContent: "center",
-            }}>
-              {step === 1 ? <HeartIcon size={18} color={GOLD} /> : <ClipboardDocumentListIcon size={18} color="#10B981" />}
-            </View>
-          )}
+          <Text style={{ color: TEXT, fontWeight: "bold", fontSize: 17, marginLeft: 14 }}>Health Assessment</Text>
         </View>
 
-        {/* Progress bar */}
-        {step > 0 && (
-          <View style={{ flexDirection: "row", paddingHorizontal: wp("5%"), paddingVertical: 10, gap: 8 }}>
-            {[1, 2].map((s) => (
-              <View key={s} style={{
-                flex: 1, height: 4, borderRadius: 2,
-                backgroundColor: s < step ? "#10B981" : s === step ? GOLD : BORDER,
-              }} />
-            ))}
-          </View>
-        )}
-
-        {/* Content */}
-        {checking || step === 0 ? (
+        {checking ? (
           <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
             <ActivityIndicator color={GOLD_LIGHT} size="large" />
-            <Text style={{ color: TEXT_SUB, marginTop: 12, fontSize: 14 }}>
-              Mengecek profil kesehatan customer...
-            </Text>
+            <Text style={{ color: TEXT_SUB, marginTop: 12, fontSize: 14 }}>Mengecek profil kesehatan customer...</Text>
           </View>
         ) : hasProfile ? (
+          // ── Summary view (Health Assesment.png) ──
+          <ScrollView contentContainerStyle={{ padding: wp("5%"), paddingBottom: hp("4%") }} showsVerticalScrollIndicator={false}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, marginBottom: 18 }}>
+              <View style={{ width: "45%" }}>
+                <Text style={{ color: TEXT_SUB, fontSize: 11 }}>Valid Until</Text>
+                <Text style={{ color: TEXT, fontSize: 13, fontWeight: "600", marginTop: 2 }}>{validUntil(profile?.created_at)}</Text>
+              </View>
+              <View style={{ width: "45%" }}>
+                <Text style={{ color: TEXT_SUB, fontSize: 11 }}>Completed in</Text>
+                <Text style={{ color: TEXT, fontSize: 13, fontWeight: "600", marginTop: 2 }}>{formatDate(profile?.created_at)}</Text>
+              </View>
+              <View style={{ width: "45%" }}>
+                <Text style={{ color: TEXT_SUB, fontSize: 11 }}>Assessment for</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                  <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "#2A2110", alignItems: "center", justifyContent: "center" }}>
+                    <Text style={{ color: GOLD_LIGHT, fontSize: 10, fontWeight: "700" }}>{customerName[0]?.toUpperCase()}</Text>
+                  </View>
+                  <Text style={{ color: TEXT, fontSize: 13, fontWeight: "600" }}>{customerName}</Text>
+                </View>
+              </View>
+              <View style={{ width: "45%" }}>
+                <Text style={{ color: TEXT_SUB, fontSize: 11 }}>Assessed by</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+                  <UserIcon size={16} color={GOLD} />
+                  <Text style={{ color: TEXT, fontSize: 13, fontWeight: "600" }}>{profile?.filled_by_trainer_name || trainerName}</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Goals */}
+            <View style={{ backgroundColor: CARD, borderRadius: 14, padding: 14, marginBottom: 12 }}>
+              <SectionHeader icon={<ViewfinderCircleIcon size={17} color={GOLD} />} title="Goals" />
+              <SummaryGrid rows={[
+                ["Primary Goal", profile?.goals_data?.primaryGoal], ["Secondary Goal", profile?.goals_data?.secondaryGoal],
+                ["Target Weight", profile?.goals_data?.targetWeight ? `${profile.goals_data.targetWeight} kg` : undefined],
+              ]} />
+            </View>
+
+            {/* PAR-Q */}
+            <View style={{ backgroundColor: CARD, borderRadius: 14, padding: 14, marginBottom: 12 }}>
+              <SectionHeader icon={<HeartIcon size={17} color={GOLD} />} title="Health Screening (PAR-Q)" />
+              <SummaryGrid rows={[
+                ["Medical Conditions", profile?.parq_data?.medicalConditions?.join(", ")],
+                ["Previous Injury", profile?.parq_data?.previousInjury?.join(", ")],
+                ["Medication", profile?.parq_data?.medication == null ? undefined : (profile.parq_data.medication ? "Yes" : "No")],
+              ]} />
+            </View>
+
+            {/* Lifestyle */}
+            <View style={{ backgroundColor: CARD, borderRadius: 14, padding: 14, marginBottom: 12 }}>
+              <SectionHeader icon={<BoltIcon size={17} color={GOLD} />} title="Lifestyle" />
+              <SummaryGrid rows={[
+                ["Fitness Experience", profile?.lifestyle_data?.fitnessExperience],
+                ["Activity Level", profile?.lifestyle_data?.activityLevel],
+                ["Exercise Duration", profile?.lifestyle_data?.exerciseDuration],
+                ["Sleep Duration", profile?.lifestyle_data?.sleepDuration],
+                ["Stress Level", profile?.lifestyle_data?.stressLevel],
+                ["Smoking Habit", profile?.lifestyle_data?.smokingHabit],
+                ["Alcohol Consumption", profile?.lifestyle_data?.alcoholConsumption],
+                ["Water Intake", profile?.lifestyle_data?.waterIntake],
+                ["Dietary Preference", profile?.lifestyle_data?.dietaryPreference
+                  ? (profile?.lifestyle_data?.dietaryPreferenceDetail || "Yes") : (profile?.lifestyle_data?.dietaryPreference == null ? undefined : "No")],
+              ]} />
+            </View>
+
+            {/* Body Measurement */}
+            <View style={{ backgroundColor: CARD, borderRadius: 14, padding: 14, marginBottom: 12 }}>
+              <SectionHeader icon={<IdentificationIcon size={17} color={GOLD} />} title="Body Measurement" />
+              <SummaryGrid rows={[
+                ["Height", profile?.body_measurement_data?.height ? `${profile.body_measurement_data.height} cm` : undefined],
+                ["Weight", profile?.body_measurement_data?.weight ? `${profile.body_measurement_data.weight} kg` : undefined],
+                ["BMI", profile?.body_measurement_data?.bmi],
+                ["Waist Circumference", profile?.body_measurement_data?.waistCircumference ? `${profile.body_measurement_data.waistCircumference} cm` : undefined],
+                ["Body Fat", profile?.body_measurement_data?.bodyFat ? `${profile.body_measurement_data.bodyFat}%` : undefined],
+              ]} />
+            </View>
+
+            {/* Physical */}
+            <View style={{ backgroundColor: CARD, borderRadius: 14, padding: 14, marginBottom: 20 }}>
+              <SectionHeader icon={<UserIcon size={17} color={GOLD} />} title="Physical" />
+              <SummaryGrid rows={[
+                ["Posture", profile?.physical_data?.posture?.join(", ")],
+                ["Mobility", profile?.physical_data?.mobility], ["Flexibility", profile?.physical_data?.flexibility],
+                ["Balance", profile?.physical_data?.balance], ["Core", profile?.physical_data?.core],
+                ["Cardiovascular", profile?.physical_data?.cardiovascular],
+                ["Movement Limitation", profile?.physical_data?.movementLimitation
+                  ? (profile?.physical_data?.movementLimitationDetail || "Yes") : (profile?.physical_data?.movementLimitation == null ? undefined : "No")],
+                ["Overall Fitness Level", profile?.physical_data?.overallFitnessLevel],
+              ]} />
+            </View>
+
+            <TouchableOpacity onPress={() => onHealthChecked(true)}>
+              <LinearGradient
+                colors={["#E7CA66", "#C79B44", "#B8860B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                style={{ paddingVertical: 14, borderRadius: 30, alignItems: "center" }}
+              >
+                <Text style={{ color: "#fff", fontWeight: "bold", fontSize: 14 }}>LANJUTKAN START PELATIHAN</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </ScrollView>
+        ) : step === 6 ? (
+          // ── Success screen ──
           <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 32 }}>
-            <CheckCircleIcon size={64} color="#10B981" />
-            <Text style={{ color: "#10B981", fontSize: 18, fontWeight: "bold", marginTop: 16 }}>
-              Data Kesehatan Tersedia
+            <View style={{
+              width: 72, height: 72, borderRadius: 18, backgroundColor: "#2A2110",
+              alignItems: "center", justifyContent: "center", marginBottom: 20,
+            }}>
+              <ClipboardDocumentCheckIcon size={34} color={GOLD_LIGHT} />
+            </View>
+            <Text style={{ color: TEXT, fontSize: 18, fontWeight: "bold", textAlign: "center", letterSpacing: 0.5 }}>
+              HEALTH ASSESSMENT COMPLETED
             </Text>
-            <Text style={{ color: TEXT_SUB, textAlign: "center", marginTop: 8, fontSize: 13, lineHeight: 20 }}>
-              Customer sudah memiliki data kesehatan gaya hidup yang tersimpan dari pelatihan sebelumnya.
+            <Text style={{ color: TEXT_SUB, textAlign: "center", marginTop: 10, fontSize: 13, lineHeight: 20 }}>
+              All assessment information has been saved successfully. You can now continue with the training session.
             </Text>
-            <TouchableOpacity
-              onPress={() => { onHealthChecked(true); onClose(); }}
-              style={{
-                marginTop: 28, paddingHorizontal: 40, paddingVertical: 14,
-                borderRadius: 30, backgroundColor: GOLD_LIGHT,
-              }}
-            >
-              <Text style={{ color: "#000", fontWeight: "bold", fontSize: 15 }}>Lanjutkan Start Pelatihan</Text>
+            <TouchableOpacity onPress={() => onHealthChecked(true)} style={{ marginTop: 28, alignSelf: "stretch" }}>
+              <LinearGradient
+                colors={["#E7CA66", "#C79B44", "#B8860B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                style={{ paddingVertical: 14, borderRadius: 30, alignItems: "center" }}
+              >
+                <Text style={{ color: "#fff", fontWeight: "bold", fontSize: 14 }}>Continue</Text>
+              </LinearGradient>
             </TouchableOpacity>
           </View>
         ) : (
-          <ScrollView
-            contentContainerStyle={{ paddingHorizontal: wp("5%"), paddingBottom: hp("4%"), paddingTop: 8 }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {/* Step 1: PAR-Q */}
+          // ── Wizard steps 1-5 ──
+          <ScrollView contentContainerStyle={{ paddingHorizontal: wp("5%"), paddingBottom: hp("4%"), paddingTop: 8 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {/* Intro banner */}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 18 }}>
+              <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: GOLD_LIGHT, alignItems: "center", justifyContent: "center" }}>
+                <ClipboardDocumentCheckIcon size={22} color="#1A1400" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: TEXT, fontWeight: "800", fontSize: 15, letterSpacing: 0.5 }}>HEALTH ASSESSMENT</Text>
+                <Text style={{ color: TEXT_SUB, fontSize: 11, lineHeight: 15, marginTop: 2 }}>
+                  Some information has been pre-filled from the member's profile. Please review the details with the member and update them if necessary.
+                </Text>
+              </View>
+            </View>
+
+            {/* Progress bar */}
+            <View style={{ flexDirection: "row", gap: 8, marginBottom: 22 }}>
+              {Array.from({ length: STEPS_TOTAL }, (_, i) => i + 1).map((s) => (
+                <View key={s} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: s <= step ? GOLD_LIGHT : BORDER }} />
+              ))}
+            </View>
+
+            {/* Step 1: Goals */}
             {step === 1 && (
               <>
-                <View style={{
-                  backgroundColor: "#1A1000", borderRadius: 14, borderWidth: 1, borderColor: "#7C5A00",
-                  padding: 12, marginBottom: 16, flexDirection: "row", alignItems: "flex-start", gap: 10,
-                }}>
-                  <ExclamationTriangleIcon size={18} color="#F59E0B" style={{ marginTop: 2 }} />
-                  <Text style={{ color: "#FDE68A", fontSize: 11, flex: 1, lineHeight: 17 }}>
-                    Isi berdasarkan kondisi dan riwayat kesehatan customer. Jawab dengan jujur untuk keselamatan latihan.
-                  </Text>
+                <SectionHeader icon={<ViewfinderCircleIcon size={17} color={TEXT_SUB} />} title="Goals" />
+                <View style={{ gap: 18 }}>
+                  <View><FieldLabel text="Primary Goal" /><DropdownField value={goals.primaryGoal} onChange={(v) => setGoals((p) => ({ ...p, primaryGoal: v }))} options={GOAL_OPTIONS} /></View>
+                  <View><FieldLabel text="Secondary Goal" /><DropdownField value={goals.secondaryGoal} onChange={(v) => setGoals((p) => ({ ...p, secondaryGoal: v }))} options={GOAL_OPTIONS} /></View>
+                  <View><FieldLabel text="Target Weight" /><NumberField value={goals.targetWeight} onChangeText={(v) => setGoals((p) => ({ ...p, targetWeight: v }))} suffix="kg" /></View>
                 </View>
-
-                {PAR_Q.map((q, i) => (
-                  <View key={i} style={{
-                    backgroundColor: CARD, borderRadius: 14, borderWidth: 1,
-                    borderColor: parqAnswers[i] === true ? "#EF444440" : parqAnswers[i] === false ? "#10B98140" : BORDER,
-                    padding: 12, marginBottom: 10,
-                  }}>
-                    <Text style={{ color: TEXT_SUB, fontSize: 10, marginBottom: 4 }}>Pertanyaan {i + 1}</Text>
-                    <Text style={{ color: TEXT, fontSize: 13, lineHeight: 19 }}>{q}</Text>
-                    <YesNoToggle value={parqAnswers[i]} onChange={(val) => {
-                      const next = [...parqAnswers];
-                      next[i] = val;
-                      setParqAnswers(next);
-                    }} />
-                  </View>
-                ))}
-
-                <TouchableOpacity
-                  onPress={() => {
-                    if (parqAnswers.some((a) => a === null)) {
-                      Alert.alert("Belum Lengkap", "Harap jawab semua pertanyaan PAR-Q.");
-                      return;
-                    }
-                    setStep(2);
-                  }}
-                  style={{ marginTop: 8 }}
-                >
-                  <LinearGradient
-                    colors={["#E7CA66", "#C79B44", "#B8860B"]}
-                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                    style={{ paddingVertical: 14, borderRadius: 30, alignItems: "center" }}
-                  >
-                    <Text style={{ color: "#fff", fontWeight: "bold", fontSize: 14 }}>LANJUT KE GAYA HIDUP</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
+                <NavRow nextLabel="Next" />
               </>
             )}
 
-            {/* Step 2: Lifestyle */}
+            {/* Step 2: PAR-Q */}
             {step === 2 && (
               <>
-                {LIFESTYLE_QS.map((q) => {
-                  const ans = lifeAnswers[q.id] ?? {};
-                  return (
-                    <View key={q.id} style={{
-                      backgroundColor: CARD, borderRadius: 14, borderWidth: 1, borderColor: BORDER,
-                      padding: 12, marginBottom: 10,
-                    }}>
-                      <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 4, gap: 6 }}>
-                        <View style={{ backgroundColor: "#2A2110", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 }}>
-                          <Text style={{ color: GOLD, fontWeight: "bold", fontSize: 10 }}>{q.id}</Text>
-                        </View>
-                        {q.required && <Text style={{ color: "#EF4444", fontSize: 11 }}>*</Text>}
-                      </View>
-                      <Text style={{ color: TEXT, fontSize: 13, lineHeight: 19 }}>{q.question}</Text>
+                <SectionHeader icon={<HeartIcon size={17} color={TEXT_SUB} />} title="Health Screening (PAR-Q)" />
+                <View style={{ gap: 20 }}>
+                  <View><FieldLabel text="Medical Conditions" multi /><MultiChoice options={MEDICAL_CONDITIONS} values={parq.medicalConditions} onChange={(v) => setParq((p) => ({ ...p, medicalConditions: v }))} /></View>
+                  <View><FieldLabel text="Previous Injury" multi /><MultiChoice options={PREVIOUS_INJURY} values={parq.previousInjury} onChange={(v) => setParq((p) => ({ ...p, previousInjury: v }))} /></View>
+                  <View><FieldLabel text="Medication" /><YesNo value={parq.medication} onChange={(v) => setParq((p) => ({ ...p, medication: v }))} /></View>
+                </View>
+                <NavRow nextLabel="Next" />
+              </>
+            )}
 
-                      {q.type === "text" && (
-                        <TextInput
-                          placeholder={q.placeholder} placeholderTextColor="#5A4E30"
-                          value={ans.text || ""} onChangeText={(t) => updateLife(q.id, { text: t })}
-                          multiline style={{
-                            marginTop: 8, backgroundColor: CARD2, borderWidth: 1,
-                            borderColor: ans.text ? GOLD + "60" : BORDER, borderRadius: 10,
-                            padding: 10, color: TEXT, fontSize: 13, minHeight: 52, textAlignVertical: "top",
-                          }}
-                        />
-                      )}
-                      {q.type === "yesno" && (
-                        <YesNoToggle value={ans.bool ?? null} onChange={(v) => updateLife(q.id, { bool: v })} />
-                      )}
-                      {q.type === "yesno_text" && (
-                        <>
-                          <YesNoToggle value={ans.bool ?? null} onChange={(v) => updateLife(q.id, { bool: v })} />
-                          {ans.bool === true && (
-                            <TextInput
-                              placeholder={q.placeholder} placeholderTextColor="#5A4E30"
-                              value={ans.text || ""} onChangeText={(t) => updateLife(q.id, { text: t })}
-                              multiline style={{
-                                marginTop: 8, backgroundColor: CARD2, borderWidth: 1,
-                                borderColor: GOLD + "60", borderRadius: 10, padding: 10,
-                                color: TEXT, fontSize: 13, minHeight: 52, textAlignVertical: "top",
-                              }}
-                            />
-                          )}
-                        </>
-                      )}
-                      {q.type === "scale" && (
-                        <>
-                          <ScalePicker value={ans.num ?? null} onChange={(v) => updateLife(q.id, { num: v })} />
-                          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 4 }}>
-                            <Text style={{ color: TEXT_SUB, fontSize: 9 }}>Sangat rendah</Text>
-                            <Text style={{ color: TEXT_SUB, fontSize: 9 }}>Sangat tinggi</Text>
-                          </View>
-                        </>
-                      )}
-                      {q.type === "days" && (
-                        <>
-                          <DayPicker value={ans.num ?? null} onChange={(v) => updateLife(q.id, { num: v })} />
-                          <Text style={{ color: TEXT_SUB, fontSize: 9, marginTop: 4 }}>hari per minggu</Text>
-                        </>
-                      )}
-                      {q.type === "low_med_high" && (
-                        <LMHPicker value={ans.lmh ?? null} onChange={(v) => updateLife(q.id, { lmh: v })} />
-                      )}
-                    </View>
-                  );
-                })}
+            {/* Step 3: Lifestyle */}
+            {step === 3 && (
+              <>
+                <SectionHeader icon={<BoltIcon size={17} color={TEXT_SUB} />} title="Lifestyle" />
+                <View style={{ gap: 20 }}>
+                  <View><FieldLabel text="Fitness Experience" /><SingleChoice options={FITNESS_EXPERIENCE} value={lifestyle.fitnessExperience} onChange={(v) => setLifestyle((p) => ({ ...p, fitnessExperience: v }))} columns={3} /></View>
+                  <View><FieldLabel text="Activity Level" /><SingleChoice options={ACTIVITY_LEVEL} value={lifestyle.activityLevel} onChange={(v) => setLifestyle((p) => ({ ...p, activityLevel: v }))} columns={2} /></View>
+                  <View><FieldLabel text="Exercise Duration" /><SingleChoice options={EXERCISE_DURATION} value={lifestyle.exerciseDuration} onChange={(v) => setLifestyle((p) => ({ ...p, exerciseDuration: v }))} columns={4} /></View>
+                  <View><FieldLabel text="Sleep Duration" /><SingleChoice options={SLEEP_DURATION} value={lifestyle.sleepDuration} onChange={(v) => setLifestyle((p) => ({ ...p, sleepDuration: v }))} columns={4} /></View>
+                  <View><FieldLabel text="Stress Level" /><SingleChoice options={LOW_MED_HIGH} value={lifestyle.stressLevel} onChange={(v) => setLifestyle((p) => ({ ...p, stressLevel: v }))} columns={3} /></View>
+                  <View><FieldLabel text="Smoking Habit" /><SingleChoice options={HABIT_FREQ} value={lifestyle.smokingHabit} onChange={(v) => setLifestyle((p) => ({ ...p, smokingHabit: v }))} columns={3} /></View>
+                  <View><FieldLabel text="Alcohol Consumption" /><SingleChoice options={HABIT_FREQ} value={lifestyle.alcoholConsumption} onChange={(v) => setLifestyle((p) => ({ ...p, alcoholConsumption: v }))} columns={3} /></View>
+                  <View><FieldLabel text="Water Intake" /><SingleChoice options={WATER_INTAKE} value={lifestyle.waterIntake} onChange={(v) => setLifestyle((p) => ({ ...p, waterIntake: v }))} columns={3} /></View>
+                  <View>
+                    <FieldLabel text="Dietary Preference" />
+                    <YesNo value={lifestyle.dietaryPreference} onChange={(v) => setLifestyle((p) => ({ ...p, dietaryPreference: v }))} />
+                    {lifestyle.dietaryPreference === true && (
+                      <DetailInput value={lifestyle.dietaryPreferenceDetail} onChangeText={(v) => setLifestyle((p) => ({ ...p, dietaryPreferenceDetail: v }))} placeholder="Contoh: Vegan, Keto..." />
+                    )}
+                  </View>
+                </View>
+                <NavRow nextLabel="Next" />
+              </>
+            )}
 
-                <TouchableOpacity onPress={handleSubmit} disabled={submitting} style={{ marginTop: 8 }}>
-                  <LinearGradient
-                    colors={submitting ? ["#3A3324", "#2E2820"] : ["#E7CA66", "#C79B44", "#B8860B"]}
-                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                    style={{ paddingVertical: 14, borderRadius: 30, alignItems: "center", opacity: submitting ? 0.7 : 1 }}
-                  >
-                    <Text style={{ color: "#fff", fontWeight: "bold", fontSize: 14 }}>
-                      {submitting ? "MENYIMPAN..." : "SIMPAN & MULAI PELATIHAN"}
-                    </Text>
-                  </LinearGradient>
-                </TouchableOpacity>
+            {/* Step 4: Body Measurement */}
+            {step === 4 && (
+              <>
+                <SectionHeader icon={<IdentificationIcon size={17} color={TEXT_SUB} />} title="Body Measurement" />
+                <View style={{ gap: 18 }}>
+                  <View><FieldLabel text="Height" /><NumberField value={body.height} onChangeText={(v) => setBody((p) => ({ ...p, height: v }))} suffix="cm" /></View>
+                  <View><FieldLabel text="Weight" /><NumberField value={body.weight} onChangeText={(v) => setBody((p) => ({ ...p, weight: v }))} suffix="kg" /></View>
+                  <View>
+                    <Text style={{ color: TEXT_SUB, fontSize: 11 }}>BMI</Text>
+                    <Text style={{ color: GOLD_LIGHT, fontSize: 22, fontWeight: "800", marginTop: 4 }}>{bmi || "-"}</Text>
+                  </View>
+                  <View><FieldLabel text="Waist Circumference" /><NumberField value={body.waistCircumference} onChangeText={(v) => setBody((p) => ({ ...p, waistCircumference: v }))} suffix="cm" /></View>
+                  <View><FieldLabel text="Body Fat" /><NumberField value={body.bodyFat} onChangeText={(v) => setBody((p) => ({ ...p, bodyFat: v }))} suffix="%" /></View>
+                </View>
+                <NavRow nextLabel="Next" />
+              </>
+            )}
 
-                <TouchableOpacity
-                  onPress={() => setStep(1)}
-                  style={{ alignSelf: "center", marginTop: 14, paddingVertical: 8 }}
-                >
-                  <Text style={{ color: GOLD, textDecorationLine: "underline", fontSize: 12 }}>Kembali ke PAR-Q</Text>
-                </TouchableOpacity>
+            {/* Step 5: Physical */}
+            {step === 5 && (
+              <>
+                <SectionHeader icon={<UserIcon size={17} color={TEXT_SUB} />} title="Physical" />
+                <View style={{ gap: 20 }}>
+                  <View><FieldLabel text="Posture" multi /><MultiChoice options={POSTURE} values={physical.posture} onChange={(v) => setPhysical((p) => ({ ...p, posture: v }))} /></View>
+                  <View><FieldLabel text="Mobility" /><SingleChoice options={LEVEL_4} value={physical.mobility} onChange={(v) => setPhysical((p) => ({ ...p, mobility: v }))} columns={4} /></View>
+                  <View><FieldLabel text="Flexibility" /><SingleChoice options={LEVEL_4} value={physical.flexibility} onChange={(v) => setPhysical((p) => ({ ...p, flexibility: v }))} columns={4} /></View>
+                  <View><FieldLabel text="Balance" /><SingleChoice options={LEVEL_4} value={physical.balance} onChange={(v) => setPhysical((p) => ({ ...p, balance: v }))} columns={4} /></View>
+                  <View><FieldLabel text="Core" /><SingleChoice options={LEVEL_4} value={physical.core} onChange={(v) => setPhysical((p) => ({ ...p, core: v }))} columns={4} /></View>
+                  <View><FieldLabel text="Cardiovascular" /><SingleChoice options={LEVEL_4} value={physical.cardiovascular} onChange={(v) => setPhysical((p) => ({ ...p, cardiovascular: v }))} columns={4} /></View>
+                  <View>
+                    <FieldLabel text="Movement Limitation" />
+                    <YesNo value={physical.movementLimitation} onChange={(v) => setPhysical((p) => ({ ...p, movementLimitation: v }))} />
+                    {physical.movementLimitation === true && (
+                      <DetailInput value={physical.movementLimitationDetail} onChangeText={(v) => setPhysical((p) => ({ ...p, movementLimitationDetail: v }))} placeholder="Contoh: Shoulder, Back, Hip, Knee" />
+                    )}
+                  </View>
+                  <View><FieldLabel text="Overall Fitness Level" /><SingleChoice options={FITNESS_EXPERIENCE} value={physical.overallFitnessLevel} onChange={(v) => setPhysical((p) => ({ ...p, overallFitnessLevel: v }))} columns={3} /></View>
+                </View>
+                <NavRow nextLabel={submitting ? "MENYIMPAN..." : "Submit"} />
               </>
             )}
           </ScrollView>
         )}
       </View>
     </Modal>
+  );
+}
+
+function SummaryGrid({ rows }: { rows: [string, string | undefined][] }) {
+  const filled = rows.filter(([, v]) => !!v);
+  if (!filled.length) return <Text style={{ color: TEXT_SUB, fontSize: 12 }}>Tidak ada data.</Text>;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+      {filled.map(([label, value]) => (
+        <View key={label} style={{ width: "45%" }}>
+          <Text style={{ color: TEXT_SUB, fontSize: 10 }}>{label}</Text>
+          <Text style={{ color: TEXT, fontSize: 12.5, fontWeight: "600", marginTop: 2 }}>{value}</Text>
+        </View>
+      ))}
+    </View>
   );
 }

@@ -36,6 +36,7 @@ import { useTheme } from "@hooks/useTheme";
 
 // ✅ jangan hilangkan
 import SessionDetailModal from "@components/customer/history/SessionDetailModal";
+import SessionAttachmentsModal from "@components/trainer/SessionAttachmentsModal";
 import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
 
 type StatusGroup = "pending_payment" | "pending_confirmation" | "completed" | "ongoing" | "upcoming" | "cancelled";
@@ -247,6 +248,9 @@ const TrainerHistory: React.FC = () => {
   }, [sessionItems, search, categoryFilter, dateFrom, dateTo]);
 
   const byGroup = (g: StatusGroup) => filteredSessions.filter((row) => row.status_group === g);
+
+  const [attachmentsBookingId, setAttachmentsBookingId] = useState<string | null>(null);
+  const [attachmentsTrainerId, setAttachmentsTrainerId] = useState<string | null>(null);
 
   // Modal detail (jangan dihapus)
   const [sessionModalVisible, setSessionModalVisible] = useState(false);
@@ -830,15 +834,45 @@ const TrainerHistory: React.FC = () => {
             <FlatList
               data={byGroup("completed")}
               keyExtractor={(it) => it.id}
-              renderItem={({ item }) => (
-                <HistoryCard
-                  title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
-                  subtitle={item.coach_name}
-                  dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
-                  statusGroup={item.status_group}
-                  onPress={() => openBooking(item)}
-                />
-              )}
+              renderItem={({ item }) => {
+                // CTA "Isi Evaluasi Akhir" cuma di sesi terakhir booking (Sesi M/M
+                // atau booking sesi tunggal) & belum pernah submit evaluasi.
+                const sessionMatch = item.sessionLabel?.match(/Sesi (\d+)\/(\d+)/);
+                const isLastSession = !sessionMatch || sessionMatch[1] === sessionMatch[2];
+                const needsEvaluation = isLastSession && !item.booking?.final_evaluation_submitted_at;
+                return (
+                  <View>
+                    <HistoryCard
+                      title={item.category_names?.length ? item.category_names.join(" • ") : "Personal Coaching"}
+                      subtitle={item.coach_name}
+                      dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
+                      statusGroup={item.status_group}
+                      onPress={() => openBooking(item)}
+                    />
+                    <View className="flex-row gap-2 ml-1 -mt-2 mb-3">
+                      {needsEvaluation && (
+                        <TouchableOpacity
+                          onPress={() => router.push(`/trainer/booking-evaluation/${item.bookingId}`)}
+                          className="self-start px-3 py-1.5 rounded-full border border-[#E7CA66]/40 bg-[#1A1500]"
+                        >
+                          <Text className="text-[#E7CA66] text-xs font-semibold">Isi Evaluasi Akhir</Text>
+                        </TouchableOpacity>
+                      )}
+                      {isLastSession && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setAttachmentsBookingId(item.bookingId);
+                            setAttachmentsTrainerId(item.booking?.trainer_id ?? null);
+                          }}
+                          className="self-start px-3 py-1.5 rounded-full border border-white/15 bg-white/5"
+                        >
+                          <Text className="text-gray-300 text-xs font-semibold">Lihat Foto Sesi</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                );
+              }}
               scrollEnabled={false}
               nestedScrollEnabled
             />
@@ -955,7 +989,7 @@ const TrainerHistory: React.FC = () => {
                   subtitle={item.coach_name}
                   dateLabel={`${item.date} • ${item.times[0]}${item.sessionLabel ? ` • ${item.sessionLabel}` : ""}`}
                   statusGroup={item.status_group}
-                  onPress={() => openBooking(item)}
+                  onPress={() => router.push(`/trainer/booking-cancelled/${item.bookingId}`)}
                 />
               )}
               scrollEnabled={false}
@@ -1025,6 +1059,16 @@ const TrainerHistory: React.FC = () => {
               </View>
             </View>
           </Modal>
+
+          {attachmentsBookingId && attachmentsTrainerId && (
+            <SessionAttachmentsModal
+              visible={!!attachmentsBookingId}
+              bookingId={attachmentsBookingId}
+              trainerId={attachmentsTrainerId}
+              mode="completed"
+              onClose={() => { setAttachmentsBookingId(null); setAttachmentsTrainerId(null); }}
+            />
+          )}
 
           {/* ✅ SessionDetailModal tetap ada */}
           <SessionDetailModal

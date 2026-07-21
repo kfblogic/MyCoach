@@ -26,6 +26,9 @@ import { useTrainerCalendar, StatusGroup, firstActionableSession } from "@hooks/
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useTheme } from "@hooks/useTheme";
 import CustomerHealthModal from "./CustomerHealthModal";
+import StartChoiceModal from "./StartChoiceModal";
+import AddSessionPlanModal from "./AddSessionPlanModal";
+import SessionAttachmentsModal from "@components/trainer/SessionAttachmentsModal";
 
 const { width: SW } = Dimensions.get("window");
 
@@ -149,6 +152,9 @@ export default function TrainerCalendar() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const [healthVisible, setHealthVisible] = useState(false);
+  const [startChoiceVisible, setStartChoiceVisible] = useState(false);
+  const [sessionPlanVisible, setSessionPlanVisible] = useState(false);
+  const [attachmentsVisible, setAttachmentsVisible] = useState(false);
   const [pendingStart, setPendingStart] = useState<{
     bookingId: string; sessionDate: string; sessionTime: string;
     customerId: string; customerName: string;
@@ -302,7 +308,17 @@ export default function TrainerCalendar() {
     if (!target) { Alert.alert("Info", "Tidak ada sesi aktif hari ini untuk dimulai."); return; }
     setPendingStart({ bookingId: selected.id, sessionDate: target.date, sessionTime: target.time, customerId: selected.customer_id, customerName: selected.customer_name });
     closeDetail();
-    setTimeout(() => setHealthVisible(true), 250);
+    setTimeout(() => setStartChoiceVisible(true), 250);
+  };
+
+  const doStartNow = () => {
+    setStartChoiceVisible(false);
+    doHealthChecked();
+  };
+
+  const doOpenAssessment = () => {
+    setStartChoiceVisible(false);
+    setTimeout(() => setHealthVisible(true), 200);
   };
 
   const doHealthChecked = async () => {
@@ -414,7 +430,7 @@ export default function TrainerCalendar() {
     if (!selected) return;
     setPendingStart({ bookingId: selected.id, sessionDate: s.date, sessionTime: s.time, customerId: selected.customer_id, customerName: selected.customer_name });
     closeDetail();
-    setTimeout(() => setHealthVisible(true), 250);
+    setTimeout(() => setStartChoiceVisible(true), 250);
   };
 
   const doDoneSession = (s: any) => {
@@ -958,6 +974,26 @@ export default function TrainerCalendar() {
                   <Text style={{ color: "#777", fontSize: 11, marginBottom: 10, lineHeight: 16 }}>
                     Setiap sesi dikelola terpisah. Sesi dijalankan berurutan sesuai waktu — hanya 1 sesi bisa berlangsung dalam satu waktu.
                   </Text>
+                  <TouchableOpacity
+                    onPress={() => setSessionPlanVisible(true)}
+                    style={{
+                      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                      paddingVertical: 10, borderRadius: 10, marginBottom: 12,
+                      backgroundColor: "#E7CA6615", borderWidth: 1, borderColor: "#E7CA6640",
+                    }}
+                  >
+                    <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 12 }}>Tambah Rencana Sesi</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setAttachmentsVisible(true)}
+                    style={{
+                      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                      paddingVertical: 10, borderRadius: 10, marginBottom: 12,
+                      backgroundColor: "#ffffff08", borderWidth: 1, borderColor: "#ffffff15",
+                    }}
+                  >
+                    <Text style={{ color: "#ccc", fontWeight: "700", fontSize: 12 }}>Attachments</Text>
+                  </TouchableOpacity>
                   <View style={{ gap: 10, marginBottom: 8 }}>
                     {(() => {
                       const statusColor: Record<string, string> = {
@@ -1084,6 +1120,38 @@ export default function TrainerCalendar() {
           </Animated.View>
         </View>
       </Modal>
+
+      {/* ── Add Session Plan Modal ── */}
+      {selected && (
+        <AddSessionPlanModal
+          visible={sessionPlanVisible}
+          bookingId={selected.id}
+          trainerId={trainerId}
+          sessions={(selected.sessions as any[]).map((s: any) => ({ date: s.date, time: s.time }))}
+          onClose={() => setSessionPlanVisible(false)}
+        />
+      )}
+
+      {/* ── Attachments Modal ── */}
+      {selected && (
+        <SessionAttachmentsModal
+          visible={attachmentsVisible}
+          bookingId={selected.id}
+          trainerId={trainerId}
+          mode="active"
+          onClose={() => setAttachmentsVisible(false)}
+        />
+      )}
+
+      {/* ── Start Choice Modal ── */}
+      {pendingStart && (
+        <StartChoiceModal
+          visible={startChoiceVisible}
+          onClose={() => { setStartChoiceVisible(false); setPendingStart(null); }}
+          onStartNow={doStartNow}
+          onCompleteAssessment={doOpenAssessment}
+        />
+      )}
 
       {/* ── Health Modal ── */}
       {pendingStart && (

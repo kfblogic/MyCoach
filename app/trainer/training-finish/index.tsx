@@ -33,6 +33,7 @@ import { GradientButton } from "@ui/GradientButton";
 
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
+import ShareNotesModal, { type NoteParticipant } from "./ShareNotesModal";
 
 const TRAINING_REPORT_BUCKET = "training-session-photos"; // ganti sesuai bucket kamu
 
@@ -109,6 +110,18 @@ export default function TrainingFinishScreen() {
   const [inputNeed, setInputNeed] = useState("");
 
   const [loading, setLoading] = useState(false);
+
+  const [shareNotesVisible, setShareNotesVisible] = useState(false);
+  const [shareParticipants, setShareParticipants] = useState<NoteParticipant[]>([]);
+  const [notesSession, setNotesSession] = useState<{ bookingId: string; date: string; time: string; trainerId: string } | null>(null);
+
+  const finishAndGoHome = () => {
+    Alert.alert(
+      "Laporan Terkirim",
+      "Laporan pelatihan berhasil dikirim. Customer akan mengkonfirmasi selesai pelatihan.",
+      [{ text: "Tutup", onPress: () => router.push("/trainer") }]
+    );
+  };
 
   const addTraining = () => {
     if (!inputTraining.trim()) return;
@@ -212,7 +225,7 @@ export default function TrainingFinishScreen() {
       // 2) Ambil customer_id dari bookings
       const { data: bookingRow, error: bookingErr } = await supabase
         .from("bookings")
-        .select("customer_id")
+        .select("customer_id, booking_type, members")
         .eq("id", bookingId)
         .maybeSingle();
 
@@ -235,6 +248,27 @@ export default function TrainingFinishScreen() {
 
       if (!profileErr && profile?.avatar_url) {
         setAvatarUrl(profile.avatar_url);
+      }
+
+      // 2c) Peserta buat Share Notes (single customer, atau resolve member couple/group)
+      const memberIds: string[] = bookingRow.members?.member_ids ?? [];
+      let participants: NoteParticipant[] = [];
+      if (bookingRow.booking_type && bookingRow.booking_type !== "single" && memberIds.length) {
+        for (const code of memberIds) {
+          const { data: customerRow } = await supabase.from("customer").select("id").eq("customer_id", code).maybeSingle();
+          if (!customerRow) continue;
+          const { data: memberProfile } = await supabase.from("profiles").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
+          const name = memberProfile?.full_name || "Customer";
+          participants.push({
+            id: String(customerRow.id), name,
+            avatar: memberProfile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}`,
+          });
+        }
+      } else {
+        participants = [{
+          id: customerId, name: customerName || "Customer",
+          avatar: profile?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(customerName || "Customer")}`,
+        }];
       }
 
 
@@ -312,11 +346,9 @@ export default function TrainingFinishScreen() {
         is_read: false,
       }).then(undefined, () => {});
 
-      Alert.alert(
-        "Laporan Terkirim",
-        "Laporan pelatihan berhasil dikirim. Customer akan mengkonfirmasi selesai pelatihan.",
-        [{ text: "Tutup", onPress: () => router.push("/trainer") }]
-      );
+      setShareParticipants(participants);
+      setNotesSession({ bookingId: bookingId as string, date, time: normalizedStart, trainerId });
+      setShareNotesVisible(true);
     } catch (e: any) {
       logErrorToServer({
         error: e,
@@ -697,6 +729,17 @@ export default function TrainingFinishScreen() {
         </View>
       )}
 
+      {notesSession && (
+        <ShareNotesModal
+          visible={shareNotesVisible}
+          bookingId={notesSession.bookingId}
+          sessionDate={notesSession.date}
+          sessionTime={notesSession.time}
+          trainerId={notesSession.trainerId}
+          participants={shareParticipants}
+          onClose={() => { setShareNotesVisible(false); finishAndGoHome(); }}
+        />
+      )}
     </LinearGradient>
   );
 }
