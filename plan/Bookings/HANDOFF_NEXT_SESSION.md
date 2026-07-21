@@ -39,16 +39,23 @@ Contoh yang sudah ketahuan:
 
 Tabel Supabase yang sudah live: `bookings.training_recommendation`/`.nutrition_recommendation`/`.final_evaluation_submitted_at`, `session_plans`, `booking_attachments`, `session_notes`, `customer_health_profiles.goals_data`/`.body_measurement_data`/`.physical_data`.
 
-## Yang BELUM dikerjakan (kandidat fase berikutnya)
+## Status (2026-07-21): SEMUA kandidat dari daftar awal SELESAI
 
-Urut sesuai prioritas user (2026-07-21): 1 → 2 → 3.
+Kelima kandidat (diselesaikan urutan 5→1→2→3→4) sudah dikerjakan:
 
-~~1. Verifikasi Confirm/Pending Confirm/Ready.png~~ — **SELESAI**. Konfirmasi dugaan: cuma state lain dari shell Detail/Session/Attachments, sudah dihandle bottom-sheet existing. Gap kecil ditutup: rencana sesi kini tampil inline per-baris + ikon pensil (ganti tombol umum lama). Detail di context.md section "Verifikasi Confirm/Pending Confirm/Ready". **Pending Confirm.png ternyata state reschedule** — jadi cek ulang saat kerjakan item 2.
-~~2. Reschedule (trainer-initiated)~~ — **SELESAI**. Ternyata reschedule sudah fungsional sebelumnya (lewat `history/index.tsx`), cuma belum ada entry point di bottom-sheet `schedule/index.tsx`. Ditambah tombol Reschedule per-sesi upcoming + reuse flow existing (bukan bangun modal calendar Figma baru — keputusan eksplisit user). Logic di-extract ke `hooks/trainer/useRescheduleDraft.ts`. Detail di context.md section "Reschedule (trainer-initiated...)". `Active Bookings/Reschedule Bookings.png` ternyata bukan reschedule — isinya fitur baru "Coach Notes" expandable per-sesi (belum dibangun, kandidat masa depan).
-3. **Verifikasi Finish Session.png** (`Active Bookings/Finish Session.png`) vs implementasi existing `app/trainer/training-finish/index.tsx` — **BELUM PERNAH dibandingkan langsung ke gambar**, cuma dieksplorasi lewat kode. Ada kemungkinan mismatch juga (rating bintang 1-5 disebut di teks plan.md tapi tidak ada di kode existing).
-4. **Verifikasi Completed Bookings/Session.png** vs `SessionDetailModal.tsx` yang direuse dari customer side — juga belum pernah dibandingkan visual langsung.
+1. ~~Verifikasi Confirm/Pending Confirm/Ready.png~~ — konfirmasi shell existing sudah handle, gap kecil: rencana sesi tampil inline per-baris + ikon pensil (ganti tombol umum lama).
+2. ~~Reschedule (trainer-initiated)~~ — sudah fungsional sebelumnya (`history/index.tsx`), ditambah entry point di bottom-sheet `schedule/index.tsx` (reuse flow existing, bukan modal Figma baru). Logic di-extract ke `hooks/trainer/useRescheduleDraft.ts`.
+3. ~~Verifikasi Finish Session.png~~ — tidak ada perubahan (gambar cuma shell, bukan form; plan.md salah tebak field rating/checkbox).
+4. ~~Verifikasi Completed Bookings/Session.png~~ — elemen baru "Coach Notes" ternyata cuma presentasi lain `training_session_reports.feedback` existing; ditambahkan sebagai blok collapsible di `history/index.tsx` + `schedule/index.tsx`.
+5. ~~Health Assessment wizard~~ — rebuild total jadi 5-step chip-based sesuai Figma.
 
-~~5. Health Assessment wizard~~ — **SELESAI** (lihat item 7 di "Yang SUDAH dibangun" + context.md section Fase 5).
+Detail lengkap tiap item ada di `context.md` (section "Trainer Bookings — ..."). Commit terkait: cek `git log` untuk hash commit fase-fase ini.
+
+## Kandidat berikutnya (belum dicek sama sekali)
+
+Ditemukan selama sesi ini, belum ada di radar sebelumnya:
+- `Figma_Trainer/Bookings/Completed Bookings/Attachments.png` — belum dibandingkan ke implementasi `SessionAttachmentsModal.tsx` mode="completed" (Fase 3). Kemungkinan sama seperti gap lain di folder Completed, tapi belum diverifikasi.
+- Folder Figma lain di luar `Active Bookings/` & `Completed Bookings/` (mis. `Bookings/`, `Cancelled Bookings/` kalau ada) belum pernah di-scan ulang sejak awal fase 1 — kemungkinan ada gambar yang belum pernah dibuka sama sekali.
 
 ## Cara mulai sesi berikutnya
 

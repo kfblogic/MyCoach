@@ -12,7 +12,7 @@ import {
   XMarkIcon, MagnifyingGlassIcon, UserCircleIcon,
   CheckCircleIcon, PlayCircleIcon, ClockIcon,
   ExclamationCircleIcon, CalendarDaysIcon, AdjustmentsHorizontalIcon,
-  ChevronDownIcon, BellAlertIcon, ArrowRightIcon,
+  ChevronDownIcon, ChevronUpIcon, BellAlertIcon, ArrowRightIcon,
   ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
   MapPinIcon, PencilSquareIcon, ArrowPathIcon,
 } from "react-native-heroicons/solid";
@@ -158,6 +158,8 @@ export default function TrainerCalendar() {
   const [sessionPlanVisible, setSessionPlanVisible] = useState(false);
   const [sessionPlansMap, setSessionPlansMap] = useState<Record<string, string>>({});
   const [rescheduleTarget, setRescheduleTarget] = useState<{ bookingId: string; date: string; time: string } | null>(null);
+  const [coachNotesMap, setCoachNotesMap] = useState<Record<string, string>>({});
+  const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
   const [attachmentsVisible, setAttachmentsVisible] = useState(false);
   const [pendingStart, setPendingStart] = useState<{
     bookingId: string; sessionDate: string; sessionTime: string;
@@ -287,6 +289,22 @@ export default function TrainerCalendar() {
   useEffect(() => {
     if (detailId) reloadSessionPlans(detailId); else setSessionPlansMap({});
   }, [detailId, reloadSessionPlans]);
+
+  useEffect(() => {
+    if (!detailId) { setCoachNotesMap({}); return; }
+    (async () => {
+      const { data } = await supabase
+        .from("training_session_reports")
+        .select("session_date, session_time, feedback")
+        .eq("booking_id", detailId);
+      const map: Record<string, string> = {};
+      (data ?? []).forEach((r: any) => {
+        if (!r.feedback) return;
+        map[planKey(r.session_date, r.session_time)] = r.feedback;
+      });
+      setCoachNotesMap(map);
+    })();
+  }, [detailId]);
 
   // counts for tab-like display
   const pendingCount = rows.filter((r: any) => r.status_group === "pending_confirmation").length;
@@ -1077,6 +1095,20 @@ export default function TrainerCalendar() {
                               <Text style={{ color: "#ccc", fontSize: 11.5, marginTop: -4, marginBottom: 10, lineHeight: 16 }} numberOfLines={2}>
                                 {sessionPlansMap[planKey(s.date, s.time)]}
                               </Text>
+                            )}
+                            {!!coachNotesMap[planKey(s.date, s.time)] && (
+                              <TouchableOpacity
+                                onPress={() => setExpandedNotes((p) => ({ ...p, [i]: !p[i] }))}
+                                style={{ backgroundColor: "#141210", borderWidth: 1, borderColor: "#2E2A1E", borderRadius: 10, padding: 9, marginBottom: 10 }}
+                              >
+                                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                                  <Text style={{ color: "#A89060", fontSize: 10.5 }}>Coach Notes</Text>
+                                  {expandedNotes[i] ? <ChevronUpIcon size={13} color="#A89060" /> : <ChevronDownIcon size={13} color="#A89060" />}
+                                </View>
+                                <Text style={{ color: "#F3E8C9", fontSize: 11.5, marginTop: 4 }} numberOfLines={expandedNotes[i] ? undefined : 1}>
+                                  {coachNotesMap[planKey(s.date, s.time)]}
+                                </Text>
+                              </TouchableOpacity>
                             )}
 
                             {/* Aksi per status sesi */}

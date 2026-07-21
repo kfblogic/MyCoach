@@ -15,6 +15,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import {
   MagnifyingGlassIcon, CalendarIcon, XMarkIcon,
   ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
+  ChevronDownIcon, ChevronUpIcon,
 } from "react-native-heroicons/solid";
 import { Calendar } from "react-native-calendars";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
@@ -130,6 +131,25 @@ const TrainerHistory: React.FC = () => {
     reschedDraft, confirming: confirmingReschedule, loadReschedDraft, clearDraft, confirmReschedule,
   } = useRescheduleDraft(() => { reload(); reloadPayments(); });
   const [cancellingSession, setCancellingSession] = useState(false);
+
+  // Coach Notes (training_session_reports.feedback) per-sesi completed — Figma Completed Bookings/Session.png
+  const [coachNotesMap, setCoachNotesMap] = useState<Record<string, string>>({});
+  const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (!bookingIds.length) { setCoachNotesMap({}); return; }
+    (async () => {
+      const { data } = await supabase
+        .from("training_session_reports")
+        .select("booking_id, session_date, session_time, feedback")
+        .in("booking_id", bookingIds);
+      const map: Record<string, string> = {};
+      (data ?? []).forEach((r: any) => {
+        if (!r.feedback) return;
+        map[`${r.booking_id}|${r.session_date}|${String(r.session_time).slice(0, 5)}`] = r.feedback;
+      });
+      setCoachNotesMap(map);
+    })();
+  }, [bookingIds]);
 
   // filter UI
   const [showRangePicker, setShowRangePicker] = useState(false);
@@ -729,6 +749,9 @@ const TrainerHistory: React.FC = () => {
                 const sessionMatch = item.sessionLabel?.match(/Sesi (\d+)\/(\d+)/);
                 const isLastSession = !sessionMatch || sessionMatch[1] === sessionMatch[2];
                 const needsEvaluation = isLastSession && !item.booking?.final_evaluation_submitted_at;
+                const noteKey = `${item.bookingId}|${item.date}|${(item.times[0] || "").slice(0, 5)}`;
+                const noteText = coachNotesMap[noteKey];
+                const noteExpanded = !!expandedNotes[item.id];
                 return (
                   <View>
                     <HistoryCard
@@ -738,6 +761,20 @@ const TrainerHistory: React.FC = () => {
                       statusGroup={item.status_group}
                       onPress={() => openBooking(item)}
                     />
+                    {!!noteText && (
+                      <TouchableOpacity
+                        onPress={() => setExpandedNotes((p) => ({ ...p, [item.id]: !p[item.id] }))}
+                        className="mx-1 -mt-1 mb-3 bg-[#141210] border border-[#2E2A1E] rounded-xl px-3 py-2"
+                      >
+                        <View className="flex-row items-center justify-between">
+                          <Text className="text-[#A89060] text-[11px]">Coach Notes</Text>
+                          {noteExpanded ? <ChevronUpIcon size={13} color="#A89060" /> : <ChevronDownIcon size={13} color="#A89060" />}
+                        </View>
+                        <Text className="text-[#F3E8C9] text-xs mt-1" numberOfLines={noteExpanded ? undefined : 1}>
+                          {noteText}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                     <View className="flex-row gap-2 ml-1 -mt-2 mb-3">
                       {needsEvaluation && (
                         <TouchableOpacity
