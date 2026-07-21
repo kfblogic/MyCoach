@@ -8,6 +8,8 @@ import {
   ActivityIndicator,
   Platform,
   StatusBar,
+  Alert,
+  KeyboardAvoidingView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -26,6 +28,8 @@ import { C, F } from "@components/auth/AuthTokens";
 import { EyeIcon, EyeOffIcon, GoogleIcon } from "@components/auth/icons";
 import AuthStepShell from "@components/auth/AuthStepShell";
 import DateField from "@components/auth/DateField";
+import { getGroupStyle } from "@components/auth/categoryGroupStyle";
+import { safeBack } from "@lib/auth/safeBack";
 
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
@@ -204,20 +208,34 @@ export default function SignUpCustomer() {
     setStep(2);
   };
 
+  // Akun OAuth sudah sign-in sejak awal (tidak ada step password) — Finish/Skip di
+  // step ini adalah aksi tulis-ke-DB yang final. Konfirmasi dulu supaya tap tanpa
+  // sengaja tidak langsung menyimpan & mengaktifkan akun.
+  const confirmFinishOAuth = () => {
+    Alert.alert(
+      "Selesaikan Pendaftaran?",
+      "Profil kamu akan disimpan dan akun langsung aktif.",
+      [
+        { text: "Batal", style: "cancel" },
+        { text: "Selesaikan", onPress: () => { void finishOAuthProfile(); } },
+      ]
+    );
+  };
+
   const goToStep3OrFinish = async () => {
     clearMessages();
     if (signupMode === "manual") {
       setStep(3);
       return;
     }
-    await finishOAuthProfile();
+    confirmFinishOAuth();
   };
 
   const skipToPassword = () => {
     clearMessages();
     setInterests([]);
-    setStep(signupMode === "manual" ? 3 : 1);
-    if (signupMode !== "manual") void finishOAuthProfile();
+    if (signupMode === "manual") { setStep(3); return; }
+    confirmFinishOAuth();
   };
 
   const handleManualSignUp = async () => {
@@ -447,10 +465,11 @@ export default function SignUpCustomer() {
         <AuthStepShell
           segments={3}
           activeIndex={step}
-          onBack={() => (step === 1 ? router.back() : setStep((s) => (s - 1) as 1 | 2 | 3))}
-          onSkip={step === 1 ? skipToPassword : undefined}
+          onBack={() => (step === 1 ? safeBack("/signup/role") : setStep((s) => (s - 1) as 1 | 2 | 3))}
+          onSkip={step === 2 ? skipToPassword : undefined}
         />
 
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={{ marginTop: hp("1%"), marginBottom: hp("3%") }}>
             <Text style={{ fontFamily: F.heading, fontSize: RFValue(24), color: C.textPrimary, letterSpacing: 1 }}>
@@ -508,19 +527,20 @@ export default function SignUpCustomer() {
               <View>
                 {label("What is your gender?")}
                 <View style={{ flexDirection: "row", gap: 10 }}>
-                  {([{ label: "Male", value: "male" as GenderValue }, { label: "Female", value: "female" as GenderValue }]).map((item) => {
+                  {([{ label: "Male", glyph: "♂", value: "male" as GenderValue }, { label: "Female", glyph: "♀", value: "female" as GenderValue }]).map((item) => {
                     const active = gender === item.value;
                     return (
                       <TouchableOpacity
                         key={item.value}
                         onPress={() => setGender(item.value)}
                         style={{
-                          flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1,
+                          flex: 1, flexDirection: "row", paddingVertical: 12, borderRadius: 12, borderWidth: 1,
                           borderColor: active ? C.primary : C.border,
                           backgroundColor: active ? C.primarySurface : C.surface,
-                          alignItems: "center",
+                          alignItems: "center", justifyContent: "center", gap: 6,
                         }}
                       >
+                        <Text style={{ fontSize: RFValue(14), color: active ? C.primary : C.textSecondary }}>{item.glyph}</Text>
                         <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: active ? C.primary : C.textSecondary }}>{item.label}</Text>
                       </TouchableOpacity>
                     );
@@ -563,24 +583,22 @@ export default function SignUpCustomer() {
               <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted, marginBottom: 4 }}>Multiple selections allowed</Text>
               {INTEREST_OPTIONS.map((item) => {
                 const active = interests.includes(item);
+                const { Icon, fg, bg } = getGroupStyle(item);
                 return (
                   <TouchableOpacity
                     key={item}
                     onPress={() => toggleInterest(item)}
                     style={{
-                      flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-                      paddingVertical: hp("1.8%"), paddingHorizontal: wp("4%"), borderRadius: 12,
+                      flexDirection: "row", alignItems: "center", gap: wp("3%"),
+                      paddingVertical: hp("1.4%"), paddingHorizontal: wp("4%"), borderRadius: 12,
                       borderWidth: 1, borderColor: active ? C.primary : C.border,
                       backgroundColor: active ? C.primarySurface : C.surface,
                     }}
                   >
-                    <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{item}</Text>
-                    <View
-                      style={{
-                        width: 20, height: 20, borderRadius: 10, borderWidth: 1.5,
-                        borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : "transparent",
-                      }}
-                    />
+                    <View style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+                      <Icon size={RFValue(16)} color={fg} />
+                    </View>
+                    <Text style={{ flex: 1, fontFamily: F.body, fontSize: RFValue(13), color: active ? C.primary : C.textPrimary }}>{item}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -661,6 +679,7 @@ export default function SignUpCustomer() {
             </Text>
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

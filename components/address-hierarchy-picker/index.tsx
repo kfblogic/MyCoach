@@ -19,26 +19,17 @@ import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { useTheme } from "@hooks/useTheme";
+import {
+  type RegionItem,
+  type AddressParts,
+  fetchProvinces,
+  fetchCities,
+  fetchDistricts,
+  fetchVillages,
+  resolvePostalCode as resolvePostalCodeShared,
+} from "@lib/regionApi";
 
-type RegionItem = {
-  id: string;
-  name: string;
-};
-
-export type AddressParts = {
-  country: string;
-  provinceId: string;
-  provinceName: string;
-  cityId: string;
-  cityName: string;
-  districtId: string;
-  districtName: string;
-  villageId: string;
-  villageName: string;
-  postalCode: string;
-  addressDetail: string;
-  formattedAddress: string;
-};
+export type { AddressParts };
 
 type PostalRow = {
   postal_code: string;
@@ -481,14 +472,9 @@ function TextField({
   );
 }
 
-async function fetchJson(url: string) {
-  const res = await fetch(url);
-  return res.json();
-}
-
 export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: Props) {
   const { theme } = useTheme();
-  const base = apiBaseUrl ?? "https://api-regional-indonesia.vercel.app";
+  const base = apiBaseUrl ?? "https://wilayah.id/api";
   const [draft, setDraft] = useState<AddressParts>(value ?? DEFAULT_VALUE);
   const draftRef = useRef<AddressParts>(value ?? DEFAULT_VALUE);
   const lastEmittedRef = useRef(serializeAddress(value ?? DEFAULT_VALUE));
@@ -511,11 +497,6 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
 
   const [postalNote, setPostalNote] = useState("");
   const [manualPostalMode, setManualPostalMode] = useState(false);
-
-  const provinceCache = useRef<Record<string, RegionItem[]>>({});
-  const cityCache = useRef<Record<string, RegionItem[]>>({});
-  const districtCache = useRef<Record<string, RegionItem[]>>({});
-  const villageCache = useRef<Record<string, RegionItem[]>>({});
 
   useEffect(() => {
     const incoming = value ?? DEFAULT_VALUE;
@@ -589,133 +570,37 @@ export default function AddressHierarchyPicker({ value, onChange, apiBaseUrl }: 
   };
 
   const loadProvinces = async () => {
-    try {
-      setLoadingProvinces(true);
-      if (provinceCache.current.all) {
-        setProvinceOptions(provinceCache.current.all);
-        return;
-      }
-      const json = await fetchJson(`${base}/api/provinces?sort=name`);
-      let items: RegionItem[] = Array.isArray(json?.data)
-        ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
-        : [];
-      items.sort((a, b) => a.name.localeCompare(b.name));
-      provinceCache.current.all = items;
-      setProvinceOptions(items);
-    } catch (e) {
-      await logErrorToServer({ error: e, tag: "address-picker:loadProvinces" });
-      setProvinceOptions([]);
-    } finally {
-      setLoadingProvinces(false);
-    }
+    setLoadingProvinces(true);
+    setProvinceOptions(await fetchProvinces(base));
+    setLoadingProvinces(false);
   };
 
   const loadCities = async (provinceId: string) => {
-    try {
-      setLoadingCities(true);
-      if (cityCache.current[provinceId]) {
-        setCityOptions(cityCache.current[provinceId]);
-        return;
-      }
-      const json = await fetchJson(`${base}/api/cities/${provinceId}?sort=name`);
-      let items: RegionItem[] = Array.isArray(json?.data)
-        ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
-        : [];
-      items.sort((a, b) => a.name.localeCompare(b.name));
-      cityCache.current[provinceId] = items;
-      setCityOptions(items);
-    } catch (e) {
-      await logErrorToServer({ error: e, tag: "address-picker:loadCities" });
-      setCityOptions([]);
-    } finally {
-      setLoadingCities(false);
-    }
+    setLoadingCities(true);
+    setCityOptions(await fetchCities(provinceId, base));
+    setLoadingCities(false);
   };
 
   const loadDistricts = async (cityId: string) => {
-    try {
-      setLoadingDistricts(true);
-      if (districtCache.current[cityId]) {
-        setDistrictOptions(districtCache.current[cityId]);
-        return;
-      }
-      const json = await fetchJson(`${base}/api/districts/${cityId}?sort=name`);
-      let items: RegionItem[] = Array.isArray(json?.data)
-        ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
-        : [];
-      items.sort((a, b) => a.name.localeCompare(b.name));
-      districtCache.current[cityId] = items;
-      setDistrictOptions(items);
-    } catch (e) {
-      await logErrorToServer({ error: e, tag: "address-picker:loadDistricts" });
-      setDistrictOptions([]);
-    } finally {
-      setLoadingDistricts(false);
-    }
+    setLoadingDistricts(true);
+    setDistrictOptions(await fetchDistricts(cityId, base));
+    setLoadingDistricts(false);
   };
 
   const loadVillages = async (districtId: string) => {
-    try {
-      setLoadingVillages(true);
-      if (villageCache.current[districtId]) {
-        setVillageOptions(villageCache.current[districtId]);
-        return;
-      }
-      const json = await fetchJson(`${base}/api/villages/${districtId}?sort=name`);
-      let items: RegionItem[] = Array.isArray(json?.data)
-        ? json.data.map((x: any) => ({ id: String(x.id), name: String(x.name) }))
-        : [];
-      items.sort((a, b) => a.name.localeCompare(b.name));
-      villageCache.current[districtId] = items;
-      setVillageOptions(items);
-    } catch (e) {
-      await logErrorToServer({ error: e, tag: "address-picker:loadVillages" });
-      setVillageOptions([]);
-    } finally {
-      setLoadingVillages(false);
-    }
+    setLoadingVillages(true);
+    setVillageOptions(await fetchVillages(districtId, base));
+    setLoadingVillages(false);
   };
 
   const resolvePostalCode = async (villageName: string, districtName: string) => {
-    try {
-      setLoadingPostal(true);
-      setPostalNote("Mendeteksi kode pos otomatis...");
-
-      // Mengambil parameter query langsung dari nama desa
-      const res = await fetch(`https://kodepos.vercel.app/search?q=${encodeURIComponent(villageName.trim())}`);
-      const json = await res.json();
-      console.log(json);
-
-      if (json.statusCode === 200 && Array.isArray(json.data) && json.data.length > 0) {
-        const targetDistrict = districtName.toLowerCase().replace(/kecamatan\s+/i, '').trim();
-        let bestMatch = json.data[0];
-        
-        // Memastikan hasilnya benar-benar berada di kecamatan (district) yang sama
-        for (const item of json.data) {
-          if (item.district && item.district.toLowerCase().includes(targetDistrict)) {
-            bestMatch = item;
-            break;
-          }
-        }
-
-        // Mengambil `code` yang berisi kode pos[cite: 1]
-        updateDraft({ postalCode: String(bestMatch.code) });
-        setPostalNote("Kode pos terdeteksi otomatis.");
-        setManualPostalMode(false);
-      } else {
-        updateDraft({ postalCode: "" });
-        setPostalNote("Kode pos belum ditemukan. Silakan isi manual.");
-        setManualPostalMode(true);
-      }
-
-    } catch (e) {
-      await logErrorToServer({ error: e, tag: "address-picker:resolvePostalCode" });
-      updateDraft({ postalCode: "" });
-      setPostalNote("Gagal mendeteksi kode pos. Silakan isi manual.");
-      setManualPostalMode(true);
-    } finally {
-      setLoadingPostal(false);
-    }
+    setLoadingPostal(true);
+    setPostalNote("Mendeteksi kode pos otomatis...");
+    const { code, auto } = await resolvePostalCodeShared(villageName, districtName);
+    updateDraft({ postalCode: code });
+    setPostalNote(auto ? "Kode pos terdeteksi otomatis." : "Kode pos belum ditemukan. Silakan isi manual.");
+    setManualPostalMode(!auto);
+    setLoadingPostal(false);
   };
 
   useEffect(() => {

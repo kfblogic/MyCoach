@@ -1,5 +1,5 @@
 //app/(auth)/signup/role.tsx
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { View, TouchableOpacity, Text, ActivityIndicator, StatusBar } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ import { ensureRoleRecord } from "@lib/profile";
 import { logErrorToServer } from "@lib/errorLogger";
 import { C, F } from "@components/auth/AuthTokens";
 import { BackIcon } from "@components/auth/icons";
+import { safeBack } from "@lib/auth/safeBack";
 
 type AppRole = "customer" | "trainer";
 
@@ -44,6 +45,15 @@ export default function RoleSelect() {
   const isExistingUserFlow = from === "login" || from === "boot";
 
   const [submittingRole, setSubmittingRole] = useState<AppRole | null>(null);
+
+  // expo-router lazy-bundles routes — navigasi pertama ke rute yang belum
+  // pernah dibuka di sesi ini (mis. trainer-quiz) bisa sempat nyasar ke rute
+  // tetangga yang bundle-nya sudah termuat (mis. /signup index) sebelum bundle
+  // targetnya siap. Warm-up di sini supaya tap pertama langsung benar.
+  useEffect(() => {
+    router.prefetch("/signup/trainer-quiz");
+    router.prefetch("/signup");
+  }, []);
 
   const goSignupFlow = (role: AppRole) => {
     if (role === "trainer") {
@@ -168,7 +178,7 @@ export default function RoleSelect() {
         >
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => router.back()}
+            onPress={() => safeBack("/sign-in")}
             style={{
               width: wp("10%"),
               height: wp("10%"),
@@ -200,9 +210,9 @@ export default function RoleSelect() {
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  backgroundColor: role === "trainer" ? C.primarySurface : C.surface,
+                  backgroundColor: C.surface,
                   borderWidth: 1,
-                  borderColor: role === "trainer" ? C.primary : C.border,
+                  borderColor: C.border,
                   borderRadius: 16,
                   padding: wp("5%"),
                   opacity: submittingRole && !busy ? 0.5 : 1,
@@ -212,7 +222,7 @@ export default function RoleSelect() {
                   {busy ? (
                     <ActivityIndicator color={C.primary} />
                   ) : (
-                    <Icon size={RFValue(40)} color={role === "trainer" ? C.primary : C.textSecondary} />
+                    <Icon size={RFValue(40)} color={C.textSecondary} />
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
@@ -220,7 +230,7 @@ export default function RoleSelect() {
                     style={{
                       fontFamily: F.heading,
                       fontSize: RFValue(20),
-                      color: role === "trainer" ? C.primary : C.textPrimary,
+                      color: C.textPrimary,
                       letterSpacing: 0.5,
                       marginBottom: 4,
                     }}

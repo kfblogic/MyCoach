@@ -8,6 +8,8 @@ import {
   TrophyIcon,
   MagnifyingGlassIcon,
   MapPinIcon,
+  CameraIcon,
+  NoSymbolIcon,
 } from "react-native-heroicons/solid";
 import { EyeIcon as EyeOutline, EyeSlashIcon, ArrowLeftIcon } from "react-native-heroicons/outline";
 
@@ -58,4 +60,12 @@ export const SearchIcon = ({ size = 18, color = C.textMuted }: { size?: number; 
 
 export const PinIcon = ({ size = 18, color = C.primary }: { size?: number; color?: string }) => (
   <MapPinIcon size={size} color={color} />
+);
+
+export const CameraFillIcon = ({ size = 32, color = C.textPrimary }: { size?: number; color?: string }) => (
+  <CameraIcon size={size} color={color} />
+);
+
+export const NoSignIcon = ({ size = 16, color = C.textMuted }: { size?: number; color?: string }) => (
+  <NoSymbolIcon size={size} color={color} />
 );

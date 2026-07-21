@@ -41,3 +41,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Figma reference screenshots (local only, not shipped)
+/design-reference/

@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { View, Text, TouchableOpacity, Platform, Modal } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { CalendarDaysIcon, ChevronDownIcon } from "react-native-heroicons/outline";
@@ -19,14 +19,36 @@ function formatDate(d: Date) {
 
 export default function DateField({ label, value, onChange, placeholder = "Enter Birthdate" }: Props) {
   const [open, setOpen] = useState(false);
-  const maxDate = new Date();
-  // Default picker ke ~20 tahun lalu (bukan hari ini) supaya user tidak
-  // tanpa sadar konfirmasi "hari ini" sebagai tanggal lahir kalau langsung
-  // tap Selesai/OK tanpa menggeser picker.
-  const defaultDate = new Date(maxDate.getFullYear() - 20, maxDate.getMonth(), maxDate.getDate());
+  // maxDate/defaultDate di-freeze sekali (bukan `new Date()` tiap render) —
+  // reference baru tiap render bikin prop `value` DateTimePicker berubah
+  // identitas terus, memicu onChange berulang → re-render loop yang
+  // memblokir tap "Selesai"/spinner (picker tidak bisa ditutup/dipilih).
+  const [maxDate] = useState(() => new Date());
+  const defaultDate = useMemo(
+    () => new Date(maxDate.getFullYear() - 20, maxDate.getMonth(), maxDate.getDate()),
+    [maxDate]
+  );
 
   const handleChange = (event: any, selected?: Date) => {
     if (selected) onChange(selected);
+  };
+
+  // Android: DateTimePicker inline otomatis buka native dialog sendiri saat
+  // di-mount, jadi kalau dibungkus Modal custom kita → dua overlay numpuk,
+  // touch ke-block (bug "tidak bisa diklik"). Pakai API imperatif resmi
+  // (DateTimePickerAndroid.open) = satu native dialog, tanpa Modal.
+  const openPicker = () => {
+    if (Platform.OS === "android") {
+      DateTimePickerAndroid.open({
+        value: value ?? defaultDate,
+        mode: "date",
+        display: "default",
+        maximumDate: maxDate,
+        onChange: handleChange,
+      });
+    } else {
+      setOpen(true);
+    }
   };
 
   return (
@@ -36,7 +58,7 @@ export default function DateField({ label, value, onChange, placeholder = "Enter
       </Text>
       <TouchableOpacity
         activeOpacity={0.8}
-        onPress={() => setOpen(true)}
+        onPress={openPicker}
         style={{
           flexDirection: "row",
           alignItems: "center",
@@ -63,10 +85,10 @@ export default function DateField({ label, value, onChange, placeholder = "Enter
         <ChevronDownIcon size={16} color={C.textMuted} />
       </TouchableOpacity>
 
-      {/* Satu bottom-sheet gelap yang sama di iOS & Android (bukan dialog
-          sistem terpisah per-platform) — spinner Android native ikut apapun
-          warna sistem kalau dipakai lewat display="default"/dialog, jadi
-          picker-nya ditaruh inline di dalam card bertema kita sendiri. */}
+      {/* iOS-only: picker inline (bukan dialog terpisah), aman dibungkus
+          Modal custom sendiri. Android pakai DateTimePickerAndroid.open()
+          di atas (native dialog langsung, tanpa Modal ini). */}
+      {Platform.OS === "ios" && (
       <Modal transparent animationType="slide" visible={open} onRequestClose={() => setOpen(false)}>
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.55)" }}>
           <View
@@ -114,6 +136,7 @@ export default function DateField({ label, value, onChange, placeholder = "Enter
           </View>
         </View>
       </Modal>
+      )}
     </View>
   );
 }

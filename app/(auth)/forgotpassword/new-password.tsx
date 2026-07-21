@@ -17,6 +17,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { C, F } from "@components/auth/AuthTokens";
+import { safeBack } from "@lib/auth/safeBack";
 import { EyeIcon, EyeOffIcon, LockResetIcon, BackIcon } from "@components/auth/icons";
 
 export default function NewPassword() {
@@ -102,7 +103,7 @@ export default function NewPassword() {
         >
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => router.back()}
+            onPress={() => safeBack("/sign-in")}
             style={{
               width: wp("10%"),
               height: wp("10%"),

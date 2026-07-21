@@ -17,6 +17,7 @@ import {
 import { router } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
+import { safeBack } from "@lib/auth/safeBack";
 import { C, F } from "@components/auth/AuthTokens";
 import { LockQuestionIcon, BackIcon } from "@components/auth/icons";
 
@@ -70,7 +71,7 @@ export default function ForgotPassword() {
         >
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => router.back()}
+            onPress={() => safeBack("/sign-in")}
             style={{
               width: wp("10%"),
               height: wp("10%"),
