@@ -20,16 +20,15 @@ import { Calendar } from "react-native-calendars";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
-import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useNotifications } from "@hooks/useNotifications";
 import { useFocusEffect, useRouter, useLocalSearchParams } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 
 import { useLatestBookingPayments } from "@hooks/useLatestBookingPayments";
+import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
 import { isPendingPaymentStatus } from "@lib/payment/paymentStatus";
 import { HistoryCard } from "@components/customer/history/HistoryCard";
 import { useTheme } from "@hooks/useTheme";
@@ -102,13 +101,6 @@ export type SessionItem = {
   sessionLabel?: string;
 };
 
-type RescheduleDraft = {
-  bookingId: string;
-  trainerId: string | null;
-  serviceCategoryId: string | null;
-  sessions: { date: string; time: string }[];
-};
-
 type FnResult<T> = { data: T | null; error: any | null };
 
 function withTimeout<T>(p: Promise<T>, ms: number, label = "timeout"): Promise<T> {
@@ -133,9 +125,10 @@ const TrainerHistory: React.FC = () => {
   const bookingIds = useMemo(() => (bookings || []).map((b: any) => String(b.id)), [bookings]);
   const { map: latestPaymentMap, reload: reloadPayments } = useLatestBookingPayments(bookingIds);
 
-  // reschedule draft tetap ada (jangan dihapus)
-  const [reschedDraft, setReschedDraft] = useState<RescheduleDraft | null>(null);
-  const [confirmingReschedule, setConfirmingReschedule] = useState(false);
+  // reschedule draft — shared hook (dipakai juga app/trainer/schedule/index.tsx)
+  const {
+    reschedDraft, confirming: confirmingReschedule, loadReschedDraft, clearDraft, confirmReschedule,
+  } = useRescheduleDraft(() => { reload(); reloadPayments(); });
   const [cancellingSession, setCancellingSession] = useState(false);
 
   // filter UI
@@ -362,34 +355,6 @@ const TrainerHistory: React.FC = () => {
     }
   };
 
-  // load draft reschedule (tetap)
-  const loadReschedDraft = useCallback(async () => {
-    try {
-      const raw = await AsyncStorage.getItem(RESCHEDULE_SESSIONS_KEY);
-      if (!raw) {
-        setReschedDraft(null);
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && parsed.bookingId && Array.isArray(parsed.sessions)) {
-        setReschedDraft({
-          bookingId: String(parsed.bookingId),
-          trainerId: parsed.trainerId ?? null,
-          serviceCategoryId: parsed.serviceCategoryId ?? null,
-          sessions: parsed.sessions,
-        });
-      } else {
-        setReschedDraft(null);
-      }
-    } catch {
-      setReschedDraft(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadReschedDraft();
-  }, [loadReschedDraft]);
-
   useFocusEffect(
     useCallback(() => {
       loadReschedDraft();
@@ -397,91 +362,15 @@ const TrainerHistory: React.FC = () => {
     }, [loadReschedDraft, reloadPayments]),
   );
 
-  // ✅ FULL LOGIC: CONFIRM RESCHEDULE (dari versi lama)
   const handleConfirmReschedule = useCallback(async () => {
-    if (!reschedDraft) return;
-    setConfirmingReschedule(true);
-
-    try {
-      const { bookingId, sessions: newSessions } = reschedDraft;
-
-      const { data: b, error } = await supabase
-        .from("bookings")
-        .select("sessions, customer_id, trainer_id, service_category_id")
-        .eq("id", bookingId)
-        .maybeSingle();
-
-      if (error || !b) {
-        Alert.alert("Gagal", "Tidak bisa memuat data booking.");
-        return;
-      }
-
-      const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
-      if (!oldSessions.length) {
-        Alert.alert("Gagal", "Booking ini belum memiliki sesi.");
-        return;
-      }
-
-      let merged: { date: string; time: string; status?: string }[] = [];
-
-      // kalau reschedule 1 sesi dari modal detail (lebih presisi)
-      if (
-        newSessions.length === 1 &&
-        sessionModalItem &&
-        sessionModalItem.bookingId === bookingId &&
-        selectedSessionTime
-      ) {
-        const targetDate = sessionModalItem.date;
-        const targetTime = selectedSessionTime;
-        const replacement = newSessions[0];
-
-        merged = oldSessions.map((s) => {
-          const sTime = s.time.slice(0, 5);
-          if (s.date === targetDate && sTime === targetTime) {
-            return { ...s, date: replacement.date, time: replacement.time, status: "upcoming" as const };
-          }
-          return s;
-        });
-      } else {
-        // reschedule banyak sesi: pertahankan completed/cancelled/ongoing, replace upcoming
-        const preserved = oldSessions.filter((s) => {
-          const st = s.status ?? "";
-          return st === "completed" || st === "cancelled" || st === "ongoing";
-        });
-
-        const upcomingNew = newSessions.map((s) => ({ date: s.date, time: s.time, status: "upcoming" as const }));
-        merged = [...preserved, ...upcomingNew];
-      }
-
-      const { error: upErr } = await supabase.from("bookings").update({ sessions: merged }).eq("id", bookingId);
-      if (upErr) {
-        Alert.alert("Gagal", "Tidak bisa menyimpan perubahan jadwal.");
-        return;
-      }
-
-      // notif trainer
-      await supabase.from("notifications").insert({
-        user_id: b.trainer_id,
-        role: "trainer",
-        type: "rescheduled",
-        title: "Jadwal Diubah Customer",
-        message: "Customer mengubah jadwal sesi latihan.",
-        booking_id: bookingId,
-        data: { customer_id: b.customer_id, service_category_id: b.service_category_id, sessions: newSessions },
-      });
-
-      await AsyncStorage.removeItem(RESCHEDULE_SESSIONS_KEY);
-      setReschedDraft(null);
-
-      closeSessionModal();
-      Alert.alert("Berhasil", "Reschedule berhasil dikonfirmasi.");
-
-      reload();
-      reloadPayments();
-    } finally {
-      setConfirmingReschedule(false);
-    }
-  }, [reschedDraft, sessionModalItem, selectedSessionTime, reload, reloadPayments]);
+    const target = sessionModalItem && reschedDraft?.bookingId === sessionModalItem.bookingId && selectedSessionTime
+      ? { date: sessionModalItem.date, time: selectedSessionTime }
+      : undefined;
+    const res = await confirmReschedule(target);
+    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa konfirmasi reschedule."); return; }
+    closeSessionModal();
+    Alert.alert("Berhasil", "Reschedule berhasil dikonfirmasi.");
+  }, [confirmReschedule, sessionModalItem, reschedDraft, selectedSessionTime]);
 
   // ✅ FULL LOGIC: CANCEL CURRENT SESSION (dari versi lama)
   const handleCancelCurrentSession = useCallback(async () => {
@@ -1084,10 +973,7 @@ const TrainerHistory: React.FC = () => {
             onGoFeedback={onGoFeedback}
             reschedDraft={reschedDraft}
             confirmingReschedule={confirmingReschedule}
-            onCancelDraft={async () => {
-              await AsyncStorage.removeItem(RESCHEDULE_SESSIONS_KEY);
-              setReschedDraft(null);
-            }}
+            onCancelDraft={clearDraft}
             onConfirmReschedule={handleConfirmReschedule}
             cancellingSession={cancellingSession}
             onCancelSession={handleCancelCurrentSession}

@@ -14,7 +14,7 @@ import {
   ExclamationCircleIcon, CalendarDaysIcon, AdjustmentsHorizontalIcon,
   ChevronDownIcon, BellAlertIcon, ArrowRightIcon,
   ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
-  MapPinIcon,
+  MapPinIcon, PencilSquareIcon, ArrowPathIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
@@ -28,6 +28,8 @@ import { useTheme } from "@hooks/useTheme";
 import CustomerHealthModal from "./CustomerHealthModal";
 import StartChoiceModal from "./StartChoiceModal";
 import AddSessionPlanModal from "./AddSessionPlanModal";
+import { loadSessionPlans } from "@lib/trainer/sessionPlanActions";
+import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
 import SessionAttachmentsModal from "@components/trainer/SessionAttachmentsModal";
 
 const { width: SW } = Dimensions.get("window");
@@ -154,6 +156,8 @@ export default function TrainerCalendar() {
   const [healthVisible, setHealthVisible] = useState(false);
   const [startChoiceVisible, setStartChoiceVisible] = useState(false);
   const [sessionPlanVisible, setSessionPlanVisible] = useState(false);
+  const [sessionPlansMap, setSessionPlansMap] = useState<Record<string, string>>({});
+  const [rescheduleTarget, setRescheduleTarget] = useState<{ bookingId: string; date: string; time: string } | null>(null);
   const [attachmentsVisible, setAttachmentsVisible] = useState(false);
   const [pendingStart, setPendingStart] = useState<{
     bookingId: string; sessionDate: string; sessionTime: string;
@@ -198,6 +202,7 @@ export default function TrainerCalendar() {
   } = useTrainerCalendar();
   const { groups } = useCategoriesRealtime();
   const { status: verifStatus, loading: verifLoading } = useVerificationStatus();
+  const { reschedDraft, confirming: confirmingReschedule, confirmReschedule } = useRescheduleDraft(() => reload());
 
   useEffect(() => {
     (async () => {
@@ -266,6 +271,22 @@ export default function TrainerCalendar() {
   const openDetail = (id: string) => { setDetailId(id); setDetailVisible(true); };
   const closeDetail = useCallback(() => { setDetailVisible(false); setDetailId(null); }, []);
   closeDetailRef.current = closeDetail;
+
+  const planKey = (date: string, time: string) => `${date}|${normalizeHM(time)}`;
+  const reloadSessionPlans = useCallback(async (bookingId: string) => {
+    try {
+      const rows = await loadSessionPlans(bookingId);
+      const map: Record<string, string> = {};
+      rows.forEach((r) => { map[planKey(r.session_date, r.session_time)] = r.plan_text; });
+      setSessionPlansMap(map);
+    } catch {
+      setSessionPlansMap({});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (detailId) reloadSessionPlans(detailId); else setSessionPlansMap({});
+  }, [detailId, reloadSessionPlans]);
 
   // counts for tab-like display
   const pendingCount = rows.filter((r: any) => r.status_group === "pending_confirmation").length;
@@ -454,6 +475,30 @@ export default function TrainerCalendar() {
         customerId: selected.customer_id,
       },
     }), 200);
+  };
+
+  const doRescheduleSession = (s: any) => {
+    if (!selected) return;
+    setRescheduleTarget({ bookingId: selected.id, date: s.date, time: s.time });
+    closeDetail();
+    setTimeout(() => router.push({
+      pathname: "/customer/booking/calendarsessions",
+      params: {
+        mode: "reschedule",
+        bookingId: selected.id,
+        trainerId: (selected as any)?.trainer_id ?? trainerId,
+        serviceCategoryId: (selected as any)?.category_id,
+        originalCount: "1",
+      },
+    }), 200);
+  };
+
+  const doConfirmReschedule = async () => {
+    if (!rescheduleTarget) return;
+    const res = await confirmReschedule({ date: rescheduleTarget.date, time: rescheduleTarget.time });
+    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa konfirmasi reschedule."); return; }
+    setRescheduleTarget(null);
+    Alert.alert("Berhasil", "Reschedule berhasil dikonfirmasi.");
   };
 
   const doCancelSession = async (s: any) => {
@@ -972,18 +1017,8 @@ export default function TrainerCalendar() {
                   {/* Sessions list — aksi PER-SESI */}
                   <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13, marginBottom: 6 }}>Jadwal Sesi</Text>
                   <Text style={{ color: "#777", fontSize: 11, marginBottom: 10, lineHeight: 16 }}>
-                    Setiap sesi dikelola terpisah. Sesi dijalankan berurutan sesuai waktu — hanya 1 sesi bisa berlangsung dalam satu waktu.
+                    Setiap sesi dikelola terpisah. Sesi dijalankan berurutan sesuai waktu — hanya 1 sesi bisa berlangsung dalam satu waktu. Tap ikon pensil di tiap sesi untuk isi rencana sesi.
                   </Text>
-                  <TouchableOpacity
-                    onPress={() => setSessionPlanVisible(true)}
-                    style={{
-                      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-                      paddingVertical: 10, borderRadius: 10, marginBottom: 12,
-                      backgroundColor: "#E7CA6615", borderWidth: 1, borderColor: "#E7CA6640",
-                    }}
-                  >
-                    <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 12 }}>Tambah Rencana Sesi</Text>
-                  </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => setAttachmentsVisible(true)}
                     style={{
@@ -1034,7 +1069,15 @@ export default function TrainerCalendar() {
                               <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: col + "20" }}>
                                 <Text style={{ color: col, fontSize: 9, fontWeight: "800" }}>{statusLabel[st] || st.toUpperCase()}</Text>
                               </View>
+                              <TouchableOpacity onPress={() => setSessionPlanVisible(true)} style={{ marginLeft: 8, padding: 4 }} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+                                <PencilSquareIcon size={15} color="#E7CA66" />
+                              </TouchableOpacity>
                             </View>
+                            {!!sessionPlansMap[planKey(s.date, s.time)] && (
+                              <Text style={{ color: "#ccc", fontSize: 11.5, marginTop: -4, marginBottom: 10, lineHeight: 16 }} numberOfLines={2}>
+                                {sessionPlansMap[planKey(s.date, s.time)]}
+                              </Text>
+                            )}
 
                             {/* Aksi per status sesi */}
                             {st === "pending_confirmation" && (
@@ -1086,15 +1129,38 @@ export default function TrainerCalendar() {
                             )}
 
                             {st === "upcoming" && (
-                              canCancel(s.date, s.time) ? (
-                                <TouchableOpacity onPress={() => doCancelSession(s)} disabled={actionLoading}
-                                  style={{ paddingVertical: 10, borderRadius: 10, backgroundColor: "#EF444412", borderWidth: 1, borderColor: "#EF444433", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
-                                  <XMarkIcon size={14} color="#EF4444" />
-                                  <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 12 }}>Batalkan Sesi</Text>
-                                </TouchableOpacity>
+                              reschedDraft && selected && reschedDraft.bookingId === selected.id
+                                && rescheduleTarget && rescheduleTarget.date === s.date && normalizeHM(rescheduleTarget.time) === normalizeHM(s.time) ? (
+                                <View style={{ backgroundColor: "#3B82F612", borderWidth: 1, borderColor: "#3B82F640", borderRadius: 10, padding: 10 }}>
+                                  <Text style={{ color: "#888", fontSize: 11, textDecorationLine: "line-through" }}>{s.date} — {normalizeHM(s.time)}</Text>
+                                  <Text style={{ color: "#3B82F6", fontSize: 12, fontWeight: "700", marginTop: 2 }}>
+                                    → {reschedDraft.sessions[0].date} — {normalizeHM(reschedDraft.sessions[0].time)}
+                                  </Text>
+                                  <TouchableOpacity onPress={doConfirmReschedule} disabled={confirmingReschedule} style={{ marginTop: 8, borderRadius: 10, overflow: "hidden" }}>
+                                    <LinearGradient colors={confirmingReschedule ? ["#3A3324", "#2E2820"] : ["#E7CA66", "#C79B44"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                                      style={{ paddingVertical: 10, alignItems: "center" }}>
+                                      <Text style={{ color: confirmingReschedule ? "#aaa" : "#000", fontWeight: "800", fontSize: 12 }}>
+                                        {confirmingReschedule ? "Memproses..." : "Confirm Reschedule"}
+                                      </Text>
+                                    </LinearGradient>
+                                  </TouchableOpacity>
+                                </View>
+                              ) : canCancel(s.date, s.time) ? (
+                                <View style={{ flexDirection: "row", gap: 8 }}>
+                                  <TouchableOpacity onPress={() => doCancelSession(s)} disabled={actionLoading}
+                                    style={{ flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: "#EF444412", borderWidth: 1, borderColor: "#EF444433", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                                    <XMarkIcon size={14} color="#EF4444" />
+                                    <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 12 }}>Batalkan</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity onPress={() => doRescheduleSession(s)}
+                                    style={{ flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: "#3B82F612", borderWidth: 1, borderColor: "#3B82F640", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                                    <ArrowPathIcon size={14} color="#3B82F6" />
+                                    <Text style={{ color: "#3B82F6", fontWeight: "700", fontSize: 12 }}>Reschedule</Text>
+                                  </TouchableOpacity>
+                                </View>
                               ) : (
                                 <View style={{ paddingVertical: 9, borderRadius: 10, backgroundColor: "#ffffff06" }}>
-                                  <Text style={{ color: "#777", fontSize: 11, textAlign: "center" }}>Belum waktunya & tak bisa dibatalkan ({"<"} 1 jam)</Text>
+                                  <Text style={{ color: "#777", fontSize: 11, textAlign: "center" }}>Belum waktunya & tak bisa dibatalkan/reschedule ({"<"} 1 jam)</Text>
                                 </View>
                               )
                             )}
@@ -1129,6 +1195,7 @@ export default function TrainerCalendar() {
           trainerId={trainerId}
           sessions={(selected.sessions as any[]).map((s: any) => ({ date: s.date, time: s.time }))}
           onClose={() => setSessionPlanVisible(false)}
+          onSaved={() => reloadSessionPlans(selected.id)}
         />
       )}
 
