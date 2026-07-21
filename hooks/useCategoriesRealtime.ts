@@ -1,5 +1,5 @@
 // hooks/useCategoriesRealtime.ts
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "my-coach/lib/getBucketUrl";
 
@@ -22,6 +22,11 @@ const CATEGORY_BUCKET = "service-category-images";
 export function useCategoriesRealtime() {
   const [groups, setGroups] = useState<CategoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
+  // supabase-js reuses a channel object if the topic string already open —
+  // native-stack keeps prior screen mounted during nav transition, jadi 2
+  // instance hook ini bisa hidup bersamaan. Suffix instance-id supaya tiap
+  // mount dapat topic sendiri (pola sama seperti useProfile.ts).
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async () => {
     try {
@@ -86,7 +91,7 @@ export function useCategoriesRealtime() {
     load();
 
     const channel = supabase
-      .channel("realtime-categories")
+      .channel(`realtime-categories-${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "service_category_groups" },
