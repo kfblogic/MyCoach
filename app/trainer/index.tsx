@@ -15,6 +15,7 @@ import {
   BellIcon,
   ClockIcon,
   ShieldExclamationIcon,
+  ShieldCheckIcon,
   PauseCircleIcon,
   SunIcon,
   ChevronRightIcon,
@@ -168,8 +169,20 @@ export default function HomeScreen() {
           </View>
         </ImageBackground>
 
-        {/* VERIFICATION BANNER */}
-        {verifStatus !== "approved" && (
+        {/* VERIFICATION STATUS — selalu tampil, isi & warna beda tergantung status */}
+        {verifStatus === "approved" ? (
+          <TouchableOpacity
+            onPress={() => router.push("/trainer/profile/verify")}
+            style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#1D2D22", borderWidth: 1, borderColor: "#2AC65950", borderRadius: wp(4), padding: wp(4), marginHorizontal: wp(6), marginBottom: hp(2.5), gap: wp(2.5) }}
+          >
+            <ShieldCheckIcon size={wp(5.5)} color="#2AC659" />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: "#2AC659", fontWeight: "700", fontSize: cw(3.6) }}>Akun Terverifikasi</Text>
+              <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }}>Identitas kamu sudah diverifikasi. Semua fitur trainer terbuka.</Text>
+            </View>
+            <ChevronRightIcon size={wp(4)} color="#2AC659" />
+          </TouchableOpacity>
+        ) : (
           <TouchableOpacity
             onPress={() => router.push("/trainer/profile/verify")}
             style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#EFD36A", borderRadius: wp(4), padding: wp(4), marginHorizontal: wp(6), marginBottom: hp(2.5), gap: wp(2.5) }}
