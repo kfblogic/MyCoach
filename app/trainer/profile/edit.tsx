@@ -11,6 +11,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -36,6 +37,8 @@ import {
   type TrainerPhoto,
 } from "@lib/trainer/photoActions";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
+import { validateFaceCapture } from "@lib/verify/faceScanValidation";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
@@ -103,7 +106,7 @@ export default function TrainerProfileSetting() {
   const [yearsExperience, setYearsExperience] = useState("");
   const [photos, setPhotos] = useState<TrainerPhoto[]>([]);
   const [photosLoading, setPhotosLoading] = useState(true);
-  const { items: specializations, loading: specializationsLoading } = useSpecializationsRealtime(user?.id);
+  const { items: specializations, loading: specializationsLoading, reload: reloadSpecializations } = useSpecializationsRealtime(user?.id);
   const activeSpecializations = specializations.filter((s) => s.is_active !== false);
 
   // SOCIAL
@@ -178,29 +181,55 @@ export default function TrainerProfileSetting() {
     loadPhotos();
   }, [loadTrainerRow, loadVerification, loadPhotos]);
 
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refresh(), loadTrainerRow(), loadVerification(), loadPhotos(), reloadSpecializations()]);
+    setRefreshing(false);
+  }, [refresh, loadTrainerRow, loadVerification, loadPhotos, reloadSpecializations]);
+
+  // Pilih sumber foto (kamera atau galeri) — action sheet, pola sama dengan
+  // avatar picker di wizard signup trainer (app/(auth)/signup/trainer-quiz.tsx).
+  const pickImageFrom = async (source: "camera" | "library", opts: ImagePicker.ImagePickerOptions) => {
+    const perm = source === "camera"
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (perm.status !== "granted") {
+      Alert.alert("Izin Ditolak", source === "camera" ? "Izin akses kamera ditolak." : "Izin akses galeri ditolak.");
+      return null;
+    }
+    const result = source === "camera"
+      ? await ImagePicker.launchCameraAsync(opts)
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], ...opts });
+    if (result.canceled || !result.assets?.[0]?.uri) return null;
+    return result.assets[0].uri;
+  };
+
   // Camera icon di avatar besar: upload foto baru ke gallery (trainer_photos) & langsung jadikan avatar aktif.
   // Foto lama tidak hilang — tetap ada di strip di bawah, tinggal foto lain yang bisa dipilih lagi kapan saja.
-  const pickAvatar = async () => {
+  // Foto profil (avatar) wajib lolos validasi wajah (harus wajah manusia, tanpa masker, tidak gelap) —
+  // beda dari foto galeri Coaching yang bebas isi apa saja (bukan selfie).
+  const doPickAvatar = async (source: "camera" | "library") => {
     if (!user?.id) return;
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permission Required", "Please allow gallery access.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-    });
-    if (result.canceled || !result.assets?.[0]?.uri) return;
+    const uri = await pickImageFrom(source, { allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+    if (!uri) return;
     setAvatarBusy(true);
     try {
       const manip = await ImageManipulator.manipulateAsync(
-        result.assets[0].uri,
+        uri,
         [{ resize: { width: 800 } }],
         { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
       );
+      const check = await validateFaceCapture(manip.uri);
+      if (!check.ok) {
+        showAppAlert({
+          type: "warning",
+          title: "Foto Profil Belum Sesuai",
+          message: check.reasons.map((r) => `•  ${r}`).join("\n\n"),
+          actions: [{ label: "Coba Lagi" }],
+        });
+        return;
+      }
       await uploadTrainerPhoto(user.id, manip.uri);
       const rows = await loadTrainerPhotos(user.id);
       setPhotos(rows);
@@ -213,25 +242,25 @@ export default function TrainerProfileSetting() {
     }
   };
 
+  const pickAvatar = () => {
+    Alert.alert("Ubah Foto Profil", undefined, [
+      { text: "Ambil Foto", onPress: () => doPickAvatar("camera") },
+      { text: "Pilih dari Galeri", onPress: () => doPickAvatar("library") },
+      { text: "Batal", style: "cancel" },
+    ]);
+  };
+
   const selectAvatar = (photo: TrainerPhoto) => {
     setAvatarUrl(getPhotoPublicUrl(photo.photo_path));
   };
 
-  const pickPhoto = async () => {
+  const doPickPhoto = async (source: "camera" | "library") => {
     if (!user?.id) return;
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permission Required", "Please allow gallery access.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 0.8,
-    });
-    if (result.canceled || !result.assets?.[0]?.uri) return;
+    const uri = await pickImageFrom(source, { quality: 0.8 });
+    if (!uri) return;
     try {
       const manip = await ImageManipulator.manipulateAsync(
-        result.assets[0].uri,
+        uri,
         [{ resize: { width: 1000 } }],
         { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
       );
@@ -241,6 +270,14 @@ export default function TrainerProfileSetting() {
       logErrorToServer({ error: e, tag: "TrainerProfileSetting:pickPhoto" });
       Alert.alert("Gagal", "Tidak dapat mengunggah foto.");
     }
+  };
+
+  const pickPhoto = () => {
+    Alert.alert("Tambah Foto", undefined, [
+      { text: "Ambil Foto", onPress: () => doPickPhoto("camera") },
+      { text: "Pilih dari Galeri", onPress: () => doPickPhoto("library") },
+      { text: "Batal", style: "cancel" },
+    ]);
   };
 
   const removePhoto = (photo: TrainerPhoto) => {
@@ -388,7 +425,11 @@ export default function TrainerProfileSetting() {
           })}
         </ScrollView>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: wp(7), paddingBottom: hp(10) }}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: wp(7), paddingBottom: hp(10) }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        >
           {activeTab === "general" && (
             <View>
               <View style={{ alignItems: "center", marginBottom: hp(4) }}>

@@ -12,6 +12,7 @@ import {
   ExclamationTriangleIcon,
   InformationCircleIcon,
 } from "react-native-heroicons/solid";
+import { useTheme } from "@hooks/useTheme";
 
 export type AppAlertType = "success" | "error" | "warning" | "info";
 export type AppAlertAction = {
@@ -53,16 +54,18 @@ const ICON_BY_TYPE: Record<AppAlertType, { Icon: typeof CheckCircleIcon; color: 
 
 export default function AppAlertHost() {
   const { visible, options, hide } = useAlertStore();
+  const { theme, colors } = useTheme();
   if (!options) return null;
 
   const { type = "info", title, message, actions } = options;
   const { Icon, color } = ICON_BY_TYPE[type];
   const finalActions: AppAlertAction[] = actions?.length ? actions : [{ label: "OK", style: "default" }];
+  const isLight = theme === "light";
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={hide}>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.65)", justifyContent: "center", padding: 28 }}>
-        <View style={{ backgroundColor: "#141414", borderRadius: 20, borderWidth: 1, borderColor: "#2a2a2a", padding: 22 }}>
+        <View style={{ backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: 22 }}>
           <View style={{ alignItems: "center", marginBottom: 14 }}>
             <View
               style={{
@@ -73,11 +76,11 @@ export default function AppAlertHost() {
               <Icon size={28} color={color} />
             </View>
           </View>
-          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 17, textAlign: "center", marginBottom: message ? 8 : 0 }}>
+          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 17, textAlign: "center", marginBottom: message ? 8 : 0 }}>
             {title}
           </Text>
           {!!message && (
-            <Text style={{ color: "#aaa", fontSize: 13.5, textAlign: "left", lineHeight: 19 }}>{message}</Text>
+            <Text style={{ color: colors.subtext, fontSize: 13.5, textAlign: "left", lineHeight: 19 }}>{message}</Text>
           )}
           <View style={{ flexDirection: "row", gap: 10, marginTop: 20 }}>
             {finalActions.map((a, i) => (
@@ -93,13 +96,13 @@ export default function AppAlertHost() {
                   backgroundColor:
                     a.style === "destructive" ? "#E56D6120" : a.style === "cancel" ? "transparent" : "#E7CA66",
                   borderWidth: a.style === "cancel" ? 1 : 0,
-                  borderColor: "#3a3a3a",
+                  borderColor: colors.border,
                 }}
               >
                 <Text
                   style={{
                     fontWeight: "700",
-                    color: a.style === "destructive" ? "#E56D61" : a.style === "cancel" ? "#ccc" : "#111",
+                    color: a.style === "destructive" ? "#E56D61" : a.style === "cancel" ? colors.subtext : "#111",
                   }}
                 >
                   {a.label}

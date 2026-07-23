@@ -26,6 +26,8 @@ import * as ImageManipulator from "expo-image-manipulator";
 import { useProfile } from "@hooks/useProfile";
 import { uploadAvatar, updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
+import { validateFaceCapture } from "@lib/verify/faceScanValidation";
+import { showAppAlert } from "@components/ui/AppAlert";
 import HeaderActions from "../ui/BackChatHeader";
 import AddressHierarchyPicker, {
   AddressParts,
@@ -165,34 +167,55 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
     }
   }, [loading, profile, user]);
 
-  const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permission Required", "Please allow gallery access.");
+  const pickImageFrom = async (source: "camera" | "library") => {
+    const perm = source === "camera"
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (perm.status !== "granted") {
+      Alert.alert("Permission Required", source === "camera" ? "Please allow camera access." : "Please allow gallery access.");
       return;
     }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.85,
-    });
+    const pickOpts = { allowsEditing: true, aspect: [1, 1] as [number, number], quality: 0.85 };
+    const result = source === "camera"
+      ? await ImagePicker.launchCameraAsync(pickOpts)
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], ...pickOpts });
 
     if (!result.canceled && result.assets?.[0]?.uri) {
       const originalUri = result.assets[0].uri;
+      let finalUri = originalUri;
       try {
         const manipResult = await ImageManipulator.manipulateAsync(
           originalUri,
           [{ resize: { width: 800 } }], // Resize gambar ke lebar max 800px
           { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
         );
-        setLocalAvatarUri(manipResult.uri);
+        finalUri = manipResult.uri;
       } catch (error) {
         console.error("Error manipulating image:", error);
-        setLocalAvatarUri(originalUri); // Fallback ke uri asli jika gagal
       }
+
+      const check = await validateFaceCapture(finalUri);
+      if (!check.ok) {
+        showAppAlert({
+          type: "warning",
+          title: "Foto Profil Belum Sesuai",
+          message: check.reasons.map((r) => `•  ${r}`).join("\n\n"),
+          actions: [{ label: "Coba Lagi" }],
+        });
+        return;
+      }
+
+      setLocalAvatarUri(finalUri);
     }
+  };
+
+  const pickImage = () => {
+    Alert.alert("Ubah Foto Profil", undefined, [
+      { text: "Ambil Foto", onPress: () => pickImageFrom("camera") },
+      { text: "Pilih dari Galeri", onPress: () => pickImageFrom("library") },
+      { text: "Batal", style: "cancel" },
+    ]);
   };
 
   const buildFullAddress = (a: AddressParts) => {
