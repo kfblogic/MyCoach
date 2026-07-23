@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, ScrollView, Alert, Platform } from "react-native";
+import { View, Text, ScrollView, Alert, Platform, TextInput, TouchableOpacity, RefreshControl } from "react-native";
+import { MagnifyingGlassIcon, PlusIcon } from "react-native-heroicons/solid";
+import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
@@ -8,24 +10,27 @@ import BackHeader from "@ui/BackHeader";
 
 import { useCategoriesRealtime, type CategoryGroup } from "@hooks/useCategoriesRealtime";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
+import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 import { useCertificatePreview } from "@hooks/useCertificatePreview";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useTrainerCertificates } from "@hooks/trainer/useTrainerCertificates";
 
-import { resolveCategoryThumbnail } from "@utils/categories";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
 
 import { getSignedUrl } from "@lib/getBucketUrl";
 
 import TrainerServiceCard from "@components/trainer/specialist/TrainerServiceCard";
 import TrainerServiceEmptyState from "@components/trainer/specialist/TrainerServiceEmptyState";
-import FloatingAddButton from "@components/trainer/specialist/FloatingAddButton";
 import AddServiceModal from "@components/trainer/specialist/AddServiceModal";
 import CertificatePreviewModal from "@components/trainer/specialist/CertificatePreviewModal";
 import { useTheme } from "@hooks/useTheme";
 import { insertTrainerSpecialization } from "@lib/trainer/specializationActions";
 
-const buildServices = (specItems: any[], groups: CategoryGroup[]): TrainerServiceView[] => {
+const buildServices = (
+  specItems: any[],
+  groups: CategoryGroup[],
+  availabilityByCategory: Map<string, { durationMinutes: number; bookingTypes: string[] }>
+): TrainerServiceView[] => {
   if (!groups.length) return [];
   if (!specItems?.length) return [];
 
@@ -42,6 +47,8 @@ const buildServices = (specItems: any[], groups: CategoryGroup[]): TrainerServic
       }
     }
 
+    const avail = availabilityByCategory.get(String(item.category_id));
+
     return {
       id: item.id,
       groupId: group?.id ?? "",
@@ -52,6 +59,9 @@ const buildServices = (specItems: any[], groups: CategoryGroup[]): TrainerServic
       certificate: item.certificate,
       status: item.status,
       price: item.price ?? null,
+      isActive: item.is_active !== false,
+      durationMinutes: avail?.durationMinutes ?? item.session_minutes ?? null,
+      bookingTypes: avail?.bookingTypes ?? [],
     };
   });
 };
@@ -64,17 +74,59 @@ const SpecializationScreen: React.FC = () => {
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
   const { certificates, loading: loadingCert, reload: reloadCerts } = useTrainerCertificates(trainerId);
 
-  const { items: specItems, loading: loadingSpecs, reload: reloadSpecs } = useSpecializationsRealtime(trainerId || undefined);
+  const { items: specItems, loading: loadingSpecs, reload: reloadSpecs, setActive } = useSpecializationsRealtime(trainerId || undefined);
+  const { items: availabilityItems, reload: reloadAvailability } = useTrainerAvailabilityRealtime(trainerId || undefined);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([reloadSpecs?.(), reloadAvailability?.(), reloadCerts?.()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const loading = loadingAuth || loadingCategories || loadingSpecs || loadingCert;
 
+  const availabilityByCategory = useMemo(() => {
+    const map = new Map<string, { durationMinutes: number; bookingTypes: string[] }>();
+    (availabilityItems || []).forEach((row: any) => {
+      const catId = row.service_category_id ? String(row.service_category_id) : null;
+      if (!catId || map.has(catId)) return;
+      map.set(catId, {
+        durationMinutes: Number(row.session_duration_minutes) || 60,
+        bookingTypes: Array.isArray(row.booking_types) ? row.booking_types : [],
+      });
+    });
+    return map;
+  }, [availabilityItems]);
+
   const services: TrainerServiceView[] = useMemo(
-    () => buildServices(specItems as any[], groups),
-    [specItems, groups]
+    () => buildServices(specItems as any[], groups, availabilityByCategory),
+    [specItems, groups, availabilityByCategory]
   );
+
+  const filteredServices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return services;
+    return services.filter(
+      (s) => s.category.toLowerCase().includes(q) || s.groupName.toLowerCase().includes(q)
+    );
+  }, [services, search]);
+
+  const toggleActive = async (id: string, next: boolean) => {
+    try {
+      await setActive(id, next);
+    } catch (err) {
+      logErrorToServer({ error: err, tag: "spesialist:toggleActive" });
+      Alert.alert("Error", "Gagal mengubah status aktif jasa.");
+    }
+  };
 
   const requestDeleteService = async (id: string) => {
     try {
@@ -144,58 +196,68 @@ const SpecializationScreen: React.FC = () => {
 
   return (
     <GradientPage>
-      <BackHeader title="Category Trainer" backTo="/trainer/profile" />
+      <BackHeader
+        title="Service Setting"
+        backTo="/trainer/profile"
+        rightElement={
+          <TouchableOpacity
+            onPress={() => setModalVisible(true)}
+            activeOpacity={0.85}
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E7CA66", borderRadius: 999, paddingHorizontal: wp(3.2), paddingVertical: hp(0.9) }}
+          >
+            <PlusIcon size={14} color="#1C1C1C" />
+            <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: wp(3.2) }}>Add Service</Text>
+          </TouchableOpacity>
+        }
+      />
 
       <View className="px-5" style={{ flex: 1, paddingTop: Platform.OS === "ios" ? hp(1) : hp(3) }}>
-        <View style={{ marginBottom: hp(2.5), marginTop: hp(1), paddingHorizontal: wp(2) }}>
-          <View className="flex-row items-center mb-2">
-            <View
-              style={{
-                width: wp(1.5),
-                height: hp(2.3),
-                borderRadius: 50,
-                backgroundColor: "#E7CA66",
-                marginRight: wp(2),
-              }}
-            />
-            <Text
-              style={{
-                fontSize: wp(2.8),
-                color: colors.subtext,
-                letterSpacing: 1.2,
-                textTransform: "uppercase",
-              }}
-            >
-              Trainer Services
-            </Text>
-          </View>
-
-          <Text style={{ fontSize: wp(5), color: colors.text, fontWeight: "700", letterSpacing: 0.6 }}>
-            Daftar Layananmu
-          </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            marginHorizontal: wp(2),
+            marginTop: hp(1),
+            marginBottom: hp(2),
+            paddingHorizontal: wp(4),
+            paddingVertical: hp(1.2),
+            borderRadius: 16,
+            backgroundColor: colors.surfaceMuted,
+            borderWidth: 1,
+            borderColor: colors.border,
+          }}
+        >
+          <MagnifyingGlassIcon size={18} color={colors.subtext} />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search Service"
+            placeholderTextColor={colors.placeholder}
+            style={{ flex: 1, marginLeft: wp(2), color: colors.text, fontSize: wp(3.5) }}
+          />
         </View>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: hp(12), paddingHorizontal: wp(2) }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
         >
-          {services.length === 0 ? (
+          {filteredServices.length === 0 ? (
             <TrainerServiceEmptyState />
           ) : (
-            services.map((s, idx) => (
+            filteredServices.map((s, idx) => (
               <TrainerServiceCard
                 key={s.id}
                 item={s}
                 index={idx}
-                thumbnailUrl={resolveCategoryThumbnail(groups, s.groupId, s.categoryId)}
                 onPressPreview={(cert) => certPreview.open(cert)}
                 onPressDelete={(id) => requestDeleteService(id)}
+                onPressEdit={(categoryId) => router.push(`/trainer/availability?categoryId=${categoryId}` as any)}
+                onToggleActive={(id, next) => toggleActive(id, next)}
               />
             ))
           )}
         </ScrollView>
-
-        <FloatingAddButton onPress={() => setModalVisible(true)} />
       </View>
 
       <AddServiceModal

@@ -31,6 +31,7 @@ import { Alert } from "react-native";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
+import LocalVideoDemoModal from "@components/trainer/LocalVideoDemoModal";
 
 function shortUserCode(userId: string) {
     let hash = 0;
@@ -50,6 +51,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const { theme, toggleTheme, colors } = useTheme();
     const { status: verifStatus } = useVerificationStatus({ withCertificate: role === "trainer" });
     const [refreshing, setRefreshing] = useState(false);
+    const [videoDemoVisible, setVideoDemoVisible] = useState(false);
 
     useFocusEffect(
         useCallback(() => {
@@ -345,7 +347,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         </View>
                         {/* Spoiler teaser: grid thumbnail abstrak (gradient, bukan foto asli) di-scrim gelap +
                             lock icon, kesan "konten ada tapi terkunci" — bukan kotak kosong FilmIcon polos. */}
-                        <View style={{ borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}>
+                        <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={() => setVideoDemoVisible(true)}
+                            style={{ borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}
+                        >
                             <View style={{ flexDirection: "row", gap: 4 }}>
                                 {[
                                     ["#3a2f0f", "#1c1808"],
@@ -375,10 +381,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 </View>
                                 <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(3.6) }}>Coming Soon</Text>
                                 <Text style={{ color: "rgba(255,255,255,0.65)", fontSize: wp(2.8), marginTop: 2, textAlign: "center", paddingHorizontal: wp(6) }}>
-                                    Upload & tampilkan video latihanmu di sini
+                                    Tap untuk coba preview lokal
                                 </Text>
                             </View>
-                        </View>
+                        </TouchableOpacity>
                     </View>
                 )}
 
@@ -568,6 +574,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     />
                 </View>
             </ScrollView>
+
+            {role === "trainer" && (
+                <LocalVideoDemoModal visible={videoDemoVisible} onClose={() => setVideoDemoVisible(false)} />
+            )}
         </LinearGradient>
     );
 };

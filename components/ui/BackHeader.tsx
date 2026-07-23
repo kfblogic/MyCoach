@@ -7,9 +7,9 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { useScreenSize } from "@hooks/useScreenSize";
 import { useTheme } from "@hooks/useTheme";
 
-type Props = { title: string; backTo: string };
+type Props = { title: string; backTo: string; rightElement?: React.ReactNode };
 
-export default function BackHeader({ title, backTo }: Props) {
+export default function BackHeader({ title, backTo, rightElement }: Props) {
   const router = useRouter();
   const { isTablet } = useScreenSize();
   const { colors } = useTheme();
@@ -39,7 +39,7 @@ export default function BackHeader({ title, backTo }: Props) {
       </TouchableOpacity>
 
       <Text style={[styles.title, { fontSize: wp(isTablet ? 2.4 : 5), color: colors.accent }]}>{title}</Text>
-      <View style={{ width: wp(isTablet ? 2.5 : 5) }} />
+      {rightElement ?? <View style={{ width: wp(isTablet ? 2.5 : 5) }} />}
     </View>
   );
 }
