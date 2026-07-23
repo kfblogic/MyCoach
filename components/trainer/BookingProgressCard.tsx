@@ -1,9 +1,9 @@
 // components/trainer/BookingProgressCard.tsx
 import React from "react";
 import { View, Text, TouchableOpacity, Image } from "react-native";
-import { router } from "expo-router";
 import type { TrainerHistoryBooking } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
+import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 
 export function memberCountLabel(b: TrainerHistoryBooking) {
   const ids = b.members?.member_ids ?? [];
@@ -19,13 +19,13 @@ export function memberNamesLabel(b: TrainerHistoryBooking) {
   return `${b.customer_name} and ${extra} more`;
 }
 
-export function sessionProgress(b: TrainerHistoryBooking) {
+export function sessionProgress(b: { sessions: { status?: string }[]; status_group: string }) {
   const total = b.sessions.length || 1;
   const done = b.sessions.filter((s) => ["completed", "ongoing"].includes((s.status ?? "").toLowerCase())).length;
   return { done: b.status_group === "completed" ? total : Math.min(done, total), total };
 }
 
-function ProgressBar({ done, total, color }: { done: number; total: number; color: string }) {
+export function ProgressBar({ done, total, color }: { done: number; total: number; color: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 4, marginTop: 8 }}>
       {Array.from({ length: total }).map((_, i) => (
@@ -53,7 +53,7 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
 
   return (
     <TouchableOpacity
-      onPress={() => router.push({ pathname: "/trainer/schedule", params: { openBookingId: booking.id } })}
+      onPress={() => goToBookingDetail(booking.id, booking.status_group)}
       style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.border, marginBottom: 10 }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>

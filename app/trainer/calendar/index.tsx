@@ -22,6 +22,7 @@ import { useAuthUserId } from "@hooks/useAuthUserId";
 import ScheduleBlockModal from "@components/trainer/ScheduleBlockModal";
 import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
+import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 
 function todayStr() {
   const d = new Date();
@@ -252,7 +253,7 @@ export default function TrainerCalendarScreen() {
               return (
                 <TouchableOpacity
                   key={`${s.booking.id}-${i}`}
-                  onPress={() => router.push({ pathname: "/trainer/schedule", params: { openBookingId: s.booking.id } })}
+                  onPress={() => goToBookingDetail(s.booking.id, s.booking.status_group)}
                   style={{ backgroundColor: colors.surface, borderRadius: 16, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border }}
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 }}>

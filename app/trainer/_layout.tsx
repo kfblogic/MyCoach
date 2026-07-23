@@ -13,6 +13,8 @@ import { useUserPresence } from "@hooks/useUserPresence";
 import { CopilotProvider } from "react-native-copilot";
 import * as Notifications from "expo-notifications";
 import { useTheme } from "@hooks/useTheme";
+import TrainerTabBar from "@components/trainer/TrainerTabBar";
+import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 
 export default function Layout() {
   useUserPresence();
@@ -38,7 +40,7 @@ export default function Layout() {
           },
         });
       } else if (data?.type === "pending_confirm_reminder" && data?.booking_id) {
-        router.push({ pathname: "/trainer/schedule", params: { openBookingId: String(data.booking_id) } });
+        goToBookingDetail(String(data.booking_id), "");
       } else if (data?.booking_id) {
         router.push({ pathname: "/trainer/history", params: { openBookingId: String(data.booking_id) } });
       } else {
@@ -75,6 +77,7 @@ export default function Layout() {
                 gestureEnabled: true,
               }}
             />
+            <TrainerTabBar />
           </View>
         </SafeAreaProvider>
       </CopilotProvider>
