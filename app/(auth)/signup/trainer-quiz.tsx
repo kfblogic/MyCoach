@@ -27,6 +27,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { ChevronDownIcon, ChevronUpIcon } from "react-native-heroicons/outline";
 
 import { supabase } from "@lib/supabase";
+import { validateFaceCapture } from "@lib/verify/faceScanValidation";
 import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
@@ -206,16 +207,23 @@ export default function TrainerQuiz() {
       ? await ImagePicker.launchCameraAsync(pickOpts)
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], ...pickOpts });
     if (result.canceled || !result.assets?.[0]?.uri) return;
+    let finalUri = result.assets[0].uri;
     try {
       const manip = await ImageManipulator.manipulateAsync(
         result.assets[0].uri,
         [{ resize: { width: 800 } }],
         { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
       );
-      setAvatarUri(manip.uri);
+      finalUri = manip.uri;
     } catch (e) {
-      setAvatarUri(result.assets[0].uri);
+      // gagal resize — pakai uri asli
     }
+    const check = await validateFaceCapture(finalUri);
+    if (!check.ok) {
+      setErrorText(check.reasons.join(" "));
+      return;
+    }
+    setAvatarUri(finalUri);
   };
 
   const pickAvatar = () => {
