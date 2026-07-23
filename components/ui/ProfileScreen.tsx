@@ -19,7 +19,8 @@ import {
     MoonIcon,
     DocumentDuplicateIcon,
     ShieldCheckIcon,
-    FilmIcon,
+    PlayIcon,
+    LockClosedIcon,
 } from "react-native-heroicons/solid";
 import MenuItem from "@ui/MenuItem";
 import { useScreenSize } from "@hooks/useScreenSize";
@@ -342,11 +343,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 <Text style={{ color: "#d6b25e", fontSize: wp(2.6), fontWeight: "700" }}>Coming Soon</Text>
                             </View>
                         </View>
-                        <View
-                            style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: wp(5), alignItems: "center", backgroundColor: colors.surface }}
-                        >
-                            <FilmIcon size={28} color={colors.subtext} />
-                            <Text style={{ color: colors.subtext, marginTop: 8, textAlign: "center" }}>Fitur Video akan segera hadir</Text>
+                        {/* Spoiler teaser: grid thumbnail abstrak (gradient, bukan foto asli) di-scrim gelap +
+                            lock icon, kesan "konten ada tapi terkunci" — bukan kotak kosong FilmIcon polos. */}
+                        <View style={{ borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}>
+                            <View style={{ flexDirection: "row", gap: 4 }}>
+                                {[
+                                    ["#3a2f0f", "#1c1808"],
+                                    ["#2a1f0a", "#12100a"],
+                                    ["#332a12", "#161208"],
+                                ].map((colorsPair, i) => (
+                                    <LinearGradient
+                                        key={i}
+                                        colors={colorsPair as [string, string]}
+                                        style={{ flex: 1, height: wp(22), alignItems: "center", justifyContent: "center" }}
+                                    >
+                                        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" }}>
+                                            <PlayIcon size={14} color="rgba(255,255,255,0.55)" />
+                                        </View>
+                                    </LinearGradient>
+                                ))}
+                            </View>
+                            <View
+                                style={{
+                                    position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+                                    backgroundColor: "rgba(10,10,10,0.74)",
+                                    alignItems: "center", justifyContent: "center",
+                                }}
+                            >
+                                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(231,202,102,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
+                                    <LockClosedIcon size={20} color="#E7CA66" />
+                                </View>
+                                <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(3.6) }}>Coming Soon</Text>
+                                <Text style={{ color: "rgba(255,255,255,0.65)", fontSize: wp(2.8), marginTop: 2, textAlign: "center", paddingHorizontal: wp(6) }}>
+                                    Upload & tampilkan video latihanmu di sini
+                                </Text>
+                            </View>
                         </View>
                     </View>
                 )}

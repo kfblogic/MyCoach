@@ -1,5 +1,5 @@
 // app/trainer/profile/edit.tsx
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -35,6 +35,7 @@ import {
   getPhotoPublicUrl,
   type TrainerPhoto,
 } from "@lib/trainer/photoActions";
+import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 
 const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
@@ -44,8 +45,8 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "general", label: "General" },
   { key: "id", label: "Profile ID" },
   { key: "coaching", label: "Coaching" },
-  { key: "certification", label: "Certification" },
   { key: "social", label: "Social Media" },
+  { key: "certification", label: "Certification" },
 ];
 
 type VerificationView = {
@@ -79,6 +80,18 @@ export default function TrainerProfileSetting() {
   const [activeTab, setActiveTab] = useState<TabKey>("general");
   const [saving, setSaving] = useState(false);
 
+  // Tab pill row bisa discroll manual (mis. sampai ke "Social Media" di ujung kanan) — tanpa
+  // auto-scroll-ke-tab-aktif, tab yang baru dipilih bisa kepotong/di luar layar begitu posisi
+  // scroll ketinggalan dari `activeTab`. onLayout tiap pill dicatat, lalu di-scroll ke situ.
+  const tabScrollRef = useRef<ScrollView>(null);
+  const tabX = useRef<Partial<Record<TabKey, number>>>({});
+  useEffect(() => {
+    const x = tabX.current[activeTab];
+    if (x !== undefined) {
+      tabScrollRef.current?.scrollTo({ x: Math.max(0, x - 12), animated: true });
+    }
+  }, [activeTab]);
+
   // GENERAL
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -90,6 +103,8 @@ export default function TrainerProfileSetting() {
   const [yearsExperience, setYearsExperience] = useState("");
   const [photos, setPhotos] = useState<TrainerPhoto[]>([]);
   const [photosLoading, setPhotosLoading] = useState(true);
+  const { items: specializations, loading: specializationsLoading } = useSpecializationsRealtime(user?.id);
+  const activeSpecializations = specializations.filter((s) => s.is_active !== false);
 
   // SOCIAL
   const [instagram, setInstagram] = useState("");
@@ -332,9 +347,10 @@ export default function TrainerProfileSetting() {
         </Text>
 
         <ScrollView
+          ref={tabScrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: wp(6), paddingVertical: hp(2), gap: 8, alignItems: "flex-start" }}
+          contentContainerStyle={{ paddingHorizontal: wp(6), paddingVertical: hp(2), gap: 12, alignItems: "flex-start" }}
         >
           {TABS.map((t) => {
             const active = activeTab === t.key;
@@ -342,9 +358,10 @@ export default function TrainerProfileSetting() {
               return (
                 <TouchableOpacity
                   key={t.key}
+                  onLayout={(e) => { tabX.current[t.key] = e.nativeEvent.layout.x; }}
                   onPress={() => router.push("/trainer/certificate")}
                   activeOpacity={0.85}
-                  style={{ paddingHorizontal: wp(4), paddingVertical: hp(1.1), borderRadius: 999, borderWidth: 1, borderColor: "#3a3a3a", backgroundColor: "#161616" }}
+                  style={{ paddingHorizontal: wp(4), paddingVertical: hp(1), borderRadius: 999, borderWidth: 1, borderColor: "#3a3a3a", backgroundColor: "#161616" }}
                 >
                   <Text numberOfLines={1} style={{ color: "#c6a15b", fontSize: wp(3.4), fontWeight: "600" }}>{t.label}</Text>
                 </TouchableOpacity>
@@ -353,11 +370,12 @@ export default function TrainerProfileSetting() {
             return (
               <TouchableOpacity
                 key={t.key}
+                onLayout={(e) => { tabX.current[t.key] = e.nativeEvent.layout.x; }}
                 onPress={() => setActiveTab(t.key)}
                 activeOpacity={0.85}
                 style={{
                   paddingHorizontal: wp(4),
-                  paddingVertical: hp(1.1),
+                  paddingVertical: hp(1),
                   borderRadius: 999,
                   backgroundColor: active ? "#E7CA66" : "#161616",
                   borderWidth: 1,
@@ -437,7 +455,7 @@ export default function TrainerProfileSetting() {
 
           {activeTab === "id" && (
             <View>
-              <Text style={{ color: "#888", fontSize: wp(3.2), marginBottom: hp(2), lineHeight: wp(4.6) }}>
+              <Text style={{ color: "#888", fontSize: wp(3.2), marginBottom: hp(2), lineHeight: wp(5.6) }}>
                 Data ini berasal dari Verifikasi Akun (e-KTP) dan tidak bisa diedit langsung di sini.
               </Text>
               <FieldRow label="Full Name" value={verification?.full_name} />
@@ -467,8 +485,45 @@ export default function TrainerProfileSetting() {
 
           {activeTab === "coaching" && (
             <View>
+              <Text style={{ color: "#888", fontSize: wp(3.2), marginBottom: hp(2), lineHeight: wp(5.6) }}>
+                Ceritakan pengalaman & keahlianmu di sini — bio dan foto ini yang dilihat customer sebelum booking.
+              </Text>
               <FieldRowInput label="Bio" value={bio} onChangeText={setBio} placeholder="Ceritakan tentang dirimu..." multiline />
               <FieldRowInput label="Experience" value={yearsExperience} onChangeText={setYearsExperience} placeholder="Contoh: 4-7 Years" />
+
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: hp(1), marginBottom: hp(1.2) }}>
+                <Text style={{ color: "#c6a15b", fontSize: wp(3.6), fontWeight: "700" }}>Kategori Pelatihan Aktif</Text>
+                <TouchableOpacity
+                  onPress={() => router.push("/trainer/specializations")}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: "#E7CA66", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}
+                >
+                  <Text style={{ color: "#E7CA66", fontSize: wp(3), fontWeight: "700" }}>+ Tambah Kategori</Text>
+                </TouchableOpacity>
+              </View>
+              {specializationsLoading ? (
+                <Text style={{ color: "#666", fontSize: wp(3.2) }}>Memuat…</Text>
+              ) : activeSpecializations.length === 0 ? (
+                <Text style={{ color: "#666", fontSize: wp(3.2), marginBottom: hp(1) }}>
+                  Belum ada kategori pelatihan aktif. Tap "+ Tambah Kategori" untuk mengaktifkan — kamu perlu memilih kategori, mengunggah sertifikat, dan menentukan harga di menu Specialization.
+                </Text>
+              ) : (
+                <View style={{ gap: 8, marginBottom: hp(1) }}>
+                  {activeSpecializations.map((s) => (
+                    <View
+                      key={s.id}
+                      style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#161616", borderWidth: 1, borderColor: "#2a2a2a", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: "#fff", fontSize: wp(3.6), fontWeight: "600" }} numberOfLines={1}>{s.category_name ?? "-"}</Text>
+                        <Text style={{ color: s.status === "Verified" ? "#2AC659" : "#E7CA66", fontSize: wp(2.9), marginTop: 2 }}>{s.status}</Text>
+                      </View>
+                      {typeof s.price === "number" && (
+                        <Text style={{ color: "#c6a15b", fontSize: wp(3.2), fontWeight: "700" }}>Rp {s.price.toLocaleString("id-ID")}</Text>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              )}
 
               <Text style={{ color: "#c6a15b", fontSize: wp(3.6), fontWeight: "700", marginTop: hp(1), marginBottom: hp(1.2) }}>Photos</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
@@ -502,6 +557,9 @@ export default function TrainerProfileSetting() {
 
           {activeTab === "social" && (
             <View>
+              <Text style={{ color: "#888", fontSize: wp(3.2), marginBottom: hp(2), lineHeight: wp(5.6) }}>
+                Tautkan akun media sosialmu — akan tampil di Coach Profile supaya customer bisa lihat konten latihanmu.
+              </Text>
               <FieldRowInput label="Instagram" value={instagram} onChangeText={setInstagram} placeholder="@username" autoCapitalize="none" />
               <FieldRowInput label="TikTok" value={tiktok} onChangeText={setTiktok} placeholder="@username" autoCapitalize="none" />
               <FieldRowInput label="YouTube" value={youtube} onChangeText={setYoutube} placeholder="@channel" autoCapitalize="none" />

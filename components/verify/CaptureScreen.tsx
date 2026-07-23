@@ -8,6 +8,8 @@ import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import * as ImagePicker from "expo-image-picker";
 import { useTheme } from "@hooks/useTheme";
+import { validateFaceCapture } from "@lib/verify/faceScanValidation";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type Props = {
   title: string;
@@ -25,6 +27,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
   const { theme, colors } = useTheme();
   const isLight = theme === "light";
   const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
   async function handleCapture() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -36,6 +39,22 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
     if (res.canceled || !res.assets?.[0]?.uri) return;
 
     const c = await compress(res.assets[0].uri);
+
+    if (mode === "face") {
+      setChecking(true);
+      const result = await validateFaceCapture(c);
+      setChecking(false);
+      if (!result.ok) {
+        showAppAlert({
+          type: "warning",
+          title: "Foto Belum Sesuai",
+          message: result.reasons.map((r) => `•  ${r}`).join("\n\n"),
+          actions: [{ label: "Coba Lagi" }],
+        });
+        return;
+      }
+    }
+
     setPreviewUri(c);
   }
 
@@ -135,8 +154,16 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
             </TouchableOpacity>
           </View>
         ) : (
-          <TouchableOpacity onPress={handleCapture} activeOpacity={0.8} className="w-[70%] py-4 bg-[#D6B24E] rounded-full">
-            <Text className="text-center text-black font-semibold text-lg">{mode === "face" ? "Start Face Scan" : "Start Scan"}</Text>
+          <TouchableOpacity
+            onPress={handleCapture}
+            disabled={checking}
+            activeOpacity={0.8}
+            style={{ opacity: checking ? 0.6 : 1 }}
+            className="w-[70%] py-4 bg-[#D6B24E] rounded-full"
+          >
+            <Text className="text-center text-black font-semibold text-lg">
+              {checking ? "Memeriksa foto..." : mode === "face" ? "Start Face Scan" : "Start Scan"}
+            </Text>
           </TouchableOpacity>
         )}
       </Animated.View>
