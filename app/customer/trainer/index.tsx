@@ -1,5 +1,5 @@
 // customer/coach/index.tsx
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -15,6 +15,7 @@ import {
   Pressable,
   Animated,
   Easing,
+  RefreshControl,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -335,13 +336,20 @@ export default function ListCoach() {
     return undefined;
   }, [params.workoutLat, params.workoutLon, workoutLoc]);
 
-  const { coaches, loading } = useTrainerRealtime({
+  const { coaches, loading, reload } = useTrainerRealtime({
     categoryId: params.categoryId as string | undefined,
     categoryName: params.category as string | undefined,
     search: (params.search as string | undefined) ?? "",
     centerLocation,
     maxDistanceKm: centerLocation ? 15 : undefined,
   });
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  }, [reload]);
 
   const handleSearchChange = (text: string) => {
     setLocalSearch(text);
@@ -677,6 +685,7 @@ export default function ListCoach() {
           showsVerticalScrollIndicator={false}
           className="flex-1"
           contentContainerStyle={{ paddingBottom: bottomSpace }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
         >
           {loading && (
             <Text className="text-gray-400 text-sm mb-2">Loading...</Text>

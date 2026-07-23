@@ -1,5 +1,5 @@
 // hooks/useSpecializationsRealtime.ts
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 
 export type ServiceDbStatus = "pending" | "approved" | "pending_delete";
@@ -24,6 +24,7 @@ export interface TrainerServiceItem {
   certificate?: TrainerCertificate;
   price?: number | null;
   session_minutes?: number | null;
+  is_active: boolean;
 }
 
 type SCRow = { name?: string | null; session_minutes?: number | null };
@@ -38,13 +39,15 @@ const getSessionMinutes = (sc: SCMaybe) =>
 export function useSpecializationsRealtime(trainerId?: string) {
   const [items, setItems] = useState<TrainerServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async (tid: string) => {
     try {
       setLoading(true);
       const { data, error } = await supabase
         .from("trainer_specializations")
-        .select("id, trainer_id, category_id, status, certificate, price, service_categories(name, session_minutes)")
+        .select("id, trainer_id, category_id, status, certificate, price, is_active, service_categories(name, session_minutes)")
         .eq("trainer_id", tid);
 
       if (error) {
@@ -68,6 +71,7 @@ export function useSpecializationsRealtime(trainerId?: string) {
           status: mapDbToUi(row.status as ServiceDbStatus),
           price: typeof row.price === "number" ? row.price : null,
           session_minutes: typeof minutes === "number" ? minutes : 60,
+          is_active: row.is_active !== false,
         };
       });
 
@@ -81,7 +85,7 @@ export function useSpecializationsRealtime(trainerId?: string) {
     if (!trainerId) return;
     load(trainerId);
     const channel = supabase
-      .channel(`realtime-trainer-specs-${trainerId}`)
+      .channel(`realtime-trainer-specs-${trainerId}:${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer_specializations", filter: `trainer_id=eq.${trainerId}` },
@@ -92,6 +96,14 @@ export function useSpecializationsRealtime(trainerId?: string) {
     return () => { supabase.removeChannel(channel); };
   }, [trainerId, load]);
 
+  const setActive = useCallback(async (id: string, active: boolean) => {
+    const { error } = await supabase
+      .from("trainer_specializations")
+      .update({ is_active: active })
+      .eq("id", id);
+    if (error) throw error;
+  }, []);
+
   return {
     items,
     loading,
@@ -99,5 +111,6 @@ export function useSpecializationsRealtime(trainerId?: string) {
       const id = tid || trainerId;
       if (id) return load(id);
     },
+    setActive,
   };
 }

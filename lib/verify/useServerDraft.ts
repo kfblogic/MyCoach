@@ -10,6 +10,14 @@ export type DraftShape = {
   age: string;
   birthDate: string;
   address: string;
+  placeOfBirth: string;
+  gender: string;
+  rt: string;
+  rw: string;
+  village: string;
+  city: string;
+  province: string;
+  postalCode: string;
 };
 
 type Options = {

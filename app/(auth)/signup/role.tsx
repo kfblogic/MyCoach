@@ -3,14 +3,14 @@ import React, { useEffect, useState } from "react";
 import { View, TouchableOpacity, Text, ActivityIndicator, StatusBar } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { UserIcon, UserGroupIcon } from "react-native-heroicons/solid";
+import { UserGroupIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
 import { supabase } from "@lib/supabase";
 import { ensureRoleRecord } from "@lib/profile";
 import { logErrorToServer } from "@lib/errorLogger";
 import { C, F } from "@components/auth/AuthTokens";
-import { BackIcon } from "@components/auth/icons";
+import { BackIcon, WeightlifterIcon } from "@components/auth/icons";
 import { safeBack } from "@lib/auth/safeBack";
 
 type AppRole = "customer" | "trainer";
@@ -19,13 +19,13 @@ const ROLE_CARDS: {
   role: AppRole;
   title: string;
   description: string;
-  icon: typeof UserIcon;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
 }[] = [
   {
     role: "customer",
     title: "MEMBERS",
     description: "Find and book professional coaches, join training sessions, and track your coaching journey",
-    icon: UserIcon,
+    icon: WeightlifterIcon,
   },
   {
     role: "trainer",
@@ -45,6 +45,7 @@ export default function RoleSelect() {
   const isExistingUserFlow = from === "login" || from === "boot";
 
   const [submittingRole, setSubmittingRole] = useState<AppRole | null>(null);
+  const [selectedRole, setSelectedRole] = useState<AppRole | null>(null);
 
   // expo-router lazy-bundles routes — navigasi pertama ke rute yang belum
   // pernah dibuka di sesi ini (mis. trainer-quiz) bisa sempat nyasar ke rute
@@ -154,6 +155,7 @@ export default function RoleSelect() {
   };
 
   const onPickRole = (role: AppRole) => {
+    setSelectedRole(role);
     if (isExistingUserFlow) {
       void handleExistingUserRole(role);
     } else {
@@ -201,6 +203,7 @@ export default function RoleSelect() {
         <View style={{ paddingHorizontal: wp("7%"), paddingTop: hp("3%"), gap: hp("2%") }}>
           {ROLE_CARDS.map(({ role, title, description, icon: Icon }) => {
             const busy = isBusy(role);
+            const isSelected = selectedRole === role;
             return (
               <TouchableOpacity
                 key={role}
@@ -212,7 +215,7 @@ export default function RoleSelect() {
                   alignItems: "center",
                   backgroundColor: C.surface,
                   borderWidth: 1,
-                  borderColor: C.border,
+                  borderColor: isSelected ? C.primary : C.border,
                   borderRadius: 16,
                   padding: wp("5%"),
                   opacity: submittingRole && !busy ? 0.5 : 1,
@@ -222,7 +225,7 @@ export default function RoleSelect() {
                   {busy ? (
                     <ActivityIndicator color={C.primary} />
                   ) : (
-                    <Icon size={RFValue(40)} color={C.textSecondary} />
+                    <Icon size={RFValue(40)} color={isSelected ? C.primary : C.textSecondary} />
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
@@ -230,7 +233,7 @@ export default function RoleSelect() {
                     style={{
                       fontFamily: F.heading,
                       fontSize: RFValue(20),
-                      color: C.textPrimary,
+                      color: isSelected ? C.primary : C.textPrimary,
                       letterSpacing: 0.5,
                       marginBottom: 4,
                     }}

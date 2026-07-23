@@ -45,6 +45,8 @@ export function useCustomerChatList() {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const myIdRef = useRef<string | null>(null);
   const chatsRef = useRef<CustomerChatPreview[]>([]);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(
     async (opts?: LoadOptions) => {
@@ -212,7 +214,7 @@ export function useCustomerChatList() {
     registerPushToken();
 
     const channel = supabase
-      .channel("customer-chat-list")
+      .channel(`customer-chat-list:${instanceId}`)
       .on(
         "postgres_changes",
         {
@@ -325,5 +327,7 @@ export function useCustomerChatList() {
     };
   }, [load]);
 
-  return { chats, loading };
+  const reload = useCallback(() => load({ showSpinner: false }), [load]);
+
+  return { chats, loading, reload };
 }

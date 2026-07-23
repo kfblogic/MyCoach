@@ -127,6 +127,9 @@ export default function Otp() {
           >
             <BackIcon size={18} color={C.primary} />
           </TouchableOpacity>
+          <Text style={{ fontFamily: F.body, fontSize: RFValue(14), color: C.textPrimary, marginLeft: 12, fontWeight: "600" }}>
+            OTP
+          </Text>
         </View>
 
         <View style={{ flex: 1, paddingHorizontal: wp("7%") }}>

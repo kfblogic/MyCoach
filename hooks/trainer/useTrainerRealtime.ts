@@ -1,5 +1,5 @@
 //hooks/useoachesRealtime.ts
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export interface TrainerCategoryInfo {
@@ -105,6 +105,8 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
   const [availabilityByTrainer, setAvailabilityByTrainer] = useState<
     Record<string, AvailabilityRow[]>
   >({});
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async () => {
     try {
@@ -378,7 +380,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
     load();
 
     const channel = supabase
-      .channel("realtime-coaches")
+      .channel(`realtime-coaches:${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer" },

@@ -1,6 +1,6 @@
 // app/customer/package/result.tsx
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import { View, Text, ActivityIndicator, TouchableOpacity, ScrollView } from "react-native";
+import { View, Text, ActivityIndicator, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@lib/supabase";
@@ -71,16 +71,17 @@ export default function PackageResult() {
   const [payment, setPayment] = useState<PackagePayment | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const isMounted = useRef(true);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (silent = false) => {
     if (!packageOrderId) {
       setLoading(false);
       return;
     }
 
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
 
       const { data: auth } = await supabase.auth.getUser();
       const userId = auth?.user?.id;
@@ -136,6 +137,12 @@ export default function PackageResult() {
     }
   }, [packageOrderId]);
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData(true);
+    setRefreshing(false);
+  }, [loadData]);
+
   useEffect(() => {
     isMounted.current = true;
     loadData();
@@ -148,7 +155,7 @@ export default function PackageResult() {
 
     // Realtime updates, mirip booking/result.tsx (tapi untuk package_payments)
     const ch = supabase
-      .channel(`package_payments:order:${packageOrderId}`)
+      .channel(`package_payments:order:${packageOrderId}:${Math.random()}`)
       .on(
         "postgres_changes",
         {
@@ -238,6 +245,7 @@ export default function PackageResult() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 120, paddingBottom: 40 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         {/* Status */}
         <View className="bg-[#111111] rounded-3xl px-5 py-6 border border-[#272727] items-center mb-6">

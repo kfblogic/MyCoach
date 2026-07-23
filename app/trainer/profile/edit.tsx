@@ -5,6 +5,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Pressable,
   Image,
   ScrollView,
   Alert,
@@ -16,7 +17,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
-import { PhotoIcon } from "react-native-heroicons/solid";
+import { PhotoIcon, TrashIcon } from "react-native-heroicons/solid";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
 import {
@@ -91,7 +92,10 @@ export default function TrainerProfileSetting() {
   useEffect(() => {
     const x = tabX.current[activeTab];
     if (x !== undefined) {
-      tabScrollRef.current?.scrollTo({ x: Math.max(0, x - 12), animated: true });
+      // ponytail: animated:true di sini memicu glitch render Android nyata (teks pill
+      // kepotong/rusak persisten, bukan cuma motion-blur kamera — dikonfirmasi via
+      // screenshot adb bersih). scrollTo tanpa animasi (snap instan) menghindarinya.
+      tabScrollRef.current?.scrollTo({ x: Math.max(0, x - 12), animated: false });
     }
   }, [activeTab]);
 
@@ -254,6 +258,13 @@ export default function TrainerProfileSetting() {
     setAvatarUrl(getPhotoPublicUrl(photo.photo_path));
   };
 
+  const removeAvatar = () => {
+    Alert.alert("Hapus Foto Profil", "Foto profil akan dikembalikan ke default. Tap Save untuk menyimpan.", [
+      { text: "Batal", style: "cancel" },
+      { text: "Hapus", style: "destructive", onPress: () => setAvatarUrl(DEFAULT_AVATAR) },
+    ]);
+  };
+
   const doPickPhoto = async (source: "camera" | "library") => {
     if (!user?.id) return;
     const uri = await pickImageFrom(source, { quality: 0.8 });
@@ -281,22 +292,31 @@ export default function TrainerProfileSetting() {
   };
 
   const removePhoto = (photo: TrainerPhoto) => {
-    Alert.alert("Hapus Foto", "Yakin ingin menghapus foto ini?", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await deleteTrainerPhoto(photo.id, photo.photo_path);
-            setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
-          } catch (e) {
-            logErrorToServer({ error: e, tag: "TrainerProfileSetting:removePhoto" });
-            Alert.alert("Gagal", "Tidak dapat menghapus foto.");
-          }
+    const isCurrentAvatar = getPhotoPublicUrl(photo.photo_path) === avatarUrl;
+    Alert.alert(
+      "Hapus Foto",
+      isCurrentAvatar ? "Foto ini sedang dipakai sebagai foto profil. Yakin ingin menghapusnya?" : "Yakin ingin menghapus foto ini?",
+      [
+        { text: "Batal", style: "cancel" },
+        {
+          text: "Hapus",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteTrainerPhoto(photo.id, photo.photo_path);
+              const remaining = photos.filter((p) => p.id !== photo.id);
+              setPhotos(remaining);
+              if (isCurrentAvatar) {
+                setAvatarUrl(remaining[0] ? getPhotoPublicUrl(remaining[0].photo_path) : DEFAULT_AVATAR);
+              }
+            } catch (e) {
+              logErrorToServer({ error: e, tag: "TrainerProfileSetting:removePhoto" });
+              Alert.alert("Gagal", "Tidak dapat menghapus foto.");
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const saveGeneral = async () => {
@@ -391,36 +411,47 @@ export default function TrainerProfileSetting() {
         >
           {TABS.map((t) => {
             const active = activeTab === t.key;
+            // ponytail: TANPA borderWidth secara sengaja (mitigasi, bukan fix terbukti 100%) —
+            // ada bug rendering nyata di pill tab ini: teks jadi cuma sliver bawah glyph yg
+            // kepaint begitu row horizontal discroll (dikonfirmasi lewat uiautomator bounds +
+            // tes device fisik berkali-kali, BUKAN cuma motion-blur kamera). Dicoba: matikan
+            // animasi scrollTo, lineHeight eksplisit, TouchableOpacity->Pressable, key-remount
+            // paksa, collapsable={false}, hapus numberOfLines, hapus borderWidth — kombinasi
+            // "hapus borderWidth" paling konsisten mengurangi kemunculan bug tapi TIDAK
+            // terbukti hilang 100% di semua percobaan. Kemungkinan bug RN New Architecture/
+            // Fabric (newArchEnabled=true di android/gradle.properties) terkait text+scroll.
+            // Pill inactive dibedakan dari background lewat warna solid, bukan outline,
+            // sebagai konsekuensi tidak bisa pakai borderWidth.
             if (t.key === "certification") {
               return (
-                <TouchableOpacity
+                <Pressable
                   key={t.key}
                   onLayout={(e) => { tabX.current[t.key] = e.nativeEvent.layout.x; }}
                   onPress={() => router.push("/trainer/certificate")}
-                  activeOpacity={0.85}
-                  style={{ paddingHorizontal: wp(4), paddingVertical: hp(1), borderRadius: 999, borderWidth: 1, borderColor: "#3a3a3a", backgroundColor: "#161616" }}
+                  style={{ paddingHorizontal: wp(4), paddingVertical: hp(1), borderRadius: 999, backgroundColor: "#1f1f1f" }}
                 >
-                  <Text numberOfLines={1} style={{ color: "#c6a15b", fontSize: wp(3.4), fontWeight: "600" }}>{t.label}</Text>
-                </TouchableOpacity>
+                  <View collapsable={false}>
+                    <Text style={{ color: "#c6a15b", fontSize: wp(3.4), fontWeight: "600" }}>{t.label}</Text>
+                  </View>
+                </Pressable>
               );
             }
             return (
-              <TouchableOpacity
+              <Pressable
                 key={t.key}
                 onLayout={(e) => { tabX.current[t.key] = e.nativeEvent.layout.x; }}
                 onPress={() => setActiveTab(t.key)}
-                activeOpacity={0.85}
                 style={{
                   paddingHorizontal: wp(4),
                   paddingVertical: hp(1),
                   borderRadius: 999,
-                  backgroundColor: active ? "#E7CA66" : "#161616",
-                  borderWidth: 1,
-                  borderColor: active ? "#E7CA66" : "#3a3a3a",
+                  backgroundColor: active ? "#E7CA66" : "#1f1f1f",
                 }}
               >
-                <Text numberOfLines={1} style={{ color: active ? "#111" : "#c6a15b", fontSize: wp(3.4), fontWeight: "700" }}>{t.label}</Text>
-              </TouchableOpacity>
+                <View collapsable={false}>
+                  <Text style={{ color: active ? "#111" : "#c6a15b", fontSize: wp(3.4), fontWeight: "700" }}>{t.label}</Text>
+                </View>
+              </Pressable>
             );
           })}
         </ScrollView>
@@ -447,6 +478,16 @@ export default function TrainerProfileSetting() {
                       <Feather name="camera" size={15} color="#0f0f0f" />
                     )}
                   </TouchableOpacity>
+                  {previewAvatarUri !== DEFAULT_AVATAR && (
+                    <TouchableOpacity
+                      activeOpacity={0.9}
+                      onPress={removeAvatar}
+                      disabled={avatarBusy}
+                      style={{ position: "absolute", bottom: 2, left: 2, backgroundColor: "#2a2a2a", width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#E56D61" }}
+                    >
+                      <TrashIcon size={14} color="#E56D61" />
+                    </TouchableOpacity>
+                  )}
                 </View>
 
                 {photos.length > 0 && (
@@ -455,17 +496,26 @@ export default function TrainerProfileSetting() {
                       const uri = getPhotoPublicUrl(p.photo_path);
                       const selected = uri === avatarUrl;
                       return (
-                        <TouchableOpacity key={p.id} onPress={() => selectAvatar(p)} activeOpacity={0.85}>
-                          <Image
-                            source={{ uri }}
-                            style={{
-                              width: wp(13), height: wp(13), borderRadius: wp(6.5),
-                              borderWidth: selected ? 2 : 1,
-                              borderColor: selected ? "#E7CA66" : "#3a3a3a",
-                              opacity: selected ? 1 : 0.7,
-                            }}
-                          />
-                        </TouchableOpacity>
+                        <View key={p.id} style={{ width: wp(13), height: wp(13) }}>
+                          <TouchableOpacity onPress={() => selectAvatar(p)} activeOpacity={0.85}>
+                            <Image
+                              source={{ uri }}
+                              style={{
+                                width: wp(13), height: wp(13), borderRadius: wp(6.5),
+                                borderWidth: selected ? 2 : 1,
+                                borderColor: selected ? "#E7CA66" : "#3a3a3a",
+                                opacity: selected ? 1 : 0.7,
+                              }}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => removePhoto(p)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            style={{ position: "absolute", top: -4, right: -4, backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 10, width: 20, height: 20, alignItems: "center", justifyContent: "center" }}
+                          >
+                            <Text style={{ color: "#fff", fontSize: 12, lineHeight: 14 }}>×</Text>
+                          </TouchableOpacity>
+                        </View>
                       );
                     })}
                     <TouchableOpacity

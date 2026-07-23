@@ -1,11 +1,10 @@
 import React from "react";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { C } from "./AuthTokens";
 import {
   LockClosedIcon,
   ArrowPathIcon,
   ShieldCheckIcon,
-  TrophyIcon,
   MagnifyingGlassIcon,
   MapPinIcon,
   CameraIcon,
@@ -50,8 +49,24 @@ export const OtpVerifyIcon = ({ size = 72, color = C.primary }: { size?: number;
   <ShieldCheckIcon size={size} color={color} />
 );
 
+// Figma "Select Sign Up"/"Coach Profile Ready": figur orang mengangkat
+// barbell — aset asli tidak bisa di-export, direplika manual pakai
+// primitif react-native-svg supaya siluetnya cocok (bukan icon generik).
+export const WeightlifterIcon = ({ size = 72, color = C.primary }: { size?: number; color?: string }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx="12" cy="4.2" r="2.1" fill={color} />
+    <Rect x="1" y="9" width="3" height="6" rx="1" fill={color} />
+    <Rect x="20" y="9" width="3" height="6" rx="1" fill={color} />
+    <Rect x="3.6" y="11" width="16.8" height="2" rx="1" fill={color} />
+    <Path
+      d="M8.4 8.2C8.4 7.4 9.3 6.8 12 6.8s3.6.6 3.6 1.4v3.6c0 1-.3 1.8-.9 2.4l-.4 3.6c-.1.9-.8 1.6-1.7 1.6H10c-.9 0-1.6-.7-1.7-1.6l-.4-3.6c-.6-.6-.9-1.4-.9-2.4V8.2z"
+      fill={color}
+    />
+  </Svg>
+);
+
 export const CoachReadyIcon = ({ size = 72, color = C.primary }: { size?: number; color?: string }) => (
-  <TrophyIcon size={size} color={color} />
+  <WeightlifterIcon size={size} color={color} />
 );
 
 export const SearchIcon = ({ size = 18, color = C.textMuted }: { size?: number; color?: string }) => (

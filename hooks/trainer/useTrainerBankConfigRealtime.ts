@@ -1,5 +1,5 @@
 // hooks/useTrainerBankConfigRealtime.ts
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 
 export type TrainerBankConfig = {
@@ -16,6 +16,8 @@ export type TrainerBankConfig = {
 export function useTrainerBankConfigRealtime() {
   const [config, setConfig] = useState<TrainerBankConfig | null>(null);
   const [loading, setLoading] = useState(true);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async () => {
     try {
@@ -56,7 +58,7 @@ export function useTrainerBankConfigRealtime() {
     load();
 
     let channel = supabase
-      .channel("realtime-trainer-bank-accounts")
+      .channel(`realtime-trainer-bank-accounts:${instanceId}`)
       .on(
         "postgres_changes",
         {

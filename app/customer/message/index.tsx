@@ -129,7 +129,7 @@ const CustomerChat: React.FC<Props> = () => {
     })();
 
     const channel = supabase
-      .channel(`user-status-header-trainer-${uid}`)
+      .channel(`user-status-header-trainer-${uid}-${Math.random()}`)
       .on(
         "postgres_changes",
         {

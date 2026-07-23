@@ -13,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Image,
   StatusBar,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -104,6 +105,16 @@ export default function BankConfigAllBanks(): JSX.Element {
   const [hasPinLoading, setHasPinLoading] = useState<boolean>(true);
 
   const { config, loading, reload } = useTrainerBankConfigRealtime();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await reload?.();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   // ========= CEK PIN DI SERVER =========
   useEffect(() => {
@@ -391,7 +402,7 @@ export default function BankConfigAllBanks(): JSX.Element {
       />
 
       <Text className="text-[#E7CA66] text-2xl font-bold text-center mt-8 mb-4">
-        Configure Bank
+        Saved Bank Account
       </Text>
 
       {/* Banner info PIN */}
@@ -419,6 +430,7 @@ export default function BankConfigAllBanks(): JSX.Element {
         <ScrollView
           contentContainerStyle={{ paddingHorizontal: wp(4), paddingBottom: hp(6) }}
           showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
         >
           {/* Saved card */}
           <View className="p-4 rounded-2xl border mb-4" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>

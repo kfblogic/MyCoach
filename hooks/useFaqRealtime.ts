@@ -1,5 +1,5 @@
 // hooks/useFaqRealtime.ts
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { supabase } from "@lib/supabase";
 
 export type AppRole = "customer" | "trainer";
@@ -53,62 +53,59 @@ export function useFaqRealtime(role: AppRole) {
     loading: true,
     error: null,
   });
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
-  useEffect(() => {
-    let isMounted = true;
+  const fetchFaqs = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const { data, error } = await supabase
+        .from("faqs")
+        .select("*")
+        .eq("is_active", true)
+        // role: both OR role == current role
+        .or(`role.eq.both,role.eq.${role}`)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true });
 
-    async function fetchFaqs() {
-      setState((s) => ({ ...s, loading: true, error: null }));
-      try {
-        const { data, error } = await supabase
-          .from("faqs")
-          .select("*")
-          .eq("is_active", true)
-          // role: both OR role == current role
-          .or(`role.eq.both,role.eq.${role}`)
-          .order("sort_order", { ascending: true })
-          .order("created_at", { ascending: true });
-
-        if (error) {
-          logErrorToServer({
-            error: error,
-            tag: "useFaqRealtime:fetchFaqs"
-          })
-          if (!isMounted) return;
-          setState((s) => ({
-            ...s,
-            loading: false,
-            error: error.message ?? "Failed to load FAQ",
-          }));
-          return;
-        }
-
-        if (!isMounted) return;
-
-        setState({
-          faqs: (data ?? []) as FAQ[],
-          loading: false,
-          error: null,
-        });
-      } catch (e: any) {
+      if (error) {
         logErrorToServer({
-          error: e,
-          tag: "useFaqRealtime:fetchFaqs(catch)"
+          error: error,
+          tag: "useFaqRealtime:fetchFaqs"
         })
-        if (!isMounted) return;
         setState((s) => ({
           ...s,
           loading: false,
-          error: e?.message ?? "Failed to load FAQ",
+          error: error.message ?? "Failed to load FAQ",
         }));
+        return;
       }
-    }
 
+      setState({
+        faqs: (data ?? []) as FAQ[],
+        loading: false,
+        error: null,
+      });
+    } catch (e: any) {
+      logErrorToServer({
+        error: e,
+        tag: "useFaqRealtime:fetchFaqs(catch)"
+      })
+      setState((s) => ({
+        ...s,
+        loading: false,
+        error: e?.message ?? "Failed to load FAQ",
+      }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
+
+  useEffect(() => {
     fetchFaqs();
 
     // Realtime subscription
     const channel = supabase
-      .channel("realtime:faqs")
+      .channel(`realtime:faqs:${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "faqs" },
@@ -122,7 +119,6 @@ export function useFaqRealtime(role: AppRole) {
       .subscribe(() => {});
 
     return () => {
-      isMounted = false;
       supabase.removeChannel(channel);
     };
   }, [role]);
@@ -146,5 +142,6 @@ export function useFaqRealtime(role: AppRole) {
     trendingFaqs,
     loading: state.loading,
     error: state.error,
+    reload: fetchFaqs,
   };
 }

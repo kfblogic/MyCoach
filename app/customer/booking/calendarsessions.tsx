@@ -1,8 +1,8 @@
 // app/customer/booking/calendarsessions.tsx
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, Alert, Animated, Platform,
-  Modal,
+  Modal, RefreshControl,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Calendar } from "react-native-calendars";
@@ -64,8 +64,15 @@ export default function CalendarSessionScreen() {
   const calcSeqRef = useRef(0);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  const { items: rawAvailability } = useTrainerAvailabilityRealtime(trainerId || undefined);
+  const { items: rawAvailability, reload: reloadAvailability } = useTrainerAvailabilityRealtime(trainerId || undefined);
   const availability = rawAvailability as Avail[];
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await reloadAvailability();
+    setRefreshing(false);
+  }, [reloadAvailability]);
 
   const noSlotsToday = !!selectedDate && availableSlots.length === 0;
 
@@ -537,7 +544,10 @@ export default function CalendarSessionScreen() {
   // === Render
   return (
     <LinearGradient colors={["#000000", "#121212", "#0A0A0A"]} style={{ flex: 1 }}>
-      <ScrollView className="flex-1 p-5">
+      <ScrollView
+        className="flex-1 p-5"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+      >
         <Animated.View style={{ opacity: fadeAnim }}>
           {/* Header */}
           <View className="items-center mb-6 mt-8">

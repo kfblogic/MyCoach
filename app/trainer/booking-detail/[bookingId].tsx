@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image,
-  Alert, Linking, ActionSheetIOS, Platform,
+  Alert, Linking, ActionSheetIOS, Platform, RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -105,6 +105,7 @@ export default function BookingDetailScreen() {
   const { reschedDraft, confirming: confirmingReschedule, confirmReschedule } = useRescheduleDraft(() => loadAll());
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [data, setData] = useState<BookingDetail | null>(null);
   const [tab, setTab] = useState<"detail" | "session" | "attachments">("detail");
   const [actionLoading, setActionLoading] = useState(false);
@@ -204,6 +205,12 @@ export default function BookingDetailScreen() {
 
   useEffect(() => { loadAll(); }, [loadAll]);
   useFocusEffect(useCallback(() => { loadAll(); }, [loadAll]));
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadAll();
+    setRefreshing(false);
+  }, [loadAll]);
 
   useEffect(() => {
     (async () => {
@@ -369,7 +376,10 @@ export default function BookingDetailScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={{ padding: wp("5%"), paddingTop: hp("1.5%"), paddingBottom: hp("12%") }}>
+        <ScrollView
+          contentContainerStyle={{ padding: wp("5%"), paddingTop: hp("1.5%"), paddingBottom: hp("12%") }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        >
           {(hasPendingConfirmation || isReschedulePending) && (
             <View style={{ alignSelf: "flex-start", backgroundColor: "#E5675722", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, marginBottom: hp("1.5%") }}>
               <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 13 }}>

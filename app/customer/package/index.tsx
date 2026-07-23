@@ -1,5 +1,5 @@
 // customer/package/index.tsx
-import React, { act, JSX, useEffect, useMemo, useState } from "react";
+import React, { act, JSX, useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Modal,
   FlatList,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { router } from "expo-router";
 import {
@@ -159,60 +160,67 @@ export default function PackagePage(): JSX.Element {
   const [submitting, setSubmitting] = useState(false);
 
   // ===================== LOAD DATA FROM DB ======================
-  useEffect(() => {
-    const load = async () => {
-      try {
-        setLoadingInit(true);
+  const loadCatalog = useCallback(async (silent = false) => {
+    try {
+      if (!silent) setLoadingInit(true);
 
-        const [pkgRes, grpRes, catRes] = await Promise.all([
-          supabase
-            .from("packages")
-            .select(
-              "id, name, description, session_count, icon_key, gradient_start, gradient_end"
-            )
-            .eq("is_active", true)
-            .order("session_count", { ascending: true }),
-          supabase
-            .from("service_category_groups")
-            .select("id, name")
-            .order("created_at", { ascending: true }),
-          supabase
-            .from("service_categories")
-            .select("id, name, group_id, price_per_session")
-            .order("created_at", { ascending: true }),
-        ]);
+      const [pkgRes, grpRes, catRes] = await Promise.all([
+        supabase
+          .from("packages")
+          .select(
+            "id, name, description, session_count, icon_key, gradient_start, gradient_end"
+          )
+          .eq("is_active", true)
+          .order("session_count", { ascending: true }),
+        supabase
+          .from("service_category_groups")
+          .select("id, name")
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("service_categories")
+          .select("id, name, group_id, price_per_session")
+          .order("created_at", { ascending: true }),
+      ]);
 
-        if (pkgRes.error)
-          logErrorToServer({
-            error: pkgRes.error,
-            tag: "PackagePage:load packages",
-          });
-        if (grpRes.error)
-          logErrorToServer({
-            error: grpRes.error,
-            tag: "PackagePage:load groups",
-          });
-        if (catRes.error)
-          logErrorToServer({
-            error: catRes.error,
-            tag: "PackagePage:load categories",
-          });
-
-        setPackages((pkgRes.data || []).map(mapPackageRow));
-        setGroups(grpRes.data || []);
-        setCategories(catRes.data || []);
-      } catch (err) {
+      if (pkgRes.error)
         logErrorToServer({
-          error: err,
-          tag: "PackagePage:loadData unexpected",
+          error: pkgRes.error,
+          tag: "PackagePage:load packages",
         });
-      } finally {
-        setLoadingInit(false);
-      }
-    };
+      if (grpRes.error)
+        logErrorToServer({
+          error: grpRes.error,
+          tag: "PackagePage:load groups",
+        });
+      if (catRes.error)
+        logErrorToServer({
+          error: catRes.error,
+          tag: "PackagePage:load categories",
+        });
 
-    load();
+      setPackages((pkgRes.data || []).map(mapPackageRow));
+      setGroups(grpRes.data || []);
+      setCategories(catRes.data || []);
+    } catch (err) {
+      logErrorToServer({
+        error: err,
+        tag: "PackagePage:loadData unexpected",
+      });
+    } finally {
+      if (!silent) setLoadingInit(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadCatalog(true);
+    setRefreshing(false);
+  }, [loadCatalog]);
 
   const selectedGroup = useMemo(
     () => groups.find((g) => g.id === selectedGroupId) || null,
@@ -375,7 +383,10 @@ export default function PackagePage(): JSX.Element {
           </Text>
         </View>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        >
           <View className="flex-row flex-wrap justify-between px-4 pb-8">
             {packages.map((item) => {
               const IconComponent = item.icon;

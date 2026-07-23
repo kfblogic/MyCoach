@@ -8,6 +8,8 @@ import {
   Modal,
   Alert,
   Animated,
+  ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -15,13 +17,17 @@ import {
   EyeSlashIcon,
   FunnelIcon,
   CheckCircleIcon,
+  ArrowLeftIcon as ArrowLeftIconOutline,
+  BackspaceIcon,
 } from "react-native-heroicons/outline";
+import { CreditCardIcon, ArrowDownIcon, ArrowUpIcon } from "react-native-heroicons/solid";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import { router } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 import { useTheme } from "@hooks/useTheme";
+import PinBoxInput from "@components/trainer/PinBoxInput";
 
 
 // ========================================================
@@ -48,21 +54,6 @@ type HistoryRow = {
   note?: string | null;
   created_at: string;
 };
-
-// ========================================================
-// PIN DOT VISUAL
-// ========================================================
-const PinDots = ({ pin }: { pin: string }) => (
-  <View className="flex-row justify-center mb-6">
-    {[...Array(6)].map((_, i) => (
-      <View
-        key={i}
-        className={`w-4 h-4 mx-1 rounded-full ${pin.length > i ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
-          }`}
-      />
-    ))}
-  </View>
-);
 
 // ========================================================
 // WHEEL DATE PICKER - Compact Version
@@ -226,6 +217,7 @@ export default function WithdrawScreen() {
   const [dateSelect, setDateSelect] = useState<null | "start" | "end">(null);
 
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const { config: bankConfig, loading: bankLoading } = useTrainerBankConfigRealtime();
   const { hasPin, loading: pinStatusLoading } = useTrainerPinStatus();
@@ -277,6 +269,12 @@ export default function WithdrawScreen() {
     }
   };
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
   useEffect(() => {
     load();
 
@@ -291,7 +289,7 @@ export default function WithdrawScreen() {
       const trainerId = user.id;
 
       channel = supabase
-        .channel("realtime-trainer-points-history")
+        .channel(`realtime-trainer-points-history-${Math.random()}`)
         .on(
           "postgres_changes",
           {
@@ -324,7 +322,16 @@ export default function WithdrawScreen() {
   });
 
   // ================== Withdraw ==================
-  const [withdrawModal, setWithdrawModal] = useState(false);
+  const SERVICE_FEE = 10000; // ponytail: flat fee placeholder, Figma tidak jelaskan rumusnya
+  type WithdrawStep = "closed" | "amount" | "payment" | "pin" | "success";
+  const [step, setStep] = useState<WithdrawStep>("closed");
+  const stepFade = React.useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (step === "closed") return;
+    stepFade.setValue(0);
+    Animated.timing(stepFade, { toValue: 1, duration: 260, useNativeDriver: true }).start();
+  }, [step]);
+
   const [amount, setAmount] = useState("");
   const [all, setAll] = useState(false);
 
@@ -339,47 +346,58 @@ export default function WithdrawScreen() {
       return;
     }
 
-    setWithdrawModal(false);
-    setPinModal(true);
+    setStep("payment");
+  };
+
+  const confirmPaymentDetails = () => {
+    setPin("");
+    setStep("pin");
   };
 
   // ================== PIN ==================
-  const [pinModal, setPinModal] = useState(false);
   const [pin, setPin] = useState("");
+  const [pinSubmitting, setPinSubmitting] = useState(false);
 
-  const handlePIN = (key: string) => {
-    if (key === "del") setPin((p) => p.slice(0, -1));
-    else if (pin.length < 6) setPin(pin + key);
-  };
+  useEffect(() => {
+    if (step === "pin" && pin.length === 6 && !pinSubmitting) {
+      submitPin();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pin, step]);
 
   const submitPin = async () => {
-    // 1) verifikasi PIN
-    const { data: ok, error: pinErr } = await supabase.rpc("trainer_verify_pin", {
-      p_pin: pin,
-    });
+    setPinSubmitting(true);
+    try {
+      // 1) verifikasi PIN
+      const { data: ok, error: pinErr } = await supabase.rpc("trainer_verify_pin", {
+        p_pin: pin,
+      });
 
-    if (pinErr) {
-      logErrorToServer({
-        error: pinErr,
-        tag: "WithdrawScreen:trainer_verify_pin"
-      })
-      Alert.alert("Error", "Gagal memverifikasi PIN.");
-      return;
-    }
+      if (pinErr) {
+        logErrorToServer({
+          error: pinErr,
+          tag: "WithdrawScreen:trainer_verify_pin"
+        })
+        Alert.alert("Error", "Gagal memverifikasi PIN.");
+        return;
+      }
 
-    if (!ok) {
-      Alert.alert("PIN salah", "PIN yang kamu masukkan tidak sesuai.");
-      setPin("");
-      return;
-    }
+      if (!ok) {
+        Alert.alert("PIN salah", "PIN yang kamu masukkan tidak sesuai.");
+        setPin("");
+        return;
+      }
 
-    // 2) pastikan sudah ada config bank (double-check)
-    if (!bankConfig) {
-      Alert.alert(
-        "Belum ada rekening",
-        "Silakan atur rekening bank terlebih dahulu di menu Bank Configuration."
-      );
-      return;
+      // 2) pastikan sudah ada config bank (double-check)
+      if (!bankConfig) {
+        Alert.alert(
+          "Belum ada rekening",
+          "Silakan atur rekening bank terlebih dahulu di menu Saved Bank Account."
+        );
+        return;
+      }
+    } finally {
+      setPinSubmitting(false);
     }
 
     try {
@@ -415,21 +433,15 @@ export default function WithdrawScreen() {
         return;
       }
 
-      // 4) reset state & tutup modal
+      // 4) reset state
       setPin("");
       setAll(false);
       setAmount("");
-      setPinModal(false);
 
       // 5) force reload supaya langsung kelihatan tanpa pindah halaman
       await load();
 
-      Alert.alert(
-        "Berhasil",
-        `Permintaan pencairan ${nominal.toLocaleString(
-          "id-ID"
-        )} poin telah dikirim ke admin.\nSilakan menunggu persetujuan.`
-      );
+      setStep("success");
     } catch (e: any) {
       logErrorToServer({
         error: e,
@@ -452,7 +464,7 @@ export default function WithdrawScreen() {
     if (!bankConfig) {
       Alert.alert(
         "Belum ada rekening",
-        "Silakan atur rekening bank terlebih dahulu di menu Bank Configuration."
+        "Silakan atur rekening bank terlebih dahulu di menu Saved Bank Account."
       );
       return;
     }
@@ -465,7 +477,9 @@ export default function WithdrawScreen() {
       return;
     }
 
-    setWithdrawModal(true);
+    setAmount("");
+    setAll(false);
+    setStep("amount");
   };
 
   return (
@@ -476,43 +490,47 @@ export default function WithdrawScreen() {
       {/* TITLE */}
       <HeaderActions
         backTo="/trainer"
+        title="Balance"
         showChatDot={true}
         onPressChat={() => router.push("/trainer/message/TrainerChatList")}
       />
-      <Text className="text-[#E7CA66] text-xl font-bold mb-5 text-center pt-6">
-        Penarikan Poin
-      </Text>
+      <View style={{ height: 96 }} />
 
       {/* SALDO / TOTAL POINTS */}
       <View className="bg-[#1B1B1B] rounded-2xl p-5 border border-[#E7CA66]/20 mb-4">
-        <Text className="text-gray-400">Total Poin</Text>
+        <Text className="text-gray-400">Balance</Text>
 
-        <View className="flex-row justify-between items-center mt-1">
-          <Text className="text-[#E7CA66] text-3xl font-bold">
-            {showBalance ? `${balance.toLocaleString("id-ID")} poin` : "•••••••"}
-          </Text>
+        <View className="flex-row justify-between items-center mt-2">
+          <View className="flex-row items-center" style={{ gap: 8, flex: 1 }}>
+            <CreditCardIcon color="#E7CA66" size={22} />
+            <Text className="text-[#E7CA66] text-2xl font-bold" numberOfLines={1}>
+              {showBalance ? `Rp ${balance.toLocaleString("id-ID")}` : "•••••••"}
+            </Text>
+          </View>
 
           <TouchableOpacity onPress={() => setShowBalance(!showBalance)}>
             {showBalance ? (
-              <EyeSlashIcon color="#E7CA66" size={26} />
+              <EyeSlashIcon color="#E7CA66" size={22} />
             ) : (
-              <EyeIcon color="#E7CA66" size={26} />
+              <EyeIcon color="#E7CA66" size={22} />
             )}
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          onPress={openWithdraw}
-          className="bg-[#E7CA66] p-3 rounded-xl items-center mt-5"
-          disabled={loading}
-        >
-          <Text className="text-black font-bold">
-            Ajukan Pencairan Poin
-          </Text>
-        </TouchableOpacity>
+        <View className="flex-row justify-end mt-4">
+          <TouchableOpacity
+            onPress={openWithdraw}
+            className="bg-[#E7CA66] px-6 py-2.5 rounded-xl items-center"
+            disabled={loading}
+          >
+            <Text className="text-black font-bold">
+              Withdraw
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         {loading && (
-          <Text className="text-xs text-gray-400 mt-2">
+          <Text className="text-xs text-gray-400 mt-2 text-right">
             Memuat / mengirim data...
           </Text>
         )}
@@ -575,7 +593,10 @@ export default function WithdrawScreen() {
       {/* HISTORY */}
       <Text className="text-[#E7CA66] mb-2 font-semibold">Riwayat Poin</Text>
 
-      <ScrollView className="flex-1">
+      <ScrollView
+        className="flex-1"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+      >
         {filtered.length === 0 && !loading && (
           <Text className="text-gray-500 text-center mt-5">
             Belum ada riwayat.
@@ -598,144 +619,194 @@ export default function WithdrawScreen() {
           return (
             <View
               key={h.id}
-              className="bg-[#1B1B1B] p-4 rounded-xl border border-[#E7CA66]/20 mb-3"
+              className="bg-[#1B1B1B] p-4 rounded-xl border border-[#E7CA66]/20 mb-3 flex-row items-center"
+              style={{ gap: 12 }}
             >
-              <View className="flex-row justify-between">
-                <Text className="text-gray-300">{label}</Text>
-                <Text
-                  className={`font-bold ${isIn ? "text-green-400" : "text-red-400"
-                    }`}
-                >
-                  {isIn ? "+" : "-"} {pts.toLocaleString("id-ID")} poin
+              <View
+                style={{
+                  width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center",
+                  backgroundColor: isIn ? "rgba(42,198,89,0.15)" : "rgba(229,109,97,0.15)",
+                }}
+              >
+                {isIn ? <ArrowDownIcon color="#2AC659" size={16} /> : <ArrowUpIcon color="#E56D61" size={16} />}
+              </View>
+              <View className="flex-1">
+                <View className="flex-row justify-between">
+                  <Text className="text-gray-300">{label}</Text>
+                  <Text
+                    className={`font-bold ${isIn ? "text-green-400" : "text-red-400"
+                      }`}
+                  >
+                    {isIn ? "+" : "-"} {pts.toLocaleString("id-ID")} poin
+                  </Text>
+                </View>
+                {h.note ? (
+                  <Text className="text-gray-400 text-xs mt-1">
+                    {h.note}
+                  </Text>
+                ) : null}
+                <Text className="text-gray-500 text-xs mt-1">
+                  {formatTanggal(h.created_at)}
                 </Text>
               </View>
-              {h.note ? (
-                <Text className="text-gray-400 text-xs mt-1">
-                  {h.note}
-                </Text>
-              ) : null}
-              <Text className="text-gray-500 text-xs mt-1">
-                {formatTanggal(h.created_at)}
-              </Text>
             </View>
           );
         })}
       </ScrollView>
 
       {/* ===================================================== */}
-      {/* WITHDRAW MODAL */}
+      {/* WITHDRAW FLOW — full-screen step-by-step (Figma "Withdraw Balance") */}
       {/* ===================================================== */}
-      <Modal visible={withdrawModal} transparent animationType="fade">
-        <View className="flex-1 bg-black/70 justify-center items-center px-6">
-          <View className="bg-[#1B1B1B] w-full p-6 rounded-2xl border border-[#E7CA66]/30 max-h-[80%]">
-            <Text className="text-center text-[#E7CA66] text-xl font-bold mb-6">
-              Ajukan Pencairan Poin
-            </Text>
-
-            <TextInput
-              placeholder="Jumlah poin"
-              placeholderTextColor="#777"
-              editable={!all}
-              keyboardType="numeric"
-              value={amount}
-              onChangeText={setAmount}
-              className={`bg:black/30 border border-[#E7CA66]/20 p-3 rounded-xl text-gray-200 ${all && "opacity-40"
-                }`}
-            />
-
-            <TouchableOpacity
-              onPress={() => {
-                const next = !all;
-                setAll(next);
-                if (next) setAmount(balance.toString());
-              }}
-              className="flex-row items-center mt-4"
-            >
-              {all ? (
-                <CheckCircleIcon color="#E7CA66" size={24} />
-              ) : (
-                <View className="w-6 h-6 rounded-full border border-[#E7CA66]/40" />
-              )}
-              <Text className="text-[#E7CA66] ml-3">
-                Cairkan semua ({balance.toLocaleString("id-ID")} poin)
+      <Modal visible={step !== "closed"} animationType="slide" onRequestClose={() => setStep("closed")}>
+        <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
+          {step !== "success" && (
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 24 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  if (step === "amount") setStep("closed");
+                  else if (step === "payment") setStep("amount");
+                  else if (step === "pin") setStep("payment");
+                }}
+                style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
+              >
+                <ArrowLeftIconOutline color="#E7CA66" size={18} />
+              </TouchableOpacity>
+              <Text style={{ color: colors.text, fontSize: 17, fontWeight: "700", marginLeft: 12 }}>
+                {step === "pin" ? "Enter PIN" : "Withdraw Balance"}
               </Text>
-            </TouchableOpacity>
-
-            <View className="flex-row gap-3 mt-6">
-              <TouchableOpacity
-                onPress={() => setWithdrawModal(false)}
-                className="flex-1 p-3 bg-black rounded-xl border border-[#E7CA66]/40"
-              >
-                <Text className="text-center text-[#E7CA66]">Batal</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={proceed}
-                className="flex-1 p-3 bg-[#E7CA66] rounded-xl"
-              >
-                <Text className="text-center text-black font-bold">Lanjut</Text>
-              </TouchableOpacity>
             </View>
-          </View>
-        </View>
-      </Modal>
+          )}
 
-      {/* ===================================================== */}
-      {/* PIN MODAL */}
-      {/* ===================================================== */}
-      <Modal visible={pinModal} transparent animationType="fade">
-        <View className="flex-1 bg-black/70 justify-center items-center px-10">
-          <View className="bg-[#1B1B1B] w-full p-8 rounded-2xl border border-[#E7CA66]/30 max-h-[85%]">
-            <Text className="text-center text-[#E7CA66] text-xl font-bold mb-6">
-              Masukkan PIN
-            </Text>
+          <Animated.View style={{ flex: 1, opacity: stepFade }}>
+            {step === "amount" && (
+              <View style={{ flex: 1 }}>
+                <Text className="text-gray-400 mb-2">Input Amount</Text>
+                <View className="flex-row items-center justify-between bg-black/30 border border-[#E7CA66]/20 rounded-xl p-4">
+                  <Text className="text-gray-200 text-xl font-bold">
+                    Rp {amount ? Number(amount).toLocaleString("id-ID") : "0"}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const next = !all;
+                      setAll(next);
+                      setAmount(next ? balance.toString() : "");
+                    }}
+                    className="bg-[#E7CA66] px-4 py-2 rounded-lg"
+                  >
+                    <Text className="text-black font-bold text-xs">Withdraw All</Text>
+                  </TouchableOpacity>
+                </View>
 
-            <PinDots pin={pin} />
+                <View className="flex-row justify-between items-center bg-black/30 border border-[#E7CA66]/20 rounded-xl p-3 mt-4">
+                  <Text className="text-gray-400">Available Balance</Text>
+                  <View className="flex-row items-center" style={{ gap: 6 }}>
+                    <CreditCardIcon color="#E7CA66" size={16} />
+                    <Text className="text-[#E7CA66] font-bold">Rp {balance.toLocaleString("id-ID")}</Text>
+                  </View>
+                </View>
 
-            {/* KEYPAD */}
-            <View className="mt-6">
-              {[
-                ["1", "2", "3"],
-                ["4", "5", "6"],
-                ["7", "8", "9"],
-                ["del", "0", "ok"],
-              ].map((row, ri) => (
-                <View key={ri} className="flex-row justify-center mb-3">
-                  {row.map((k) => (
-                    <TouchableOpacity
-                      key={k}
-                      onPress={() => {
-                        if (k === "ok") return submitPin();
-                        handlePIN(k);
-                      }}
-                      className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : "bg-[#2E2E2E]"
-                        } justify-center items-center`}
-                    >
-                      <Text
-                        className={`text-2xl ${k === "ok"
-                          ? "text-black font-bold"
-                          : "text-[#E7CA66]"
-                          }`}
-                      >
-                        {k === "del" ? "⌫" : k === "ok" ? "✓" : k}
-                      </Text>
-                    </TouchableOpacity>
+                {/* Custom numpad — input nominal, bukan kode rahasia, jadi keypad on-screen di sini sesuai Figma (beda kasus dari PIN/OTP) */}
+                <View style={{ flex: 1, justifyContent: "center", marginTop: 24 }}>
+                  {[["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "back"]].map((row, ri) => (
+                    <View key={ri} style={{ flexDirection: "row", justifyContent: "space-around", marginBottom: 18 }}>
+                      {row.map((key, ki) => {
+                        if (key === "") return <View key={ki} style={{ width: 72, height: 56 }} />;
+                        if (key === "back") {
+                          return (
+                            <TouchableOpacity
+                              key={ki}
+                              onPress={() => { setAll(false); setAmount((a) => a.slice(0, -1)); }}
+                              style={{ width: 72, height: 56, alignItems: "center", justifyContent: "center" }}
+                            >
+                              <BackspaceIcon color="#E7CA66" size={26} />
+                            </TouchableOpacity>
+                          );
+                        }
+                        return (
+                          <TouchableOpacity
+                            key={ki}
+                            onPress={() => { setAll(false); setAmount((a) => (a === "0" ? key : a + key)); }}
+                            style={{ width: 72, height: 56, alignItems: "center", justifyContent: "center" }}
+                          >
+                            <Text style={{ color: colors.text, fontSize: 26, fontWeight: "600" }}>{key}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                   ))}
                 </View>
-              ))}
-            </View>
 
-            <TouchableOpacity
-              onPress={() => {
-                setPin("");
-                setPinModal(false);
-              }}
-              className="py-3 mt-3 rounded-xl border border-[#E7CA66]/40"
-            >
-              <Text className="text-center text-[#E7CA66]">Batal</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+                <TouchableOpacity onPress={proceed} className="bg-[#E7CA66] p-4 rounded-xl items-center mb-4">
+                  <Text className="text-black font-bold">Withdraw</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {step === "payment" && (() => {
+              const nominal = all ? balance : Number(amount) || 0;
+              const total = Math.max(nominal - SERVICE_FEE, 0);
+              return (
+                <View style={{ flex: 1 }}>
+                  <Text className="text-gray-400 font-semibold mb-3">Payment Details</Text>
+                  <View className="flex-row justify-between mb-3">
+                    <Text className="text-gray-400">Total Withdraw</Text>
+                    <Text className="text-gray-200">Rp {nominal.toLocaleString("id-ID")}</Text>
+                  </View>
+                  <View className="flex-row justify-between mb-3">
+                    <Text className="text-gray-400">Service Fee</Text>
+                    <Text className="text-gray-200">Rp {SERVICE_FEE.toLocaleString("id-ID")}</Text>
+                  </View>
+                  <View className="border-t border-[#E7CA66]/20 pt-3 mb-4 flex-row justify-between">
+                    <Text className="text-gray-300 font-semibold">Total</Text>
+                    <Text className="text-[#E7CA66] font-bold">Rp {total.toLocaleString("id-ID")}</Text>
+                  </View>
+
+                  <Text className="text-gray-400 mb-2">Payment Method</Text>
+                  <TouchableOpacity className="bg-black/30 border border-[#E7CA66]/20 rounded-xl p-4 mb-6" onPress={() => router.push("/trainer/bankconfig")}>
+                    <Text className="text-gray-200 font-bold">{bankConfig?.bank_name ?? "-"}</Text>
+                    <Text className="text-gray-400 text-xs mt-1">
+                      {bankConfig?.account_holder ?? "-"}  {bankConfig?.account_number ?? "-"}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View style={{ flex: 1 }} />
+
+                  <TouchableOpacity onPress={confirmPaymentDetails} className="bg-[#E7CA66] p-4 rounded-xl items-center mb-4">
+                    <Text className="text-black font-bold">Withdraw</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })()}
+
+            {step === "pin" && (
+              <View style={{ flex: 1, alignItems: "center", paddingTop: 40 }}>
+                <Text className="text-center text-[#E7CA66] text-xl font-bold mb-8">
+                  Enter your 6-digit PIN to confirm
+                </Text>
+                <PinBoxInput key={step} value={pin} onChangeText={setPin} length={6} autoFocus />
+                {pinSubmitting && <ActivityIndicator color="#E7CA66" style={{ marginTop: 16 }} />}
+              </View>
+            )}
+
+            {step === "success" && (
+              <View className="flex-1 items-center justify-center px-8">
+                <CreditCardIcon color="#E7CA66" size={72} />
+                <Text className="text-white text-xl font-extrabold text-center mt-6 tracking-wide">
+                  YOUR WITHDRAW SUCCESFUL
+                </Text>
+                <Text className="text-gray-400 text-center mt-2">
+                  Permintaan pencairan sudah dikirim ke admin. Silakan menunggu persetujuan.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setStep("closed")}
+                  className="bg-[#E7CA66] w-full p-4 rounded-xl items-center mt-8"
+                >
+                  <Text className="text-black font-bold">Back to Home</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </Animated.View>
+        </LinearGradient>
       </Modal>
 
       {/* ===================================================== */}

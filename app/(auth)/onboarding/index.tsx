@@ -14,18 +14,18 @@ const HAS_SEEN_ONBOARDING_KEY = "has_seen_onboarding_v1";
 const SLIDES = [
   {
     image: require("../../../assets/auth/onboarding-1.jpg"),
-    title: "LATIHAN BERSAMA COACH TERBAIK",
-    subtitle: "Temukan personal trainer yang cocok dengan tujuan dan gaya latihanmu.",
+    title: "ONE APP FOR EVERY SPORT",
+    subtitle: "Discover a wide range of sports and connect with certified coaches to achieve your personal goals.",
   },
   {
     image: require("../../../assets/auth/onboarding-2.jpg"),
-    title: "JADWAL FLEKSIBEL, DI MANA SAJA",
-    subtitle: "Booking sesi latihan sesuai waktu luangmu, langsung dari aplikasi.",
+    title: "FIND THE RIGHT COACH",
+    subtitle: "Explore coach profiles, compare experience, ratings, availability, and pricing to find the right coach for your needs.",
   },
   {
     image: require("../../../assets/auth/onboarding-3.jpg"),
-    title: "PANTAU PERKEMBANGANMU",
-    subtitle: "Lihat progres latihan dan laporan sesi dari coach setiap saat.",
+    title: "TRAIN ANYTIME, ANYWHERE",
+    subtitle: "Book sessions with ease and train at your preferred location, whether at home, at a sports facility, or outdoors.",
   },
 ];
 
@@ -75,7 +75,7 @@ export default function Onboarding() {
             </View>
             <LinearGradient
               colors={["transparent", C.bg]}
-              style={{ position: "absolute", left: 0, right: 0, top: "40%", height: "30%" }}
+              style={{ position: "absolute", left: 0, right: 0, top: "48%", height: "18%" }}
             />
           </View>
         )}
@@ -116,6 +116,7 @@ export default function Onboarding() {
             activeOpacity={0.85}
             onPress={goNext}
             style={{
+              backgroundColor: "transparent",
               borderWidth: 1,
               borderColor: C.primary,
               borderRadius: 12,
@@ -127,7 +128,7 @@ export default function Onboarding() {
             }}
           >
             <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.primary, letterSpacing: 0.5 }}>
-              {isLast ? "Start Now" : "Next"}
+              Start Now
             </Text>
           </TouchableOpacity>
         </View>

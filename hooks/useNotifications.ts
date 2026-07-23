@@ -1,5 +1,5 @@
 // hooks/useNotifications.ts
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 
 export type NotificationType =
@@ -45,6 +45,9 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
   const removeLocal = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
+
+  // ponytail: static channel topic collides across concurrent mounts (same class of bug fixed in useProfile.ts / useCategoriesRealtime.ts) — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
 
   // Ambil user id dari auth kalau tidak diberikan dari luar
@@ -116,7 +119,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
     fetchInitial();
 
     const channel = supabase
-      .channel(`notifications:${effectiveUserId}`)
+      .channel(`notifications:${effectiveUserId}:${instanceId}`)
       .on(
         "postgres_changes",
         {
@@ -187,11 +190,30 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
     [notifications]
   );
 
+  const reload = useCallback(async () => {
+    const effectiveUserId = userIdProp ?? userId;
+    if (!effectiveUserId) return;
+
+    let query = supabase
+      .from("notifications")
+      .select("*")
+      .eq("user_id", effectiveUserId)
+      .order("created_at", { ascending: false });
+
+    if (onlyUnread) query = query.eq("is_read", false);
+    if (role) query = query.eq("role", role);
+
+    const { data, error: reloadErr } = await query;
+    if (reloadErr) { setError(reloadErr.message); return; }
+    setNotifications((data ?? []) as AppNotification[]);
+  }, [userIdProp, userId, onlyUnread, role]);
+
   return {
     notifications,
     loading,
     error,
     unreadCount,
     removeLocal,
+    reload,
   };
 }

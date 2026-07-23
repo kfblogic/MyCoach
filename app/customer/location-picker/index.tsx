@@ -12,6 +12,7 @@ import {
   Pressable,
   KeyboardAvoidingView,
   useWindowDimensions,
+  Alert,
 } from "react-native";
 import MapView, { Marker, Circle, Region, PROVIDER_GOOGLE, MapPressEvent } from "react-native-maps";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -119,14 +120,25 @@ async function resolveAddressFromCoords(lat: number, lng: number): Promise<strin
   }
 }
 
-async function getCurrentUserLocation(): Promise<{ latitude: number; longitude: number } | null> {
+async function getCurrentUserLocation(): Promise<
+  { ok: true; latitude: number; longitude: number } | { ok: false; reason: string }
+> {
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== "granted") return null;
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-  } catch {
-    return null;
+    if (status !== "granted") {
+      return { ok: false, reason: "Izin lokasi ditolak. Aktifkan izin lokasi di pengaturan aplikasi." };
+    }
+    const enabled = await Location.hasServicesEnabledAsync();
+    if (!enabled) {
+      return { ok: false, reason: "GPS/Layanan lokasi perangkat sedang nonaktif. Aktifkan dulu lalu coba lagi." };
+    }
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout mengambil lokasi. Pastikan GPS aktif lalu coba lagi.")), 10000)),
+    ]);
+    return { ok: true, latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+  } catch (e: any) {
+    return { ok: false, reason: e?.message || "Gagal mengambil lokasi saat ini." };
   }
 }
 
@@ -303,9 +315,11 @@ function MapPanel({
 
 export default function LocationPickerScreen() {
   const params = useLocalSearchParams<Params>();
+  const rawParams = useLocalSearchParams<Record<string, string>>();
   const { width } = useWindowDimensions();
   const compact = width < 380;
   const mapRef = useRef<MapView | null>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
 
   const [hydrated, setHydrated] = useState(false);
   const [query, setQuery] = useState("");
@@ -359,10 +373,13 @@ export default function LocationPickerScreen() {
 
   const goToMyLocation = useCallback(async () => {
     setLocatingUser(true);
-    const coords = await getCurrentUserLocation();
+    const result = await getCurrentUserLocation();
     setLocatingUser(false);
-    if (!coords) return;
-    // Animasikan peta ke posisi user
+    if (!result.ok) {
+      Alert.alert("Tidak bisa ambil lokasi", result.reason);
+      return;
+    }
+    const coords = result;
     mapRef.current?.animateToRegion({
       latitude: coords.latitude,
       longitude: coords.longitude,
@@ -373,6 +390,7 @@ export default function LocationPickerScreen() {
     setShowMapPanel(true);
     setMapMinimized(false);
     setManualMode(true);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     const label = await resolveAddressFromCoords(coords.latitude, coords.longitude);
     setResolvedLabel(label);
     setSelected({
@@ -401,7 +419,8 @@ export default function LocationPickerScreen() {
     setSelected(next);
 
     if (params.returnTo) {
-      router.push(params.returnTo as any);
+      const { returnTo, ...restParams } = rawParams;
+      router.push({ pathname: returnTo as any, params: restParams });
       return;
     }
 
@@ -554,7 +573,7 @@ export default function LocationPickerScreen() {
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
           <View className="px-4 pt-4">
             <View className="rounded-2xl border border-white/10 bg-[#141414] p-4">
               <View className="mb-3 flex-row items-center justify-between gap-3">

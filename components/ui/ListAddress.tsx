@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -42,6 +43,8 @@ export interface AddressListProps<T extends AddressBase = AddressBase> {
   onEdit?: (address: T) => void;
   onDelete?: (id: T["id"]) => void;
   onSelect?: (address: T) => void;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 function AddressListInner<T extends AddressBase = AddressBase>({
@@ -53,6 +56,8 @@ function AddressListInner<T extends AddressBase = AddressBase>({
   onEdit,
   onDelete,
   onSelect,
+  refreshing,
+  onRefresh,
 }: AddressListProps<T>) {
   const router = useRouter();
   const { theme, colors } = useTheme();
@@ -159,6 +164,11 @@ function AddressListInner<T extends AddressBase = AddressBase>({
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: hp(14) }}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />
+          ) : undefined
+        }
       >
         {addresses.map((item) => (
           <TouchableOpacity

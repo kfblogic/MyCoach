@@ -33,6 +33,8 @@ export function useCustomerPackageSessionsRealtime() {
   const [items, setItems] = useState<PackageSessionVM[]>([]);
   const [loading, setLoading] = useState(true);
   const loadSeq = useRef(0);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = async () => {
     const seq = ++loadSeq.current;
@@ -143,7 +145,7 @@ export function useCustomerPackageSessionsRealtime() {
       if (!user) return;
 
       channel = supabase
-        .channel(`rt_customer_package_session_${user.id}`)
+        .channel(`rt_customer_package_session_${user.id}:${instanceId}`)
         .on(
           "postgres_changes",
           {

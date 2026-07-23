@@ -1,5 +1,5 @@
 // app/trainer/notifications/index.tsx
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   TouchableWithoutFeedback,
   Alert,
   Dimensions,
+  RefreshControl,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { LinearGradient } from "expo-linear-gradient";
@@ -101,9 +102,15 @@ export default function TrainerNotificationScreen() {
   const { colors } = useTheme();
   const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
 
-  const { notifications, loading, error, removeLocal } = useNotifications({
+  const { notifications, loading, error, removeLocal, reload } = useNotifications({
     role: "trainer",
   });
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
 
   const displayNotifications: DisplayNotification[] = useMemo(
     () =>
@@ -194,22 +201,15 @@ export default function TrainerNotificationScreen() {
       <StatusBar style="light" />
 
       {/* HEADER */}
-      <View className="px-[5%] pt-[18%] justify-center pb-4 flex-row items-center">
+      <View className="pt-[18%] pb-4">
         <HeaderActions
           backTo="/trainer/"
+          title="Notification"
           showChatDot={true}
           onPressChat={() =>
             router.push("/trainer/message/TrainerChatList")
           }
         />
-        <View className="flex-row items-center gap-2 ml-1">
-          <Text
-            style={{ fontSize: wp(5) }}
-            className="text-[#E7CA66] font-bold"
-          >
-            Notifikasi Trainer
-          </Text>
-        </View>
       </View>
 
       {/* FILTER */}
@@ -262,6 +262,7 @@ export default function TrainerNotificationScreen() {
       <ScrollView
         style={{ marginTop: hp(1.5), paddingHorizontal: wp(4) }}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         {loading && (
           <Text

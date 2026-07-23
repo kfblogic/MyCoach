@@ -45,6 +45,8 @@ export function useTrainerChatList() {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const myIdRef = useRef<string | null>(null);
   const chatsRef = useRef<TrainerChatPreview[]>([]);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(
     async (opts?: LoadOptions) => {
@@ -217,7 +219,7 @@ export function useTrainerChatList() {
 
     // Realtime channel: reload tanpa spinner
     const channel = supabase
-      .channel("trainer-chat-list")
+      .channel(`trainer-chat-list:${instanceId}`)
       .on(
         "postgres_changes",
         {
@@ -330,5 +332,7 @@ export function useTrainerChatList() {
     };
   }, [load]);
 
-  return { chats, loading };
+  const reload = useCallback(() => load({ showSpinner: false }), [load]);
+
+  return { chats, loading, reload };
 }

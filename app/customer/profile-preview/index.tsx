@@ -1,5 +1,5 @@
 // app/customer/profile-preview/index.tsx
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -100,8 +101,15 @@ type CompletedTraining = {
 };
 
 export default function CustomerProfilePreview() {
-  const { loading: profileLoading, profile } = useProfile();
-  const { bookings, loading: bookingsLoading } = useBookingsRealtime();
+  const { loading: profileLoading, profile, refresh: refreshProfile } = useProfile();
+  const { bookings, loading: bookingsLoading, reload: reloadBookings } = useBookingsRealtime();
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refreshProfile(), reloadBookings()]);
+    setRefreshing(false);
+  }, [refreshProfile, reloadBookings]);
 
   // ====== Hitung statistik dari booking & sessions ======
   const {
@@ -212,6 +220,7 @@ export default function CustomerProfilePreview() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ padding: wp("5%"), paddingBottom: hp("4%") }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
         >
           {/* =======================================================================
              TOP HEADER — Avatar + Nama + Gender

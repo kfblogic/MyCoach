@@ -32,6 +32,15 @@ export type VerifyDraft = {
   age: string;
   birthDate: string;
   address: string;
+  // trainer-only (Figma "Verify Your Details") — ignored/unused by customer purpose
+  placeOfBirth: string;
+  gender: string;
+  rt: string;
+  rw: string;
+  village: string;
+  city: string;
+  province: string;
+  postalCode: string;
 };
 
 const initialDraft: VerifyDraft = {
@@ -40,6 +49,14 @@ const initialDraft: VerifyDraft = {
   age: "",
   birthDate: "",
   address: "",
+  placeOfBirth: "",
+  gender: "",
+  rt: "",
+  rw: "",
+  village: "",
+  city: "",
+  province: "",
+  postalCode: "",
 };
 
 type PerUserSlice = {

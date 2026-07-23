@@ -259,6 +259,37 @@ async function detectNsfwLocalImage(localUri: string) {
 }
 
 // ---------------------- UI Components ----------------------
+function HighlightedText({ text, query, color }: { text: string; query?: string; color: string }) {
+  if (!query || !query.trim()) return <Text style={{ color, fontSize: 14, lineHeight: 20 }}>{text}</Text>;
+  const q = query.trim();
+  const lower = text.toLowerCase();
+  const lowerQ = q.toLowerCase();
+  const parts: { text: string; match: boolean }[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const idx = lower.indexOf(lowerQ, i);
+    if (idx === -1) {
+      parts.push({ text: text.slice(i), match: false });
+      break;
+    }
+    if (idx > i) parts.push({ text: text.slice(i, idx), match: false });
+    parts.push({ text: text.slice(idx, idx + q.length), match: true });
+    i = idx + q.length;
+  }
+  return (
+    <Text style={{ fontSize: 14, lineHeight: 20 }}>
+      {parts.map((p, idx) => (
+        <Text
+          key={idx}
+          style={p.match ? { backgroundColor: "#E7CA66", color: "#1C1C1C", fontWeight: "700" } : { color }}
+        >
+          {p.text}
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
 const MessageBubble: React.FC<{
   item: Message;
   meRole: Role;
@@ -266,6 +297,7 @@ const MessageBubble: React.FC<{
   myUserId: string | null;
   trainerId: string | null;
   customerId: string | null;
+  searchQuery?: string;
   onRefreshSignedUrl?: (path: string) => void;
   onImagePress?: (url: string) => void;
 }> = ({
@@ -275,6 +307,7 @@ const MessageBubble: React.FC<{
   myUserId,
   trainerId,
   customerId,
+  searchQuery,
   onRefreshSignedUrl,
   onImagePress,
 }) => {
@@ -336,9 +369,7 @@ const MessageBubble: React.FC<{
           )}
 
           {item.text ? (
-            <Text style={{ color: textColor, fontSize: 14, lineHeight: 20 }}>
-              {item.text}
-            </Text>
+            <HighlightedText text={item.text} query={searchQuery} color={textColor} />
           ) : null}
 
           {/* IMAGE / NSFW PLACEHOLDER */}
@@ -641,9 +672,10 @@ const ChatInput: React.FC<{
 };
 
 // ---------------------- Main Chat Screen ----------------------
-const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
+const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: string }> = ({
   meRole = "customer",
   otherName = "Coach",
+  searchQuery,
 }) => {
   const params = useLocalSearchParams<{
     conversationId?: string;
@@ -864,7 +896,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
     if (!conversationId || !trainerId || !customerId) return;
 
     const channel = supabase
-      .channel(`conv-${conversationId}`)
+      .channel(`conv-${conversationId}-${Math.random()}`)
       .on(
         "postgres_changes",
         {
@@ -1256,6 +1288,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string }> = ({
                 myUserId={userId}
                 trainerId={trainerId}
                 customerId={customerId}
+                searchQuery={searchQuery}
                 onRefreshSignedUrl={refreshSignedUrl}
                 onImagePress={(url) => setViewerImage(url)}
               />

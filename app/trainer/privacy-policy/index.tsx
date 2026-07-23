@@ -1,0 +1,71 @@
+// app/trainer/privacy-policy/index.tsx
+import React from "react";
+import { View, Text, ScrollView } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import HeaderActions from "@ui/BackChatHeader";
+import { useTheme } from "@hooks/useTheme";
+
+const SECTIONS = [
+  {
+    title: "1) Customer Safety & Protection",
+    points: [
+      "Never share your OTP, password, or verification code with anyone (including the coach).",
+      "Ensure the training location is safe. If the session takes place at home, it is recommended that a family member or friend is aware of it.",
+      "Keep your valuables secure.",
+      "If you feel uncomfortable at any time, stop the session and contact support/the platform.",
+    ],
+  },
+  {
+    title: "2) Schedule, Attendance, and Communication",
+    points: [
+      "Ensure your address and phone number are accurate so the coach can contact you.",
+      "Schedule changes are subject to the platform's policies (depending on booking status and session start time).",
+      "Delays may affect the session duration in accordance with operational policies.",
+    ],
+  },
+  {
+    title: "3) Refund Policy",
+    points: [
+      "If a booking is canceled and meets the platform's refund requirements, the refund will be processed within a maximum of 3 business days.",
+      "Funds will be returned to the original payment method (or according to the payment gateway's policy).",
+      "Certain taxes and service fees may be non-refundable based on the payment provider's policy.",
+    ],
+  },
+];
+
+export default function PrivacyPolicyScreen() {
+  const { colors } = useTheme();
+  return (
+    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
+      <HeaderActions backTo="/trainer/profile" />
+      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 40, marginBottom: 20 }}>
+        Privacy Policy
+      </Text>
+
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <Text style={{ color: colors.text, fontWeight: "700", marginBottom: 6 }}>
+          Please read to the bottom to enable the Accept button
+        </Text>
+        <Text style={{ color: colors.subtext, marginBottom: 20, lineHeight: 20 }}>
+          By proceeding with a coach booking, you agree to the following terms:
+        </Text>
+
+        {SECTIONS.map((section) => (
+          <View key={section.title} style={{ marginBottom: 20 }}>
+            <Text style={{ color: "#E7CA66", fontWeight: "700", marginBottom: 8 }}>{section.title}</Text>
+            {section.points.map((p, i) => (
+              <Text key={i} style={{ color: colors.subtext, fontSize: 13, lineHeight: 19, marginBottom: 6 }}>
+                {"•"} {p}
+              </Text>
+            ))}
+          </View>
+        ))}
+
+        <Text style={{ color: "#E7CA66", fontWeight: "700", marginBottom: 8 }}>4) Agreement</Text>
+        <Text style={{ color: colors.subtext, fontSize: 13, lineHeight: 19, marginBottom: 40 }}>
+          By clicking Accept, you confirm that you have read, understood, and agreed to all the terms above.
+        </Text>
+      </ScrollView>
+    </LinearGradient>
+  );
+}

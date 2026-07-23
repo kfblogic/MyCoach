@@ -39,6 +39,10 @@ export default function AvailabilityCard(props: Props) {
           </Text>
 
           <Text className={`${bodyClass} text-sm mt-1`}>
+            Durasi per Sesi: {item.durationMinutes} menit
+          </Text>
+
+          <Text className={`${bodyClass} text-sm mt-1`}>
             Paket Sesi:{" "}
             {item.sessionPackages?.length
               ? item.sessionPackages
