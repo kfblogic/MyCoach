@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, Modal, ScrollView, TouchableOpacity, Image, TextInput, Alert } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, Modal, ScrollView, TouchableOpacity, Image, TextInput, Alert, ActivityIndicator } from "react-native";
 import Animated, { ZoomIn, FadeOutDown } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
-import { CheckCircleIcon } from "react-native-heroicons/solid";
+import { CheckCircleIcon, ArrowUpTrayIcon } from "react-native-heroicons/solid";
+import * as DocumentPicker from "expo-document-picker";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import type { CategoryGroup } from "@hooks/useCategoriesRealtime";
 import type { TrainerCertificate } from "@hooks/useSpecializationsRealtime";
 import { findCategoryById } from "@utils/categories";
 import { formatRupiah, formatRupiahInput, rupiahInputToNumber } from "@utils/formatRupiah";
+import { guessMime, uploadLocalToBucket, saveCertificates } from "@lib/trainer/certificateActions";
 import { useTheme } from "@hooks/useTheme";
 
 type SubmitPayload = {
@@ -23,6 +25,8 @@ type Props = {
   onClose: () => void;
   groups: CategoryGroup[];
   certificates: TrainerCertificate[];
+  trainerId?: string | null;
+  onCertificatesChanged?: () => Promise<void> | void;
   saving?: boolean;
   onSubmit: (payload: SubmitPayload) => Promise<void>;
 };
@@ -32,6 +36,8 @@ export default function AddServiceModal({
   onClose,
   groups,
   certificates,
+  trainerId,
+  onCertificatesChanged,
   saving,
   onSubmit,
 }: Props) {
@@ -45,6 +51,40 @@ export default function AddServiceModal({
   const [chosenCategoryName, setChosenCategoryName] = useState<string | null>(null);
   const [selectedCertificateIndex, setSelectedCertificateIndex] = useState<number | null>(null);
   const [priceInput, setPriceInput] = useState("");
+  const [uploadingCert, setUploadingCert] = useState(false);
+
+  // Sertifikat baru diupload lewat tombol "Upload Sertifikat Baru" (di bawah), lalu otomatis
+  // terpilih begitu list `certificates` (dari parent) bertambah panjang.
+  const prevCertLenRef = useRef(certificates.length);
+  useEffect(() => {
+    if (certificates.length > prevCertLenRef.current) {
+      setSelectedCertificateIndex(certificates.length - 1);
+    }
+    prevCertLenRef.current = certificates.length;
+  }, [certificates.length]);
+
+  const uploadNewCertificate = async () => {
+    if (!trainerId) return;
+    try {
+      const pick = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/*"] });
+      if (pick.canceled || !pick.assets?.[0]) return;
+      const asset = pick.assets[0];
+      setUploadingCert(true);
+      const name = asset.name ?? asset.uri.split("/").pop() ?? "file";
+      const mime = asset.mimeType ?? guessMime(name);
+      const meta = await uploadLocalToBucket(trainerId, asset.uri, name, mime);
+      const merged: import("@lib/trainer/certificateActions").CertItem[] = [
+        ...certificates.map((c) => ({ title: c.title || "Sertifikat", url: c.url, type: (c as any).type === "pdf" ? "pdf" as const : "image" as const })),
+        meta,
+      ];
+      await saveCertificates(trainerId, merged);
+      await onCertificatesChanged?.();
+    } catch (e: any) {
+      Alert.alert("Gagal", e?.message ?? "Tidak dapat mengunggah sertifikat.");
+    } finally {
+      setUploadingCert(false);
+    }
+  };
 
   useEffect(() => {
     if (visible) return;
@@ -246,45 +286,58 @@ export default function AddServiceModal({
 
           {step === 3 && (
             <View>
-              {certificates.length === 0 ? (
-                <>
-                  <Text className={`${textClass} mb-3 text-xs`}>Kamu belum mengunggah sertifikat apapun.</Text>
-                  <TouchableOpacity onPress={onClose} className="px-4 py-3 rounded-2xl bg-[#E7CA66]">
-                    <Text className="text-xs font-semibold text-black text-center">Tutup</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <>
-                  <Text className={`${textClass} mb-3 text-xs`}>Pilih satu sertifikat yang akan dikaitkan dengan jasa ini.</Text>
-                  <ScrollView style={{ maxHeight: hp(32) }} showsVerticalScrollIndicator={false}>
-                    {certificates.map((c, idx) => {
-                      const active = selectedCertificateIndex === idx;
-                      return (
-                        <TouchableOpacity
-                          key={`${c.url}-${idx}`}
-                          onPress={() => setSelectedCertificateIndex(idx)}
-                          activeOpacity={0.9}
-                          className="mb-2 p-3 rounded-2xl flex-row items-center justify-between"
-                          style={{
-                            backgroundColor: active ? "rgba(231,202,102,0.1)" : colors.surfaceMuted,
-                            borderWidth: 1.2,
-                            borderColor: active ? "#E7CA66" : colors.border,
-                          }}
-                        >
-                          <View style={{ flex: 1, marginRight: 8 }}>
-                            <Text className="text-[11px] text-[#E7CA66] font-semibold">{c.title || "Sertifikat"}</Text>
-                            <Text className={`text-[9px] ${mutedClass}`} numberOfLines={1}>
-                              {c.url}
-                            </Text>
-                            <Text className={`text-[8px] ${mutedClass} mt-0.5`}>{String((c as any).type || "file").toUpperCase()}</Text>
-                          </View>
-                          {active && <CheckCircleIcon size={18} color="#E7CA66" />}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </>
+              <Text className={`${textClass} mb-3 text-xs`}>
+                {certificates.length === 0
+                  ? "Kamu belum punya sertifikat tersimpan — upload satu untuk dikaitkan dengan jasa ini."
+                  : "Pilih sertifikat yang sudah tersimpan, atau upload yang baru."}
+              </Text>
+
+              {certificates.length > 0 && (
+                <ScrollView style={{ maxHeight: hp(28) }} showsVerticalScrollIndicator={false} className="mb-3">
+                  {certificates.map((c, idx) => {
+                    const active = selectedCertificateIndex === idx;
+                    return (
+                      <TouchableOpacity
+                        key={`${c.url}-${idx}`}
+                        onPress={() => setSelectedCertificateIndex(idx)}
+                        activeOpacity={0.9}
+                        className="mb-2 p-3 rounded-2xl flex-row items-center justify-between"
+                        style={{
+                          backgroundColor: active ? "rgba(231,202,102,0.1)" : colors.surfaceMuted,
+                          borderWidth: 1.2,
+                          borderColor: active ? "#E7CA66" : colors.border,
+                        }}
+                      >
+                        <View style={{ flex: 1, marginRight: 8 }}>
+                          <Text className="text-[11px] text-[#E7CA66] font-semibold">{c.title || "Sertifikat"}</Text>
+                          <Text className={`text-[9px] ${mutedClass}`} numberOfLines={1}>
+                            {c.url}
+                          </Text>
+                          <Text className={`text-[8px] ${mutedClass} mt-0.5`}>{String((c as any).type || "file").toUpperCase()}</Text>
+                        </View>
+                        {active && <CheckCircleIcon size={18} color="#E7CA66" />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
               )}
+
+              <TouchableOpacity
+                onPress={uploadNewCertificate}
+                disabled={uploadingCert || !trainerId}
+                activeOpacity={0.9}
+                className="p-3 rounded-2xl flex-row items-center justify-center"
+                style={{ borderWidth: 1.2, borderColor: "#E7CA66", borderStyle: "dashed", opacity: uploadingCert ? 0.6 : 1 }}
+              >
+                {uploadingCert ? (
+                  <ActivityIndicator size="small" color="#E7CA66" />
+                ) : (
+                  <>
+                    <ArrowUpTrayIcon size={14} color="#E7CA66" />
+                    <Text className="text-[11px] text-[#E7CA66] font-semibold ml-2">Upload Sertifikat Baru</Text>
+                  </>
+                )}
+              </TouchableOpacity>
             </View>
           )}
 

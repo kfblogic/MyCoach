@@ -29,6 +29,7 @@ import {
   type OpenWork,
 } from "@lib/trainerAvailabilityUtils";
 import { useTheme } from "@hooks/useTheme";
+import { formatRupiahInput, rupiahInputToNumber } from "@utils/formatRupiah";
 
 
 const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
@@ -73,7 +74,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
   // Diisi ulang tiap kali kategori berganti supaya selalu mencerminkan harga tersimpan saat ini.
   const [priceText, setPriceText] = useState("");
   React.useEffect(() => {
-    setPriceText(perSessionPrice != null ? String(perSessionPrice) : "");
+    setPriceText(perSessionPrice != null ? formatRupiahInput(String(perSessionPrice)) : "");
   }, [selectedCategoryId, perSessionPrice]);
 
   const openWorks: OpenWork[] = useMemo(
@@ -139,8 +140,8 @@ const TrainerAvailabilityScreen: React.FC = () => {
     if (dur <= 0) return Alert.alert("Waktu tidak valid", "Jam selesai harus lebih besar dari jam mulai.");
     if (dur < 30) return Alert.alert("Terlalu pendek", "Durasi minimal 30 menit.");
 
-    const priceNum = Number(priceText.replace(/[^0-9]/g, ""));
-    if (!priceText || !Number.isFinite(priceNum) || priceNum <= 0) {
+    const priceNum = rupiahInputToNumber(priceText);
+    if (!priceNum || priceNum <= 0) {
       return Alert.alert("Harga tidak valid", "Isi harga per sesi terlebih dahulu.");
     }
 
@@ -340,11 +341,10 @@ const TrainerAvailabilityScreen: React.FC = () => {
                 backgroundColor: colors.surfaceMuted, borderColor: colors.border,
               }}
             >
-              <Text style={{ color: colors.subtext, fontWeight: "700", marginRight: 8 }}>Rp</Text>
               <TextInput
                 value={priceText}
-                onChangeText={(t) => setPriceText(t.replace(/[^0-9]/g, ""))}
-                placeholder="200000"
+                onChangeText={(t) => setPriceText(formatRupiahInput(t))}
+                placeholder="Rp 200.000"
                 placeholderTextColor={colors.placeholder}
                 keyboardType="number-pad"
                 style={{ flex: 1, color: colors.text, paddingVertical: hp(1.4), fontSize: wp(4) }}

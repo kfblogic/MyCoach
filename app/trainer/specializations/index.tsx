@@ -265,6 +265,8 @@ const SpecializationScreen: React.FC = () => {
         onClose={() => setModalVisible(false)}
         groups={groups}
         certificates={certificates}
+        trainerId={trainerId}
+        onCertificatesChanged={reloadCerts}
         saving={saving}
         onSubmit={saveService}
       />
