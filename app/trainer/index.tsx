@@ -35,6 +35,7 @@ import { useTheme } from "@hooks/useTheme";
 import ScheduleBlockModal from "@components/trainer/ScheduleBlockModal";
 import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 function isSessionActive(s: any) {
   const st = (s?.status ?? "upcoming").toString();
@@ -46,11 +47,11 @@ function todayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function greeting() {
+function greetingKey(): "goodMorning" | "goodAfternoon" | "goodEvening" {
   const h = new Date().getHours();
-  if (h < 12) return "Good Morning,";
-  if (h < 18) return "Good Afternoon,";
-  return "Good Evening,";
+  if (h < 12) return "goodMorning";
+  if (h < 18) return "goodAfternoon";
+  return "goodEvening";
 }
 
 // ponytail: cap font/lebar kartu di lebar referensi HP (480dp) biar tidak membesar tak terkendali di tablet
@@ -58,15 +59,16 @@ const { width: SCREEN_W } = Dimensions.get("window");
 const CAP_W = Math.min(SCREEN_W, 480);
 const cw = (percent: number) => (percent / 100) * CAP_W;
 
-const QUICK_ACTIONS: { kind: ScheduleBlockKind; label: string; sub: string; Icon: typeof ClockIcon }[] = [
-  { kind: "block_time", label: "Block Time", sub: "Block specific hours from your schedule", Icon: ClockIcon },
-  { kind: "pause_bookings", label: "Pause New Bookings", sub: "Stop accepting new bookings temporarily", Icon: PauseCircleIcon },
-  { kind: "vacation", label: "Vacation Mode", sub: "Set yourself as unavailable", Icon: SunIcon },
+const QUICK_ACTIONS: { kind: ScheduleBlockKind; labelKey: "blockTime" | "pauseBookings" | "vacationMode"; subKey: "blockTimeSub" | "pauseBookingsSub" | "vacationModeSub"; Icon: typeof ClockIcon }[] = [
+  { kind: "block_time", labelKey: "blockTime", subKey: "blockTimeSub", Icon: ClockIcon },
+  { kind: "pause_bookings", labelKey: "pauseBookings", subKey: "pauseBookingsSub", Icon: PauseCircleIcon },
+  { kind: "vacation", labelKey: "vacationMode", subKey: "vacationModeSub", Icon: SunIcon },
 ];
 
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const { user, profile, loading } = useProfile();
   const { unreadCount } = useNotifications({ role: "trainer" });
   const { status: verifStatus } = useVerificationStatus({ withCertificate: true });
@@ -131,9 +133,9 @@ export default function HomeScreen() {
 
   const memberCountLabel = (b: TrainerHistoryBooking) => {
     const ids = b.members?.member_ids ?? [];
-    if (ids.length > 2) return "Group";
-    if (ids.length === 2) return "Couple";
-    return "Single";
+    if (ids.length > 2) return t("common", "group");
+    if (ids.length === 2) return t("common", "couple");
+    return t("common", "single");
   };
 
   return (
@@ -154,7 +156,7 @@ export default function HomeScreen() {
           />
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: wp(6) }}>
             <View>
-              <Text style={{ color: "#E5E5E5", fontSize: cw(3.3) }}>{greeting()}</Text>
+              <Text style={{ color: "#E5E5E5", fontSize: cw(3.3) }}>{t("home", greetingKey())}</Text>
               <Text style={{ color: "#fff", fontSize: cw(5.5), fontWeight: "800" }} numberOfLines={1}>{firstName.toUpperCase()}</Text>
             </View>
             <TouchableOpacity
@@ -177,8 +179,8 @@ export default function HomeScreen() {
           >
             <ShieldCheckIcon size={wp(5.5)} color="#2AC659" />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: "#2AC659", fontWeight: "700", fontSize: cw(3.6) }}>Akun Terverifikasi</Text>
-              <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }}>Identitas kamu sudah diverifikasi. Semua fitur trainer terbuka.</Text>
+              <Text style={{ color: "#2AC659", fontWeight: "700", fontSize: cw(3.6) }}>{t("home", "verifiedTitle")}</Text>
+              <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }}>{t("home", "verifiedDesc")}</Text>
             </View>
             <ChevronRightIcon size={wp(4)} color="#2AC659" />
           </TouchableOpacity>
@@ -189,13 +191,13 @@ export default function HomeScreen() {
           >
             <ShieldExclamationIcon size={wp(5.5)} color="#1C1C1C" />
             <View style={{ flex: 1 }}>
-              <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: cw(3.6) }}>Verify your ID</Text>
+              <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: cw(3.6) }}>{t("home", "verifyTitle")}</Text>
               <Text style={{ color: "#1C1C1C", fontSize: cw(3), marginTop: 2 }}>
                 {verifStatus === "pending"
-                  ? "Verifikasi sedang diproses. Beberapa fitur masih terkunci."
+                  ? t("home", "verifyPending")
                   : verifStatus === "rejected"
-                  ? "Verifikasi ditolak. Tap untuk mengirim ulang data."
-                  : "Verifikasi identitas dulu untuk membuka semua fitur trainer."}
+                  ? t("home", "verifyRejected")
+                  : t("home", "verifyDefault")}
               </Text>
             </View>
             <ChevronRightIcon size={wp(4)} color="#1C1C1C" />
@@ -207,7 +209,7 @@ export default function HomeScreen() {
           <TouchableOpacity onPress={() => router.push("/trainer/withdraw")} style={{ flex: 1, backgroundColor: colors.surface, borderRadius: wp(4), padding: wp(3.5), borderWidth: 1, borderColor: colors.border }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <BanknotesIcon size={wp(3.6)} color="#E7CA66" />
-              <Text style={{ color: colors.subtext, fontSize: cw(2.8) }}>Balance</Text>
+              <Text style={{ color: colors.subtext, fontSize: cw(2.8) }}>{t("home", "balance")}</Text>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
               <Text style={{ color: colors.text, fontSize: cw(3.8), fontWeight: "700" }} numberOfLines={1}>
@@ -220,7 +222,7 @@ export default function HomeScreen() {
           <TouchableOpacity onPress={() => router.push("/trainer/members")} style={{ flex: 1, backgroundColor: colors.surface, borderRadius: wp(4), padding: wp(3.5), borderWidth: 1, borderColor: colors.border }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <UsersIcon size={wp(3.6)} color="#E7CA66" />
-              <Text style={{ color: colors.subtext, fontSize: cw(2.8) }}>Total Members</Text>
+              <Text style={{ color: colors.subtext, fontSize: cw(2.8) }}>{t("home", "totalMembers")}</Text>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
               <Text style={{ color: colors.text, fontSize: cw(3.8), fontWeight: "700" }} numberOfLines={1}>
@@ -241,8 +243,8 @@ export default function HomeScreen() {
             >
               <a.Icon size={wp(5.5)} color="#E7CA66" />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6) }} numberOfLines={1}>{a.label}</Text>
-                <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }} numberOfLines={2}>{a.sub}</Text>
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6) }} numberOfLines={1}>{t("home", a.labelKey)}</Text>
+                <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }} numberOfLines={2}>{t("home", a.subKey)}</Text>
               </View>
               <ChevronRightIcon size={wp(4)} color={colors.subtext} />
             </TouchableOpacity>
@@ -251,7 +253,7 @@ export default function HomeScreen() {
 
         {/* UPCOMING SESSIONS */}
         <View style={{ marginHorizontal: wp(6), marginBottom: hp(2.5), borderRadius: wp(4), borderWidth: 1, borderColor: "#8D6AFF", padding: wp(4) }}>
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6), marginBottom: hp(1.2) }}>Upcoming Sessions</Text>
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6), marginBottom: hp(1.2) }}>{t("home", "upcomingSessions")}</Text>
           {upcomingSession ? (
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
               <View style={{ flexDirection: "row", gap: wp(2.5), flex: 1, paddingRight: wp(2) }}>
@@ -270,7 +272,7 @@ export default function HomeScreen() {
               <Text style={{ color: colors.subtext, fontSize: cw(3) }}>{memberCountLabel(upcomingSession.booking)}</Text>
             </View>
           ) : (
-            <Text style={{ color: colors.subtext, fontSize: cw(3.3), fontStyle: "italic" }}>No upcoming sessions.</Text>
+            <Text style={{ color: colors.subtext, fontSize: cw(3.3), fontStyle: "italic" }}>{t("home", "noUpcomingSessions")}</Text>
           )}
         </View>
 

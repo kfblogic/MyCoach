@@ -19,6 +19,7 @@ import {
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";
+import { useTranslation } from "@lib/i18n/useTranslation";
 import { supabase } from "@lib/supabase";
 import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
 import { sessionProgress, ProgressBar } from "@components/trainer/BookingProgressCard";
@@ -98,6 +99,7 @@ const getInitials = (name: string) =>
 
 export default function BookingDetailScreen() {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const { confirmSession, rejectSession, startSession, cancelWithin1Hour } = useTrainerCalendar();
   const { reschedDraft, confirming: confirmingReschedule, confirmReschedule } = useRescheduleDraft(() => loadAll());
@@ -330,13 +332,13 @@ export default function BookingDetailScreen() {
 
   let primaryCta: { label: string; icon: React.ReactNode; bg: string; textColor: string; disabled?: boolean; onPress?: () => void } | null = null;
   if (isReschedulePending) {
-    primaryCta = { label: "Start Session", icon: <PlayIcon size={16} color="#888" />, bg: colors.surfaceMuted, textColor: "#888", disabled: true };
+    primaryCta = { label: t("bookingDetail", "startSession"), icon: <PlayIcon size={16} color="#888" />, bg: colors.surfaceMuted, textColor: "#888", disabled: true };
   } else if (inProgressSession) {
-    primaryCta = { label: "Finish Session", icon: <FlagIcon size={16} color="#0A0A0A" />, bg: "#2AC659", textColor: "#0A0A0A", onPress: () => doDoneSession(inProgressSession) };
+    primaryCta = { label: t("bookingDetail", "finishSession"), icon: <FlagIcon size={16} color="#0A0A0A" />, bg: "#2AC659", textColor: "#0A0A0A", onPress: () => doDoneSession(inProgressSession) };
   } else if (!hasPendingConfirmation && !isFullyCompleted && firstActive) {
     primaryCta = hasAnyPlan
-      ? { label: "Start Session", icon: <PlayIcon size={16} color="#1C1C1C" />, bg: "#E7CA66", textColor: "#1C1C1C", onPress: () => doStartSession(firstActive as SessionRow) }
-      : { label: "Add Session Plan", icon: <BookOpenIcon size={16} color="#1C1C1C" />, bg: "#E7CA66", textColor: "#1C1C1C", onPress: () => setSessionPlanVisible(true) };
+      ? { label: t("bookingDetail", "startSession"), icon: <PlayIcon size={16} color="#1C1C1C" />, bg: "#E7CA66", textColor: "#1C1C1C", onPress: () => doStartSession(firstActive as SessionRow) }
+      : { label: t("bookingDetail", "addSessionPlan"), icon: <BookOpenIcon size={16} color="#1C1C1C" />, bg: "#E7CA66", textColor: "#1C1C1C", onPress: () => setSessionPlanVisible(true) };
   }
 
   if (loading && !data) {
@@ -371,20 +373,20 @@ export default function BookingDetailScreen() {
           {(hasPendingConfirmation || isReschedulePending) && (
             <View style={{ alignSelf: "flex-start", backgroundColor: "#E5675722", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, marginBottom: hp("1.5%") }}>
               <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 13 }}>
-                {isReschedulePending ? "Rescheduling Confirmation" : "Booking Confirmation"}
+                {isReschedulePending ? t("common", "reschedulingConfirmation") : t("common", "bookingConfirmation")}
               </Text>
             </View>
           )}
 
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
-            <Text style={{ color: colors.subtext, fontSize: 12 }}>Session</Text>
+            <Text style={{ color: colors.subtext, fontSize: 12 }}>{t("common", "session")}</Text>
             <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>{done} / {total}</Text>
           </View>
           <ProgressBar done={done} total={total} color={inProgressSession ? "#E7CA66" : (catStyle?.fg ?? "#E7CA66")} />
 
           {!!data.address?.latitude && !!data.address?.longitude && (
             <View style={{ backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 16, marginTop: hp("2%") }}>
-              <Text style={{ color: colors.subtext, fontSize: 12, marginBottom: 4 }}>Address</Text>
+              <Text style={{ color: colors.subtext, fontSize: 12, marginBottom: 4 }}>{t("bookingDetail", "address")}</Text>
               <Text style={{ color: colors.text, fontSize: 14, fontWeight: "600", lineHeight: 20 }}>{data.address.address || "-"}</Text>
               {!!data.address.name && (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
@@ -397,25 +399,25 @@ export default function BookingDetailScreen() {
                 style={{ alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#E7CA6620" }}
               >
                 <MapPinIcon size={13} color="#E7CA66" />
-                <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 12 }}>Get Direction</Text>
+                <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 12 }}>{t("bookingDetail", "getDirection")}</Text>
               </TouchableOpacity>
             </View>
           )}
 
           <View style={{ flexDirection: "row", gap: 8, marginTop: hp("2%"), marginBottom: hp("2%") }}>
             {([
-              { key: "detail", label: "Detail" },
-              { key: "session", label: "Session" },
-              { key: "attachments", label: "Attachments" },
-            ] as const).map((t) => {
-              const active = tab === t.key;
+              { key: "detail", labelKey: "tabDetail" },
+              { key: "session", labelKey: "tabSession" },
+              { key: "attachments", labelKey: "tabAttachments" },
+            ] as const).map((tabItem) => {
+              const active = tab === tabItem.key;
               return (
                 <TouchableOpacity
-                  key={t.key}
-                  onPress={() => setTab(t.key)}
+                  key={tabItem.key}
+                  onPress={() => setTab(tabItem.key)}
                   style={{ flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: "center", backgroundColor: active ? "#E7CA66" : colors.surface, borderWidth: 1, borderColor: active ? "#E7CA66" : colors.border }}
                 >
-                  <Text style={{ color: active ? "#1C1C1C" : colors.subtext, fontWeight: "700", fontSize: 12.5 }}>{t.label}</Text>
+                  <Text style={{ color: active ? "#1C1C1C" : colors.subtext, fontWeight: "700", fontSize: 12.5 }}>{t("bookingDetail", tabItem.labelKey)}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -488,7 +490,7 @@ export default function BookingDetailScreen() {
                             style={{ backgroundColor: "#E7CA66", borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 }}
                           >
                             <Text style={{ color: "#1C1C1C", fontWeight: "800", fontSize: 12 }}>
-                              {confirmingReschedule ? "..." : "Confirm"}
+                              {confirmingReschedule ? "..." : t("bookingDetail", "confirm")}
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -519,7 +521,7 @@ export default function BookingDetailScreen() {
                             style={{ backgroundColor: colors.surfaceMuted, borderRadius: 10, padding: 9, marginTop: 8 }}
                           >
                             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                              <Text style={{ color: colors.subtext, fontSize: 10.5 }}>Coach Notes</Text>
+                              <Text style={{ color: colors.subtext, fontSize: 10.5 }}>{t("bookingDetail", "coachNotes")}</Text>
                               {expandedNotes[key] ? <ChevronUpIcon size={13} color={colors.subtext} /> : <ChevronDownIcon size={13} color={colors.subtext} />}
                             </View>
                             <Text style={{ color: colors.text, fontSize: 11.5, marginTop: 4 }} numberOfLines={expandedNotes[key] ? undefined : 1}>
@@ -534,13 +536,13 @@ export default function BookingDetailScreen() {
                               onPress={() => doRejectSession(s)} disabled={actionLoading}
                               style={{ paddingVertical: 9, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "transparent", borderWidth: 1, borderColor: "#EF4444" }}
                             >
-                              <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 12 }}>Reject</Text>
+                              <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 12 }}>{t("bookingDetail", "reject")}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
                               onPress={() => doConfirmSession(s)} disabled={actionLoading}
                               style={{ flex: 1, paddingVertical: 9, borderRadius: 10, backgroundColor: "#E7CA66", alignItems: "center" }}
                             >
-                              <Text style={{ color: "#1C1C1C", fontWeight: "800", fontSize: 12 }}>✓ Confirm</Text>
+                              <Text style={{ color: "#1C1C1C", fontWeight: "800", fontSize: 12 }}>✓ {t("bookingDetail", "confirm")}</Text>
                             </TouchableOpacity>
                           </View>
                         )}
@@ -586,14 +588,14 @@ export default function BookingDetailScreen() {
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <ClipboardDocumentCheckIcon size={18} color={colors.subtext} />
-                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>Health Assessment</Text>
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>{t("bookingDetail", "healthAssessment")}</Text>
                   </View>
                   <ChevronRightIcon size={16} color={colors.subtext} />
                 </TouchableOpacity>
 
                 {!!coachNotesMap && Object.keys(coachNotesMap).length > 0 && (
                   <View style={{ backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14 }}>
-                    <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginBottom: 6 }}>Coach Notes</Text>
+                    <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginBottom: 6 }}>{t("bookingDetail", "coachNotes")}</Text>
                     <Text style={{ color: colors.subtext, fontSize: 12.5, lineHeight: 18 }}>
                       {Object.values(coachNotesMap)[0]}
                     </Text>
@@ -601,14 +603,14 @@ export default function BookingDetailScreen() {
                 )}
 
                 <View style={{ backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14 }}>
-                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginBottom: 6 }}>Training Recommendation</Text>
+                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginBottom: 6 }}>{t("bookingDetail", "trainingRecommendation")}</Text>
                   <Text style={{ color: colors.subtext, fontSize: 12.5, lineHeight: 18 }}>
                     {data.trainingRecommendation || "Belum diisi."}
                   </Text>
                 </View>
 
                 <View style={{ backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14 }}>
-                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginBottom: 6 }}>Nutrition Recommendation</Text>
+                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginBottom: 6 }}>{t("bookingDetail", "nutritionRecommendation")}</Text>
                   <Text style={{ color: colors.subtext, fontSize: 12.5, lineHeight: 18 }}>
                     {data.nutritionRecommendation || "Belum diisi."}
                   </Text>
@@ -617,7 +619,7 @@ export default function BookingDetailScreen() {
             ) : (
               <TouchableOpacity onPress={() => setAttachmentsVisible(true)} style={{ alignItems: "center", paddingVertical: 60 }}>
                 <PaperClipIcon size={28} color={colors.subtext} />
-                <Text style={{ color: colors.subtext, fontSize: 13, marginTop: 10 }}>No Attachments</Text>
+                <Text style={{ color: colors.subtext, fontSize: 13, marginTop: 10 }}>{t("bookingDetail", "noAttachments")}</Text>
               </TouchableOpacity>
             )
           )}
@@ -630,7 +632,7 @@ export default function BookingDetailScreen() {
             style={{ flex: primaryCta ? 1 : 1, borderRadius: 12, borderWidth: 1, borderColor: "#E7CA66", paddingVertical: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}
           >
             <ChatBubbleOvalLeftIcon size={16} color="#E7CA66" />
-            <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13 }}>Chat</Text>
+            <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13 }}>{t("tabBar", "chat")}</Text>
           </TouchableOpacity>
           {primaryCta && (
             <TouchableOpacity

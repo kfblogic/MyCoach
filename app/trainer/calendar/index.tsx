@@ -23,24 +23,25 @@ import ScheduleBlockModal from "@components/trainer/ScheduleBlockModal";
 import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 function todayStr() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function memberLabel(b: TrainerHistoryBooking) {
+function memberLabelKey(b: TrainerHistoryBooking): "group" | "couple" | "single" {
   const ids = b.members?.member_ids ?? [];
-  if (ids.length > 2) return "Group";
-  if (ids.length === 2) return "Couple";
-  return "Single";
+  if (ids.length > 2) return "group";
+  if (ids.length === 2) return "couple";
+  return "single";
 }
 
-const MORE_ITEMS: { key: ScheduleBlockKind | "availability"; label: string; Icon: typeof ClockIcon }[] = [
-  { key: "availability", label: "Set Availability", Icon: AdjustmentsHorizontalIcon },
-  { key: "block_time", label: "Block Time", Icon: ClockIcon },
-  { key: "pause_bookings", label: "Pause New Bookings", Icon: PauseCircleIcon },
-  { key: "vacation", label: "Vacation Mode", Icon: SunIcon },
+const MORE_ITEMS: { key: ScheduleBlockKind | "availability"; labelKey: "setAvailability" | "blockTime" | "pauseBookings" | "vacationMode"; Icon: typeof ClockIcon }[] = [
+  { key: "availability", labelKey: "setAvailability", Icon: AdjustmentsHorizontalIcon },
+  { key: "block_time", labelKey: "blockTime", Icon: ClockIcon },
+  { key: "pause_bookings", labelKey: "pauseBookings", Icon: PauseCircleIcon },
+  { key: "vacation", labelKey: "vacationMode", Icon: SunIcon },
 ];
 
 export default function TrainerCalendarScreen() {
@@ -48,6 +49,7 @@ export default function TrainerCalendarScreen() {
   const { userId } = useAuthUserId();
   const { bookings, loading, reload } = useTrainerBookingsRealtime();
   const { reschedDraft } = useRescheduleDraft();
+  const { t } = useTranslation();
 
   const [selectedDate, setSelectedDate] = useState(todayStr());
   const [moreOpen, setMoreOpen] = useState(false);
@@ -173,7 +175,7 @@ export default function TrainerCalendarScreen() {
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
           <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{month}/{year}</Text>
-          <Text style={{ color: "#E7CA66", fontSize: 13 }}>{sessionsInMonth.count} Sessions</Text>
+          <Text style={{ color: "#E7CA66", fontSize: 13 }}>{sessionsInMonth.count} {t("calendar", "sessions")}</Text>
         </View>
         <View style={{ flexDirection: "row", gap: 16 }}>
           <TouchableOpacity onPress={() => changeMonth(-1)}>
@@ -238,7 +240,7 @@ export default function TrainerCalendarScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>Sessions</Text>
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>{t("calendar", "sessions")}</Text>
           <Text style={{ color: colors.subtext, fontSize: 13 }}>{dayLabel}</Text>
         </View>
 
@@ -268,16 +270,16 @@ export default function TrainerCalendarScreen() {
                       <Text style={{ color: "#E7CA66", fontWeight: "700" }}>{s.booking.category_name ?? "Training"}</Text>
                       <Text style={{ color: colors.subtext, fontSize: 12, marginTop: 2 }}>{s.time}</Text>
                     </View>
-                    <Text style={{ color: colors.subtext, fontSize: 12 }}>{memberLabel(s.booking)}</Text>
+                    <Text style={{ color: colors.subtext, fontSize: 12 }}>{t("calendar", memberLabelKey(s.booking))}</Text>
                   </View>
                   {isPendingConfirm && (
                     <View style={{ alignSelf: "flex-start", marginTop: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: "#302423" }}>
-                      <Text style={{ color: "#E56D61", fontSize: 11, fontWeight: "600" }}>Booking Confirmation</Text>
+                      <Text style={{ color: "#E56D61", fontSize: 11, fontWeight: "600" }}>{t("calendar", "bookingConfirmation")}</Text>
                     </View>
                   )}
                   {isReschedulePending && (
                     <View style={{ alignSelf: "flex-start", marginTop: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: "#302423" }}>
-                      <Text style={{ color: "#E56D61", fontSize: 11, fontWeight: "600" }}>Rescheduling Confirmation</Text>
+                      <Text style={{ color: "#E56D61", fontSize: 11, fontWeight: "600" }}>{t("calendar", "reschedulingConfirmation")}</Text>
                     </View>
                   )}
                 </TouchableOpacity>
@@ -296,7 +298,7 @@ export default function TrainerCalendarScreen() {
                 style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, paddingHorizontal: 16 }}
               >
                 <item.Icon size={18} color="#E7CA66" />
-                <Text style={{ color: "#fff", fontSize: 13 }}>{item.label}</Text>
+                <Text style={{ color: "#fff", fontSize: 13 }}>{t("calendar", item.labelKey)}</Text>
               </TouchableOpacity>
             ))}
           </View>
