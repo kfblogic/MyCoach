@@ -25,8 +25,13 @@ Laporan: `plan/QA_RESULTS/S21-Health-Assessment.md`. Wizard 5 step, penyimpanan 
 Aturan **1 `in_progress` per trainer** akhirnya terbukti di sini (ditolak saat mencoba memulai sesi booking lain).
 Sisa temuan hanya rendah (Secondary Goal boleh sama dengan Primary, klaim "pre-filled" tidak terbukti, tidak ada validasi wajib-isi).
 
-### Lalu S23 Attachments + S26 Completed/Final Evaluation
-Butuh booking yang semua sesinya `completed` (hasil sesi di atas). Uji upload foto, unduh, share, rollup Coach Notes + Training/Nutrition Recommendation.
+### ~~S23 Attachments + S26 Completed/Final Evaluation~~ — SELESAI 28 Jul 2026
+Laporan: `plan/QA_RESULTS/S23-S26-Attachments-Final-Evaluation.md`.
+Upload foto, viewer full-screen, rollup Attachments, dan form Final Evaluation semua berfungsi.
+**2 temuan tinggi baru**: (a) customer tidak bisa mengonfirmasi sesi ke-2 booking multi-sesi
+(feedback di-dedupe per booking) sehingga booking tidak pernah selesai penuh; (b) layar History trainer
+tidak punya entry point sama sekali, sehingga Final Evaluation & grid foto sesi selesai tidak terjangkau
+(uji dilakukan lewat deep link).
 
 ### Lalu S25 Reschedule dan S27 Cancelled
 Reschedule: sesi upcoming ≥1 jam dari sekarang → `calendarsessions?mode=reschedule` → confirm.
