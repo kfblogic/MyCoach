@@ -12,7 +12,16 @@
 // bukan jaminan akurasi sempurna.
 import { Image } from "react-native";
 import FaceDetection from "@react-native-ml-kit/face-detection";
-import ImageColors from "react-native-image-colors";
+
+// ponytail: require optional — modul native ini tidak ada di binary lama/Expo Go, dan import
+// statis bikin SELURUH file yang mengimpornya crash saat load (route jadi "missing default export").
+// Kalau tidak ada, cek kecerahan di-skip; deteksi wajah tetap jalan.
+let ImageColors: typeof import("react-native-image-colors").default | null = null;
+try {
+  ImageColors = require("react-native-image-colors").default;
+} catch {
+  ImageColors = null;
+}
 
 export type FaceScanResult = { ok: boolean; reasons: string[] };
 
@@ -40,6 +49,7 @@ export async function validateFaceCapture(uri: string): Promise<FaceScanResult> 
 
   // 1. Kecerahan
   try {
+    if (!ImageColors) throw new Error("ImageColors unavailable");
     const colors = await ImageColors.getColors(uri, { fallback: "#888888", cache: false });
     const hex =
       colors.platform === "android" ? colors.average : colors.platform === "ios" ? colors.background : colors.dominant;

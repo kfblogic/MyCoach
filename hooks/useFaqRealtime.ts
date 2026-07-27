@@ -1,5 +1,5 @@
 // hooks/useFaqRealtime.ts
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { supabase } from "@lib/supabase";
 
 export type AppRole = "customer" | "trainer";

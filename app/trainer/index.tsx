@@ -22,11 +22,6 @@ import {
   BanknotesIcon,
   UsersIcon,
   CheckBadgeIcon,
-  CalendarDaysIcon,
-  LightBulbIcon,
-  DocumentCheckIcon,
-  LockClosedIcon,
-  ClipboardDocumentListIcon,
 } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -238,105 +233,22 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* MENU GRID */}
-        <View className="mx-6 mb-8">
-          <Text className={`${textClass} text-lg font-semibold mb-4`}>
-            Quick Access
-          </Text>
-
-          <View className="flex-row flex-wrap justify-between">
-            {[
-              {
-                label: "Messages",
-                icon: ChatBubbleOvalLeftIcon,
-                route: "/trainer/message/TrainerChatList",
-                copilotName: "messages-menu",
-                copilotText:
-                  "Menu Messages: untuk mengirim dan menerima pesan dengan customer.",
-                copilotOrder: 8,
-              },
-              {
-                label: "History",
-                icon: ClockIcon,
-                route: "/trainer/history",
-                copilotName: "history-menu",
-                copilotText:
-                  "Menu History: berisi list booking yang sudah completed, canceled, ongoing, dan upcoming.",
-                copilotOrder: 9,
-                needsVerified: true,
-              },
-              {
-                label: "Schedule",
-                icon: CalendarDaysIcon,
-                route: "/trainer/schedule",
-                copilotName: "schedule-menu",
-                copilotText:
-                  "Menu Schedule: menampilkan booking yang ongoing dan upcoming. Trainer dapat menyelesaikan pesanan atau melakukan cancel booking.",
-                copilotOrder: 10,
-                needsVerified: true,
-              },
-              {
-                label: "Availability",
-                icon: PlayCircleIcon,
-                route: "/trainer/availability",
-                copilotName: "availability-menu",
-                copilotText:
-                  "Menu Availability: mengatur ketersediaan pelatihan trainer dengan menentukan tanggal, jam, serta mengaktifkan grup bookings.",
-                copilotOrder: 11,
-                needsVerified: true,
-              },
-              {
-                label: "Kesehatan\nCustomer",
-                icon: DocumentCheckIcon,
-                route: "/trainer/customer-health",
-                copilotName: "customer-health-menu",
-                copilotText:
-                  "Menu Kesehatan Customer: lihat data PAR-Q, gaya hidup, dan riwayat latihan semua customer yang pernah booking.",
-                copilotOrder: 12,
-                needsVerified: true,
-              },
-              {
-                label: "Bookings",
-                icon: ClipboardDocumentListIcon,
-                route: "/trainer/bookings",
-                copilotName: "bookings-menu",
-                copilotText:
-                  "Menu Bookings: daftar booking dikelompokkan Active, Completed, dan Cancelled.",
-                copilotOrder: 13,
-                needsVerified: true,
-              },
-            ].map((item, index) => {
-              const Icon = item.icon;
-              const locked = !!(item as any).needsVerified && !isApproved;
-              return (
-                <CopilotStep
-                  key={index}
-                  text={item.copilotText}
-                  order={item.copilotOrder}
-                  name={item.copilotName}
-                >
-                  <WalkthroughableTouchable
-                    onPress={() => (locked ? goVerifyFirst() : router.push(item.route))}
-                    style={{ width: "47%" }} // wajib biar Copilot bisa highlight benar
-                  >
-                    <View className="mb-4 p-4 rounded-2xl items-center shadow-md" style={{ ...cardBorderStyle, shadowColor: colors.shadow, opacity: locked ? 0.55 : 1 }}>
-                      <Icon color="#d6b25e" size={28} />
-
-                      <Text className={`${subtextClass} mt-2 font-semibold text-sm`}>
-                        {item.label}
-                      </Text>
-
-                      {locked && (
-                        <View style={{ position: "absolute", top: 8, right: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "#0008", borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 }}>
-                          <LockClosedIcon color="#f59e0b" size={12} />
-                        </View>
-                      )}
-                    </View>
-                  </WalkthroughableTouchable>
-                </CopilotStep>
-              );
-            })}
-          </View>
+        {/* QUICK ACTIONS */}
+        <View style={{ paddingHorizontal: wp(6), gap: wp(3), marginBottom: hp(2.5) }}>
+          {QUICK_ACTIONS.map((a) => (
+            <TouchableOpacity
+              key={a.kind}
+              onPress={() => setActiveModal(a.kind)}
+              style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: wp(4), padding: wp(4), borderWidth: 1, borderColor: colors.border, gap: wp(3) }}
+            >
+              <a.Icon size={wp(5.5)} color="#E7CA66" />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6) }} numberOfLines={1}>{t("home", a.labelKey)}</Text>
+                <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }} numberOfLines={2}>{t("home", a.subKey)}</Text>
+              </View>
+              <ChevronRightIcon size={wp(4)} color={colors.subtext} />
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* UPCOMING SESSIONS */}

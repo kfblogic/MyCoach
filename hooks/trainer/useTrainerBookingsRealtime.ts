@@ -256,6 +256,10 @@ export function useTrainerBookingsRealtime() {
           total_amount: total,
           created_at: b.created_at,
           final_evaluation_submitted_at: b.final_evaluation_submitted_at ?? null,
+
+          members: b.members ?? null,
+          booking_type: b.booking_type ?? "single",
+          total_participants: (b.members?.member_ids?.length ?? 0) || 1,
         };
       });
 

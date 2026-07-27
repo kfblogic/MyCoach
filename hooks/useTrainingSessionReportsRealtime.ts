@@ -1,5 +1,5 @@
 // hooks/useTrainingSessionReportsRealtime.ts
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { supabase } from "@lib/supabase";
 
 export type TrainingSessionReport = {
