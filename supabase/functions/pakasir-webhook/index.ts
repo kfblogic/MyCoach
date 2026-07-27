@@ -16,7 +16,7 @@ const supabase = createClient(SUPABASE_URL!, SERVICE_ROLE_KEY!, {
 });
 
 // Optional: pastikan project sesuai
-const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "mycoach";
+const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "vex-technology";
 
 type OrderKind = "booking" | "package" | "unknown";
 
