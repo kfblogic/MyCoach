@@ -100,10 +100,6 @@ const isWithin = (start: string, end: string, current: string) => {
 export function useTrainerRealtime(opts?: UseTrainerOptions) {
   const [trainers, setTrainers] = useState<Trainer[]>([]);
   const [loading, setLoading] = useState(true);
-  // suffix instance-id — hook ini dipakai bareng di beberapa layar customer
-  // (dashboard, gym hub, list trainer) yang bisa mounted bersamaan saat nav,
-  // channel name statis collide (pola sama useProfile.ts).
-  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   // NEW: cache availability by trainer
   const [availabilityByTrainer, setAvailabilityByTrainer] = useState<
