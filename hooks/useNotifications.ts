@@ -1,5 +1,5 @@
 // hooks/useNotifications.ts
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 
 export type NotificationType =
@@ -45,6 +45,12 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
   const removeLocal = useCallback((id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
+
+  // supabase-js reuses a channel object if the topic string already open —
+  // this hook mounts in multiple screens at once (dashboard bell + history/
+  // notification screen) selama transisi nav, jadi suffix instance-id supaya
+  // tiap mount dapat topic sendiri (pola sama seperti useProfile.ts).
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
 
   // Ambil user id dari auth kalau tidak diberikan dari luar
@@ -116,7 +122,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
     fetchInitial();
 
     const channel = supabase
-      .channel(`notifications:${effectiveUserId}`)
+      .channel(`notifications:${effectiveUserId}:${instanceId}`)
       .on(
         "postgres_changes",
         {

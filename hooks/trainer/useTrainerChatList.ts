@@ -45,6 +45,9 @@ export function useTrainerChatList() {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const myIdRef = useRef<string | null>(null);
   const chatsRef = useRef<TrainerChatPreview[]>([]);
+  // suffix instance-id — channel name statis collide kalau 2 instance hidup
+  // bersamaan (mis. double-push chat list route).
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(
     async (opts?: LoadOptions) => {
@@ -217,7 +220,7 @@ export function useTrainerChatList() {
 
     // Realtime channel: reload tanpa spinner
     const channel = supabase
-      .channel("trainer-chat-list")
+      .channel(`trainer-chat-list-${instanceId}`)
       .on(
         "postgres_changes",
         {

@@ -1,5 +1,5 @@
 // hooks/useTrainingSessionReportsRealtime.ts
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type TrainingSessionReport = {
@@ -34,6 +34,10 @@ export function useTrainingSessionReportsRealtime(
   const [reports, setReports] = useState<TrainingSessionReport[]>([]);
   const [loading, setLoading] = useState<boolean>(!!bookingId);
   const [error, setError] = useState<string | null>(null);
+  // suffix instance-id — dipakai bareng di banyak layar (history, gym hub,
+  // activity, profile-preview) yang bisa mounted bersamaan saat nav, channel
+  // keyed-bookingId/trainerId/customerId saja masih collide.
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   // query builder helper
   const buildQuery = () => {
@@ -105,7 +109,7 @@ export function useTrainingSessionReportsRealtime(
     // realtime subscription
     const channel = supabase
       .channel(
-        `training_session_reports:${bookingId || trainerId || customerId || "all"}`
+        `training_session_reports:${bookingId || trainerId || customerId || "all"}:${instanceId}`
       )
       .on(
         "postgres_changes",

@@ -33,6 +33,9 @@ export function useCustomerPackageSessionsRealtime() {
   const [items, setItems] = useState<PackageSessionVM[]>([]);
   const [loading, setLoading] = useState(true);
   const loadSeq = useRef(0);
+  // suffix instance-id — dipakai bareng di dashboard & package-sessions
+  // yang bisa mounted bersamaan saat nav, channel keyed-userId saja collide.
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = async () => {
     const seq = ++loadSeq.current;
@@ -143,7 +146,7 @@ export function useCustomerPackageSessionsRealtime() {
       if (!user) return;
 
       channel = supabase
-        .channel(`rt_customer_package_session_${user.id}`)
+        .channel(`rt_customer_package_session_${user.id}_${instanceId}`)
         .on(
           "postgres_changes",
           {

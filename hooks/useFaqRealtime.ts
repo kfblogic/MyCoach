@@ -1,5 +1,5 @@
 // hooks/useFaqRealtime.ts
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { supabase } from "@lib/supabase";
 
 export type AppRole = "customer" | "trainer";
@@ -53,6 +53,9 @@ export function useFaqRealtime(role: AppRole) {
     loading: true,
     error: null,
   });
+  // suffix instance-id — double-push route yang sama (FAQScreen) bikin 2
+  // instance hidup bersamaan sesaat, channel name statis collide.
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   useEffect(() => {
     let isMounted = true;
@@ -108,7 +111,7 @@ export function useFaqRealtime(role: AppRole) {
 
     // Realtime subscription
     const channel = supabase
-      .channel("realtime:faqs")
+      .channel(`realtime:faqs:${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "faqs" },

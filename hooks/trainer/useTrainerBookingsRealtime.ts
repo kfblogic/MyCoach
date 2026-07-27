@@ -18,6 +18,9 @@ export type TrainerHistoryBooking = {
   sessions: { date: string; time: string; status?: string }[];
   first_date: string | null; // YYYY-MM-DD
 
+  booking_type: string; // "single" | "couple" | "group"
+  total_participants: number; // termasuk owner
+
   total_amount: number;
   created_at: string;
   final_evaluation_submitted_at: string | null;
@@ -112,7 +115,7 @@ export function useTrainerBookingsRealtime() {
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
         .select(
-          "id, customer_id, trainer_id, service_category_id, sessions, created_at, final_evaluation_submitted_at"
+          "id, customer_id, trainer_id, service_category_id, sessions, created_at, final_evaluation_submitted_at, booking_type, members"
         )
         .eq("trainer_id", userId)
         .order("created_at", { ascending: false });
@@ -249,6 +252,8 @@ export function useTrainerBookingsRealtime() {
 
           sessions,
           first_date: first,
+          booking_type: b.booking_type || "single",
+          total_participants: Number(b.members?.total_participants ?? 1) || 1,
           total_amount: total,
           created_at: b.created_at,
           final_evaluation_submitted_at: b.final_evaluation_submitted_at ?? null,

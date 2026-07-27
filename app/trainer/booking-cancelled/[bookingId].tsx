@@ -13,6 +13,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
+import { formatSessionDate } from "@lib/formatSessionDate";
 
 type SessionRow = { date: string; time: string; status?: string };
 
@@ -30,15 +31,6 @@ type CancelledBooking = {
 
 const getInitials = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
-
-const formatSessionDate = (date: string, time: string) => {
-  const [y, m, d] = date.split("-").map(Number);
-  if (!y || !m || !d) return `${date} ${time}`;
-  const dt = new Date(y, m - 1, d);
-  const dateLabel = dt.toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" });
-  const timeLabel = time.slice(0, 5).replace(":", ".");
-  return `${dateLabel} ${timeLabel}`;
-};
 
 export default function CancelledBookingDetail() {
   const router = useRouter();

@@ -775,13 +775,23 @@ const TrainerHistory: React.FC = () => {
                         </Text>
                       </TouchableOpacity>
                     )}
-                    <View className="flex-row gap-2 ml-1 -mt-2 mb-3">
-                      {needsEvaluation && (
+                    <View className="flex-row gap-2 ml-1 -mt-2 mb-3 flex-wrap">
+                      {isLastSession && (
                         <TouchableOpacity
                           onPress={() => router.push(`/trainer/booking-evaluation/${item.bookingId}`)}
                           className="self-start px-3 py-1.5 rounded-full border border-[#E7CA66]/40 bg-[#1A1500]"
                         >
-                          <Text className="text-[#E7CA66] text-xs font-semibold">Isi Evaluasi Akhir</Text>
+                          <Text className="text-[#E7CA66] text-xs font-semibold">
+                            {needsEvaluation ? "Isi Evaluasi Akhir" : "Lihat Evaluasi Akhir"}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                      {isLastSession && item.booking?.customer_id && (
+                        <TouchableOpacity
+                          onPress={() => router.push(`/trainer/customer-health/${item.booking.customer_id}`)}
+                          className="self-start px-3 py-1.5 rounded-full border border-white/15 bg-white/5"
+                        >
+                          <Text className="text-gray-300 text-xs font-semibold">Health Assessment</Text>
                         </TouchableOpacity>
                       )}
                       {isLastSession && (

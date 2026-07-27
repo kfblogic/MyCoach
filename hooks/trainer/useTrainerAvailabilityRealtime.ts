@@ -1,5 +1,5 @@
 // hooks/useTrainerAvailabilityRealtime.ts
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type SessionPackage = { sessions: number; price: number };
@@ -32,6 +32,10 @@ type UpsertPayload = {
 export function useTrainerAvailabilityRealtime(trainerId?: string) {
   const [items, setItems] = useState<AvailabilityRow[]>([]);
   const [loading, setLoading] = useState(true);
+  // suffix instance-id — dipakai bareng di layar availability, gym hub,
+  // calendarsessions, activity yang bisa mounted bersamaan saat nav,
+  // channel keyed-trainerId saja masih collide.
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const normalizeRow = (r: any): AvailabilityRow => ({
     ...r,
@@ -74,7 +78,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
     load(trainerId);
 
     const channel = supabase
-      .channel(`rt-trainer-availability-${trainerId}`)
+      .channel(`rt-trainer-availability-${trainerId}-${instanceId}`)
       .on(
         "postgres_changes",
         {

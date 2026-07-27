@@ -12,8 +12,7 @@ import { useLocalSearchParams } from "expo-router";
 import {
   ClipboardDocumentCheckIcon,
   HeartIcon,
-  CheckCircleIcon,
-  ExclamationCircleIcon,
+  ExclamationTriangleIcon,
   ClockIcon,
   FireIcon,
   BoltIcon,
@@ -23,17 +22,14 @@ import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import BackHeader from "@ui/BackHeader";
 import { logErrorToServer } from "@lib/errorLogger";
+import {
+  type HealthProfile,
+  goalsRows, parqRows, lifestyleRows, bodyRows, physicalRows, formatHealthDate,
+} from "@lib/health/healthRows";
 
 type Profile = {
   full_name: string | null;
   gender: string | null;
-};
-
-type HealthProfile = {
-  parq_data: { question: string; answer: any }[];
-  lifestyle_data: { question: string; answer: any }[];
-  filled_by_trainer_name: string | null;
-  updated_at: string | null;
 };
 
 type TrainingReport = {
@@ -48,24 +44,9 @@ type TrainingReport = {
   feedback: string | null;
 };
 
-const formatDate = (d: string | null) => {
-  if (!d) return "-";
-  try {
-    return new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-  } catch {
-    return d;
-  }
-};
-
 const formatTime = (t: string | null) => {
   if (!t) return "-";
   return t.substring(0, 5);
-};
-
-const isYesAnswer = (ans: any): boolean => {
-  if (typeof ans === "boolean") return ans;
-  if (typeof ans === "string") return ans.toLowerCase() === "ya" || ans.toLowerCase() === "yes" || ans === "true";
-  return false;
 };
 
 export default function TrainerCustomerHealthDetail() {
@@ -99,7 +80,7 @@ export default function TrainerCustomerHealthDetail() {
             .maybeSingle(),
           supabase
             .from("customer_health_profiles")
-            .select("parq_data, lifestyle_data, filled_by_trainer_name, updated_at")
+            .select("goals_data, parq_data, lifestyle_data, body_measurement_data, physical_data, filled_by_trainer_name, updated_at")
             .eq("customer_id", customerId)
             .maybeSingle(),
           trainerId
@@ -129,13 +110,25 @@ export default function TrainerCustomerHealthDetail() {
     })();
   }, [customerId]);
 
+  const sections = useMemo(() => [
+    { icon: HeartIcon, title: "Goals", rows: goalsRows(health?.goals_data) },
+    { icon: HeartIcon, title: "Health Screening (PAR-Q)", rows: parqRows(health?.parq_data) },
+    { icon: ClipboardDocumentCheckIcon, title: "Lifestyle", rows: lifestyleRows(health?.lifestyle_data) },
+    { icon: ClipboardDocumentCheckIcon, title: "Body Measurement", rows: bodyRows(health?.body_measurement_data) },
+    { icon: ClipboardDocumentCheckIcon, title: "Physical", rows: physicalRows(health?.physical_data) },
+  ], [health]);
+
+  const riskRows = useMemo(
+    () => sections.flatMap((s) => s.rows).filter((r) => r.risk),
+    [sections]
+  );
+  const hasHealthData = sections.some((s) => s.rows.length > 0);
   const parqRisk = useMemo(() => {
-    if (!health?.parq_data?.length) return null;
-    const yesCount = health.parq_data.filter((q) => isYesAnswer(q.answer)).length;
-    if (yesCount === 0) return { level: "Rendah", color: "#22c55e" };
-    if (yesCount <= 2) return { level: "Sedang", color: "#F59E0B" };
+    if (!hasHealthData) return null;
+    if (riskRows.length === 0) return { level: "Rendah", color: "#22c55e" };
+    if (riskRows.length <= 2) return { level: "Sedang", color: "#F59E0B" };
     return { level: "Tinggi", color: "#EF4444" };
-  }, [health]);
+  }, [hasHealthData, riskRows]);
 
   const stats = useMemo(() => {
     const totalDuration = reports.reduce((s, r) => s + (r.duration_minutes ?? 0), 0);
@@ -198,145 +191,90 @@ export default function TrainerCustomerHealthDetail() {
             })}
           </View>
 
-          {/* === HEALTH DATA === */}
-          <View
-            style={{
-              backgroundColor: cardBg,
-              borderColor: cardBorder,
-              borderWidth: 1,
-              borderRadius: 16,
-              marginBottom: 20,
-              overflow: "hidden",
-            }}
-          >
+          {/* === HEALTH ASSESSMENT (Goals/PAR-Q/Lifestyle/Body Measurement/Physical) === */}
+          {!hasHealthData ? (
             <View
               style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 8,
-                padding: 16,
-                borderBottomWidth: 1,
-                borderBottomColor: cardBorder,
+                backgroundColor: cardBg, borderColor: cardBorder, borderWidth: 1,
+                borderRadius: 16, marginBottom: 20, padding: 20, alignItems: "center",
               }}
             >
-              <HeartIcon color="#E7CA66" size={18} />
-              <Text style={{ color: textPrimary, fontWeight: "700", fontSize: 15, flex: 1 }}>
-                Data Kesehatan (PAR-Q)
-              </Text>
-              {parqRisk && (
+              <Text style={{ color: textSub, fontSize: 13 }}>Belum ada data kesehatan</Text>
+            </View>
+          ) : (
+            <>
+              {riskRows.length > 0 && parqRisk && (
                 <View
                   style={{
-                    backgroundColor: parqRisk.color + "22",
-                    borderRadius: 8,
-                    paddingHorizontal: 10,
-                    paddingVertical: 3,
+                    backgroundColor: parqRisk.color + "18", borderColor: parqRisk.color + "40", borderWidth: 1,
+                    borderRadius: 16, marginBottom: 14, padding: 14,
                   }}
                 >
-                  <Text style={{ color: parqRisk.color, fontSize: 12, fontWeight: "700" }}>
-                    Risiko {parqRisk.level}
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            {!health ? (
-              <View style={{ padding: 20, alignItems: "center" }}>
-                <Text style={{ color: textSub, fontSize: 13 }}>Belum ada data kesehatan</Text>
-              </View>
-            ) : (
-              <View style={{ padding: 16, gap: 10 }}>
-                {(health.parq_data ?? []).map((q, i) => {
-                  const isYes = isYesAnswer(q.answer);
-                  return (
-                    <View
-                      key={i}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "flex-start",
-                        gap: 10,
-                        paddingVertical: 6,
-                        borderBottomWidth: i < (health.parq_data.length - 1) ? 1 : 0,
-                        borderBottomColor: cardBorder,
-                      }}
-                    >
-                      {isYes ? (
-                        <ExclamationCircleIcon color="#EF4444" size={16} style={{ marginTop: 1 }} />
-                      ) : (
-                        <CheckCircleIcon color="#22c55e" size={16} style={{ marginTop: 1 }} />
-                      )}
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: textSub, fontSize: 12 }}>{q.question}</Text>
-                        <Text
-                          style={{
-                            color: isYes ? "#EF4444" : "#22c55e",
-                            fontSize: 13,
-                            fontWeight: "700",
-                            marginTop: 2,
-                          }}
-                        >
-                          {isYes ? "Ya" : "Tidak"}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-
-                {health.filled_by_trainer_name && (
-                  <Text style={{ color: textSub, fontSize: 11, marginTop: 6 }}>
-                    Diisi oleh: {health.filled_by_trainer_name} •{" "}
-                    {formatDate(health.updated_at)}
-                  </Text>
-                )}
-              </View>
-            )}
-          </View>
-
-          {/* === LIFESTYLE DATA === */}
-          {health?.lifestyle_data?.length ? (
-            <View
-              style={{
-                backgroundColor: cardBg,
-                borderColor: cardBorder,
-                borderWidth: 1,
-                borderRadius: 16,
-                marginBottom: 20,
-                overflow: "hidden",
-              }}
-            >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                  padding: 16,
-                  borderBottomWidth: 1,
-                  borderBottomColor: cardBorder,
-                }}
-              >
-                <ClipboardDocumentCheckIcon color="#E7CA66" size={18} />
-                <Text style={{ color: textPrimary, fontWeight: "700", fontSize: 15 }}>
-                  Gaya Hidup
-                </Text>
-              </View>
-              <View style={{ padding: 16, gap: 12 }}>
-                {health.lifestyle_data.map((q, i) => (
-                  <View
-                    key={i}
-                    style={{
-                      borderBottomWidth: i < (health.lifestyle_data.length - 1) ? 1 : 0,
-                      borderBottomColor: cardBorder,
-                      paddingBottom: 10,
-                    }}
-                  >
-                    <Text style={{ color: textSub, fontSize: 12 }}>{q.question}</Text>
-                    <Text style={{ color: textPrimary, fontSize: 13, fontWeight: "600", marginTop: 3 }}>
-                      {String(q.answer ?? "-")}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                    <ExclamationTriangleIcon color={parqRisk.color} size={16} />
+                    <Text style={{ color: parqRisk.color, fontWeight: "800", fontSize: 13 }}>
+                      Perlu Perhatian — Risiko {parqRisk.level} ({riskRows.length})
                     </Text>
                   </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
+                  {riskRows.map((r, i) => (
+                    <Text key={i} style={{ color: textPrimary, fontSize: 12, lineHeight: 17, marginBottom: 4 }}>
+                      • {r.label}: {r.value}
+                    </Text>
+                  ))}
+                </View>
+              )}
+
+              {sections.filter((s) => s.rows.length > 0).map((s) => {
+                const Icon = s.icon;
+                return (
+                  <View
+                    key={s.title}
+                    style={{
+                      backgroundColor: cardBg, borderColor: cardBorder, borderWidth: 1,
+                      borderRadius: 16, marginBottom: 14, overflow: "hidden",
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row", alignItems: "center", gap: 8, padding: 16,
+                        borderBottomWidth: 1, borderBottomColor: cardBorder,
+                      }}
+                    >
+                      <Icon color="#E7CA66" size={18} />
+                      <Text style={{ color: textPrimary, fontWeight: "700", fontSize: 15, flex: 1 }}>{s.title}</Text>
+                      <Text style={{ color: textSub, fontSize: 11 }}>{s.rows.length}</Text>
+                    </View>
+                    <View style={{ padding: 16, gap: 10 }}>
+                      {s.rows.map((r, i) => (
+                        <View
+                          key={i}
+                          style={{
+                            borderBottomWidth: i < s.rows.length - 1 ? 1 : 0,
+                            borderBottomColor: cardBorder, paddingBottom: 8,
+                          }}
+                        >
+                          <Text style={{ color: textSub, fontSize: 12 }}>{r.label}</Text>
+                          <Text
+                            style={{
+                              color: r.risk ? "#EF4444" : textPrimary, fontSize: 13, fontWeight: "600", marginTop: 3,
+                            }}
+                          >
+                            {r.value}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                );
+              })}
+
+              {health?.filled_by_trainer_name && (
+                <Text style={{ color: textSub, fontSize: 11, marginBottom: 6 }}>
+                  Diisi oleh: {health.filled_by_trainer_name} • {formatHealthDate(health.updated_at)}
+                </Text>
+              )}
+            </>
+          )}
 
           {/* === TRAINING HISTORY === */}
           <View
@@ -385,7 +323,7 @@ export default function TrainerCustomerHealthDetail() {
                       {r.session_index != null ? `Sesi ${r.session_index}` : "Sesi"}
                     </Text>
                     <Text style={{ color: textSub, fontSize: 12 }}>
-                      {formatDate(r.session_date)} • {formatTime(r.session_time)}
+                      {formatHealthDate(r.session_date)} • {formatTime(r.session_time)}
                     </Text>
                   </View>
 

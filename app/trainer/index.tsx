@@ -29,6 +29,7 @@ import {
   LightBulbIcon,
   DocumentCheckIcon,
   LockClosedIcon,
+  ClipboardDocumentListIcon,
 } from "react-native-heroicons/solid";
 import { StarIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
@@ -920,6 +921,16 @@ const HomeScreen = () => {
                 copilotText:
                   "Menu Kesehatan Customer: lihat data PAR-Q, gaya hidup, dan riwayat latihan semua customer yang pernah booking.",
                 copilotOrder: 12,
+                needsVerified: true,
+              },
+              {
+                label: "Bookings",
+                icon: ClipboardDocumentListIcon,
+                route: "/trainer/bookings",
+                copilotName: "bookings-menu",
+                copilotText:
+                  "Menu Bookings: daftar booking dikelompokkan Active, Completed, dan Cancelled.",
+                copilotOrder: 13,
                 needsVerified: true,
               },
             ].map((item, index) => {

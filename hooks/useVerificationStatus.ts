@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type VerifStatus = "empty" | "pending" | "approved" | "rejected";
@@ -15,6 +15,10 @@ export function useVerificationStatus(options: Options = {}) {
   const [hasIdCard, setHasIdCard] = useState(false);
   const [hasFace, setHasFace] = useState(false);
   const [hasCertificate, setHasCertificate] = useState(false);
+  // suffix instance-id — hook ini dipakai bareng di beberapa layar trainer
+  // (history, schedule, verify, availability) yang bisa mounted bersamaan
+  // saat nav, channel name keyed-uid saja masih collide antar instance.
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   useEffect(() => {
     let isCancelled = false;
@@ -61,7 +65,7 @@ export function useVerificationStatus(options: Options = {}) {
 
       // ====== Realtime: verifications ======
       verifChannel = supabase
-        .channel(`verifications:user:${uid}`)
+        .channel(`verifications:user:${uid}:${instanceId}`)
         .on(
           "postgres_changes",
           {
@@ -83,7 +87,7 @@ export function useVerificationStatus(options: Options = {}) {
       // ====== Realtime: trainer certificates ======
       if (withCertificate) {
         certChannel = supabase
-          .channel(`trainer:certs:${uid}`)
+          .channel(`trainer:certs:${uid}:${instanceId}`)
           .on(
             "postgres_changes",
             {

@@ -4,7 +4,7 @@ Prompt siap-pakai buat sesi Claude Code berikutnya. Paste seluruh isi file ini s
 
 ## Konteks
 
-Sedang mengerjakan rombak tampilan Bookings trainer (`plan/Bookings/`, referensi visual `Figma_Trainer/Bookings/`). Fase 1-4 SUDAH SELESAI dan sudah live (kode + migration Supabase sudah di-apply). **Baca dulu section "Trainer Bookings — Fase 1/2/3/4" di `context.md`** sebelum kerja apapun — semua keputusan arsitektur & gotcha ada di sana.
+Sedang mengerjakan rombak tampilan Bookings trainer (`plan/Bookings/`, referensi visual `Figma_Trainer/Bookings/`). Fase 1-5 + Reschedule + Coach Notes SUDAH SELESAI dan sudah live (kode + migration Supabase sudah di-apply, sudah di-commit & push ke `origin/main`). **Baca dulu semua section "Trainer Bookings — ..." di `context.md`** sebelum kerja apapun — semua keputusan arsitektur & gotcha ada di sana.
 
 ## PALING PENTING: nama file Figma sering TIDAK MATCH isi gambarnya
 
@@ -51,18 +51,20 @@ Kelima kandidat (diselesaikan urutan 5→1→2→3→4) sudah dikerjakan:
 
 Detail lengkap tiap item ada di `context.md` (section "Trainer Bookings — ..."). Commit terkait: cek `git log` untuk hash commit fase-fase ini.
 
-## Kandidat berikutnya (belum dicek sama sekali)
+## Status (2026-07-22): 4 kandidat terakhir SELESAI juga
 
-Ditemukan selama sesi ini, belum ada di radar sebelumnya:
-- `Figma_Trainer/Bookings/Completed Bookings/Attachments.png` — belum dibandingkan ke implementasi `SessionAttachmentsModal.tsx` mode="completed" (Fase 3). Kemungkinan sama seperti gap lain di folder Completed, tapi belum diverifikasi.
-- Folder Figma lain di luar `Active Bookings/` & `Completed Bookings/` (mis. `Bookings/`, `Cancelled Bookings/` kalau ada) belum pernah di-scan ulang sejak awal fase 1 — kemungkinan ada gambar yang belum pernah dibuka sama sekali.
+1. ~~`Completed Bookings/Attachments.png`~~ — dicek, bukan photo-grid (konsisten pola lama). Gap nyata ditemukan & ditutup: chip "Isi/Lihat Evaluasi Akhir" (selalu ada) + chip "Health Assessment" baru di section Completed `history/index.tsx`. Bonus: fix bug `app/trainer/customer-health/[customerId].tsx` yang masih baca shape data lama sebelum Fase 5 (crash untuk data baru) — sekarang pakai shared helper `lib/health/healthRows.ts`.
+2. ~~`Bookings/Active.png`, `Cancelled.png`, `Completed.png`~~ — screen baru `app/trainer/bookings/index.tsx` (list per-booking, tab Active/Completed/Cancelled). App tidak punya bottom-tab bar seperti Figma → entry point dipasang sebagai menu card baru di dashboard (`app/trainer/index.tsx`), bukan bottom-nav baru. Detail lengkap keputusan/simplifikasi di `context.md` section "Trainer Bookings — Bookings tab baru".
 
-## Cara mulai sesi berikutnya
+Semua 29 file PNG di `Figma_Trainer/Bookings/` sudah dibuka & dibandingkan. **Belum ada kandidat baru yang diketahui** — kalau user minta lanjut lagi, tanya dulu apa scope-nya (tidak ada lagi gambar Figma tersisa untuk di-cross-check otomatis).
 
-1. Baca `context.md` section Fase 1-4 (biar tau konvensi & keputusan yang sudah diambil).
-2. Tanya user mau ambil kandidat mana dari daftar di atas (pakai AskUserQuestion, seperti pola di sesi sebelumnya).
-3. Buka gambar Figma yang relevan pakai Read tool SEBELUM assume apa pun dari teks plan.md.
-4. Kalau ada mismatch Figma vs plan.md → lapor ke user, minta arahan (ikut Figma / ikut teks plan.md / skip).
-5. Bangun, `tsc --noEmit`, update `context.md` + `CLAUDE.md` (aturan project: WAJIB sinkron dokumentasi tiap ada perubahan alur/UI).
-6. Migration baru (kalau perlu) → Supabase MCP, project_id `udarzatkwekcxrzekbkn`.
-7. Jangan commit tanpa tanya user dulu (aturan CLAUDE.md project — commit hanya setelah izin eksplisit, tanpa Co-Authored-By/trailer).
+`npx tsc --noEmit -p .` bersih setelah semua perubahan di atas. Belum di-commit — tanya user dulu sebelum commit/push (aturan CLAUDE.md project).
+
+## Cara mulai sesi berikutnya (kalau ada scope baru)
+
+1. Baca semua section "Trainer Bookings — ..." di `context.md` (banyak gotcha & keputusan tersimpan di sana).
+2. Kalau user minta fitur/perbaikan baru di area Bookings, cek dulu apakah sudah ke-cover oleh salah satu dari: `history/index.tsx` (per-sesi), `schedule/index.tsx` (bottom-sheet detail aktif), `bookings/index.tsx` (list per-booking, baru), `booking-cancelled/[bookingId].tsx`, `booking-evaluation/[bookingId].tsx` — sebelum bikin layar baru.
+3. Kalau ada mismatch Figma vs plan.md atau konten ambigu → AskUserQuestion, jangan menebak sendiri untuk keputusan yang menyentuh data booking live.
+4. `npx tsc --noEmit -p .` sebelum lapor selesai, update `context.md` + `CLAUDE.md` + file HANDOFF ini.
+5. Migration Supabase baru (kalau perlu) → Supabase MCP, project_id `udarzatkwekcxrzekbkn`, nama project "MyCoach".
+6. Jangan commit ataupun push tanpa tanya user dulu.

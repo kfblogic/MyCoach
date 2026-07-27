@@ -1,5 +1,5 @@
 // hooks/useSpecializationsRealtime.ts
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 
 export type ServiceDbStatus = "pending" | "approved" | "pending_delete";
@@ -38,6 +38,10 @@ const getSessionMinutes = (sc: SCMaybe) =>
 export function useSpecializationsRealtime(trainerId?: string) {
   const [items, setItems] = useState<TrainerServiceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // suffix instance-id — dipakai bareng di beberapa layar (specializations,
+  // profile-preview, availability, detail trainer customer) yang bisa
+  // mounted bersamaan saat nav, channel keyed-trainerId saja masih collide.
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async (tid: string) => {
     try {
@@ -81,7 +85,7 @@ export function useSpecializationsRealtime(trainerId?: string) {
     if (!trainerId) return;
     load(trainerId);
     const channel = supabase
-      .channel(`realtime-trainer-specs-${trainerId}`)
+      .channel(`realtime-trainer-specs-${trainerId}-${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer_specializations", filter: `trainer_id=eq.${trainerId}` },
