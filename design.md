@@ -213,6 +213,9 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 - Judul tab-root trainer (mis. "PROFILE") berada di luar `ScrollView`; beri `paddingBottom` (≈`hp(1.5)`) supaya baris pertama konten tidak terpotong tepat di bawah judul.
 - **Kartu "Active Schedule Blocks"** (Home): surface `#312E24` + border `#E7CA6650`, judul gold, tiap baris = ikon kind + label + "Active until …" + pill "End" berborder merah `#E56D61`. Muncul hanya bila ada `trainer_schedule_blocks` yang belum lewat.
 - **Tab pill Profile Setting**: row `flexWrap` (2 baris), **bukan** `ScrollView horizontal` — scroll horizontal di layar ini memicu bug render Fabric (label terpotong jadi sliver bawah glyph). Pill aktif `#E7CA66` teks `#111`, pill non-aktif solid `#1f1f1f` teks `#c6a15b`, tanpa `borderWidth`.
+- **Badge status booking** punya 2 varian: semua sesi belum dikonfirmasi = "Booking Confirmation" merah (`#E56D61`, surface `#302423`); sebagian sudah dikonfirmasi = "Pending Confirmation" oranye (`#E0974D`, surface `#2F2821`). Reschedule pending tetap merah "Rescheduling Confirmation".
+- **Field di modal gelap** (mis. `ScheduleBlockModal`) tidak boleh pakai `colors.input` — di dark theme warnanya hampir sama dengan `colors.surface` kartu modal sehingga field terlihat "tanpa kotak". Pakai surface lebih terang (`#1F1F1F` dark / `#F1F1F1` light).
+- **Kartu Service Setting**: ikon kategori = badge kecil `wp(8)` sejajar judul (bukan lingkaran setinggi kartu), ikon search di sisi kanan input.
 - **Header layar form trainer** mengikuti Figma: `BackChatHeader` dengan prop `title` (teks kecil rata kiri di samping tombol back) + `hideChat` bila layar Figma-nya tidak punya ikon chat — bukan judul besar gold di tengah.
 
 ## Address Screens (customer & trainer)

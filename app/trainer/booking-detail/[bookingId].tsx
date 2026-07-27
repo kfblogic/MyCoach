@@ -228,7 +228,11 @@ export default function BookingDetailScreen() {
   const firstActive = useMemo(() => data ? firstActionableSession(data.sessions as any) : null, [data]);
   const bookingHasInProgress = useMemo(() => data ? data.sessions.some((s) => s.status === "in_progress") : false, [data]);
   const isReschedulePending = !!(reschedDraft && data && reschedDraft.bookingId === bookingId);
-  const hasPendingConfirmation = data ? data.sessions.some((s) => (s.status ?? "").toLowerCase() === "pending_confirmation") : false;
+  const liveSessions = data ? data.sessions.filter((s) => (s.status ?? "").toLowerCase() !== "cancelled") : [];
+  const pendingCount = liveSessions.filter((s) => (s.status ?? "").toLowerCase() === "pending_confirmation").length;
+  const hasPendingConfirmation = pendingCount > 0;
+  // Semua sesi masih pending = "Booking Confirmation"; sebagian sudah dikonfirmasi = "Pending Confirmation"
+  const isAllPending = pendingCount > 0 && pendingCount === liveSessions.length;
   const { done, total } = data ? sessionProgress({ sessions: data.sessions, status_group: data.finalEvaluationSubmittedAt ? "completed" : "" }) : { done: 0, total: 0 };
   const isFullyCompleted = data ? data.sessions.every((s) => (s.status ?? "").toLowerCase() === "completed") : false;
   const hasAnyPlan = Object.keys(sessionPlansMap).length > 0;
@@ -381,9 +385,11 @@ export default function BookingDetailScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
         >
           {(hasPendingConfirmation || isReschedulePending) && (
-            <View style={{ alignSelf: "flex-start", backgroundColor: "#E5675722", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, marginBottom: hp("1.5%") }}>
-              <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 13 }}>
-                {isReschedulePending ? t("common", "reschedulingConfirmation") : t("common", "bookingConfirmation")}
+            <View style={{ alignSelf: "flex-start", backgroundColor: isReschedulePending || isAllPending ? "#E5675722" : "#E0974D22", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, marginBottom: hp("1.5%") }}>
+              <Text style={{ color: isReschedulePending || isAllPending ? "#EF4444" : "#E0974D", fontWeight: "700", fontSize: 13 }}>
+                {isReschedulePending
+                  ? t("common", "reschedulingConfirmation")
+                  : t("common", isAllPending ? "bookingConfirmation" : "pendingConfirmation")}
               </Text>
             </View>
           )}

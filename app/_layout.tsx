@@ -115,6 +115,17 @@ export default function Layout() {
         await Notifications.requestPermissionsAsync();
       }
 
+      // Channel "chat" harus ada di Android 8+ — push-chat-notification mengirim
+      // channelId "chat"; tanpa channel terdaftar notifikasinya bisa tidak muncul.
+      if (Platform.OS === "android") {
+        await Notifications.setNotificationChannelAsync("chat", {
+          name: "Chat",
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: "default",
+          vibrationPattern: [0, 250, 250, 250],
+        });
+      }
+
       // Konfigurasi agar notifikasi muncul saat app sedang dibuka
       Notifications.setNotificationHandler({
         handleNotification: async () => ({

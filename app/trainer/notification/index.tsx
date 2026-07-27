@@ -35,6 +35,7 @@ import {
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const ACTION_WIDTH = SCREEN_WIDTH * 0.5; // setengah baris
@@ -101,6 +102,7 @@ function buildDateLabel(n: AppNotification): string {
 
 export default function TrainerNotificationScreen() {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
 
   const { notifications, loading, error, removeLocal, reload } = useNotifications({
@@ -205,7 +207,7 @@ export default function TrainerNotificationScreen() {
       <View className="pt-[18%] pb-4">
         <HeaderActions
           backTo="/trainer/"
-          title="Notification"
+          title={t("notification", "title")}
           showChatDot={true}
           onPressChat={() =>
             router.push("/trainer/message/TrainerChatList")
@@ -221,11 +223,11 @@ export default function TrainerNotificationScreen() {
           contentContainerStyle={{ paddingHorizontal: wp(4) }}
         >
           {[
-            { key: "all", label: "Semua" },
-            { key: "upcoming", label: "Upcoming" },
-            { key: "ongoing", label: "Ongoing" },
-            { key: "canceled", label: "Canceled" },
-            { key: "rescheduled", label: "Rescheduled" },
+            { key: "all", label: t("notification", "filterAll") },
+            { key: "upcoming", label: t("notification", "filterUpcoming") },
+            { key: "ongoing", label: t("notification", "filterOngoing") },
+            { key: "canceled", label: t("notification", "filterCanceled") },
+            { key: "rescheduled", label: t("notification", "filterRescheduled") },
           ].map((f) => {
             const isActive = activeFilter === (f.key as FilterType);
             return (

@@ -45,23 +45,24 @@ export default function TrainerServiceCard({
             paddingVertical: hp(2.5),
             paddingHorizontal: wp(3),
             flexDirection: "row",
-            alignItems: "center",
+            alignItems: "flex-start",
           }}
         >
+          {/* Figma: badge kecil sejajar judul, bukan lingkaran besar setinggi kartu */}
           <View
             style={{
-              width: wp(13),
-              height: wp(13),
-              borderRadius: wp(6.5),
+              width: wp(8),
+              height: wp(8),
+              borderRadius: wp(4),
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: groupBg,
             }}
           >
-            <GroupIcon size={wp(6)} color={groupColor} />
+            <GroupIcon size={wp(4)} color={groupColor} />
           </View>
 
-          <View style={{ flex: 1, marginLeft: wp(4) }}>
+          <View style={{ flex: 1, marginLeft: wp(3) }}>
             <View className="flex-row justify-between items-start">
               <View style={{ flex: 1, paddingRight: wp(2) }}>
                 <Text

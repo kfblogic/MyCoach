@@ -14,6 +14,7 @@ export const dict = {
     andOneOther: { en: "and 1 other", id: "dan 1 lainnya" },
     andMore: { en: "and {n} more", id: "dan {n} lainnya" },
     bookingConfirmation: { en: "Booking Confirmation", id: "Konfirmasi Booking" },
+    pendingConfirmation: { en: "Pending Confirmation", id: "Menunggu Konfirmasi" },
     reschedulingConfirmation: { en: "Rescheduling Confirmation", id: "Konfirmasi Jadwal Ulang" },
   },
   tabBar: {
@@ -48,7 +49,9 @@ export const dict = {
     verifyDefault: { en: "Verify your identity first to unlock all trainer features.", id: "Verifikasi identitas dulu untuk membuka semua fitur trainer." },
   },
   akun: {
-    title: { en: "PROFILE", id: "PROFIL" },
+    // Samakan dengan label tab bar ("Account"/"Akun") — sebelumnya judul layar "PROFILE"
+    // sementara tabnya "Account", bikin nama layar terbaca beda di dua tempat.
+    title: { en: "ACCOUNT", id: "AKUN" },
     seeProfile: { en: "See Profile", id: "Lihat Profil" },
     myVideos: { en: "My Videos", id: "Video Saya" },
     comingSoon: { en: "Coming Soon", id: "Segera Hadir" },
@@ -87,6 +90,14 @@ export const dict = {
     group: { en: "Group", id: "Grup" },
     bookingConfirmation: { en: "Booking Confirmation", id: "Konfirmasi Booking" },
     reschedulingConfirmation: { en: "Rescheduling Confirmation", id: "Konfirmasi Jadwal Ulang" },
+  },
+  notification: {
+    title: { en: "Notification", id: "Notifikasi" },
+    filterAll: { en: "All", id: "Semua" },
+    filterUpcoming: { en: "Upcoming", id: "Mendatang" },
+    filterOngoing: { en: "Ongoing", id: "Berlangsung" },
+    filterCanceled: { en: "Canceled", id: "Dibatalkan" },
+    filterRescheduled: { en: "Rescheduled", id: "Dijadwal Ulang" },
   },
   bookings: {
     title: { en: "Bookings", id: "Booking" },

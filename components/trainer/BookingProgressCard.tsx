@@ -51,7 +51,13 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
   const nextSession = booking.sessions.find(
     (s) => (s.status ?? "").toLowerCase() !== "completed" && (s.status ?? "").toLowerCase() !== "cancelled"
   );
-  const isPendingConfirm = booking.sessions.some((s) => (s.status ?? "").toLowerCase() === "pending_confirmation");
+  // "Booking Confirmation" = belum ada satu pun sesi yang dikonfirmasi.
+  // Begitu sebagian sudah dikonfirmasi, badge berubah jadi "Pending Confirmation"
+  // (sesuai 2 varian badge di Figma) — bukan tetap merah "Booking Confirmation".
+  const liveSessions = booking.sessions.filter((s) => (s.status ?? "").toLowerCase() !== "cancelled");
+  const pendingCount = liveSessions.filter((s) => (s.status ?? "").toLowerCase() === "pending_confirmation").length;
+  const isPendingConfirm = pendingCount > 0;
+  const isAllPending = pendingCount > 0 && pendingCount === liveSessions.length;
   const { Icon: CatIcon, fg: hashedColor } = getGroupStyleByHash(booking.category_id || booking.category_name || booking.id);
   const catColor = categoryColor ?? hashedColor;
 
@@ -84,8 +90,10 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
       </Text>
 
       {isPendingConfirm && (
-        <View style={{ alignSelf: "flex-start", marginTop: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: "#302423" }}>
-          <Text style={{ color: "#E56D61", fontSize: 11, fontWeight: "600" }}>{t("common", "bookingConfirmation")}</Text>
+        <View style={{ alignSelf: "flex-start", marginTop: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: isAllPending ? "#302423" : "#2F2821" }}>
+          <Text style={{ color: isAllPending ? "#E56D61" : "#E0974D", fontSize: 11, fontWeight: "600" }}>
+            {t("common", isAllPending ? "bookingConfirmation" : "pendingConfirmation")}
+          </Text>
         </View>
       )}
       {isReschedulePending && (

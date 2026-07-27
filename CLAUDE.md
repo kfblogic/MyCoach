@@ -84,6 +84,8 @@ Aturan inti yang harus dijaga saat mengubah kode (detail di [context.md](context
 
 - **QA Live Testing trainer (batch 1) + perbaikan**: laporan per-section di `plan/QA_RESULTS/*.md` (rencana di `plan/QA_LIVE_TESTING_TRAINER.md`). Perbaikan yang sudah masuk: channel realtime `useSpecializationsRealtime` disuffix `instanceId` (dulu bikin redbox + layar blank), notifikasi in-app diarahkan ke `booking-detail` lewat `goToBookingDetail` (bukan `/trainer/history` lama), kartu **Active Schedule Blocks** + tombol "End" di Home (Block Time/Pause/Vacation dulu tersimpan tanpa jejak UI dan tak bisa dibatalkan — enforcement ke slot booking customer TETAP belum ada), ikon menu di Akun, header + tab row Profile Setting (row `flexWrap`, bukan ScrollView horizontal). Detail di [context.md](context.md#qa-live-testing-trainer--batch-1-planqa_live_testing_trainermd--perbaikan-temuan-tinggisedang).
 
+- **Chat notifikasi & realtime**: Edge Function `push-chat-notification` sekarang dipanggil langsung dari `components/ui/ChatScreen.tsx` (fire-and-forget setelah pesan tersimpan) — sebelumnya tidak pernah dipanggil siapa pun sehingga chat tidak punya notifikasi sama sekali. Channel Android `chat` didaftarkan di `app/_layout.tsx`. Berlaku dua arah (trainer↔customer) karena penerima ditentukan Edge Function dari `last_sender_id`. Detail & hasil uji 2 device di [context.md](context.md#chat--push-notification-akhirnya-benar-benar-terkirim--fix-realtime-chat-list).
+
 > Catatan: bila perubahan menyentuh alur program di atas, **perbarui juga CLAUDE.md** agar tetap selaras.
 
 ## Dokumentasi Project

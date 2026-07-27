@@ -1206,6 +1206,27 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
       });
     }
 
+    // Push notification ke lawan bicara. Edge Function push-chat-notification
+    // sebelumnya tidak pernah dipanggil dari mana pun (rencana lamanya lewat DB
+    // trigger yang belum dipasang), jadi chat sama sekali tidak berbunyi.
+    // ponytail: dipanggil dari klien pengirim — fire-and-forget, kegagalan push
+    // tidak boleh menggagalkan pengiriman pesan.
+    if (convId) {
+      void supabase.functions
+        .invoke("push-chat-notification", {
+          body: {
+            conversation_id: convId,
+            trainer_id: trainerId,
+            customer_id: customerId,
+            last_sender_id: userId,
+            last_message: lastMessage,
+            unread_for_trainer: senderIsTrainer ? 0 : 1,
+            unread_for_customer: senderIsCustomer ? 0 : 1,
+          },
+        })
+        .catch((e) => logErrorToServer({ error: e, tag: "ChatScreen:pushChatNotification" }));
+    }
+
     // Buat signed url untuk sender biar langsung kebaca
     if (finalImagePath && !imageFlagged) {
       try {

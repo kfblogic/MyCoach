@@ -45,7 +45,7 @@ function startOfDay(d: Date) {
 }
 
 export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, onSaved }: Props) {
-  const { colors } = useTheme();
+  const { colors, theme } = useTheme();
   const [reason, setReason] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -116,6 +116,9 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
   };
 
   const reasons = REASONS[kind];
+  // colors.input di dark theme hampir sama dengan colors.surface (bg kartu modal) sehingga
+  // field waktu/notes tampak tanpa kotak. Figma menampilkan field jelas lebih terang dari kartu.
+  const FIELD_BG = theme === "light" ? "#F1F1F1" : "#1F1F1F";
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -130,14 +133,17 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
 
           {kind === "block_time" && (
             <View style={{ marginBottom: 16 }}>
-              <Text style={{ color: colors.subtext, fontSize: 12, marginBottom: 6 }}>Start Time</Text>
+              {/* Figma: dua label terpisah (Start Time / End Time), bukan satu label untuk dua field */}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <Text style={{ flex: 1, color: colors.subtext, fontSize: 12 }}>Start Time</Text>
+                <Text style={{ flex: 1, color: colors.subtext, fontSize: 12 }}>End Time</Text>
+              </View>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TouchableOpacity onPress={() => setShowStartPicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.input, borderRadius: 12, padding: 12 }}>
+                <TouchableOpacity onPress={() => setShowStartPicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: FIELD_BG, borderRadius: 12, padding: 12 }}>
                   <ClockIcon size={16} color={colors.subtext} />
                   <Text style={{ color: colors.text }}>{fmtTime(startTime)}</Text>
                 </TouchableOpacity>
-                <Text style={{ color: colors.subtext }}>-</Text>
-                <TouchableOpacity onPress={() => setShowEndPicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.input, borderRadius: 12, padding: 12 }}>
+                <TouchableOpacity onPress={() => setShowEndPicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: FIELD_BG, borderRadius: 12, padding: 12 }}>
                   <ClockIcon size={16} color={colors.subtext} />
                   <Text style={{ color: colors.text }}>{fmtTime(endTime)}</Text>
                 </TouchableOpacity>
@@ -157,12 +163,12 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
             <View style={{ marginBottom: 16 }}>
               <Text style={{ color: colors.subtext, fontSize: 12, marginBottom: 6 }}>Duration</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <TouchableOpacity onPress={() => setShowStartDatePicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.input, borderRadius: 12, padding: 12 }}>
+                <TouchableOpacity onPress={() => setShowStartDatePicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: FIELD_BG, borderRadius: 12, padding: 12 }}>
                   <CalendarDaysIcon size={16} color={colors.subtext} />
                   <Text style={{ color: colors.text }}>{fmtDate(startDate)}</Text>
                 </TouchableOpacity>
                 <Text style={{ color: colors.subtext }}>-</Text>
-                <TouchableOpacity onPress={() => setShowEndDatePicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.input, borderRadius: 12, padding: 12 }}>
+                <TouchableOpacity onPress={() => setShowEndDatePicker(true)} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: FIELD_BG, borderRadius: 12, padding: 12 }}>
                   <CalendarDaysIcon size={16} color={colors.subtext} />
                   <Text style={{ color: colors.text }}>{fmtDate(endDate)}</Text>
                 </TouchableOpacity>
@@ -188,7 +194,7 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
                     <TouchableOpacity
                       key={opt.value}
                       onPress={() => setPauseOption(opt.value)}
-                      style={{ width: "47%", paddingVertical: 12, borderRadius: 12, alignItems: "center", borderWidth: 1, borderColor: active ? "#E7CA66" : colors.border, backgroundColor: active ? "rgba(231,202,102,0.12)" : colors.input }}
+                      style={{ width: "47%", paddingVertical: 12, borderRadius: 12, alignItems: "center", borderWidth: 1, borderColor: active ? "#E7CA66" : colors.border, backgroundColor: active ? "rgba(231,202,102,0.12)" : FIELD_BG }}
                     >
                       <Text style={{ color: active ? "#E7CA66" : colors.text, fontWeight: active ? "700" : "500" }}>{opt.label}</Text>
                     </TouchableOpacity>
@@ -196,7 +202,7 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
                 })}
               </View>
               {pauseOption === "custom" && (
-                <TouchableOpacity onPress={() => setShowCustomPicker(true)} style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.input, borderRadius: 12, padding: 12 }}>
+                <TouchableOpacity onPress={() => setShowCustomPicker(true)} style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: FIELD_BG, borderRadius: 12, padding: 12 }}>
                   <ClockIcon size={16} color={colors.subtext} />
                   <Text style={{ color: colors.text }}>{customEnd.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Text>
                 </TouchableOpacity>
@@ -218,7 +224,7 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
                     <TouchableOpacity
                       key={r}
                       onPress={() => setReason(r)}
-                      style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: active ? "#E7CA66" : colors.border, backgroundColor: active ? "rgba(231,202,102,0.12)" : colors.input }}
+                      style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: active ? "#E7CA66" : colors.border, backgroundColor: active ? "rgba(231,202,102,0.12)" : FIELD_BG }}
                     >
                       <Text style={{ color: active ? "#E7CA66" : colors.text }}>{r}</Text>
                     </TouchableOpacity>
@@ -234,7 +240,7 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
             value={notes}
             onChangeText={setNotes}
             multiline
-            style={{ backgroundColor: colors.input, borderRadius: 12, padding: 12, minHeight: 70, textAlignVertical: "top", color: colors.text, marginBottom: 18 }}
+            style={{ backgroundColor: FIELD_BG, borderRadius: 12, padding: 12, minHeight: 70, textAlignVertical: "top", color: colors.text, marginBottom: 18 }}
           />
 
           <View style={{ flexDirection: "row", gap: 10 }}>

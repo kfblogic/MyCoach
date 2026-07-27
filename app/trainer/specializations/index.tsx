@@ -227,14 +227,15 @@ const SpecializationScreen: React.FC = () => {
             borderColor: colors.border,
           }}
         >
-          <MagnifyingGlassIcon size={18} color={colors.subtext} />
+          {/* Figma: ikon kaca pembesar di kanan input, bukan kiri */}
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search Service"
             placeholderTextColor={colors.placeholder}
-            style={{ flex: 1, marginLeft: wp(2), color: colors.text, fontSize: wp(3.5) }}
+            style={{ flex: 1, marginRight: wp(2), color: colors.text, fontSize: wp(3.5) }}
           />
+          <MagnifyingGlassIcon size={18} color={colors.subtext} />
         </View>
 
         <ScrollView

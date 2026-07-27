@@ -219,7 +219,7 @@ export function useTrainerChatList() {
 
     // Realtime channel: reload tanpa spinner
     const channel = supabase
-      .channel("trainer-chat-list")
+      .channel(`trainer-chat-list:${instanceId}`)
       .on(
         "postgres_changes",
         {
