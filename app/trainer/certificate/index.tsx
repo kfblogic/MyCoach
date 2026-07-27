@@ -13,6 +13,7 @@ import {
   findNodeHandle,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as WebBrowser from "expo-web-browser";
@@ -160,20 +161,33 @@ export default function CertificationScreen() {
     mime?: string;
   }>({ visible: false });
 
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadCertificates = useCallback(async () => {
+    const uid = await getUserId();
+    if (!uid) return;
+    try {
+      const { saved: s, draft: d } = await loadTrainerCertificates(uid);
+      setSaved(s || []);
+      setDraft(d || []);
+    } catch (e: any) {
+      console.warn("loadTrainerCertificates error:", e?.message || e);
+    }
+  }, []);
+
   /* Initial load */
   useEffect(() => {
-    (async () => {
-      const uid = await getUserId();
-      if (!uid) return;
-      try {
-        const { saved: s, draft: d } = await loadTrainerCertificates(uid);
-        setSaved(s || []);
-        setDraft(d || []);
-      } catch (e: any) {
-        console.warn("loadTrainerCertificates error:", e?.message || e);
-      }
-    })();
-  }, []);
+    loadCertificates();
+  }, [loadCertificates]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await loadCertificates();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   /* Helper: update title draft */
   const updateDraftTitle = async (index: number, title: string) => {
@@ -411,6 +425,7 @@ export default function CertificationScreen() {
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
           contentContainerStyle={{
             paddingHorizontal: wp(6),
             paddingTop: hp(14),

@@ -59,16 +59,16 @@ const FIELDS: Array<{
   keyboardType?: KeyboardTypeOptions;
 }> = [
     {
-      label: "NIK",
-      field: "nik",
-      placeholder: "Enter your NIK (16 digits)",
-      keyboardType: "number-pad",
-    },
-    {
       label: "Full Name",
       field: "name",
       placeholder: "Your full name",
       keyboardType: "default",
+    },
+    {
+      label: "NIK",
+      field: "nik",
+      placeholder: "Enter your NIK (16 digits)",
+      keyboardType: "number-pad",
     },
   ];
 
@@ -78,6 +78,14 @@ const INITIAL: Draft = {
   age: "",
   birthDate: "",
   address: "",
+  placeOfBirth: "",
+  gender: "",
+  rt: "",
+  rw: "",
+  village: "",
+  city: "",
+  province: "",
+  postalCode: "",
 };
 
 type Errors = {
@@ -86,7 +94,25 @@ type Errors = {
   age?: string;
   birthDate?: string;
   address?: string;
+  placeOfBirth?: string;
+  gender?: string;
+  rt?: string;
+  rw?: string;
+  village?: string;
+  city?: string;
+  province?: string;
+  postalCode?: string;
 };
+
+function calcAge(birthDate: string): string {
+  const d = new Date(birthDate);
+  if (isNaN(d.getTime())) return "";
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  const m = now.getMonth() - d.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
+  return String(Math.max(age, 0));
+}
 
 function pad2(n: number) {
   return n < 10 ? `0${n}` : `${n}`;
@@ -98,7 +124,12 @@ function sanitizeNik(value: string) {
   const digitsOnly = value.replace(/\D/g, "");
   return digitsOnly.slice(0, 16);
 }
-function validateField(field: keyof Draft, value: string, all: Draft) {
+function validateField(
+  field: keyof Draft,
+  value: string,
+  all: Draft,
+  purpose: "customer" | "trainer" = "customer"
+) {
   switch (field) {
     case "nik":
       if (!value) return "NIK wajib diisi.";
@@ -107,29 +138,50 @@ function validateField(field: keyof Draft, value: string, all: Draft) {
     case "name":
       if (!value.trim()) return "Nama lengkap wajib diisi.";
       return;
-    case "age":
-      if (!value.trim()) return "Umur wajib diisi.";
-      if (!/^\d+$/.test(value) || Number(value) <= 0)
-        return "Umur harus berupa angka yang valid.";
-      return;
     case "birthDate":
       if (!value.trim()) return "Tanggal lahir wajib diisi.";
       return;
     case "address":
       if (!value.trim()) return "Alamat wajib diisi.";
       return;
+    case "placeOfBirth":
+      if (purpose === "trainer" && !value.trim()) return "Tempat lahir wajib diisi.";
+      return;
+    case "gender":
+      if (purpose === "trainer" && !value.trim()) return "Jenis kelamin wajib dipilih.";
+      return;
+    case "village":
+      if (purpose === "trainer" && !value.trim()) return "Kelurahan/Desa wajib diisi.";
+      return;
+    case "city":
+      if (purpose === "trainer" && !value.trim()) return "Kota/Kabupaten wajib diisi.";
+      return;
+    case "province":
+      if (purpose === "trainer" && !value.trim()) return "Provinsi wajib diisi.";
+      return;
+    case "postalCode":
+      if (purpose === "trainer" && !value.trim()) return "Kode pos wajib diisi.";
+      return;
     default:
       return;
   }
 }
-function validateAll(draft: Draft): Errors {
-  return {
-    nik: validateField("nik", draft.nik, draft),
-    name: validateField("name", draft.name, draft),
-    age: validateField("age", draft.age, draft),
-    birthDate: validateField("birthDate", draft.birthDate, draft),
-    address: validateField("address", draft.address, draft),
+function validateAll(draft: Draft, purpose: "customer" | "trainer" = "customer"): Errors {
+  const base: Errors = {
+    nik: validateField("nik", draft.nik, draft, purpose),
+    name: validateField("name", draft.name, draft, purpose),
+    birthDate: validateField("birthDate", draft.birthDate, draft, purpose),
+    address: validateField("address", draft.address, draft, purpose),
   };
+  if (purpose === "trainer") {
+    base.placeOfBirth = validateField("placeOfBirth", draft.placeOfBirth, draft, purpose);
+    base.gender = validateField("gender", draft.gender, draft, purpose);
+    base.village = validateField("village", draft.village, draft, purpose);
+    base.city = validateField("city", draft.city, draft, purpose);
+    base.province = validateField("province", draft.province, draft, purpose);
+    base.postalCode = validateField("postalCode", draft.postalCode, draft, purpose);
+  }
+  return base;
 }
 
 export default function VerifyDataBase({
@@ -224,7 +276,7 @@ export default function VerifyDataBase({
 
     setErrors((prev) => ({
       ...prev,
-      [field]: validateField(field, value, next),
+      [field]: validateField(field, value, next, purpose),
     }));
 
     save(next);
@@ -268,7 +320,7 @@ export default function VerifyDataBase({
       setSubmitting(true);
 
       // 1. Validasi final form
-      const finalErrors = validateAll(form);
+      const finalErrors = validateAll(form, purpose);
       setErrors(finalErrors);
       if (Object.values(finalErrors).some(Boolean)) {
         throw new Error("Periksa kembali data yang wajib diisi.");
@@ -294,9 +346,17 @@ export default function VerifyDataBase({
       const payloadDraft: Draft = {
         nik: form.nik.trim(),
         name: form.name.trim(),
-        age: form.age.trim(),
+        age: calcAge(form.birthDate.trim()),
         birthDate: form.birthDate.trim(),
         address: form.address.trim(),
+        placeOfBirth: form.placeOfBirth.trim(),
+        gender: form.gender.trim(),
+        rt: form.rt.trim(),
+        rw: form.rw.trim(),
+        village: form.village.trim(),
+        city: form.city.trim(),
+        province: form.province.trim(),
+        postalCode: form.postalCode.trim(),
       };
 
       // 4. Kirim ke parent
@@ -418,73 +478,99 @@ export default function VerifyDataBase({
             </View>
           ))}
 
-          {/* Age + Birth Date */}
-          <View className="flex-row space-x-4 mb-4 gap-2 mt-2">
-            <View className="flex-1">
-              <Text
-                className="text-[#c9a84a] mb-2 ml-1"
-                style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}
-              >
-                Age
+          {/* Place of Birth (trainer only, Figma order: before DOB) */}
+          {purpose === "trainer" && (
+            <View className="mb-4">
+              <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>
+                Place of Birth
               </Text>
               <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
                 <TextInput
-                  value={form.age}
-                  onChangeText={(v) => handleInput("age", v)}
-                  placeholder="Age"
+                  value={form.placeOfBirth}
+                  onChangeText={(v) => handleInput("placeOfBirth", v)}
+                  placeholder="City of birth"
                   placeholderTextColor={colors.placeholder}
                   className={textClass}
                   style={{ fontSize: isTablet ? wp(1.8) : wp(4), color: colors.text }}
-                  keyboardType="numeric"
                 />
               </View>
-              {errors.age && (
-                <Text
-                  style={{
-                    color: "#f97373",
-                    fontSize: isTablet ? wp(1.4) : 12,
-                    marginLeft: 4,
-                  }}
-                >
-                  {errors.age}
+              {errors.placeOfBirth && (
+                <Text style={{ color: "#f97373", fontSize: isTablet ? wp(1.4) : 12, marginLeft: 4 }}>
+                  {errors.placeOfBirth}
                 </Text>
               )}
             </View>
+          )}
 
-            <View className="flex-1">
+          {/* Date of Birth */}
+          <View className="mb-4">
+            <Text
+              className="text-[#c9a84a] mb-2 ml-1"
+              style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}
+            >
+              Date of Birth
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.9}
+              onPress={openDobPicker}
+              className="flex-row items-center justify-between border rounded-2xl px-4 py-3 mb-1"
+              style={{ backgroundColor: colors.input, borderColor: colors.border }}
+            >
               <Text
-                className="text-[#c9a84a] mb-2 ml-1"
-                style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}
+                className={textClass}
+                style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
               >
-                Date of Birth
+                {form.birthDate || "YYYY-MM-DD"}
               </Text>
-              <TouchableOpacity
-                activeOpacity={0.9}
-                onPress={openDobPicker}
-                className="flex-row items-center justify-between border rounded-2xl px-4 py-3 mb-1"
-                style={{ backgroundColor: colors.input, borderColor: colors.border }}
+              <Ionicons name="calendar-outline" size={20} color="#c9a84a" />
+            </TouchableOpacity>
+            {errors.birthDate && (
+              <Text
+                style={{
+                  color: "#f97373",
+                  fontSize: isTablet ? wp(1.4) : 12,
+                  marginLeft: 4,
+                }}
               >
-                <Text
-                  className={textClass}
-                  style={{ fontSize: isTablet ? wp(1.8) : wp(4) }}
-                >
-                  {form.birthDate || "YYYY-MM-DD"}
-                </Text>
-                <Ionicons name="calendar-outline" size={20} color="#c9a84a" />
-              </TouchableOpacity>
-              {errors.birthDate && (
-                <Text
-                  style={{
-                    color: "#f97373",
-                    fontSize: isTablet ? wp(1.4) : 12,
-                    marginLeft: 4,
-                  }}
-                >
-                  {errors.birthDate}
+                {errors.birthDate}
+              </Text>
+            )}
+          </View>
+
+          {/* Gender (trainer only) */}
+          {purpose === "trainer" && (
+            <View className="mb-4">
+              <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>
+                Gender
+              </Text>
+              <View className="flex-row gap-3">
+                {(["Male", "Female"] as const).map((g) => {
+                  const selected = form.gender === g;
+                  return (
+                    <TouchableOpacity
+                      key={g}
+                      activeOpacity={0.85}
+                      onPress={() => handleInput("gender", g)}
+                      className="flex-1 flex-row items-center justify-center border rounded-2xl py-3"
+                      style={{
+                        backgroundColor: selected ? "rgba(214,178,78,0.15)" : colors.input,
+                        borderColor: selected ? "#D6B24E" : colors.border,
+                      }}
+                    >
+                      <Text style={{ color: selected ? "#D6B24E" : colors.text, fontSize: isTablet ? wp(1.8) : wp(4), fontWeight: "600" }}>
+                        {g === "Male" ? "♂ MALE" : "♀ FEMALE"}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {errors.gender && (
+                <Text style={{ color: "#f97373", fontSize: isTablet ? wp(1.4) : 12, marginLeft: 4, marginTop: 4 }}>
+                  {errors.gender}
                 </Text>
               )}
             </View>
-          </View>
+          )}
 
           {/* Address */}
           <View>
@@ -492,7 +578,7 @@ export default function VerifyDataBase({
               className="text-[#c9a84a] mb-3 ml-1"
               style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}
             >
-              Address
+              {purpose === "trainer" ? "Street Address" : "Address"}
             </Text>
             <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
               <TextInput
@@ -517,6 +603,71 @@ export default function VerifyDataBase({
               </Text>
             )}
           </View>
+
+          {/* Trainer-only address detail (Figma: RT/RW, Village, City, Province, Postal Code) */}
+          {purpose === "trainer" && (
+            <>
+              <View className="flex-row gap-3 mt-4">
+                <View className="flex-1">
+                  <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>RT</Text>
+                  <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
+                    <TextInput
+                      value={form.rt}
+                      onChangeText={(v) => handleInput("rt", v)}
+                      placeholder="005"
+                      placeholderTextColor={colors.placeholder}
+                      className={textClass}
+                      style={{ fontSize: isTablet ? wp(1.8) : wp(4), color: colors.text }}
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                </View>
+                <View className="flex-1">
+                  <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>RW</Text>
+                  <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
+                    <TextInput
+                      value={form.rw}
+                      onChangeText={(v) => handleInput("rw", v)}
+                      placeholder="003"
+                      placeholderTextColor={colors.placeholder}
+                      className={textClass}
+                      style={{ fontSize: isTablet ? wp(1.8) : wp(4), color: colors.text }}
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                </View>
+              </View>
+
+              {(
+                [
+                  { field: "village" as const, label: "Village", placeholder: "Kelurahan/Desa" },
+                  { field: "city" as const, label: "City", placeholder: "City/Regency" },
+                  { field: "province" as const, label: "Province", placeholder: "Province" },
+                  { field: "postalCode" as const, label: "Postal Code", placeholder: "Postal code" },
+                ]
+              ).map((f) => (
+                <View className="mt-4" key={f.field}>
+                  <Text className="text-[#c9a84a] mb-2 ml-1" style={{ fontSize: isTablet ? wp(1.6) : wp(4) }}>{f.label}</Text>
+                  <View className="border rounded-2xl px-4 py-3 mb-1" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
+                    <TextInput
+                      value={(form as any)[f.field]}
+                      onChangeText={(v) => handleInput(f.field, v)}
+                      placeholder={f.placeholder}
+                      placeholderTextColor={colors.placeholder}
+                      className={textClass}
+                      style={{ fontSize: isTablet ? wp(1.8) : wp(4), color: colors.text }}
+                      keyboardType={f.field === "postalCode" ? "number-pad" : "default"}
+                    />
+                  </View>
+                  {(errors as any)[f.field] && (
+                    <Text style={{ color: "#f97373", fontSize: isTablet ? wp(1.4) : 12, marginLeft: 4 }}>
+                      {(errors as any)[f.field]}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </>
+          )}
         </Animated.View>
 
         {/* Scan buttons */}

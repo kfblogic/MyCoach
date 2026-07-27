@@ -5,9 +5,9 @@
 // .feedback tiap sesi. Training/Nutrition Recommendation ditulis trainer,
 // disimpan ke bookings.training_recommendation / .nutrition_recommendation.
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert,
+  View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -57,35 +57,47 @@ export default function FinalEvaluationScreen() {
   const [notesOpen, setNotesOpen] = useState(true);
   const [trainingOpen, setTrainingOpen] = useState(true);
   const [nutritionOpen, setNutritionOpen] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      if (!bookingId) return;
-      setLoading(true);
-      try {
-        const [{ data: booking }, { data: reports }] = await Promise.all([
-          supabase.from("bookings")
-            .select("training_recommendation, nutrition_recommendation")
-            .eq("id", bookingId).maybeSingle(),
-          supabase.from("training_session_reports")
-            .select("feedback, session_date, session_time")
-            .eq("booking_id", bookingId)
-            .order("session_date", { ascending: true }),
-        ]);
+  // silent=true dipakai saat pull-to-refresh: hanya Coach Notes (rollup read-only)
+  // yang di-refetch, draft Training/Nutrition Recommendation yang sedang diketik
+  // trainer TIDAK ditimpa supaya tidak hilang.
+  const loadData = useCallback(async (silent = false) => {
+    if (!bookingId) return;
+    if (!silent) setLoading(true);
+    try {
+      const [{ data: booking }, { data: reports }] = await Promise.all([
+        supabase.from("bookings")
+          .select("training_recommendation, nutrition_recommendation")
+          .eq("id", bookingId).maybeSingle(),
+        supabase.from("training_session_reports")
+          .select("feedback, session_date, session_time")
+          .eq("booking_id", bookingId)
+          .order("session_date", { ascending: true }),
+      ]);
 
+      if (!silent) {
         setTrainingRec(booking?.training_recommendation || "");
         setNutritionRec(booking?.nutrition_recommendation || "");
-        setCoachNotes(
-          (reports ?? [])
-            .map((r: any) => (r.feedback || "").trim())
-            .filter(Boolean)
-            .join("\n\n") || "Belum ada catatan dari sesi sebelumnya."
-        );
-      } finally {
-        setLoading(false);
       }
-    })();
+      setCoachNotes(
+        (reports ?? [])
+          .map((r: any) => (r.feedback || "").trim())
+          .filter(Boolean)
+          .join("\n\n") || "Belum ada catatan dari sesi sebelumnya."
+      );
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, [bookingId]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData(true);
+    setRefreshing(false);
+  }, [loadData]);
 
   const handleSubmit = async () => {
     if (!bookingId) return;
@@ -114,7 +126,10 @@ export default function FinalEvaluationScreen() {
             <ActivityIndicator color="#E7CA66" />
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ padding: wp("5%"), paddingBottom: hp("4%") }}>
+          <ScrollView
+            contentContainerStyle={{ padding: wp("5%"), paddingBottom: hp("4%") }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+          >
             <View style={{ alignItems: "center", marginTop: hp("2%"), marginBottom: hp("3%") }}>
               <View style={{
                 width: 72, height: 72, borderRadius: 18, backgroundColor: "#E7CA66",

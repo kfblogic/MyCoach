@@ -16,8 +16,7 @@ export type TrainerBankConfig = {
 export function useTrainerBankConfigRealtime() {
   const [config, setConfig] = useState<TrainerBankConfig | null>(null);
   const [loading, setLoading] = useState(true);
-  // suffix instance-id — dipakai bareng di withdraw & bankconfig yang bisa
-  // mounted bersamaan saat nav, channel name statis collide.
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async () => {
@@ -59,7 +58,7 @@ export function useTrainerBankConfigRealtime() {
     load();
 
     let channel = supabase
-      .channel(`realtime-trainer-bank-accounts-${instanceId}`)
+      .channel(`realtime-trainer-bank-accounts:${instanceId}`)
       .on(
         "postgres_changes",
         {

@@ -109,6 +109,8 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
   const [availabilityByTrainer, setAvailabilityByTrainer] = useState<
     Record<string, AvailabilityRow[]>
   >({});
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async () => {
     try {
@@ -382,7 +384,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
     load();
 
     const channel = supabase
-      .channel(`realtime-coaches-${instanceId}`)
+      .channel(`realtime-coaches:${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer" },

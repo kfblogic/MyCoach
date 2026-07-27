@@ -8,6 +8,7 @@ import {
   Pressable,
   Platform,
   useWindowDimensions,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -61,7 +62,16 @@ export default function PackageSessionsPage(): JSX.Element {
   const { width: W, height: H } = useWindowDimensions();
 
   // data (ganti ke real data hook)
-  const { packages, loading: loadingPackages } = useCustomerPackageSessionsRealtime();
+  const { packages, loading: loadingPackages, reload: reloadPackages } = useCustomerPackageSessionsRealtime();
+  const [refreshing, setRefreshing] = useState(false);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await reloadPackages?.();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const [tab, setTab] = useState<FilterTab>("all");
 
@@ -474,6 +484,7 @@ export default function PackageSessionsPage(): JSX.Element {
             paddingBottom: 40,
           }}
           showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
           ListEmptyComponent={() =>
             loadingPackages ? (
               <LoadingState />

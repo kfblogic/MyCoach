@@ -2,9 +2,9 @@
 // Bookings/Cancelled.png) khusus untuk booking yang statusnya cancelled.
 // Ditrigger dari trainer/history saat tap kartu section "Cancelled".
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image,
+  View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image, RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -37,12 +37,12 @@ export default function CancelledBookingDetail() {
   const { colors } = useTheme();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [data, setData] = useState<CancelledBooking | null>(null);
 
-  useEffect(() => {
-    (async () => {
+  const loadData = useCallback(async (silent = false) => {
       if (!bookingId) return;
-      setLoading(true);
+      if (!silent) setLoading(true);
       try {
         const { data: booking } = await supabase
           .from("bookings")
@@ -92,10 +92,17 @@ export default function CancelledBookingDetail() {
           participants,
         });
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
-    })();
   }, [bookingId]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData(true);
+    setRefreshing(false);
+  }, [loadData]);
 
   return (
     <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
@@ -122,7 +129,10 @@ export default function CancelledBookingDetail() {
             <Text style={{ color: colors.subtext }}>Booking tidak ditemukan.</Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ padding: wp("5%"), paddingTop: hp("2%") }}>
+          <ScrollView
+            contentContainerStyle={{ padding: wp("5%"), paddingTop: hp("2%") }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+          >
             <View style={{
               alignSelf: "flex-start", backgroundColor: "#E5675722", borderRadius: 999,
               paddingHorizontal: 16, paddingVertical: 7, marginBottom: hp("2%"),

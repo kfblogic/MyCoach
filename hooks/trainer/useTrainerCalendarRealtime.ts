@@ -140,6 +140,8 @@ export function useTrainerCalendar() {
   const [rows, setRows] = useState<TrainerCalendarRow[]>([]);
   const [loading, setLoading] = useState(true);
   const trainerIdRef = useRef<string | null>(null);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   // Auto-convert upcoming → ongoing on the day of the session.
   // ONLY touches "upcoming" sessions — never "pending_confirmation".
@@ -267,7 +269,7 @@ export function useTrainerCalendar() {
       const trainerId = auth.user?.id;
       if (!trainerId) return;
       channel = supabase
-        .channel("realtime-trainer-calendar")
+        .channel(`realtime-trainer-calendar:${instanceId}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "bookings", filter: `trainer_id=eq.${trainerId}` }, () => load())
         .subscribe();
     })();

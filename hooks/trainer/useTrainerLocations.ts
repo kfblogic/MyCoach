@@ -41,8 +41,7 @@ export function useTrainerLocations() {
   const [addresses, setAddresses] = useState<UiAddress[]>([]);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
-  // suffix instance-id — dipakai bareng di address & updateAddress yang bisa
-  // mounted bersamaan saat nav, channel keyed-uid saja masih collide.
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(
@@ -148,7 +147,7 @@ export function useTrainerLocations() {
         if (!active) return;
 
         channel = supabase
-          .channel(`realtime-trainer-locations-${uid}-${instanceId}`)
+          .channel(`realtime-trainer-locations-${uid}:${instanceId}`)
           .on(
             "postgres_changes",
             {

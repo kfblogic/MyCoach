@@ -6,6 +6,7 @@ export type CertItem = {
   title: string;
   url: string; // storage path: trainer/<uid>/...
   type: "pdf" | "image";
+  category?: string;
 };
 
 export const CERT_BUCKET = "certificate";

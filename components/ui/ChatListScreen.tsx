@@ -9,6 +9,7 @@ import {
   TextInput,
   Dimensions,
   Alert,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -22,6 +23,7 @@ import {
 import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
 import { useCustomerChatList } from "@hooks/customer/useCustomerChatList";
 import { useTheme } from "@hooks/useTheme";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 export type Role = "trainer" | "customer";
 
@@ -115,20 +117,31 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const { theme, colors } = useTheme();
+  const { t } = useTranslation();
 
   const { width } = Dimensions.get("window");
   const isTablet = width >= 768;
 
   const isTrainer = role === "trainer";
 
+  const [refreshing, setRefreshing] = useState(false);
+
   const {
     chats: trainerChats,
     loading: trainerLoading,
+    reload: reloadTrainerChats,
   } = useTrainerChatList();
   const {
     chats: customerChats,
     loading: customerLoading,
+    reload: reloadCustomerChats,
   } = useCustomerChatList();
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.resolve(isTrainer ? reloadTrainerChats() : reloadCustomerChats());
+    setRefreshing(false);
+  }, [isTrainer, reloadTrainerChats, reloadCustomerChats]);
 
   // pilih sumber data berdasarkan role
   const baseChats: ChatPreview[] = useMemo(() => {
@@ -160,12 +173,18 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
 
   const loading = isTrainer ? trainerLoading : customerLoading;
 
+  const [filter, setFilter] = useState<"all" | "unread" | "active">("all");
+
   const filteredChats = useMemo(
     () =>
-      baseChats.filter((c) =>
-        c.name.toLowerCase().includes(search.toLowerCase())
-      ),
-    [search, baseChats]
+      baseChats
+        .filter((c) => c.name.toLowerCase().includes(search.toLowerCase()))
+        .filter((c) => {
+          if (filter === "unread") return (c.unread ?? 0) > 0;
+          if (filter === "active") return !!c.online;
+          return true;
+        }),
+    [search, baseChats, filter]
   );
 
   const hasAnyChats = baseChats.length > 0;
@@ -205,10 +224,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
       const target = baseChats.find((c) => c.customerId && c.isNew);
 
       if (!target) {
-        Alert.alert(
-          "Tidak ada customer baru",
-          "Belum ada customer booking baru yang belum punya chat."
-        );
+        Alert.alert(t("chat", "noNewCustomerTitle"), t("chat", "noNewCustomerDesc"));
         return;
       }
 
@@ -261,50 +277,85 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
         style={{ flex: 1 }}
       >
         {/* Header */}
-        <View className="flex-row justify-between items-center mb-3 pt-4 pb-4">
-          <View className="flex-row items-center ml-3">
-            <TouchableOpacity
-              onPress={() =>
-                router.back()
-              }
-              className="p-2 rounded-full border mr-2"
-              style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
-            >
-              <ArrowLeftIcon size={20} color="#E7CA66" />
-            </TouchableOpacity>
-            <Text
-              className={`text-[#E7CA66] font-bold pl-4 ${isTablet ? "text-[26px]" : "text-[22px]"
-                }`}
-            >
-              {isTrainer ? "My Customers" : "My Trainers"}
+        {isTrainer ? (
+          <View className="px-4 pt-4 pb-4">
+            <Text className={`text-white font-extrabold ${isTablet ? "text-[34px]" : "text-[28px]"}`}>
+              {t("chat", "title")}
             </Text>
           </View>
+        ) : (
+          <View className="flex-row justify-between items-center mb-3 pt-4 pb-4">
+            <View className="flex-row items-center ml-3">
+              <TouchableOpacity
+                onPress={() =>
+                  router.back()
+                }
+                className="p-2 rounded-full border mr-2"
+                style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
+              >
+                <ArrowLeftIcon size={20} color="#E7CA66" />
+              </TouchableOpacity>
+              <Text
+                className={`text-[#E7CA66] font-bold pl-4 ${isTablet ? "text-[26px]" : "text-[22px]"
+                  }`}
+              >
+                My Trainers
+              </Text>
+            </View>
 
-          <TouchableOpacity
-            onPress={() =>
-              Alert.alert("Coming Soon!", "Chat settings will be here.")
-            }
-            className="p-2 rounded-full border"
-            style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
-          >
-            <ChatBubbleLeftEllipsisIcon size={20} color="#E7CA66" />
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert("Coming Soon!", "Chat settings will be here.")
+              }
+              className="p-2 rounded-full border"
+              style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
+            >
+              <ChatBubbleLeftEllipsisIcon size={20} color="#E7CA66" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {isTrainer && (
+          <View className="flex-row px-4 gap-2 mb-4">
+            {([
+              { key: "all", labelKey: "filterAll" },
+              { key: "unread", labelKey: "filterUnread" },
+              { key: "active", labelKey: "filterActive" },
+            ] as const).map((f) => {
+              const active = filter === f.key;
+              return (
+                <TouchableOpacity
+                  key={f.key}
+                  onPress={() => setFilter(f.key)}
+                  className="rounded-full border px-4 py-2"
+                  style={{
+                    borderColor: active ? "#E7CA66" : colors.border,
+                    backgroundColor: active ? "rgba(231,202,102,0.15)" : colors.surface,
+                  }}
+                >
+                  <Text style={{ color: active ? "#E7CA66" : colors.subtext, fontWeight: active ? "700" : "500" }}>
+                    {t("chat", f.labelKey)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
 
         {/* Search Bar */}
         <View
-          className="flex-row items-center border rounded-full px-3 py-2 mb-4"
+          className="flex-row items-center border rounded-full px-3 py-2 mb-4 mx-4"
           style={{ backgroundColor: colors.input, borderColor: colors.border }}
         >
-          <MagnifyingGlassIcon size={18} color="#E7CA66" />
           <TextInput
-            placeholder="Search chat..."
+            placeholder={t("chat", "searchChats")}
             placeholderTextColor={colors.placeholder}
             value={search}
             onChangeText={setSearch}
-            className="flex-1 ml-2"
+            className="flex-1 mr-2"
             style={{ color: colors.text }}
           />
+          <MagnifyingGlassIcon size={18} color="#E7CA66" />
         </View>
 
         {/* Chat List */}
@@ -312,9 +363,9 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
           <View className="flex-1 justify-center items-center px-6">
             <Text className="text-center text-[13px] leading-5" style={{ color: colors.subtext }}>
               {hasAnyChats
-                ? "Chat tidak ditemukan untuk kata kunci ini."
+                ? t("chat", "noMatch")
                 : isTrainer
-                  ? "Belum ada riwayat chat dengan customer.\nTekan tombol + untuk memulai chat dengan customer yang sudah booking kamu."
+                  ? t("chat", "noChatsTrainer")
                   : "Belum ada riwayat chat dengan coach.\nTekan tombol + untuk memulai chat dengan trainer yang sudah kamu booking."}
             </Text>
           </View>
@@ -331,7 +382,10 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
               />
             )}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 130 }}
+            contentContainerStyle={{ paddingBottom: 130, paddingHorizontal: 16 }}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />
+            }
             initialNumToRender={10}
             maxToRenderPerBatch={5}
             windowSize={5}
@@ -343,8 +397,9 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handleAddChat}
-          className="absolute bottom-6 right-6 bg-[#E7CA66] p-4 rounded-full"
+          className="absolute right-6 bg-[#E7CA66] p-4 rounded-full"
           style={{
+            bottom: isTrainer ? 92 : 24,
             shadowColor: "#E7CA66",
             shadowOffset: { width: 0, height: 3 },
             shadowOpacity: 0.4,

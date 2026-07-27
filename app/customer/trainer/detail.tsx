@@ -1,8 +1,8 @@
 // app/customer/coach/detail.tsx
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View, Text, Image, TouchableOpacity, ScrollView, Dimensions,
-  StyleSheet, ActivityIndicator,
+  StyleSheet, ActivityIndicator, RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/outline";
@@ -46,48 +46,57 @@ export default function CoachDetailScreen() {
   const { location: workoutLoc } = useWorkoutLocation();
 
   // 🔴 Realtime services (trainer_specializations)
-  const { items: services, loading: loadingServices } = useSpecializationsRealtime(id);
+  const { items: services, loading: loadingServices, reload: reloadServices } = useSpecializationsRealtime(id);
 
   // ===== LOAD DETAIL COACH (profile + trainer meta) =====
-  useEffect(() => {
+  const loadCoach = useCallback(async (silent = false) => {
     if (!id) return;
-    (async () => {
-      try {
-        setLoading(true);
-        const { data: trainer } = await supabase
-          .from("trainer")
-          .select("id, rating, experience_years, locations")
-          .eq("id", id)
-          .maybeSingle();
+    try {
+      if (!silent) setLoading(true);
+      const { data: trainer } = await supabase
+        .from("trainer")
+        .select("id, rating, experience_years, locations")
+        .eq("id", id)
+        .maybeSingle();
 
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("id, full_name, avatar_url, bio")
-          .eq("id", id)
-          .maybeSingle();
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("id, full_name, avatar_url, bio")
+        .eq("id", id)
+        .maybeSingle();
 
-        if (!trainer) { setCoach(null); return; }
+      if (!trainer) { setCoach(null); return; }
 
-        const locations: CoachLocation[] = Array.isArray(trainer.locations)
-          ? trainer.locations
-            .filter((l: any) => typeof l.latitude === "number" && typeof l.longitude === "number")
-            .map((l: any) => ({ latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default }))
-          : [];
+      const locations: CoachLocation[] = Array.isArray(trainer.locations)
+        ? trainer.locations
+          .filter((l: any) => typeof l.latitude === "number" && typeof l.longitude === "number")
+          .map((l: any) => ({ latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default }))
+        : [];
 
-        setCoach({
-          id: trainer.id,
-          name: profile?.full_name || "Unknown Coach",
-          avatar_url: profile?.avatar_url ?? null,
-          rating: Number(trainer.rating ?? 0),
-          experience_years: typeof trainer.experience_years === "number" ? trainer.experience_years : null,
-          bio: profile?.bio ?? null,
-          locations,
-        });
-      } finally {
-        setLoading(false);
-      }
-    })();
+      setCoach({
+        id: trainer.id,
+        name: profile?.full_name || "Unknown Coach",
+        avatar_url: profile?.avatar_url ?? null,
+        rating: Number(trainer.rating ?? 0),
+        experience_years: typeof trainer.experience_years === "number" ? trainer.experience_years : null,
+        bio: profile?.bio ?? null,
+        locations,
+      });
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, [id]);
+
+  useEffect(() => {
+    loadCoach();
+  }, [loadCoach]);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([loadCoach(true), reloadServices()]);
+    setRefreshing(false);
+  }, [loadCoach, reloadServices]);
 
   // ===== Derivasi dari services realtime =====
   const categories = useMemo(() => {
@@ -155,6 +164,7 @@ export default function CoachDetailScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: navHeight + 32, paddingHorizontal: 20, paddingTop: 150 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         {/* COACH CARD */}
         <View className="bg-[#121010] rounded-3xl p-5 items-center shadow-lg shadow-black/40">

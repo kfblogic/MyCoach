@@ -45,8 +45,7 @@ export function useCustomerChatList() {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const myIdRef = useRef<string | null>(null);
   const chatsRef = useRef<CustomerChatPreview[]>([]);
-  // suffix instance-id — channel name statis collide kalau 2 instance hidup
-  // bersamaan (mis. double-push chat list route).
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(
@@ -215,7 +214,7 @@ export function useCustomerChatList() {
     registerPushToken();
 
     const channel = supabase
-      .channel(`customer-chat-list-${instanceId}`)
+      .channel("customer-chat-list")
       .on(
         "postgres_changes",
         {
@@ -328,5 +327,7 @@ export function useCustomerChatList() {
     };
   }, [load]);
 
-  return { chats, loading };
+  const reload = useCallback(() => load({ showSpinner: false }), [load]);
+
+  return { chats, loading, reload };
 }

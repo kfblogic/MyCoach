@@ -10,6 +10,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  Linking,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -17,12 +19,16 @@ import { useRouter } from "expo-router";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
+  ChevronRightIcon,
   ChatBubbleLeftRightIcon,
   ArrowLeftIcon,
   MagnifyingGlassIcon,
   PaperAirplaneIcon,
   FireIcon,
   SparklesIcon,
+  EnvelopeIcon,
+  PhoneIcon,
+  CameraIcon,
 } from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
@@ -49,11 +55,28 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
   const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
 
   // STATE
-  const { faqs, categories, trendingFaqs, loading, error } = useFaqRealtime(role);
+  const { faqs, categories, trendingFaqs, loading, error, reload } = useFaqRealtime(role);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [activeTab, setActiveTab] = useState<"faq" | "contact">("faq");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await reload();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const CONTACT_ROWS = [
+    { key: "email", label: "Email", value: "support@mycoachid.com", Icon: EnvelopeIcon, onPress: () => Linking.openURL("mailto:support@mycoachid.com") },
+    { key: "whatsapp", label: "WhatsApp", value: "+62 21 8129 7213", Icon: PhoneIcon, onPress: () => Linking.openURL("https://wa.me/622181297213") },
+    { key: "instagram", label: "Instagram", value: "@mycoachid", Icon: CameraIcon, onPress: () => Linking.openURL("https://instagram.com/mycoachid") },
+  ];
 
   // Animations
   const animExpand = useRef(new Animated.Value(0)).current;
@@ -175,6 +198,7 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: hp("10%") }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
           >
             <Animated.View
               style={{
@@ -246,8 +270,74 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
             </Animated.View>
 
             {/* ======================================================
+                PILL TABS: FAQ / Contact Us
+              ====================================================== */}
+            <View className="flex-row mx-6 mt-6" style={{ gap: 10 }}>
+              {(["faq", "contact"] as const).map((t) => {
+                const active = activeTab === t;
+                return (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => setActiveTab(t)}
+                    activeOpacity={0.9}
+                    style={{
+                      paddingHorizontal: 20,
+                      paddingVertical: 10,
+                      borderRadius: 999,
+                      backgroundColor: active ? "#E7CA66" : colors.surface,
+                      borderWidth: 1,
+                      borderColor: active ? "#E7CA66" : colors.border,
+                    }}
+                  >
+                    <Text style={{ color: active ? "#111" : "#E7CA66", fontWeight: "700", fontSize: wp("3.6%") }}>
+                      {t === "faq" ? "FAQ" : "Contact Us"}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {activeTab === "contact" && (
+              <View className="mx-6 mt-6" style={{ gap: 12 }}>
+                {CONTACT_ROWS.map((row) => (
+                  <TouchableOpacity
+                    key={row.key}
+                    onPress={row.onPress}
+                    activeOpacity={0.85}
+                    className="flex-row items-center justify-between rounded-2xl px-5 py-4 border"
+                    style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+                  >
+                    <View className="flex-row items-center" style={{ gap: 12 }}>
+                      <row.Icon size={22} color="#E7CA66" />
+                      <View>
+                        <Text className={`${textClass} font-semibold`} style={{ fontSize: wp("3.8%") }}>{row.label}</Text>
+                        <Text className={subtextClass} style={{ fontSize: wp("3.3%") }}>{row.value}</Text>
+                      </View>
+                    </View>
+                    <ChevronRightIcon size={18} color="#888" />
+                  </TouchableOpacity>
+                ))}
+
+                <TouchableOpacity
+                  onPress={() => router.push(role === "trainer" ? "/trainer/FAQ/customerservice" : "/customer/FAQ/customerservice")}
+                  activeOpacity={0.85}
+                  className="flex-row items-center justify-between rounded-2xl px-5 py-4 border"
+                  style={{ backgroundColor: colors.surface, borderColor: colors.border }}
+                >
+                  <View className="flex-row items-center" style={{ gap: 12 }}>
+                    <ChatBubbleLeftRightIcon size={22} color="#E7CA66" />
+                    <Text className={`${textClass} font-semibold`} style={{ fontSize: wp("3.8%") }}>Chat with Customer Service</Text>
+                  </View>
+                  <ChevronRightIcon size={18} color="#888" />
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* ======================================================
                 SEARCH BAR (Glass + Floating)
               ====================================================== */}
+            {activeTab === "faq" && (
+            <>
             <View className="mx-6 mt-6">
               <LinearGradient
                 colors={["#E7CA6630", "#C79B4430", "#BA8D3A20"]}
@@ -570,6 +660,8 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
                 </Text>
               </TouchableOpacity>
             </View>
+            </>
+            )}
 
           </ScrollView>
         </KeyboardAvoidingView>

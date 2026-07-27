@@ -29,7 +29,7 @@ export default function CustomerVerifyData() {
             user_id: (await supabase.auth.getUser()).data.user!.id,
             nik: draft.nik,
             full_name: draft.name,
-            age: Number(draft.age),
+            age: Number(draft.age) || null,
             birth_date: draft.birthDate,
             address: draft.address,
             ktp_path: ktpPath,

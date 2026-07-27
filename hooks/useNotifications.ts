@@ -46,10 +46,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   }, []);
 
-  // supabase-js reuses a channel object if the topic string already open —
-  // this hook mounts in multiple screens at once (dashboard bell + history/
-  // notification screen) selama transisi nav, jadi suffix instance-id supaya
-  // tiap mount dapat topic sendiri (pola sama seperti useProfile.ts).
+  // ponytail: static channel topic collides across concurrent mounts (same class of bug fixed in useProfile.ts / useCategoriesRealtime.ts) — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
 
@@ -193,11 +190,30 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
     [notifications]
   );
 
+  const reload = useCallback(async () => {
+    const effectiveUserId = userIdProp ?? userId;
+    if (!effectiveUserId) return;
+
+    let query = supabase
+      .from("notifications")
+      .select("*")
+      .eq("user_id", effectiveUserId)
+      .order("created_at", { ascending: false });
+
+    if (onlyUnread) query = query.eq("is_read", false);
+    if (role) query = query.eq("role", role);
+
+    const { data, error: reloadErr } = await query;
+    if (reloadErr) { setError(reloadErr.message); return; }
+    setNotifications((data ?? []) as AppNotification[]);
+  }, [userIdProp, userId, onlyUnread, role]);
+
   return {
     notifications,
     loading,
     error,
     unreadCount,
     removeLocal,
+    reload,
   };
 }

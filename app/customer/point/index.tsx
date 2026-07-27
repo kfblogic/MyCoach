@@ -7,6 +7,7 @@ import {
   TextInput,
   ScrollView,
   Modal,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -62,6 +63,7 @@ export default function HistoryPoint() {
   const [filter, setFilter] = useState<"ALL" | "IN" | "OUT">("ALL");
   const [packageUsage, setPackageUsage] = useState<PackageUsageItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   // modal feedback state (ganti Alert)
   const [feedback, setFeedback] = useState<{
@@ -97,10 +99,10 @@ export default function HistoryPoint() {
     setFeedback((prev) => ({ ...prev, visible: false }));
   };
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (silent = false) => {
     if (!user?.id) return;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
 
       // 1) ambil points + referral_code
       const { data: customer, error: customerError } = await supabase
@@ -286,12 +288,18 @@ export default function HistoryPoint() {
     loadData();
   }, [user?.id, loadData]);
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadData(true);
+    setRefreshing(false);
+  }, [loadData]);
+
   // Realtime history (points + referral claims)
   useEffect(() => {
     if (!user?.id) return;
 
     const channel = supabase
-      .channel(`points-history:${user.id}`)
+      .channel(`points-history:${user.id}:${Math.random()}`)
       // perubahan di history poin
       .on(
         "postgres_changes",
@@ -552,7 +560,10 @@ export default function HistoryPoint() {
         </View>
 
         {/* LIST HISTORY */}
-        <ScrollView className="mt-2 flex-1">
+        <ScrollView
+          className="mt-2 flex-1"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        >
           {filteredHistory.length === 0 && (
             <Text className="text-gray-500 text-center mt-4">
               Belum ada riwayat poin.

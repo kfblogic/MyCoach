@@ -24,6 +24,7 @@ import { useUserPresence } from "@hooks/useUserPresence";
 
 import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
 import { useMaintenanceGate } from "@hooks/useMaintenanceGate";
+import AppAlertHost from "@components/ui/AppAlert";
 import { ThemeProvider, useTheme } from "@lib/ThemeContext";
 
 function RootLayoutContent() {
@@ -80,6 +81,9 @@ function RootLayoutContent() {
         primaryText="Mengerti"
         onPrimary={exitAppSafely}
       />
+
+      {/* ✅ GLOBAL APP ALERT — popup tema konsisten, panggil showAppAlert() dari mana saja */}
+      <AppAlertHost />
     </View>
   );
 }

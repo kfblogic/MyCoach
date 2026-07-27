@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { supabase } from "@lib/supabase";
 import type { LocationItem } from "@forms/AddressForm";
 
@@ -40,6 +40,8 @@ export function useCustomerLocations() {
   const [addresses, setAddresses] = useState<UiAddress[]>([]);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(
     async (cid?: string) => {
@@ -144,7 +146,7 @@ export function useCustomerLocations() {
         if (!active) return;
 
         channel = supabase
-          .channel(`realtime-customer-locations-${uid}`)
+          .channel(`realtime-customer-locations-${uid}:${instanceId}`)
           .on(
             "postgres_changes",
             {

@@ -10,4 +10,7 @@ export type TrainerServiceView = {
   certificate?: TrainerCertificate;
   status: ServiceStatus;
   price?: number | null;
+  isActive: boolean;
+  durationMinutes?: number | null;
+  bookingTypes?: string[];
 };

@@ -1,5 +1,5 @@
 // hooks/useTrainingSessionReportsRealtime.ts
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@lib/supabase";
 
 export type TrainingSessionReport = {
@@ -34,9 +34,7 @@ export function useTrainingSessionReportsRealtime(
   const [reports, setReports] = useState<TrainingSessionReport[]>([]);
   const [loading, setLoading] = useState<boolean>(!!bookingId);
   const [error, setError] = useState<string | null>(null);
-  // suffix instance-id — dipakai bareng di banyak layar (history, gym hub,
-  // activity, profile-preview) yang bisa mounted bersamaan saat nav, channel
-  // keyed-bookingId/trainerId/customerId saja masih collide.
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   // query builder helper
@@ -59,6 +57,46 @@ export function useTrainingSessionReportsRealtime(
     return q;
   };
 
+  const fetchInitial = useCallback(async () => {
+    if (!bookingId && !trainerId && !customerId) {
+      setReports([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const query = buildQuery();
+      const { data, error } = await query;
+
+      if (error) {
+        console.error("useTrainingSessionReportsRealtime fetch error", error);
+        setError(error.message || "Error fetching session reports");
+        setReports([]);
+        setLoading(false);
+        return;
+      }
+
+      const mapped =
+        (data ?? []).map((r: any): TrainingSessionReport => ({
+          ...r,
+          trainings: (r.trainings ?? null) as string[] | null,
+          needs: (r.needs ?? null) as string[] | null,
+          photo_path: (r.photo_path ?? null) as string[] | null,
+        })) || [];
+
+      setReports(mapped);
+      setLoading(false);
+    } catch (e: any) {
+      console.error("useTrainingSessionReportsRealtime exception", e);
+      setError(e?.message || "Unknown error");
+      setReports([]);
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingId, trainerId, customerId]);
+
   useEffect(() => {
     // kalau ga ada bookingId / filter sama sekali, kosongin saja
     if (!bookingId && !trainerId && !customerId) {
@@ -66,43 +104,6 @@ export function useTrainingSessionReportsRealtime(
       setLoading(false);
       return;
     }
-
-    let cancelled = false;
-
-    const fetchInitial = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const query = buildQuery();
-        const { data, error } = await query;
-        if (cancelled) return;
-
-        if (error) {
-          console.error("useTrainingSessionReportsRealtime fetch error", error);
-          setError(error.message || "Error fetching session reports");
-          setReports([]);
-          setLoading(false);
-          return;
-        }
-
-        const mapped =
-          (data ?? []).map((r: any): TrainingSessionReport => ({
-            ...r,
-            trainings: (r.trainings ?? null) as string[] | null,
-            needs: (r.needs ?? null) as string[] | null,
-            photo_path: (r.photo_path ?? null) as string[] | null,
-          })) || [];
-
-        setReports(mapped);
-        setLoading(false);
-      } catch (e: any) {
-        if (cancelled) return;
-        console.error("useTrainingSessionReportsRealtime exception", e);
-        setError(e?.message || "Unknown error");
-        setReports([]);
-        setLoading(false);
-      }
-    };
 
     fetchInitial();
 
@@ -159,10 +160,9 @@ export function useTrainingSessionReportsRealtime(
       .subscribe(() => {});
 
     return () => {
-      cancelled = true;
       supabase.removeChannel(channel);
     };
   }, [bookingId, trainerId, customerId]);
 
-  return { reports, loading, error };
+  return { reports, loading, error, reload: fetchInitial };
 }

@@ -232,7 +232,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       if (!user || !packageId) return;
 
       channel = supabase
-        .channel(`rt_pkg_${packageId}`)
+        .channel(`rt_pkg_${packageId}-${Math.random()}`)
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "customer_package_session", filter: `id=eq.${packageId}` },
@@ -490,7 +490,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
   const fromPackagePage = !!packageId;
 
   const handleAddressPress = () =>
-    router.push({ pathname: "/customer/location-picker", params: { returnTo: "/customer/booking" } });
+    router.push({ pathname: "/customer/location-picker", params: { ...params, returnTo: "/customer/booking" } });
 
   const handleEditSessions = () => {
     if (!coachId) {

@@ -7,17 +7,20 @@ type Options = {
   withCertificate?: boolean; // trainer: true, customer: false
 };
 
+// ponytail: cache module-level per user — hindari flicker "loading/empty" tiap pindah halaman
+// (Home, Akun, dst masing-masing mount hook ini sendiri-sendiri) selama hasil terakhir masih ada,
+// tampilkan langsung, refetch+resubscribe tetap jalan di background buat sinkron ulang.
+let cache: { uid: string; status: VerifStatus; hasIdCard: boolean; hasFace: boolean; hasCertificate: boolean } | null = null;
+
 export function useVerificationStatus(options: Options = {}) {
   const { withCertificate = false } = options;
 
-  const [loading, setLoading] = useState(true);
-  const [status, setStatus] = useState<VerifStatus>("empty");
-  const [hasIdCard, setHasIdCard] = useState(false);
-  const [hasFace, setHasFace] = useState(false);
-  const [hasCertificate, setHasCertificate] = useState(false);
-  // suffix instance-id — hook ini dipakai bareng di beberapa layar trainer
-  // (history, schedule, verify, availability) yang bisa mounted bersamaan
-  // saat nav, channel name keyed-uid saja masih collide antar instance.
+  const [loading, setLoading] = useState(!cache);
+  const [status, setStatus] = useState<VerifStatus>(cache?.status ?? "empty");
+  const [hasIdCard, setHasIdCard] = useState(cache?.hasIdCard ?? false);
+  const [hasFace, setHasFace] = useState(cache?.hasFace ?? false);
+  const [hasCertificate, setHasCertificate] = useState(cache?.hasCertificate ?? false);
+  // ponytail: static channel topic collides across concurrent mounts (same class of bug fixed in useProfile.ts / useCategoriesRealtime.ts / useNotifications.ts) — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   useEffect(() => {
@@ -45,6 +48,7 @@ export function useVerificationStatus(options: Options = {}) {
         setStatus(st);
         setHasIdCard(!!v?.ktp_path);
         setHasFace(!!v?.face_path);
+        cache = { uid, status: st, hasIdCard: !!v?.ktp_path, hasFace: !!v?.face_path, hasCertificate: cache?.uid === uid ? cache.hasCertificate : false };
       }
 
       // ====== Initial fetch certificates (trainer only) ======
@@ -60,8 +64,11 @@ export function useVerificationStatus(options: Options = {}) {
             ? t.certificates
             : [];
           setHasCertificate(list.length > 0);
+          if (cache?.uid === uid) cache = { ...cache, hasCertificate: list.length > 0 };
         }
       }
+
+      if (isCancelled) return;
 
       // ====== Realtime: verifications ======
       verifChannel = supabase
@@ -80,6 +87,7 @@ export function useVerificationStatus(options: Options = {}) {
             setStatus(st);
             setHasIdCard(!!row.ktp_path);
             setHasFace(!!row.face_path);
+            if (cache?.uid === uid) cache = { ...cache, status: st, hasIdCard: !!row.ktp_path, hasFace: !!row.face_path };
           }
         )
         .subscribe();
@@ -102,6 +110,7 @@ export function useVerificationStatus(options: Options = {}) {
                 ? row.certificates
                 : [];
               setHasCertificate(list.length > 0);
+              if (cache?.uid === uid) cache = { ...cache, hasCertificate: list.length > 0 };
             }
           )
           .subscribe();

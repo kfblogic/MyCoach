@@ -13,6 +13,7 @@ export type AvailabilityRow = {
   end_time: string;
   booking_types?: string[] | null;
   session_packages?: SessionPackage[] | any;
+  session_duration_minutes?: number | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -26,15 +27,14 @@ type UpsertPayload = {
   end_time: string;
   booking_types?: string[];
   session_packages?: SessionPackage[];
+  session_duration_minutes?: number;
 };
 
 
 export function useTrainerAvailabilityRealtime(trainerId?: string) {
   const [items, setItems] = useState<AvailabilityRow[]>([]);
   const [loading, setLoading] = useState(true);
-  // suffix instance-id — dipakai bareng di layar availability, gym hub,
-  // calendarsessions, activity yang bisa mounted bersamaan saat nav,
-  // channel keyed-trainerId saja masih collide.
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const normalizeRow = (r: any): AvailabilityRow => ({
@@ -52,7 +52,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       const { data, error } = await supabase
         .from("trainer_availability")
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, session_duration_minutes, created_at, updated_at"
         )
         .eq("trainer_id", tid)
         .order("created_at", { ascending: true });
@@ -78,7 +78,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
     load(trainerId);
 
     const channel = supabase
-      .channel(`rt-trainer-availability-${trainerId}-${instanceId}`)
+      .channel(`rt-trainer-availability-${trainerId}:${instanceId}`)
       .on(
         "postgres_changes",
         {
@@ -121,6 +121,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       end_time: row.end_time,
       booking_types: row.booking_types ?? [],
       session_packages: row.session_packages ?? [], // ✅ NEW
+      session_duration_minutes: row.session_duration_minutes ?? 60,
       updated_at: new Date().toISOString(),
     };
 
@@ -130,7 +131,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
         .update(payload)
         .eq("id", row.id)
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, session_duration_minutes, created_at, updated_at"
         )
         .single();
 
@@ -145,7 +146,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
         updated_at: undefined, // insert biar default aja (opsional)
       })
       .select(
-        "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, created_at, updated_at"
+        "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, session_duration_minutes, created_at, updated_at"
       )
       .single();
 

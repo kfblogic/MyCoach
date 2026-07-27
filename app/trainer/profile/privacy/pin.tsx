@@ -3,60 +3,44 @@ import React, { useState, useRef, useEffect } from "react";
 import {
     View,
     Text,
-    TextInput,
     TouchableOpacity,
     Alert,
     Animated,
     ScrollView,
     KeyboardAvoidingView,
     Platform,
-    TouchableWithoutFeedback,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { LockClosedIcon, CheckCircleIcon } from "react-native-heroicons/solid";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 import { useTheme } from "@hooks/useTheme";
-
+import PinBoxInput from "@components/trainer/PinBoxInput";
 
 /* ============================================================
-   TRAINER PIN Screen — Premium eWallet UI
+   TRAINER PIN Screen — Figma_Trainer "Input PIN" style
    ============================================================ */
 
 export default function TrainerPinScreen() {
     const { colors } = useTheme();
     const router = useRouter();
 
-    /* Simulate if trainer already has PIN */
     const { hasPin, loading: pinLoading, reload } = useTrainerPinStatus();
     const [failedAttempts, setFailedAttempts] = useState(0);
-    const [step, setStep] = useState<"old" | "new" | "confirm" | "password">(
-        "old"
-    );
+    const [step, setStep] = useState<"old" | "new" | "confirm" | "success">("old");
 
     useEffect(() => {
         if (hasPin === null) return;
-        // kalau belum punya PIN, langsung ke step "new"
         setStep(hasPin ? "old" : "new");
     }, [hasPin]);
 
-    /* PIN states */
     const [oldPin, setOldPin] = useState("");
     const [newPin, setNewPin] = useState("");
     const [confirmPin, setConfirmPin] = useState("");
 
-    /* Password fallback */
-    const [password, setPassword] = useState("");
-
-    /* PIN visibility */
-    const [showPin, setShowPin] = useState(false);
-
-    /* Shake Animation */
     const shakeAnim = useRef(new Animated.Value(0)).current;
-
-    const hiddenInputRef = useRef<TextInput>(null);
-
 
     const triggerShake = () => {
         Animated.sequence([
@@ -67,13 +51,10 @@ export default function TrainerPinScreen() {
         ]).start();
     };
 
-    /* ============================================================
-       Logic
-       ============================================================ */
     const handleSubmitOldPin = async () => {
         if (!oldPin || oldPin.length !== 6) {
             triggerShake();
-            return Alert.alert("Invalid PIN", "PIN must be 6 digits.");
+            return Alert.alert("PIN Tidak Valid", "PIN harus 6 digit.");
         }
 
         const { data, error } = await supabase.rpc("trainer_verify_pin", {
@@ -81,33 +62,36 @@ export default function TrainerPinScreen() {
         });
 
         if (error) {
-            logErrorToServer({
-                error: error,
-                tag: "TrainerPinScreen:trainer_verify_pin"
-            })
+            logErrorToServer({ error, tag: "TrainerPinScreen:trainer_verify_pin" });
             triggerShake();
             return Alert.alert("Error", "Gagal memverifikasi PIN.");
         }
 
         if (!data) {
             triggerShake();
+            setOldPin("");
             const attempts = failedAttempts + 1;
             setFailedAttempts(attempts);
 
-            if (attempts >= 3) return setStep("password");
+            if (attempts >= 3) {
+                Alert.alert(
+                    "Terlalu Banyak Percobaan",
+                    "PIN salah 3 kali. Gunakan Forgot PIN untuk verifikasi ulang lewat email.",
+                    [{ text: "OK", onPress: () => router.push("/trainer/profile/privacy/forgot-pin") }]
+                );
+                return;
+            }
 
-            return Alert.alert("Incorrect PIN", `Attempts: ${attempts}/3`);
+            return Alert.alert("PIN Salah", `Percobaan: ${attempts}/3`);
         }
 
-        // PIN benar
         setStep("new");
     };
-
 
     const handleSubmitNewPin = () => {
         if (newPin.length !== 6) {
             triggerShake();
-            return Alert.alert("Invalid PIN", "PIN must be exactly 6 digits.");
+            return Alert.alert("PIN Tidak Valid", "PIN harus 6 digit.");
         }
         setStep("confirm");
     };
@@ -115,254 +99,157 @@ export default function TrainerPinScreen() {
     const handleConfirmPin = async () => {
         if (confirmPin !== newPin) {
             triggerShake();
-            return Alert.alert("Mismatch", "Your confirmation does not match.");
+            setConfirmPin("");
+            return Alert.alert("Tidak Cocok", "Konfirmasi PIN tidak sama dengan PIN baru.");
         }
 
-        if (newPin.length !== 6) {
-            triggerShake();
-            return Alert.alert("Invalid PIN", "PIN must be exactly 6 digits.");
-        }
-
-        // kalau sudah punya PIN -> kirim old_pin
-        // kalau belum punya -> old_pin null
         const { data, error } = await supabase.rpc("trainer_set_pin", {
             p_old_pin: hasPin ? oldPin : null,
             p_new_pin: newPin,
         });
 
         if (error) {
-            logErrorToServer({
-                error: error,
-                tag: "TrainerPinScreen:trainer_set_pin"
-            })
+            logErrorToServer({ error, tag: "TrainerPinScreen:trainer_set_pin" });
             triggerShake();
-            return Alert.alert("Error", "c.");
+            return Alert.alert("Error", "Gagal menyimpan PIN.");
         }
 
         if (!data) {
             triggerShake();
-            return Alert.alert("Error", "PIN lama salah.");
+            return Alert.alert("Error", "Gagal menyimpan PIN.");
         }
-
-        Alert.alert("Success", hasPin ? "PIN updated successfully!" : "PIN created.");
 
         setOldPin("");
         setNewPin("");
         setConfirmPin("");
         setFailedAttempts(0);
-        reload(); // refresh status PIN
-        setStep("old");
+        reload();
+        setStep("success");
     };
 
+    const stepValue =
+        step === "old" ? oldPin : step === "new" ? newPin : confirmPin;
+    const setStepValue =
+        step === "old" ? setOldPin : step === "new" ? setNewPin : setConfirmPin;
 
-    const handlePasswordVerification = () => {
-        const correctPassword = "trainer123";
-
-        if (password !== correctPassword) {
-            triggerShake();
-            return Alert.alert("Wrong Password", "Your password is incorrect.");
-        }
-
-        Alert.alert("Verified", "Password confirmed. Continue.");
-        setFailedAttempts(0);
-        setStep("new");
+    const onSubmit = () => {
+        if (step === "old") return handleSubmitOldPin();
+        if (step === "new") return handleSubmitNewPin();
+        return handleConfirmPin();
     };
 
-    /* ============================================================
-       Get state based on step
-       ============================================================ */
-    const getCurrentPinState = () => {
-        if (step === "old") return [oldPin, setOldPin] as const;
-        if (step === "new") return [newPin, setNewPin] as const;
-        if (step === "confirm") return [confirmPin, setConfirmPin] as const;
-        return ["", () => { }] as const;
-    };
-
-    const [currentPin, setCurrentPin] = getCurrentPinState();
-
-    /* ============================================================
-       PIN Boxes (Premium eWallet Style)
-       ============================================================ */
-    const renderPinBoxes = (value: string) => (
-        <TouchableWithoutFeedback
-            onPress={() => hiddenInputRef.current?.focus()}
-        >
-            <View className="flex-row justify-between items-center mx-auto w-full max-w-[340px]">
-                {[...Array(6)].map((_, index) => {
-                    const filled = value[index];
-
-                    return (
-                        <View
-                            key={index}
-                            className={`w-12 h-14 rounded-2xl items-center justify-center border 
-                ${filled ? "border-[#E7CA66] bg-[#1C1A14]" : "border-[#2A2A2A] bg-[#141414]"}
-              `}
-                        >
-                            <Text className="text-white text-2xl font-bold">
-                                {filled ? (showPin ? filled : "•") : ""}
-                            </Text>
-                        </View>
-                    );
-                })}
-            </View>
-        </TouchableWithoutFeedback>
-    );
-
-    /* ============================================================
-       UI
-       ============================================================ */
     return (
-        <LinearGradient
-            colors={colors.gradient}
-            style={{ flex: 1 }}
-        >
-            <KeyboardAvoidingView
-                behavior={Platform.OS === "ios" ? "padding" : undefined}
-                className="flex-1"
-            >
+        <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
                 <ScrollView contentContainerStyle={{ paddingBottom: 90 }} showsVerticalScrollIndicator={false}>
-
-                    {/* HEADER */}
                     <View className="px-4 pt-10 pb-3">
                         <HeaderActions
                             backTo="/trainer/profile/privacy"
-                            onPressChat={() => router.push("/trainer/message/TrainerChatList")}
+                            title={hasPin ? "Change PIN" : "Create PIN"}
+                            hideChat
                         />
 
-                        <Text className="text-[#E7CA66] text-2xl font-extrabold text-center mt-10 mb-8 tracking-wide">
-                            PIN Settings
+                        <View className="items-center mt-24 mb-4">
+                            <View className="w-16 h-16 rounded-full items-center justify-center" style={{ backgroundColor: "#312E24" }}>
+                                {step === "success" ? (
+                                    <View>
+                                        <LockClosedIcon size={28} color="#EFD36A" />
+                                        <View style={{ position: "absolute", bottom: -4, right: -6, backgroundColor: "#EFD36A", borderRadius: 8 }}>
+                                            <CheckCircleIcon size={14} color="#1C1C1C" />
+                                        </View>
+                                    </View>
+                                ) : (
+                                    <LockClosedIcon size={28} color="#EFD36A" />
+                                )}
+                            </View>
+                        </View>
+
+                        <Text className="text-[#E7CA66] text-2xl font-extrabold text-center tracking-wide">
+                            {step === "old" && "INPUT YOUR PIN"}
+                            {step === "new" && (hasPin ? "SET NEW PIN" : "CREATE YOUR PIN")}
+                            {step === "confirm" && "CONFIRM YOUR PIN"}
+                            {step === "success" && (hasPin ? "PIN CHANGED SUCCESSFULLY" : "PIN CREATED SUCCESSFULLY")}
                         </Text>
 
                         <Text className="text-gray-400 text-center mt-2 text-[15px]">
-                            {hasPin
-                                ? "Manage or update your security PIN anytime."
-                                : "Set up your 6-digit PIN to secure your trainer account."
-                            }
+                            {step === "old" && "Enter your 6-digit PIN to continue"}
+                            {step === "new" && "Set up your 6-digit PIN to secure your trainer account."}
+                            {step === "confirm" && "Re-enter your new PIN to confirm"}
+                            {step === "success" && "Your new PIN is now active. Use it the next time you sign in to your account."}
                         </Text>
                     </View>
 
-                    {/* CARD */}
-                    <Animated.View
-                        className="mx-4 mt-8 rounded-3xl"
-                        style={{
-                            backgroundColor: "#141414",
-                            paddingVertical: 32,
-                            paddingHorizontal: 28,
-                            borderRadius: 32,
-                            transform: [{ translateX: shakeAnim }],
-                            shadowColor: "#E7CA66",
-                            shadowOpacity: 0.15,
-                            shadowRadius: 20,
-                            shadowOffset: { width: 0, height: 6 },
-                            elevation: 10,
-                        }}
-                    >
-                        {/* TITLE */}
-                        <Text className="text-[#E7CA66] text-2xl font-extrabold text-center mb-6 tracking-wide">
-                            {step === "old" && "Enter Current PIN"}
-                            {step === "new" && (hasPin ? "Set New PIN" : "Create Your PIN")}
-                            {step === "confirm" && "Confirm New PIN"}
-                            {step === "password" && "Verify Password"}
-                        </Text>
-
-                        {/* PIN INPUT */}
-                        {(step === "old" || step === "new" || step === "confirm") && (
-                            <View className="flex-col items-center mb-10">
-
-                                {/* PIN DOTS */}
-                                <View className="flex-row space-x-3 mb-6">
-                                    {renderPinBoxes(currentPin)}
-                                </View>
-
-                                {/* Eye Toggle */}
-                                {/* <TouchableOpacity
-                                    onPress={() => setShowPin(!showPin)}
-                                    className="p-3 bg-[#1E1E1E] rounded-full border border-[#E7CA66]/30"
-                                >
-                                    {showPin ? (
-                                        <EyeSlashIcon size={28} color="#E7CA66" />
-                                    ) : (
-                                        <EyeIcon size={28} color="#E7CA66" />
-                                    )}
-                                </TouchableOpacity> */}
-
-                                {/* Hidden Input */}
-                                <TextInput
-                                    ref={hiddenInputRef}
-                                    value={currentPin}
-                                    onChangeText={(txt) => setCurrentPin(txt.replace(/[^0-9]/g, ""))}
-                                    keyboardType="number-pad"
-                                    maxLength={6}
-                                    secureTextEntry={!showPin}
+                    {step === "success" ? (
+                        <View className="mx-6 mt-8">
+                            <TouchableOpacity onPress={() => router.back()} className="mt-2">
+                                <LinearGradient
+                                    colors={["#E7CA66", "#D0A750", "#B98733"]}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
                                     style={{
-                                        position: "absolute",
-                                        opacity: 0,
-                                        zIndex: -1,
+                                        borderRadius: 18,
+                                        paddingVertical: 16,
+                                        alignItems: "center",
+                                        shadowColor: "#E7CA66",
+                                        shadowOffset: { width: 0, height: 4 },
+                                        shadowOpacity: 0.35,
+                                        shadowRadius: 4.5,
+                                        elevation: 6,
                                     }}
-                                />
-                            </View>
-                        )}
-
-                        {/* PASSWORD MODE */}
-                        {step === "password" && (
-                            <View className="mb-8">
-
-                                <Text className="text-[#E7CA66] mb-2 font-semibold text-lg">
-                                    Login Password
-                                </Text>
-
-                                <View className="bg-[#1D1D1D] border border-[#E7CA66]/20 rounded-2xl px-4 py-4">
-                                    <TextInput
-                                        value={password}
-                                        onChangeText={setPassword}
-                                        placeholder="Enter password"
-                                        placeholderTextColor="#777"
-                                        secureTextEntry
-                                        className="text-white text-lg"
-                                    />
-                                </View>
-                            </View>
-                        )}
-
-                        {/* BUTTON */}
-                        <TouchableOpacity
-                            onPress={() => {
-                                if (step === "old") return handleSubmitOldPin();
-                                if (step === "new") return handleSubmitNewPin();
-                                if (step === "confirm") return handleConfirmPin();
-                                if (step === "password") return handlePasswordVerification();
-                            }}
-                            className="mt-2"
+                                >
+                                    <Text className="text-black text-xl font-extrabold tracking-wide">
+                                        Continue
+                                    </Text>
+                                </LinearGradient>
+                            </TouchableOpacity>
+                        </View>
+                    ) : (
+                        <Animated.View
+                            className="mx-6 mt-8"
+                            style={{ transform: [{ translateX: shakeAnim }] }}
                         >
-                            <LinearGradient
-                                colors={["#E7CA66", "#D0A750", "#B98733"]}
-                                start={{ x: 0, y: 0 }}
-                                end={{ x: 1, y: 1 }}
-                                style={{
-                                    borderRadius: 18,
-                                    paddingVertical: 16,
-                                    alignItems: "center",
-                                    shadowColor: "#E7CA66",
-                                    shadowOffset: { width: 0, height: 4 },
-                                    shadowOpacity: 0.35,
-                                    shadowRadius: 4.5,
-                                    elevation: 6,
-                                }}
-                            >
-                                <Text className="text-black text-xl font-extrabold tracking-wide">
-                                    Continue
+                            <View className="mb-6">
+                                <PinBoxInput key={step} value={stepValue} onChangeText={setStepValue} length={6} />
+                            </View>
+
+                            {step === "old" && (
+                                <TouchableOpacity
+                                    onPress={() => router.push("/trainer/profile/privacy/forgot-pin")}
+                                    className="mb-6"
+                                >
+                                    <Text className="text-[#E7CA66] text-center text-sm">Forgot PIN?</Text>
+                                </TouchableOpacity>
+                            )}
+
+                            {hasPin && step === "old" && (
+                                <Text className="text-gray-400 text-center text-sm mb-4 tracking-wide">
+                                    {3 - failedAttempts} attempts remaining
                                 </Text>
-                            </LinearGradient>
-                        </TouchableOpacity>
+                            )}
 
-                        {/* Attempts */}
-                        {hasPin && step === "old" && (
-                            <Text className="text-gray-400 text-center text-sm mt-4 tracking-wide">
-                                {3 - failedAttempts} attempts remaining
-                            </Text>
-                        )}
-                    </Animated.View>
-
+                            <TouchableOpacity onPress={onSubmit} className="mt-2">
+                                <LinearGradient
+                                    colors={["#E7CA66", "#D0A750", "#B98733"]}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                    style={{
+                                        borderRadius: 18,
+                                        paddingVertical: 16,
+                                        alignItems: "center",
+                                        shadowColor: "#E7CA66",
+                                        shadowOffset: { width: 0, height: 4 },
+                                        shadowOpacity: 0.35,
+                                        shadowRadius: 4.5,
+                                        elevation: 6,
+                                    }}
+                                >
+                                    <Text className="text-black text-xl font-extrabold tracking-wide">
+                                        Continue
+                                    </Text>
+                                </LinearGradient>
+                            </TouchableOpacity>
+                        </Animated.View>
+                    )}
                 </ScrollView>
             </KeyboardAvoidingView>
         </LinearGradient>

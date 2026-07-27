@@ -35,6 +35,8 @@ export function useMaintenanceGate() {
 
   const appState = useRef<AppStateStatus>(AppState.currentState);
   const mounted = useRef(true);
+  // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
+  const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const check = useCallback(async () => {
     setState((s) => ({ ...s, checking: true }));
@@ -61,7 +63,7 @@ export function useMaintenanceGate() {
 
     // 2) REALTIME subscribe ke perubahan app_status id=1
     const channel = supabase
-      .channel("rt-app-status")
+      .channel(`rt-app-status:${instanceId}`)
       .on(
         "postgres_changes",
         {

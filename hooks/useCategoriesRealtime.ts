@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "my-coach/lib/getBucketUrl";
+import { logErrorToServer } from "@lib/errorLogger";
 
 export interface CategoryGroup {
   id: string;
@@ -22,10 +23,7 @@ const CATEGORY_BUCKET = "service-category-images";
 export function useCategoriesRealtime() {
   const [groups, setGroups] = useState<CategoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
-  // supabase-js reuses a channel object if the topic string already open —
-  // native-stack keeps prior screen mounted during nav transition, jadi 2
-  // instance hook ini bisa hidup bersamaan. Suffix instance-id supaya tiap
-  // mount dapat topic sendiri (pola sama seperti useProfile.ts).
+  // ponytail: static channel topic collides across concurrent mounts (same bug fixed in useProfile.ts) — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
   const load = useCallback(async () => {

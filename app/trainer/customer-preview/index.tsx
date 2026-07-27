@@ -136,7 +136,7 @@ export default function TrainerCustomerPreview() {
     return (
       <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
         <SafeAreaView style={{ flex: 1 }} edges={["bottom", "left", "right"]}>
-          <BackHeader title="Profil Customer" backTo="/trainer/schedule" />
+          <BackHeader title="Profil Customer" backTo="back" />
           <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
             <Text style={{ color: textSub }}>Data customer tidak ditemukan.</Text>
           </View>
@@ -148,7 +148,7 @@ export default function TrainerCustomerPreview() {
   return (
     <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }} edges={["bottom", "left", "right"]}>
-        <BackHeader title="Profil Customer" backTo="/trainer/schedule" />
+        <BackHeader title="Profil Customer" backTo="back" />
 
         <ScrollView
           showsVerticalScrollIndicator={false}

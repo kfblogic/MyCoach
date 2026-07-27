@@ -1,608 +1,366 @@
-// trainer/profilepreview/index.tsx
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  Image,
-  Modal,
-  TouchableOpacity,
-  Dimensions,
-  Animated,
-} from "react-native";
+// app/trainer/profile-preview/index.tsx
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { View, Text, ScrollView, Image, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
 import {
   StarIcon,
-  ChartBarIcon,
-  UsersIcon,
-  IdentificationIcon,
-  XMarkIcon,
-  DocumentTextIcon,
+  CheckBadgeIcon,
+  MapPinIcon,
+  ClockIcon,
 } from "react-native-heroicons/solid";
-
+import { CameraIcon } from "react-native-heroicons/outline";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 
-import BackHeader from "my-coach/components/ui/BackHeader";
+import BackHeader from "@ui/BackHeader";
 import { useProfile } from "@hooks/useProfile";
-import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";
-import {
-  useSpecializationsRealtime,
-  type TrainerCertificate,
-} from "@hooks/useSpecializationsRealtime";
 import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
-import { getSignedUrl } from "@lib/getBucketUrl"; // ⬅️ pakai signed URL
-import { WebView } from "react-native-webview";
-import SkeletonLoader from "@components/ui/SkeletonLoader";
-import Reanimated, { FadeIn } from "react-native-reanimated";
+import { formatRupiah } from "@utils/formatRupiah";
+import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
+import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
+import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
+import { loadTrainerCertificates, type CertItem } from "@lib/trainer/certificateActions";
+import { loadTrainerVideos, getVideoPublicUrl, type TrainerVideo } from "@lib/trainer/videoActions";
+import { loadTrainerPhotos, getPhotoPublicUrl, type TrainerPhoto } from "@lib/trainer/photoActions";
 
-type TrainerMeta = {
-  rating: number | null;
+const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
+
+type ReviewRow = {
+  id: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  category_name?: string | null;
+  customer_name: string;
+  customer_avatar: string | null;
 };
 
-type NormalizedCertificate = {
-  url: string;
-  type?: string | null;
-  title?: string | null;
+type ServiceRow = {
+  id: string;
+  categoryName: string;
+  price: number | null;
+  durationMinutes: number;
+  bookingTypes: string[];
 };
 
-const { width: screenWidth, height: screenHeight } = Dimensions.get("window");
+const SectionHeader = ({ title, onSeeAll }: { title: string; onSeeAll?: () => void }) => (
+  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: hp(1.4) }}>
+    <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(4.2) }}>{title}</Text>
+    {onSeeAll && (
+      <Text onPress={onSeeAll} style={{ color: "#E7CA66", fontSize: wp(3.2), fontWeight: "600" }}>See All</Text>
+    )}
+  </View>
+);
 
 export default function TrainerPreview() {
   const { colors } = useTheme();
-  const router = useRouter();
+  const { loading: profileLoading, user, profile, refresh: refreshProfile } = useProfile();
+  const { groups, reload: reloadGroups } = useCategoriesRealtime();
+  const { items: specItems, reload: reloadSpecItems } = useSpecializationsRealtime(user?.id ?? undefined);
+  const { items: availabilityItems, reload: reloadAvailability } = useTrainerAvailabilityRealtime(user?.id ?? undefined);
 
-  const { loading: profileLoading, user, profile } = useProfile();
-  const { bookings, loading: bookingsLoading } = useTrainerBookingsRealtime();
-  const { items: specializations, loading: specsLoading } =
-    useSpecializationsRealtime(user?.id ?? undefined);
+  const [rating, setRating] = useState<number | null>(null);
+  const [yearsExperience, setYearsExperience] = useState<string | null>(null);
+  const [socials, setSocials] = useState<{ instagram: string | null; tiktok: string | null; youtube: string | null }>({ instagram: null, tiktok: null, youtube: null });
+  const [city, setCity] = useState<string | null>(null);
 
-  const [trainerMeta, setTrainerMeta] = useState<TrainerMeta>({
-    rating: null,
-  });
-  const [metaLoading, setMetaLoading] = useState<boolean>(true);
+  const [certificates, setCertificates] = useState<CertItem[]>([]);
+  const [reviews, setReviews] = useState<ReviewRow[]>([]);
+  const [reviewCount, setReviewCount] = useState(0);
+  const [videos, setVideos] = useState<TrainerVideo[]>([]);
+  const [photos, setPhotos] = useState<TrainerPhoto[]>([]);
 
-  // ====== STATE PREVIEW CERTIFICATE ======
-  const [selectedCert, setSelectedCert] = useState<NormalizedCertificate | null>(
-    null
-  );
-  const [certModalVisible, setCertModalVisible] = useState(false);
-
-  // signed URL map: key = path, value = signed URL
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
-  const [signedLoading, setSignedLoading] = useState(false);
-
-  const isPdf = (cert: NormalizedCertificate | null) => {
-    if (!cert) return false;
-    const t = cert.type?.toLowerCase();
-    if (t && t.includes("pdf")) return true;
-    const lower = cert.url.toLowerCase();
-    return lower.endsWith(".pdf");
-  };
-
-  // Ambil rating trainer dari tabel "trainer"
-  useEffect(() => {
-    let cancelled = false;
-    if (!user?.id) {
-      setMetaLoading(false);
-      return;
-    }
+  const loadExtras = useCallback(async () => {
+    if (!user?.id) return;
 
     (async () => {
-      try {
-        setMetaLoading(true);
-        const { data, error } = await supabase
-          .from("trainer")
-          .select("rating")
-          .eq("id", user.id)
-          .single();
-
-        if (cancelled) return;
-
-        if (error) {
-          logErrorToServer({
-            error: error,
-            tag: "TrainerPreview:load trainer"
-          })
-          setTrainerMeta({ rating: null });
-        } else {
-          setTrainerMeta({
-            rating:
-              typeof data?.rating === "number"
-                ? data.rating
-                : data?.rating
-                  ? Number(data.rating)
-                  : null,
-          });
-        }
-      } catch (e) {
-        if (!cancelled) {
-          logErrorToServer({
-            error: e,
-            tag: "TrainerPreview:load trainer(catch)"
-          })
-          setTrainerMeta({ rating: null });
-        }
-      } finally {
-        if (!cancelled) setMetaLoading(false);
+      const { data } = await supabase
+        .from("trainer")
+        .select("rating, years_experience, instagram_handle, tiktok_handle, youtube_handle")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (data) {
+        setRating(typeof data.rating === "number" ? data.rating : data.rating ? Number(data.rating) : null);
+        setYearsExperience(data.years_experience ?? null);
+        setSocials({ instagram: data.instagram_handle ?? null, tiktok: data.tiktok_handle ?? null, youtube: data.youtube_handle ?? null });
       }
     })();
 
-    return () => {
-      cancelled = true;
-    };
+    (async () => {
+      const { data } = await supabase.from("verifications").select("city").eq("user_id", user.id).maybeSingle();
+      setCity(data?.city ?? null);
+    })();
+
+    loadTrainerCertificates(user.id).then((r) => setCertificates(r.saved)).catch(() => {});
+    loadTrainerVideos(user.id).then(setVideos).catch(() => {});
+    loadTrainerPhotos(user.id).then(setPhotos).catch(() => {});
+
+    (async () => {
+      const { data, count } = await supabase
+        .from("trainer_reviews")
+        .select("id, rating, comment, created_at, customer_id, service_categories(name)", { count: "exact" })
+        .eq("trainer_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(10);
+
+      setReviewCount(count ?? 0);
+
+      const rows = data ?? [];
+      const customerIds = Array.from(new Set(rows.map((r: any) => r.customer_id).filter(Boolean)));
+      let profileMap = new Map<string, { full_name?: string; avatar_url?: string }>();
+      if (customerIds.length) {
+        const { data: profs } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", customerIds);
+        (profs ?? []).forEach((p: any) => profileMap.set(p.id, p));
+      }
+
+      setReviews(
+        rows.map((r: any) => ({
+          id: r.id,
+          rating: r.rating,
+          comment: r.comment,
+          created_at: r.created_at,
+          category_name: r.service_categories?.name ?? null,
+          customer_name: profileMap.get(r.customer_id)?.full_name ?? "Customer",
+          customer_avatar: profileMap.get(r.customer_id)?.avatar_url ?? null,
+        }))
+      );
+    })();
   }, [user?.id]);
 
-  // Hitung total training (booking) dan unique clients
-  const { totalTrainings, totalClients } = useMemo(() => {
-    const totalTrainings = bookings.length;
-    const clientSet = new Set<string>();
-    bookings.forEach((b) => {
-      if (b.customer_id) clientSet.add(b.customer_id);
-    });
-    return {
-      totalTrainings,
-      totalClients: clientSet.size,
-    };
-  }, [bookings]);
+  useEffect(() => { loadExtras(); }, [loadExtras]);
 
-  // Ambil kategori expertise (distinct category_name dari specializations)
-  const expertiseCategories: string[] = useMemo(() => {
-    const names = specializations
-      .map((it) => it.category_name)
-      .filter((n): n is string => !!n);
-    return Array.from(new Set(names));
-  }, [specializations]);
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refreshProfile(), reloadGroups(), reloadSpecItems(), reloadAvailability(), loadExtras()]);
+    setRefreshing(false);
+  }, [refreshProfile, reloadGroups, reloadSpecItems, reloadAvailability, loadExtras]);
 
-  // Ambil certificate path + type dari specializations (distinct by url)
-  const certificates: NormalizedCertificate[] = useMemo(() => {
-    const map = new Map<string, NormalizedCertificate>();
-
-    specializations.forEach((it) => {
-      const cert = it.certificate as TrainerCertificate | undefined;
-      if (cert?.url) {
-        if (!map.has(cert.url)) {
-          map.set(cert.url, {
-            url: cert.url,
-            type: cert.type ?? null,
-            title: cert.title ?? null,
-          });
-        }
-      }
+  const services: ServiceRow[] = useMemo(() => {
+    const availByCategory = new Map<string, { durationMinutes: number; bookingTypes: string[] }>();
+    (availabilityItems || []).forEach((row: any) => {
+      const catId = row.service_category_id ? String(row.service_category_id) : null;
+      if (!catId || availByCategory.has(catId)) return;
+      availByCategory.set(catId, {
+        durationMinutes: Number(row.session_duration_minutes) || 60,
+        bookingTypes: Array.isArray(row.booking_types) ? row.booking_types : [],
+      });
     });
 
-    return Array.from(map.values());
-  }, [specializations]);
+    return (specItems || [])
+      .filter((it: any) => it.status === "Verified")
+      .map((it: any) => {
+        const avail = availByCategory.get(String(it.category_id));
+        return {
+          id: it.id,
+          categoryName: it.category_name ?? "-",
+          price: it.price ?? null,
+          durationMinutes: avail?.durationMinutes ?? it.session_minutes ?? 60,
+          bookingTypes: avail?.bookingTypes ?? [],
+        };
+      });
+  }, [specItems, availabilityItems]);
 
-  // Generate signed URL untuk semua certificate
-  useEffect(() => {
-    let cancelled = false;
-
-    if (!certificates.length) {
-      setSignedUrls({});
-      return;
+  const categoryColor = (name: string) => {
+    for (const g of groups) {
+      if (g.categories.some((c: any) => c.name === name)) return "#8D6AFF";
     }
-
-    (async () => {
-      try {
-        setSignedLoading(true);
-        const entries: [string, string][] = [];
-        for (const cert of certificates) {
-          try {
-            const signed = await getSignedUrl(
-              cert.url,
-              "certificate",
-              60 * 15 // 15 menit
-            );
-            if (!cancelled) {
-              entries.push([cert.url, signed]);
-            }
-          } catch (err) {
-            logErrorToServer({
-              error: err,
-              tag: "TrainerPreview:getSignedUrl"
-            })
-          }
-        }
-
-        if (!cancelled) {
-          setSignedUrls(Object.fromEntries(entries));
-        }
-      } finally {
-        if (!cancelled) setSignedLoading(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [certificates]);
+    return "#E7CA66";
+  };
 
   const fullName = profile?.full_name || "Trainer";
-  const email = profile?.email || user?.email || "-";
-  const phone = profile?.phone || "-";
-  const gender = profile?.gender || "-";
-  const bio =
-    profile?.bio ||
-    "No bio added yet. Update your profile to let clients know more about you.";
-  const avatarBase = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
+  const bio = profile?.bio || "Belum ada bio.";
+  const avatarBase = profile?.avatar_url || DEFAULT_AVATAR;
   const v = (profile as any)?.__cacheUpdatedAt ?? 0;
   const avatarUrl = `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}`;
-
-
-  const ratingDisplay =
-    trainerMeta.rating != null ? trainerMeta.rating.toFixed(1) : "0.0";
-
-  const selectedIsPdf = selectedCert ? isPdf(selectedCert) : false;
-  const selectedPreviewUrl = selectedCert
-    ? signedUrls[selectedCert.url] ?? null
-    : null;
+  const ratingDisplay = rating != null ? rating.toFixed(1) : "0.0";
 
   return (
-    <LinearGradient
-      colors={colors.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ flex: 1 }}
-    >
-      <BackHeader title="Preview Profile" backTo="/trainer" />
+    <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
+      <BackHeader title="Coach Profile" backTo="/trainer/profile" />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: hp("5%") }}
-        className="px-6"
+        contentContainerStyle={{ paddingHorizontal: wp(6), paddingBottom: hp(6), paddingTop: hp(2) }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
-        {/* PROFILE CARD */}
-        <View
-          style={{
-            padding: wp("5%"),
-            borderRadius: wp("6%"),
-          }}
-          className="backdrop-blur-2xl shadow-2xl shadow-black/80 bg-white/5 mt-4"
-        >
-          {/* TOP — AVATAR & NAME */}
-          <View className="items-center mt-2">
-            {/* AVATAR */}
-            {profileLoading ? (
-              <SkeletonLoader width={wp("32%")} height={wp("32%")} borderRadius={wp("20%")} style={{ marginBottom: 12, borderWidth: 2, borderColor: "#d6b25e" }} />
-            ) : (
-              <Reanimated.View entering={FadeIn.duration(400)}>
-                <Image
-                  source={{ uri: avatarUrl }}
-                  style={{
-                    width: wp("32%"),
-                    height: wp("32%"),
-                    borderRadius: wp("20%"),
-                  }}
-                  className="border-2 border-[#d6b25e] mb-3"
-                />
-              </Reanimated.View>
-            )}
+        {/* AVATAR + NAME */}
+        {profileLoading ? null : (
+          <Image source={{ uri: avatarUrl }} style={{ width: wp(24), height: wp(24), borderRadius: 20 }} />
+        )}
 
-            {/* NAME */}
-            {profileLoading ? (
-              <SkeletonLoader width={150} height={30} borderRadius={8} />
-            ) : (
-              <Reanimated.View entering={FadeIn.duration(400)}>
-                <Text
-                  style={{
-                    color: "white",
-                    fontSize: wp("8%"),
-                    fontWeight: "800",
-                    letterSpacing: 1,
-                  }}
-                >
-                  {fullName}
-                </Text>
-              </Reanimated.View>
-            )}
-
-            {/* GENDER BADGE */}
-            <View className="flex-row items-center mt-2 px-4 py-2 rounded-full bg-[#0D0D0D]/70 border border-[#d6b25e]/40">
-              <IdentificationIcon color="#d6b25e" size={wp("4.5%")} />
-              <Text
-                style={{
-                  color: "#e5e5e5",
-                  marginLeft: 8,
-                  fontSize: wp("3.5%"),
-                  letterSpacing: 0.4,
-                }}
-              >
-                {gender || "-"}
-              </Text>
-            </View>
-          </View>
-
-          {/* STATS SECTION */}
-          <View className="flex-row justify-between mt-8 px-3">
-            {/* RATING */}
-            <View className="items-center">
-              <View className="bg-[#d6b25e]/20 w-14 h-14 rounded-2xl items-center justify-center border border-[#d6b25e]/40">
-                <StarIcon color="#d6b25e" size={28} />
-              </View>
-              {metaLoading ? (
-                <SkeletonLoader width={40} height={24} style={{ marginTop: 8 }} />
-              ) : (
-                <Reanimated.View entering={FadeIn.duration(400)}>
-                  <Text className="text-white text-xl font-bold mt-2">
-                    {ratingDisplay}
-                  </Text>
-                </Reanimated.View>
-              )}
-              <Text className="text-gray-400 text-xs">Rating</Text>
-            </View>
-
-            {/* TOTAL TRAININGS */}
-            <View className="items-center">
-              <View className="bg-[#d6b25e]/20 w-14 h-14 rounded-2xl items-center justify-center border border-[#d6b25e]/40">
-                <ChartBarIcon color="#d6b25e" size={28} />
-              </View>
-              {bookingsLoading ? (
-                <SkeletonLoader width={40} height={24} style={{ marginTop: 8 }} />
-              ) : (
-                <Reanimated.View entering={FadeIn.duration(400)}>
-                  <Text className="text-white text-xl font-bold mt-2">
-                    {totalTrainings}
-                  </Text>
-                </Reanimated.View>
-              )}
-              <Text className="text-gray-400 text-xs">Trainings</Text>
-            </View>
-
-            {/* CLIENTS */}
-            <View className="items-center">
-              <View className="bg-[#d6b25e]/20 w-14 h-14 rounded-2xl items-center justify-center border border-[#d6b25e]/40">
-                <UsersIcon color="#d6b25e" size={28} />
-              </View>
-              {bookingsLoading ? (
-                <SkeletonLoader width={40} height={24} style={{ marginTop: 8 }} />
-              ) : (
-                <Reanimated.View entering={FadeIn.duration(400)}>
-                  <Text className="text-white text-xl font-bold mt-2">
-                    {totalClients}
-                  </Text>
-                </Reanimated.View>
-              )}
-              <Text className="text-gray-400 text-xs">Clients</Text>
-            </View>
-          </View>
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: hp(2), gap: 6 }}>
+          <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(5.5) }}>{fullName}</Text>
+          <CheckBadgeIcon size={20} color="#E7CA66" />
         </View>
 
-        {/* ABOUT SECTION */}
-        <View
-          style={{ padding: wp("5%"), borderRadius: wp("6%") }}
-          className="bg-white/5 backdrop-blur-2xl mt-6"
-        >
-          <Text className="text-[#d6b25e] text-xl font-bold mb-4">
-            About Trainer
-          </Text>
-
-          <Text className="text-[#d6b25e]">
-            Email: 
-            <Text className="text-gray-300 mb-2"> {email}</Text>
-          </Text>
-          <Text className="text-[#d6b25e]">
-            Phone: 
-            <Text className="text-gray-300 mb-2"> {phone}</Text>
-          </Text>
-          <Text className="text-[#d6b25e]">
-            Gender: 
-            <Text className="text-gray-300 mb-2"> {gender}</Text>
-          </Text>
-          <Text className="text-[#d6b25e]">
-            Bio: 
-            <Text className="text-gray-300 mb-2"> {bio}</Text>
-          </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, gap: 8 }}>
+          {!!yearsExperience && <Text style={{ color: "#999", fontSize: wp(3.2) }}>{yearsExperience} Experience</Text>}
+          {!!yearsExperience && <Text style={{ color: "#555" }}>•</Text>}
+          <StarIcon size={14} color="#E7CA66" />
+          <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>{ratingDisplay} ({reviewCount})</Text>
         </View>
 
-        {/* EXPERTISE CATEGORIES */}
-        <View
-          style={{ padding: wp("5%"), borderRadius: wp("6%") }}
-          className="bg-white/5 backdrop-blur-2xl mt-6"
-        >
-          <Text className="text-[#d6b25e] text-xl font-bold mb-3">
-            Expertise Category
-          </Text>
+        <Text style={{ color: "#ccc", fontSize: wp(3.4), marginTop: hp(1.5), lineHeight: wp(4.8) }}>{bio}</Text>
 
-          {expertiseCategories.length === 0 ? (
-            <Text className="text-gray-400 text-sm">
-              No expertise categories added yet.
-            </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: hp(1.5) }}>
+          {!!city && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#161616", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <MapPinIcon size={13} color="#E7CA66" />
+              <Text style={{ color: "#ccc", fontSize: wp(2.9) }}>{city}</Text>
+            </View>
+          )}
+          {!!socials.instagram && (
+            <View style={{ backgroundColor: "#161616", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <Text style={{ color: "#ccc", fontSize: wp(2.9) }}>@{socials.instagram.replace(/^@/, "")}</Text>
+            </View>
+          )}
+          {!!socials.tiktok && (
+            <View style={{ backgroundColor: "#161616", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <Text style={{ color: "#ccc", fontSize: wp(2.9) }}>@{socials.tiktok.replace(/^@/, "")}</Text>
+            </View>
+          )}
+        </View>
+
+        {/* CERTIFICATION */}
+        <View style={{ marginTop: hp(3) }}>
+          <SectionHeader title="Certification" />
+          {certificates.length === 0 ? (
+            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada sertifikat.</Text>
           ) : (
-            <View className="flex-row flex-wrap gap-2">
-              {expertiseCategories.map((cat, idx) => (
-                <View
-                  key={idx}
-                  style={{
-                    paddingVertical: hp("0.7%"),
-                    paddingHorizontal: wp("3%"),
-                  }}
-                  className="bg-[#1e1e1e] border border-[#d6b25e]/40 rounded-full"
-                >
-                  <Text className="text-[#d6b25e] font-semibold">{cat}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {certificates.map((c, idx) => (
+                <View key={idx} style={{ backgroundColor: "#161616", borderWidth: 1, borderColor: "#2a2a2a", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, maxWidth: wp(70) }}>
+                  <Text style={{ color: "#E7CA66", fontSize: wp(3.3), fontWeight: "600" }} numberOfLines={2}>{c.title}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
+        {/* REVIEW */}
+        <View style={{ marginTop: hp(3) }}>
+          <SectionHeader title="Review" />
+          {reviews.length === 0 ? (
+            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada ulasan.</Text>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {reviews.map((r) => (
+                <View key={r.id} style={{ width: wp(78), backgroundColor: "#161616", borderRadius: 16, padding: 14 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Image source={{ uri: r.customer_avatar || DEFAULT_AVATAR }} style={{ width: 30, height: 30, borderRadius: 15 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: "#fff", fontSize: wp(3.2), fontWeight: "700" }} numberOfLines={1}>{r.customer_name}</Text>
+                      <Text style={{ color: "#777", fontSize: wp(2.6) }}>{new Date(r.created_at).toLocaleDateString("en-GB")}</Text>
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+                      <StarIcon size={13} color="#E7CA66" />
+                      <Text style={{ color: "#E7CA66", fontSize: wp(3.2), fontWeight: "700" }}>{r.rating}</Text>
+                    </View>
+                  </View>
+                  {!!r.comment && (
+                    <Text style={{ color: "#ccc", fontSize: wp(3.1), marginTop: 8, lineHeight: wp(4.2) }} numberOfLines={3}>{r.comment}</Text>
+                  )}
+                  {!!r.category_name && (
+                    <View style={{ alignSelf: "flex-start", backgroundColor: "rgba(141,106,255,0.15)", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginTop: 8 }}>
+                      <Text style={{ color: "#8D6AFF", fontSize: wp(2.7) }}>{r.category_name}</Text>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+
+        {/* SERVICES */}
+        <View style={{ marginTop: hp(3) }}>
+          <SectionHeader title={`${services.length} Services`} />
+          {services.length === 0 ? (
+            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada jasa aktif.</Text>
+          ) : (
+            <View style={{ gap: 10 }}>
+              {services.map((s) => (
+                <View key={s.id} style={{ backgroundColor: "#161616", borderRadius: 14, padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={{ color: categoryColor(s.categoryName), fontWeight: "700", fontSize: wp(3.6) }}>{s.categoryName}</Text>
+                    {s.price != null && <Text style={{ color: "#fff", fontSize: wp(3.2), marginTop: 2 }}>Start from {formatRupiah(s.price)}</Text>}
+                    {!!s.bookingTypes.length && <Text style={{ color: "#888", fontSize: wp(2.9), marginTop: 2 }}>{s.bookingTypes.join(", ")}</Text>}
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#0d0d0d", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 }}>
+                    <ClockIcon size={12} color="#999" />
+                    <Text style={{ color: "#999", fontSize: wp(2.7) }}>{s.durationMinutes} m</Text>
+                  </View>
                 </View>
               ))}
             </View>
           )}
         </View>
 
-        {/* CERTIFICATES */}
-        <View
-          style={{
-            padding: wp("5%"),
-            borderRadius: wp("6%"),
-          }}
-          className="bg-white/5 backdrop-blur-2xl mt-6"
-        >
-          <Text className="text-[#d6b25e] text-xl font-bold mb-4">
-            Certificates
-          </Text>
-
-          {signedLoading && certificates.length > 0 ? (
-            <Text className="text-gray-400 text-sm mb-2">
-              Generating secure links…
-            </Text>
-          ) : null}
-
-          {certificates.length === 0 ? (
-            <Text className="text-gray-400 text-sm">
-              No certificates uploaded yet.
-            </Text>
+        {/* VIDEOS */}
+        <View style={{ marginTop: hp(3) }}>
+          <SectionHeader title={`${videos.length} Videos`} />
+          {videos.length === 0 ? (
+            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada video.</Text>
           ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingRight: wp("5%") }}
-            >
-              {certificates.map((cert, idx) => {
-                const pdf = isPdf(cert);
-                const url = signedUrls[cert.url];
-
-                return (
-                  <TouchableOpacity
-                    key={idx}
-                    className="mr-4"
-                    activeOpacity={0.9}
-                    onPress={() => {
-                      setSelectedCert(cert);
-                      setCertModalVisible(true);
-                    }}
-                    disabled={!url} // aman: tunggu signed url siap
-                  >
-                    {pdf ? (
-                      <View
-                        style={{
-                          width: wp("70%"),
-                          height: hp("22%"),
-                          borderRadius: wp("4%"),
-                        }}
-                        className="border border-[#2a2a2a] bg-[#111] items-center justify-center shadow-xl shadow-black/70"
-                      >
-                        <DocumentTextIcon color="#E7CA66" size={40} />
-                        <Text className="text-[#E7CA66] mt-2 font-semibold text-sm">
-                          PDF Certificate
-                        </Text>
-                        {cert.title ? (
-                          <Text className="text-gray-400 mt-1 text-xs px-4 text-center">
-                            {cert.title}
-                          </Text>
-                        ) : null}
-                        {!url && (
-                          <Text className="text-gray-500 text-[10px] mt-1">
-                            Preparing secure link…
-                          </Text>
-                        )}
-                      </View>
-                    ) : url ? (
-                      <Image
-                        source={{ uri: url }}
-                        style={{
-                          width: wp("70%"),
-                          height: hp("22%"),
-                          borderRadius: wp("4%"),
-                        }}
-                        className="border border-[#2a2a2a] shadow-xl shadow-black/70"
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <View
-                        style={{
-                          width: wp("70%"),
-                          height: hp("22%"),
-                          borderRadius: wp("4%"),
-                        }}
-                        className="border border-[#2a2a2a] bg-[#111] items-center justify-center shadow-xl shadow-black/70"
-                      >
-                        <Text className="text-gray-500 text-xs">
-                          Preparing secure image…
-                        </Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+              {videos.map((vid) => (
+                <View key={vid.id} style={{ width: wp(42) }}>
+                  {vid.thumbnail_path ? (
+                    <Image source={{ uri: getVideoPublicUrl(vid.thumbnail_path) }} style={{ width: "100%", height: wp(28), borderRadius: 12 }} resizeMode="cover" />
+                  ) : (
+                    <View style={{ width: "100%", height: wp(28), borderRadius: 12, backgroundColor: "#161616", alignItems: "center", justifyContent: "center" }}>
+                      <CameraIcon size={22} color="#666" />
+                    </View>
+                  )}
+                  {!!vid.category_name && <Text style={{ color: "#E7CA66", fontSize: wp(2.7), marginTop: 6 }}>{vid.category_name}</Text>}
+                  <Text style={{ color: "#ccc", fontSize: wp(3), marginTop: 2 }} numberOfLines={2}>{vid.description || vid.title}</Text>
+                </View>
+              ))}
             </ScrollView>
           )}
         </View>
-      </ScrollView>
 
-      {/* MODAL PREVIEW CERTIFICATE */}
-      <Modal
-        visible={certModalVisible && !!selectedCert && !!selectedPreviewUrl}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          setCertModalVisible(false);
-          setSelectedCert(null);
-        }}
-      >
-        <View className="flex-1 bg-black/80 justify-center items-center px-4">
-          <View className="w-full max-w-xl bg-[#111111] rounded-2xl overflow-hidden border border-[#E7CA66]/40">
-            {/* HEADER MODAL */}
-            <View className="flex-row items-center justify-between px-4 py-3 border-b border-[#333]">
-              <Text className="text-[#E7CA66] font-semibold text-base">
-                Certificate Preview
-              </Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setCertModalVisible(false);
-                  setSelectedCert(null);
-                }}
-              >
-                <XMarkIcon color="#E7CA66" size={22} />
-              </TouchableOpacity>
+        {/* PHOTOS */}
+        <View style={{ marginTop: hp(3) }}>
+          <SectionHeader title="Photos" />
+          {photos.length === 0 ? (
+            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada foto.</Text>
+          ) : (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              {photos.map((p) => (
+                <Image key={p.id} source={{ uri: getPhotoPublicUrl(p.photo_path) }} style={{ width: wp(42), height: wp(30), borderRadius: 12 }} resizeMode="cover" />
+              ))}
             </View>
+          )}
+        </View>
 
-            {/* CONTENT PREVIEW */}
-            <View
-              style={{
-                width: "100%",
-                height: screenHeight * 0.7,
-              }}
-              className="bg-black"
-            >
-              {!selectedPreviewUrl ? (
-                <View className="flex-1 items-center justify-center">
-                  <Text className="text-gray-400 text-sm">
-                    Preparing secure preview…
-                  </Text>
+        {/* SOCIAL MEDIA */}
+        {(socials.instagram || socials.tiktok || socials.youtube) && (
+          <View style={{ marginTop: hp(3) }}>
+            <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(4.2), marginBottom: hp(1.4) }}>Social Media</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              {!!socials.instagram && (
+                <View style={{ backgroundColor: "#161616", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+                  <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>Instagram · @{socials.instagram.replace(/^@/, "")}</Text>
                 </View>
-              ) : selectedIsPdf ? (
-                <WebView
-                  source={{ uri: selectedPreviewUrl }}
-                  style={{
-                    flex: 1,
-                  }}
-                />
-              ) : (
-                <ScrollView
-                  maximumZoomScale={3}
-                  minimumZoomScale={1}
-                  contentContainerStyle={{
-                    alignItems: "center",
-                    justifyContent: "center",
-                    padding: 10,
-                  }}
-                >
-                  <Image
-                    source={{ uri: selectedPreviewUrl }}
-                    style={{
-                      width: screenWidth * 0.85,
-                      height: screenHeight * 0.6,
-                      borderRadius: 16,
-                    }}
-                    resizeMode="contain"
-                  />
-                </ScrollView>
+              )}
+              {!!socials.tiktok && (
+                <View style={{ backgroundColor: "#161616", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+                  <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>TikTok · @{socials.tiktok.replace(/^@/, "")}</Text>
+                </View>
+              )}
+              {!!socials.youtube && (
+                <View style={{ backgroundColor: "#161616", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+                  <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>YouTube · @{socials.youtube.replace(/^@/, "")}</Text>
+                </View>
               )}
             </View>
           </View>
-        </View>
-      </Modal>
+        )}
+      </ScrollView>
     </LinearGradient>
   );
 }

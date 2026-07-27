@@ -10,7 +10,8 @@ import {
   Platform,
   KeyboardAvoidingView,
   Alert,
-  InteractionManager
+  InteractionManager,
+  RefreshControl
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { MagnifyingGlassIcon, CalendarIcon, XMarkIcon } from "react-native-heroicons/solid";
@@ -103,6 +104,13 @@ const CustomerHistory: React.FC = () => {
 
   const bookingIds = useMemo(() => (bookings || []).map((b: any) => String(b.id)), [bookings]);
   const { map: latestPaymentMap, reload: reloadPayments } = useLatestBookingPayments(bookingIds);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([reload(), reloadPayments()]);
+    setRefreshing(false);
+  }, [reload, reloadPayments]);
 
   // reschedule draft tetap ada (jangan dihapus)
   const [reschedDraft, setReschedDraft] = useState<RescheduleDraft | null>(null);
@@ -703,7 +711,11 @@ const CustomerHistory: React.FC = () => {
             </View>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 36 }}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: 36 }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+          >
             <Text className="text-[#FBBF24] text-lg font-semibold mb-2">Pending Payment</Text>
             <FlatList
               data={byGroup("pending_payment")}

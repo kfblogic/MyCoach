@@ -31,6 +31,17 @@ export function getGroupStyle(groupName: string): GroupStyle {
   return STYLES[groupName] ?? DEFAULT_STYLE;
 }
 
+// dipakai tempat yang cuma punya category_name/id (bukan group asli) — pilih style tetap by hash
+// biar visual bervariasi per kategori (bukan gold monoton) tanpa perlu join tabel group.
+export const ALL_GROUP_STYLES: GroupStyle[] = Object.values(STYLES);
+
+export function getGroupStyleByHash(key: string): GroupStyle {
+  if (!key) return DEFAULT_STYLE;
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return ALL_GROUP_STYLES[h % ALL_GROUP_STYLES.length];
+}
+
 export function GroupIconBadge({ groupName, size = 36 }: { groupName: string; size?: number }) {
   const { Icon, fg, bg } = getGroupStyle(groupName);
   return (

@@ -8,44 +8,66 @@ import { BackIcon } from "./icons";
 type Props = {
   segments: number;
   activeIndex: number; // 1-based, how many segments are filled
+  title?: string;
   onBack?: () => void;
   onSkip?: () => void;
   showBack?: boolean;
 };
 
-export default function AuthStepShell({ segments, activeIndex, onBack, onSkip, showBack = true }: Props) {
+export default function AuthStepShell({ segments, activeIndex, title, onBack, onSkip, showBack = true }: Props) {
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: wp("5%"),
-        paddingTop: hp("1%"),
-        paddingBottom: hp("1.5%"),
-      }}
-    >
-      {showBack ? (
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={onBack}
-          style={{
-            width: wp("10%"),
-            height: wp("10%"),
-            borderRadius: wp("5%"),
-            backgroundColor: C.surface,
-            borderWidth: 1,
-            borderColor: C.border,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <BackIcon size={18} color={C.primary} />
-        </TouchableOpacity>
-      ) : (
-        <View style={{ width: wp("10%") }} />
-      )}
+    <View style={{ paddingHorizontal: wp("5%"), paddingTop: hp("1%"), paddingBottom: hp("1.5%") }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        {showBack ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onBack}
+            style={{
+              width: wp("10%"),
+              height: wp("10%"),
+              borderRadius: wp("5%"),
+              backgroundColor: C.surface,
+              borderWidth: 1,
+              borderColor: C.border,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <BackIcon size={18} color={C.primary} />
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: wp("10%") }} />
+        )}
 
-      <View style={{ flex: 1, flexDirection: "row", gap: 6, paddingHorizontal: wp("4%") }}>
+        {!!title && (
+          <Text
+            numberOfLines={1}
+            style={{ fontFamily: F.heading, fontSize: RFValue(18), color: C.textPrimary, letterSpacing: 0.5, marginLeft: wp("3%"), flex: 1 }}
+          >
+            {title}
+          </Text>
+        )}
+
+        {!title && <View style={{ flex: 1 }} />}
+
+        {onSkip && (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onSkip}
+            style={{
+              borderWidth: 1,
+              borderColor: C.border,
+              borderRadius: 8,
+              paddingHorizontal: wp("3%"),
+              paddingVertical: hp("0.6%"),
+            }}
+          >
+            <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textMuted }}>Skip</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 6, marginTop: hp("1.5%") }}>
         {Array.from({ length: segments }).map((_, i) => (
           <View
             key={i}
@@ -58,16 +80,6 @@ export default function AuthStepShell({ segments, activeIndex, onBack, onSkip, s
           />
         ))}
       </View>
-
-      {onSkip ? (
-        <TouchableOpacity activeOpacity={0.8} onPress={onSkip}>
-          <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textMuted }}>Skip</Text>
-        </TouchableOpacity>
-      ) : (
-        <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted }}>
-          {activeIndex} / {segments}
-        </Text>
-      )}
     </View>
   );
 }

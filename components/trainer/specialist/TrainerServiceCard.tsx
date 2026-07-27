@@ -1,30 +1,34 @@
 import React from "react";
-import { View, Text, Image, TouchableOpacity } from "react-native";
+import { View, Text, TouchableOpacity, Switch } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { ZoomIn, ZoomOut } from "react-native-reanimated";
-import { ArrowUpTrayIcon, TrashIcon } from "react-native-heroicons/solid";
+import { ArrowUpTrayIcon, TrashIcon, PencilIcon, ClockIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import ServiceStatusBadge from "@components/trainer/specialist/ServiceStatusBadge";
 import { formatRupiah } from "@utils/formatRupiah";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
 import { useTheme } from "@hooks/useTheme";
+import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 
 type Props = {
   item: TrainerServiceView;
   index: number;
-  thumbnailUrl: string;
   onPressPreview: (cert?: any) => void;
   onPressDelete: (id: string) => void;
+  onPressEdit: (categoryId: string) => void;
+  onToggleActive: (id: string, next: boolean) => void;
 };
 
 export default function TrainerServiceCard({
   item,
   index,
-  thumbnailUrl,
   onPressPreview,
   onPressDelete,
+  onPressEdit,
+  onToggleActive,
 }: Props) {
   const { theme, colors } = useTheme();
+  const { Icon: GroupIcon, fg: groupColor, bg: groupBg } = getGroupStyle(item.groupName);
 
   return (
     <Animated.View entering={ZoomIn.delay(index * 80)} exiting={ZoomOut} style={{ marginBottom: hp(2.8) }}>
@@ -46,22 +50,23 @@ export default function TrainerServiceCard({
         >
           <View
             style={{
-              width: wp(22),
-              height: wp(22),
-              borderRadius: 18,
-              overflow: "hidden",
-              backgroundColor: colors.surfaceAlt,
+              width: wp(13),
+              height: wp(13),
+              borderRadius: wp(6.5),
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: groupBg,
             }}
           >
-            <Image source={{ uri: thumbnailUrl }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
+            <GroupIcon size={wp(6)} color={groupColor} />
           </View>
 
           <View style={{ flex: 1, marginLeft: wp(4) }}>
             <View className="flex-row justify-between items-start">
               <View style={{ flex: 1, paddingRight: wp(2) }}>
                 <Text
-                  className={`${theme === "light" ? "text-[#0a0a0a]" : "text-gray-100"} font-semibold`}
-                  style={{ fontSize: wp(4.3), marginBottom: 3 }}
+                  className="font-semibold"
+                  style={{ fontSize: wp(4.3), marginBottom: 3, color: groupColor }}
                   numberOfLines={2}
                 >
                   {item.title || item.category}
@@ -70,63 +75,92 @@ export default function TrainerServiceCard({
                   {item.groupName}
                 </Text>
                 {item.price != null && (
-                  <Text className="text-[11px] text-[#E7CA66] mt-1">{formatRupiah(item.price)} / Sesi</Text>
+                  <Text className="text-[11px] text-[#E7CA66] mt-1">Start from {formatRupiah(item.price)}</Text>
+                )}
+                {!!item.bookingTypes?.length && (
+                  <Text className="text-[10px] mt-1" style={{ color: colors.subtext }} numberOfLines={1}>
+                    {item.bookingTypes.join(", ")}
+                  </Text>
                 )}
               </View>
 
-              <ServiceStatusBadge status={item.status} />
+              <View style={{ alignItems: "flex-end", gap: 6 }}>
+                {!!item.durationMinutes && (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      backgroundColor: colors.surfaceMuted,
+                      borderRadius: 10,
+                      paddingHorizontal: wp(2),
+                      paddingVertical: 3,
+                      gap: 4,
+                    }}
+                  >
+                    <ClockIcon size={12} color={colors.subtext} />
+                    <Text style={{ fontSize: 10, color: colors.subtext }}>{item.durationMinutes} m</Text>
+                  </View>
+                )}
+                <ServiceStatusBadge status={item.status} />
+              </View>
             </View>
 
-            <View className="flex-row items-center justify-between" style={{ marginTop: hp(2) }}>
-              <TouchableOpacity
-                onPress={() => onPressPreview(item.certificate)}
-                activeOpacity={0.8}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: "rgba(231,202,102,0.12)",
-                  paddingVertical: hp(0.8),
-                  paddingHorizontal: wp(3),
-                  borderRadius: 12,
-                }}
-              >
-                <ArrowUpTrayIcon size={18} color="#E7CA66" />
-                <Text
-                  style={{
-                    marginLeft: wp(1),
-                    fontSize: wp(3),
-                    color: "#E7CA66",
-                    fontWeight: "500",
-                  }}
-                >
-                  Lihat Sertifikat
-                </Text>
-              </TouchableOpacity>
+            <View className="flex-row items-center justify-between" style={{ marginTop: hp(1.5) }}>
+              <Switch
+                value={item.isActive}
+                onValueChange={(next) => onToggleActive(item.id, next)}
+                trackColor={{ false: colors.border, true: "rgba(34,197,94,0.5)" }}
+                thumbColor={item.isActive ? "#22c55e" : colors.subtext}
+              />
 
-              <TouchableOpacity
-                onPress={() => onPressDelete(item.id)}
-                activeOpacity={0.8}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: "rgba(255,90,90,0.1)",
-                  paddingVertical: hp(0.8),
-                  paddingHorizontal: wp(3),
-                  borderRadius: 12,
-                }}
-              >
-                <TrashIcon size={17} color="#f87171" />
-                <Text
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TouchableOpacity
+                  onPress={() => onPressPreview(item.certificate)}
+                  activeOpacity={0.8}
                   style={{
-                    marginLeft: wp(1),
-                    fontSize: wp(3),
-                    color: "#fca5a5",
-                    fontWeight: "500",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    backgroundColor: "rgba(231,202,102,0.12)",
+                    paddingVertical: hp(0.8),
+                    paddingHorizontal: wp(2.5),
+                    borderRadius: 12,
                   }}
                 >
-                  Hapus
-                </Text>
-              </TouchableOpacity>
+                  <ArrowUpTrayIcon size={16} color="#E7CA66" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => onPressEdit(item.categoryId)}
+                  activeOpacity={0.8}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    borderWidth: 1,
+                    borderColor: "#E7CA66",
+                    paddingVertical: hp(0.8),
+                    paddingHorizontal: wp(3),
+                    borderRadius: 12,
+                  }}
+                >
+                  <PencilIcon size={14} color="#E7CA66" />
+                  <Text style={{ marginLeft: wp(1), fontSize: wp(3), color: "#E7CA66", fontWeight: "500" }}>Edit</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => onPressDelete(item.id)}
+                  activeOpacity={0.8}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    backgroundColor: "rgba(255,90,90,0.1)",
+                    paddingVertical: hp(0.8),
+                    paddingHorizontal: wp(2.5),
+                    borderRadius: 12,
+                  }}
+                >
+                  <TrashIcon size={16} color="#f87171" />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </View>

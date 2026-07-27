@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, RefreshControl } from "react-native";
+import { supabase } from "@lib/supabase";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions from "@components/ui/BackChatHeader";
 import { ArrowLeftIcon, LockClosedIcon } from "react-native-heroicons/solid";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
@@ -28,20 +29,33 @@ import {
   type OpenWork,
 } from "@lib/trainerAvailabilityUtils";
 import { useTheme } from "@hooks/useTheme";
+import { formatRupiahInput, rupiahInputToNumber } from "@utils/formatRupiah";
 
 
 const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
+const durationOptions = [30, 60, 90];
 
 const TrainerAvailabilityScreen: React.FC = () => {
   const { theme, colors } = useTheme();
   const isLight = theme === "light";
+  const { categoryId: categoryIdParam } = useLocalSearchParams<{ categoryId?: string }>();
   const {userId, loading} = useAuthUserId();
   const { status: verifStatus, loading: verifLoading } = useVerificationStatus();
 
-  const { items: specs, loading: specsLoading } = useSpecializationsRealtime(userId ?? undefined);
+  const { items: specs, loading: specsLoading, reload: reloadSpecs } = useSpecializationsRealtime(userId ?? undefined);
 
-  const { items: availabilityItems, loading: availLoading, upsert, remove } =
+  const { items: availabilityItems, loading: availLoading, upsert, remove, reload: reloadAvailability } =
     useTrainerAvailabilityRealtime(userId ?? undefined);
+
+  const [refreshing, setRefreshing] = useState(false);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([reloadSpecs?.(), reloadAvailability?.()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const { options: categoryOptions, labelMap: categoryLabelMap } = useMemo(
     () => buildCategoryOptions(specs as any[]),
@@ -54,6 +68,14 @@ const TrainerAvailabilityScreen: React.FC = () => {
     () => getPerSessionPrice(specs as any[], selectedCategoryId),
     [specs, selectedCategoryId]
   );
+
+  // Harga per-sesi sebelumnya cuma bisa diisi sekali waktu "Add Service" — tidak ada cara edit
+  // lagi sesudahnya (gap vs Figma "Edit Service.png" yang punya field "Price per session").
+  // Diisi ulang tiap kali kategori berganti supaya selalu mencerminkan harga tersimpan saat ini.
+  const [priceText, setPriceText] = useState("");
+  React.useEffect(() => {
+    setPriceText(perSessionPrice != null ? formatRupiahInput(String(perSessionPrice)) : "");
+  }, [selectedCategoryId, perSessionPrice]);
 
   const openWorks: OpenWork[] = useMemo(
     () => mapAvailabilityToOpenWorks((availabilityItems || []) as AvailabilityRow[], categoryLabelMap),
@@ -77,8 +99,12 @@ const TrainerAvailabilityScreen: React.FC = () => {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
+  const [durationMinutes, setDurationMinutes] = useState(60);
 
   const sessionPackages = useSessionPackages({ selectedCategoryId, perSessionPrice });
+
+  // deep-link dari Service Setting ("Edit") — flag saja di sini, diterapkan setelah handleEdit didefinisikan di bawah
+  const appliedCategoryParamRef = React.useRef(false);
 
   const resetForm = () => {
     setSelectedCategoryId(null);
@@ -91,6 +117,8 @@ const TrainerAvailabilityScreen: React.FC = () => {
     setStartTime(s);
     setEndTime(e);
     setEditingId(null);
+    setDurationMinutes(60);
+    setPriceText("");
     sessionPackages.reset();
   };
 
@@ -112,7 +140,21 @@ const TrainerAvailabilityScreen: React.FC = () => {
     if (dur <= 0) return Alert.alert("Waktu tidak valid", "Jam selesai harus lebih besar dari jam mulai.");
     if (dur < 30) return Alert.alert("Terlalu pendek", "Durasi minimal 30 menit.");
 
+    const priceNum = rupiahInputToNumber(priceText);
+    if (!priceNum || priceNum <= 0) {
+      return Alert.alert("Harga tidak valid", "Isi harga per sesi terlebih dahulu.");
+    }
+
     try {
+      if (priceNum !== perSessionPrice) {
+        const spec = specs.find((s) => s.category_id === selectedCategoryId);
+        if (spec) {
+          const { error: priceErr } = await supabase.from("trainer_specializations").update({ price: priceNum }).eq("id", spec.id);
+          if (priceErr) throw priceErr;
+          await reloadSpecs?.();
+        }
+      }
+
       await upsert({
         id: editingId ?? undefined,
         trainer_id: userId,
@@ -122,6 +164,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
         end_time: end,
         booking_types: selectedBookings,
         session_packages: sessionPackages.enabled ? built.payload || [] : [],
+        session_duration_minutes: durationMinutes,
       } as any);
 
       resetForm();
@@ -137,6 +180,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
   setSelectedDays(item.days);
   setEditingId(item.id);
   setSelectedBookings(item.bookingTypes || []);
+  setDurationMinutes(item.durationMinutes || 60);
 
   const [sh, sm] = item.start.split(":").map(Number);
   const [eh, em] = item.end.split(":").map(Number);
@@ -152,6 +196,21 @@ const TrainerAvailabilityScreen: React.FC = () => {
   sessionPackages.applyEditToSessionPackages(item.serviceCategoryId, item.sessionPackages);
 
 };
+
+  // deep-link dari Service Setting ("Edit") — prefill kategori + jadwal existing sekali saat data sudah termuat
+  React.useEffect(() => {
+    if (appliedCategoryParamRef.current) return;
+    if (!categoryIdParam || !categoryOptions.length) return;
+    if (!categoryOptions.some((c) => c.id === categoryIdParam)) return;
+
+    appliedCategoryParamRef.current = true;
+    const existing = openWorks.find((w) => w.serviceCategoryId === categoryIdParam);
+    if (existing) {
+      handleEdit(existing);
+    } else {
+      setSelectedCategoryId(categoryIdParam);
+    }
+  }, [categoryIdParam, categoryOptions, openWorks]);
 
   const handleDelete = (id: string) => {
     Alert.alert("Hapus Jadwal", "Yakin ingin menghapus?", [
@@ -211,7 +270,12 @@ const TrainerAvailabilityScreen: React.FC = () => {
         Trainer Availability
       </Text>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 60 }} scrollEnabled={!timePickerOpen}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 60 }}
+        scrollEnabled={!timePickerOpen}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+      >
         <View
           className="p-5 rounded-2xl mb-6 border shadow-2xl"
           style={{
@@ -236,6 +300,57 @@ const TrainerAvailabilityScreen: React.FC = () => {
             value={selectedBookings}
             onChange={setSelectedBookings}
           />
+
+          <View style={{ marginTop: hp(2) }}>
+            <Text className={`${isLight ? "text-gray-700" : "text-gray-300"} font-semibold mb-2`}>
+              Durasi per Sesi
+            </Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {durationOptions.map((d) => {
+                const selected = durationMinutes === d;
+                return (
+                  <TouchableOpacity
+                    key={d}
+                    activeOpacity={0.85}
+                    onPress={() => setDurationMinutes(d)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: hp(1.4),
+                      borderRadius: 14,
+                      alignItems: "center",
+                      borderWidth: 1.2,
+                      backgroundColor: selected ? "rgba(231,202,102,0.12)" : colors.surfaceMuted,
+                      borderColor: selected ? "#E7CA66" : colors.border,
+                    }}
+                  >
+                    <Text style={{ color: selected ? "#E7CA66" : colors.text, fontWeight: "600" }}>{d} min</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={{ marginBottom: hp(2.5) }}>
+            <Text className={`${isLight ? "text-gray-700" : "text-gray-300"} font-semibold mb-2`}>
+              Harga per Sesi
+            </Text>
+            <View
+              style={{
+                flexDirection: "row", alignItems: "center",
+                borderWidth: 1.2, borderRadius: 14, paddingHorizontal: wp(4), paddingVertical: hp(0.2),
+                backgroundColor: colors.surfaceMuted, borderColor: colors.border,
+              }}
+            >
+              <TextInput
+                value={priceText}
+                onChangeText={(t) => setPriceText(formatRupiahInput(t))}
+                placeholder="Rp 200.000"
+                placeholderTextColor={colors.placeholder}
+                keyboardType="number-pad"
+                style={{ flex: 1, color: colors.text, paddingVertical: hp(1.4), fontSize: wp(4) }}
+              />
+            </View>
+          </View>
 
           <PackageSessionsSection
             selectedCategoryId={selectedCategoryId}

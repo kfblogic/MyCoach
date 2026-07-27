@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   ScrollView,
+  RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -106,12 +107,13 @@ export default function BookingResult() {
   const [packageUsage, setPackageUsage] = useState<PackageUsageInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const isMounted = useRef(true);
 
-  const loadBookingAndPayment = useCallback(async () => {
+  const loadBookingAndPayment = useCallback(async (silent = false) => {
     if (!bookingId) { setLoading(false); return; }
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
 
       // 0) AUTH: pastikan user login
       const { data: auth } = await supabase.auth.getUser();
@@ -201,7 +203,11 @@ if (!uErr && uRow) {
     }
   }, [bookingId]);
 
-
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadBookingAndPayment(true);
+    setRefreshing(false);
+  }, [loadBookingAndPayment]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -211,7 +217,7 @@ if (!uErr && uRow) {
 
     // realtime payments utk booking ini
     const chPayment = supabase
-      .channel(`payment:booking:${bookingId}`)
+      .channel(`payment:booking:${bookingId}:${Math.random()}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "payments", filter: `booking_id=eq.${bookingId}` },
@@ -312,6 +318,7 @@ const total = isPackagePayment || isZeroInternal ? 0 : (payment?.total_amount ??
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 120, paddingBottom: 40 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         {/* Status Card */}
         <View className="bg-[#111111] rounded-3xl px-5 py-6 border border-[#272727] items-center mb-6">

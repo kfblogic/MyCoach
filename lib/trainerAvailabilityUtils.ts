@@ -21,6 +21,7 @@ export type OpenWork = {
   end: string;
   bookingTypes: string[];
   sessionPackages?: SessionPackage[];
+  durationMinutes: number;
 };
 
 export const buildCategoryOptions = (specs: any[]): { options: CategoryOption[]; labelMap: Map<string, string> } => {
@@ -101,6 +102,7 @@ export const mapAvailabilityToOpenWorks = (
       end: String((row as any).end_time).slice(0, 5),
       bookingTypes,
       sessionPackages,
+      durationMinutes: Number((row as any).session_duration_minutes) || 60,
     };
   });
 };
