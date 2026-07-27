@@ -168,8 +168,11 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       }
 
       // === verifications: hanya tampilkan trainer yang sudah approved ===
+      // Baca dari view `trainer_verification_status` (user_id + status saja), BUKAN tabel
+      // `verifications` — RLS tabel itu hanya owner+admin, jadi customer selalu dapat 0 baris
+      // dan filter approved jadi tidak berlaku sama sekali.
       const { data: verifRows, error: vErr } = await supabase
-        .from("verifications")
+        .from("trainer_verification_status")
         .select("user_id, status")
         .in("user_id", trainerIds)
         .eq("status", "approved");
@@ -178,8 +181,6 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
           error: vErr,
           tag: "useTrainerRealtime:load verifications"
         });
-        console.warn("[useTrainerRealtime] verif query error — lanjut tanpa filter verifikasi:", vErr.message);
-        // Jika error, lanjut tanpa filter verifikasi daripada return dan hapus semua trainer
       }
       const approvedTrainerIds = new Set(
         (verifRows ?? []).map((v: any) => String(v.user_id))
@@ -307,10 +308,10 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         specsByTrainer.set(row.trainer_id, list);
       });
 
-      // RLS-safe: jika verif error ATAU empty (RLS block customer read) → tampilkan semua aktif
-      const verifBlocked = !vErr && approvedTrainerIds.size === 0;
+      // Fail-closed: kalau daftar approved tidak bisa diambil, JANGAN tampilkan trainer apa pun.
+      // (Versi lama fail-open sehingga trainer belum terverifikasi ikut tampil ke customer.)
       const mapped: Trainer[] = (trainerRows ?? [])
-        .filter((t: any) => (vErr || verifBlocked) ? true : approvedTrainerIds.has(String(t.id)))
+        .filter((t: any) => approvedTrainerIds.has(String(t.id)))
         .map((t: any) => {
         const profile = profilesById.get(t.id);
         const specs = specsByTrainer.get(t.id) ?? [];
