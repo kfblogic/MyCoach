@@ -22,6 +22,15 @@ import {
     PlayIcon,
     LockClosedIcon,
     GlobeAltIcon,
+    ClipboardDocumentListIcon,
+    StarIcon,
+    BanknotesIcon,
+    BuildingLibraryIcon,
+    MapPinIcon,
+    Cog6ToothIcon,
+    QuestionMarkCircleIcon,
+    DocumentTextIcon,
+    HandThumbUpIcon,
 } from "react-native-heroicons/solid";
 import MenuItem from "@ui/MenuItem";
 import { useScreenSize } from "@hooks/useScreenSize";
@@ -179,6 +188,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         fontWeight: "800",
                         paddingHorizontal: wp(6),
                         paddingTop: hp(7),
+                        // ponytail: jarak ke ScrollView — tanpa ini baris pertama konten
+                        // terpotong tepat di bawah judul dan terbaca seperti menimpa judul
+                        paddingBottom: hp(1.5),
                     }}
                 >
                     {t("akun", "title")}
@@ -455,14 +467,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         <>
                             <Text className={theme === "light" ? "text-gray-600" : "text-gray-400"} style={{ fontSize: isTablet ? wp(1.3) : wp(3.3), marginBottom: hp(1) }}>{t("akun", "sectionService")}</Text>
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<ClipboardDocumentListIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "serviceSetting")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/specializations")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<StarIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "myRatings")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/ratings")}
@@ -471,35 +483,35 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
                             <Text className={theme === "light" ? "text-gray-600" : "text-gray-400"} style={{ fontSize: isTablet ? wp(1.3) : wp(3.3), marginTop: hp(1.5), marginBottom: hp(1) }}>{t("akun", "sectionPersonal")}</Text>
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<BanknotesIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "earnings")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/withdraw")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<BuildingLibraryIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "savedBankAccount")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/bankconfig")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<LockClosedIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "changePin")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/profile/privacy/pin")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<MapPinIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "address")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/address")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<Cog6ToothIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "profileSetting")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/profile/edit")}
@@ -515,14 +527,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
                             <Text className={theme === "light" ? "text-gray-600" : "text-gray-400"} style={{ fontSize: isTablet ? wp(1.3) : wp(3.3), marginTop: hp(1.5), marginBottom: hp(1) }}>{t("akun", "sectionApp")}</Text>
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<QuestionMarkCircleIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "helpSupport")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/FAQ")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<DocumentTextIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "privacyPolicy")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/privacy-policy")}
@@ -549,7 +561,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
+                                icon={<HandThumbUpIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "rateApp")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/rate-this-app")}

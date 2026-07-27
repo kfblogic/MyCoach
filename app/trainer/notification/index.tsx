@@ -34,6 +34,7 @@ import {
 } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
+import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const ACTION_WIDTH = SCREEN_WIDTH * 0.5; // setengah baris
@@ -318,7 +319,9 @@ export default function TrainerNotificationScreen() {
                 }
 
                 if (item.booking_id) {
-                  router.push({ pathname: "/trainer/history", params: { openBookingId: item.booking_id } });
+                  const cancelled =
+                    item.type === "canceled" || item.type === "booking_cancelled";
+                  goToBookingDetail(item.booking_id, cancelled ? "cancelled" : "active");
                 } else {
                   router.push("/trainer/history");
                 }

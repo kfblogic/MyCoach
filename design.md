@@ -208,6 +208,13 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 ## Customer Health Document (`app/customer/health-document/index.tsx`)
 - Theme-aware via `useTheme()`, header inline `BackHeader`. Menampilkan kartu PAR-Q (pill jawaban hijau/oranye, blok "Perlu Perhatian" untuk jawaban "Ya") dan gaya hidup, plus meta "Diperbarui / oleh". Empty-state ramah bila belum ada data.
 
+## Trainer — Akun, Home, dan Profile Setting (perbaikan QA batch 1)
+- **Menu Akun** (`components/ui/ProfileScreen.tsx`, branch trainer): tiap baris menu wajib punya ikon kiri gold `#d6b25e` ukuran `wp(4.5)` (tablet `wp(2.2)`) sesuai Figma — Service Setting `ClipboardDocumentListIcon`, My Ratings `StarIcon`, Earnings `BanknotesIcon`, Saved Bank Account `BuildingLibraryIcon`, Change PIN `LockClosedIcon`, Address `MapPinIcon`, Profile Setting `Cog6ToothIcon`, Verify Account `ShieldCheckIcon`, Help & Support `QuestionMarkCircleIcon`, Privacy Policy `DocumentTextIcon`, Language `GlobeAltIcon`, Mode `Sun/MoonIcon`, Rate This App `HandThumbUpIcon`. Menu customer tidak berubah (masih tanpa ikon).
+- Judul tab-root trainer (mis. "PROFILE") berada di luar `ScrollView`; beri `paddingBottom` (≈`hp(1.5)`) supaya baris pertama konten tidak terpotong tepat di bawah judul.
+- **Kartu "Active Schedule Blocks"** (Home): surface `#312E24` + border `#E7CA6650`, judul gold, tiap baris = ikon kind + label + "Active until …" + pill "End" berborder merah `#E56D61`. Muncul hanya bila ada `trainer_schedule_blocks` yang belum lewat.
+- **Tab pill Profile Setting**: row `flexWrap` (2 baris), **bukan** `ScrollView horizontal` — scroll horizontal di layar ini memicu bug render Fabric (label terpotong jadi sliver bawah glyph). Pill aktif `#E7CA66` teks `#111`, pill non-aktif solid `#1f1f1f` teks `#c6a15b`, tanpa `borderWidth`.
+- **Header layar form trainer** mengikuti Figma: `BackChatHeader` dengan prop `title` (teks kecil rata kiri di samping tombol back) + `hideChat` bila layar Figma-nya tidak punya ikon chat — bukan judul besar gold di tengah.
+
 ## Address Screens (customer & trainer)
 - `ListAddress` & `AddressForm` theme-aware; judul memakai Bahasa Indonesia ("Alamat Saya", "Tambah Alamat", "Edit Alamat").
 - Tombol simpan di `AddressForm` = gradient gold full-width tanpa ikon, dengan aksi "Batal" sebagai teks subtle di bawahnya.

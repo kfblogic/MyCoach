@@ -85,7 +85,7 @@ export function useSpecializationsRealtime(trainerId?: string) {
     if (!trainerId) return;
     load(trainerId);
     const channel = supabase
-      .channel(`realtime-trainer-specs-${trainerId}`)
+      .channel(`realtime-trainer-specs-${trainerId}-${instanceId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "trainer_specializations", filter: `trainer_id=eq.${trainerId}` },

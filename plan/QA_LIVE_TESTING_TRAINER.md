@@ -15,10 +15,12 @@ Aturan dasar:
 ### 0.1 Device & build
 | Item | Nilai |
 |---|---|
-| Device trainer | `adb-RR8R800A66R-RqynGV._adb-tls-connect._tcp` (SM-A225F, 720×1600) |
-| Device customer | `RF8N82749HK` (SM-A217F, 720×1600) |
+| Device trainer | `127.0.0.1:16384` (MuMu emulator, ALT-AL10, **900×1600**) — akun VEXORA |
+| Device customer | `192.168.18.159:34653` (SM-A217F, 720×1600) — akun 4IA07_Kevin Febrian |
 | Build | dev-client hasil `npx expo run:android` — **bukan Expo Go** (ada native module: `@react-native-ml-kit/face-detection`, `expo-video`, `expo-video-thumbnails`) |
-| Resolusi | 720×1600 di kedua device → koordinat screenshot = koordinat `input tap` 1:1, tanpa scaling |
+| Resolusi | trainer 900×1600, customer 720×1600 → koordinat screenshot = koordinat `input tap` 1:1 per device (jangan tukar) |
+
+⚠️ Emulator MuMu: `adb shell input text` yang mengandung **dua huruf "r"** memicu shortcut dev-menu React Native (reload JS) → layar blank sesaat, dan tombol back saat itu keluar dari aplikasi. Pakai teks tanpa "r" ganda saat mengisi field lewat adb. Juga jangan pakai `keyevent 111` (ESC) untuk menutup keyboard — ESC menutup layar.
 
 Cheat sheet:
 ```bash

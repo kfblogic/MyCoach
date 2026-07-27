@@ -79,6 +79,34 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeModal, setActiveModal] = useState<ScheduleBlockKind | null>(null);
 
+  const [activeBlocks, setActiveBlocks] = useState<
+    { id: string; kind: ScheduleBlockKind; end_at: string }[]
+  >([]);
+
+  // Block/pause/vacation yang sedang berjalan — tanpa ini trainer tidak punya cara
+  // melihat maupun membatalkan pengaturan yang sudah disimpan.
+  const loadActiveBlocks = useCallback(async () => {
+    if (!user?.id) return;
+    const { data, error } = await supabase
+      .from("trainer_schedule_blocks")
+      .select("id, kind, end_at")
+      .eq("trainer_id", user.id)
+      .gt("end_at", new Date().toISOString())
+      .order("end_at", { ascending: true });
+    if (error) { logErrorToServer({ error, tag: "TrainerHome:loadActiveBlocks" }); return; }
+    setActiveBlocks((data ?? []) as { id: string; kind: ScheduleBlockKind; end_at: string }[]);
+  }, [user?.id]);
+
+  const endBlock = useCallback(async (id: string) => {
+    const { error } = await supabase.from("trainer_schedule_blocks").delete().eq("id", id);
+    if (error) {
+      logErrorToServer({ error, tag: "TrainerHome:endBlock" });
+      Alert.alert("Error", "Gagal mengakhiri pengaturan jadwal.");
+      return;
+    }
+    setActiveBlocks((prev) => prev.filter((b) => b.id !== id));
+  }, []);
+
   const loadTrainerPoints = useCallback(async () => {
     if (!user?.id) return;
     try {
@@ -91,12 +119,13 @@ export default function HomeScreen() {
   }, [user?.id]);
 
   React.useEffect(() => { loadTrainerPoints(); }, [loadTrainerPoints]);
+  React.useEffect(() => { loadActiveBlocks(); }, [loadActiveBlocks]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadTrainerPoints(), reloadBookings()]);
+    await Promise.all([loadTrainerPoints(), reloadBookings(), loadActiveBlocks()]);
     setRefreshing(false);
-  }, [loadTrainerPoints, reloadBookings]);
+  }, [loadTrainerPoints, reloadBookings, loadActiveBlocks]);
 
   const totalMembers = useMemo(() => {
     const set = new Set<string>();
@@ -251,6 +280,36 @@ export default function HomeScreen() {
           ))}
         </View>
 
+        {/* BLOKIR JADWAL AKTIF (block time / pause / vacation yang sedang berjalan) */}
+        {activeBlocks.length > 0 && (
+          <View style={{ marginHorizontal: wp(6), marginBottom: hp(2.5), borderRadius: wp(4), borderWidth: 1, borderColor: "#E7CA6650", backgroundColor: "#312E24", padding: wp(4), gap: hp(1) }}>
+            <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: cw(3.4) }}>{t("home", "activeBlocks")}</Text>
+            {activeBlocks.map((b) => {
+              const meta = QUICK_ACTIONS.find((a) => a.kind === b.kind);
+              const until = new Date(b.end_at);
+              return (
+                <View key={b.id} style={{ flexDirection: "row", alignItems: "center", gap: wp(2.5) }}>
+                  {meta && <meta.Icon size={wp(4.5)} color="#E7CA66" />}
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.text, fontSize: cw(3.3), fontWeight: "600" }} numberOfLines={1}>
+                      {meta ? t("home", meta.labelKey) : b.kind}
+                    </Text>
+                    <Text style={{ color: colors.subtext, fontSize: cw(2.9) }} numberOfLines={1}>
+                      {t("home", "activeUntil")} {until.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} {until.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => endBlock(b.id)}
+                    style={{ paddingHorizontal: wp(3), paddingVertical: hp(0.6), borderRadius: wp(5), borderWidth: 1, borderColor: "#E56D61" }}
+                  >
+                    <Text style={{ color: "#E56D61", fontSize: cw(2.9), fontWeight: "700" }}>{t("home", "endBlock")}</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
         {/* UPCOMING SESSIONS */}
         <View style={{ marginHorizontal: wp(6), marginBottom: hp(2.5), borderRadius: wp(4), borderWidth: 1, borderColor: "#8D6AFF", padding: wp(4) }}>
           <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6), marginBottom: hp(1.2) }}>{t("home", "upcomingSessions")}</Text>
@@ -322,7 +381,7 @@ export default function HomeScreen() {
           kind={activeModal}
           trainerId={user?.id ?? ""}
           onClose={() => setActiveModal(null)}
-          onSaved={() => Alert.alert("Berhasil", "Pengaturan jadwal disimpan.")}
+          onSaved={() => { loadActiveBlocks(); Alert.alert("Berhasil", "Pengaturan jadwal disimpan."); }}
         />
       )}
     </LinearGradient>

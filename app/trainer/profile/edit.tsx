@@ -84,21 +84,6 @@ export default function TrainerProfileSetting() {
   const [activeTab, setActiveTab] = useState<TabKey>("general");
   const [saving, setSaving] = useState(false);
 
-  // Tab pill row bisa discroll manual (mis. sampai ke "Social Media" di ujung kanan) — tanpa
-  // auto-scroll-ke-tab-aktif, tab yang baru dipilih bisa kepotong/di luar layar begitu posisi
-  // scroll ketinggalan dari `activeTab`. onLayout tiap pill dicatat, lalu di-scroll ke situ.
-  const tabScrollRef = useRef<ScrollView>(null);
-  const tabX = useRef<Partial<Record<TabKey, number>>>({});
-  useEffect(() => {
-    const x = tabX.current[activeTab];
-    if (x !== undefined) {
-      // ponytail: animated:true di sini memicu glitch render Android nyata (teks pill
-      // kepotong/rusak persisten, bukan cuma motion-blur kamera — dikonfirmasi via
-      // screenshot adb bersih). scrollTo tanpa animasi (snap instan) menghindarinya.
-      tabScrollRef.current?.scrollTo({ x: Math.max(0, x - 12), animated: false });
-    }
-  }, [activeTab]);
-
   // GENERAL
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -397,17 +382,14 @@ export default function TrainerProfileSetting() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
       <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
-        <HeaderActions backTo="/trainer/profile" showChatDot={true} onPressChat={() => router.push("/trainer/message/TrainerChatList")} />
+        {/* Figma: back + judul kecil rata kiri, tanpa ikon chat */}
+        <HeaderActions backTo="/trainer/profile" title="Profile Setting" hideChat />
 
-        <Text style={{ color: "#d6b25e", fontWeight: "800", textAlign: "center", marginTop: hp(9), fontSize: wp(6), letterSpacing: 1 }}>
-          Profile Setting
-        </Text>
-
-        <ScrollView
-          ref={tabScrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: wp(6), paddingVertical: hp(2), gap: 12, alignItems: "flex-start" }}
+        <View
+          // ponytail: row wrap, BUKAN ScrollView horizontal — scroll horizontal itulah pemicu
+          // bug render Fabric yang bikin label pill terpotong jadi sliver bawah glyph.
+          // 5 pill muat dalam 2 baris, jadi scroll memang tidak dibutuhkan.
+          style={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: wp(6), paddingTop: hp(12), paddingBottom: hp(1), gap: 10 }}
         >
           {TABS.map((t) => {
             const active = activeTab === t.key;
@@ -426,7 +408,7 @@ export default function TrainerProfileSetting() {
               return (
                 <Pressable
                   key={t.key}
-                  onLayout={(e) => { tabX.current[t.key] = e.nativeEvent.layout.x; }}
+
                   onPress={() => router.push("/trainer/certificate")}
                   style={{ paddingHorizontal: wp(4), paddingVertical: hp(1), borderRadius: 999, backgroundColor: "#1f1f1f" }}
                 >
@@ -439,7 +421,7 @@ export default function TrainerProfileSetting() {
             return (
               <Pressable
                 key={t.key}
-                onLayout={(e) => { tabX.current[t.key] = e.nativeEvent.layout.x; }}
+
                 onPress={() => setActiveTab(t.key)}
                 style={{
                   paddingHorizontal: wp(4),
@@ -454,7 +436,7 @@ export default function TrainerProfileSetting() {
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
