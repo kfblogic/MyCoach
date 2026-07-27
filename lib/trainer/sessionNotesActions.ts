@@ -1,4 +1,5 @@
 import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
 
 /* Dipakai app/trainer/training-finish/ShareNotesModal.tsx. */
 
@@ -29,9 +30,12 @@ export async function shareSessionNotes(
     .upsert(rows, { onConflict: "booking_id,session_date,session_time,customer_id" });
   if (error) throw error;
 
+  // Catatan sudah tersimpan; kegagalan notifikasi tidak boleh menggagalkan share,
+  // tapi juga tidak boleh hilang tanpa jejak (dulu di-swallow diam-diam sehingga
+  // pelanggaran CHECK constraint `notifications_type_check` tidak pernah ketahuan).
   await Promise.all(
-    rows.map((r) =>
-      supabase.from("notifications").insert({
+    rows.map(async (r) => {
+      const { error: notifErr } = await supabase.from("notifications").insert({
         user_id: r.customer_id,
         role: "customer",
         type: "session_note_shared",
@@ -39,7 +43,10 @@ export async function shareSessionNotes(
         message: "Trainer membagikan catatan untuk sesi latihanmu.",
         data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
         is_read: false,
-      }).then(undefined, () => {})
-    )
+      });
+      if (notifErr) {
+        logErrorToServer({ error: notifErr, tag: "shareSessionNotes:insertNotification" });
+      }
+    })
   );
 }
