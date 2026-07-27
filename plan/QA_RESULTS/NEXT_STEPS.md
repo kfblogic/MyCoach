@@ -15,12 +15,15 @@ Semua temuan tinggi, sedang, dan rendah dari batch 1 **sudah diperbaiki** + chat
 
 ## Urutan sesi berikutnya (1 section per sesi, laporan ke `plan/QA_RESULTS/S{nn}-*.md`)
 
-### Sesi berikutnya — S20 lanjutan + S24 (butuh seed dulu)
-Seed: dari device customer buat booking baru dengan sesi **hari ini, 1–2 jam dari sekarang** (lead time 1 jam) supaya sesi bisa di-Start.
-Uji: Reject sesi, StartChoiceModal, aturan hanya 1 `in_progress` per trainer, urutan sesi harus berurutan waktu, Finish Session + ShareNotesModal.
+### ~~S20 lanjutan + S24~~ — SELESAI 28 Jul 2026
+Laporan: `plan/QA_RESULTS/S20-S24-Start-Finish-ShareNotes.md`.
+Confirm/Start/Finish/Share Notes semua lolos. 2 temuan tinggi terbuka: notifikasi `session_note_shared` ditolak CHECK constraint,
+dan customer bisa melihat trainer belum terverifikasi (RLS `verifications` menutup filter). Reject sesi baru diuji sampai dialog konfirmasi.
 
-### Lalu S21 Health Assessment
-Wizard 5 step (customer belum punya `customer_health_profiles`) → submit → buka lagi untuk cek summary view read-only.
+### ~~S21 Health Assessment~~ — SELESAI 28 Jul 2026
+Laporan: `plan/QA_RESULTS/S21-Health-Assessment.md`. Wizard 5 step, penyimpanan 5 section, dan summary read-only semua lolos.
+Aturan **1 `in_progress` per trainer** akhirnya terbukti di sini (ditolak saat mencoba memulai sesi booking lain).
+Sisa temuan hanya rendah (Secondary Goal boleh sama dengan Primary, klaim "pre-filled" tidak terbukti, tidak ada validasi wajib-isi).
 
 ### Lalu S23 Attachments + S26 Completed/Final Evaluation
 Butuh booking yang semua sesinya `completed` (hasil sesi di atas). Uji upload foto, unduh, share, rollup Coach Notes + Training/Nutrition Recommendation.
@@ -62,7 +65,12 @@ Catatan lingkungan (jangan diulang sebagai bug):
 ```
 
 ## Hal yang perlu keputusan user sebelum lanjut
-1. **Notifikasi aplikasi di device customer masih OFF di level OS** — aktifkan manual di Settings > Apps > MyCoach > Notifications supaya push ke customer bisa diverifikasi.
-2. **Halaman pembayaran Pakasir kena Cloudflare challenge** di device customer → booking tidak pernah lunas. Untuk menguji alur `pending_payment` → lunas, perlu keputusan: pakai akun/lingkungan pembayaran lain, atau update `payments` manual lewat Supabase.
+1. ~~Notifikasi aplikasi di device customer OFF~~ — dicek ulang 28 Jul: "Show notifications" sudah ON di device customer.
+2. **Slug Pakasir sudah diganti ke `vex-technology`** — `create-pakasir-payment` (sudah dari sebelumnya) dan `pakasir-webhook` (deploy v5, 28 Jul).
+   `create-pakasir-package-payment` sudah diubah di repo tapi **belum di-deploy**. Alur bayar sampai lunas masih belum diuji end-to-end.
 3. **Saldo trainer** perlu di-seed manual lewat Supabase untuk menguji Balance/Withdraw (S14).
-4. **Bug input chat tertimpa navigation bar** (sisi customer) — mau diperbaiki sekarang atau masuk daftar QA sisi customer nanti?
+4. ~~Bug input chat tertimpa navigation bar~~ — sudah diperbaiki 28 Jul (`ChatInput` tidak memakai prop `insetsBottom`).
+5. ~~2 temuan tinggi dari S20/S24~~ — **sudah diperbaiki 28 Jul**:
+   - `notifications_type_check` sekarang mengizinkan `session_note_shared` (migration `notifications_allow_session_note_shared`), dan error insert notifikasi tidak lagi ditelan.
+   - View baru `trainer_verification_status` (user_id + status saja) dipakai `useTrainerRealtime`, dan filternya jadi **fail-closed**. Diverifikasi di device: trainer tanpa verifikasi tidak lagi muncul di daftar coach customer.
+6. **Data seed QA masih ada di DB** — 3 booking bertanda `QA seed …` milik trainer VEXORA (sesi 28 Jul 05:00/07:00, 09:00, 11:00). Sengaja dibiarkan untuk S23/S25/S26; hapus kalau mengganggu.
