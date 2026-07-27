@@ -214,7 +214,7 @@ export function useCustomerChatList() {
     registerPushToken();
 
     const channel = supabase
-      .channel("customer-chat-list")
+      .channel(`customer-chat-list:${instanceId}`)
       .on(
         "postgres_changes",
         {
