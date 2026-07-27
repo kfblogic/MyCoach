@@ -524,7 +524,7 @@ const ChatInput: React.FC<{
   role: Role;
   insetsBottom?: number;
   onTyping?: () => void;
-}> = ({ onSend, onTyping }) => {
+}> = ({ onSend, onTyping, insetsBottom = 0 }) => {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendingKind, setSendingKind] = useState<"text" | "image" | "location" | null>(null);
@@ -598,7 +598,7 @@ const ChatInput: React.FC<{
   };
 
   return (
-    <View style={{ paddingVertical: 8, paddingBottom: 12 }}>
+    <View style={{ paddingVertical: 8, paddingBottom: 12 + insetsBottom }}>
       <TemplatePicker onPick={(t) => setText(t)} />
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16 }}>
