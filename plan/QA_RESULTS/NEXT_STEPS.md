@@ -42,31 +42,51 @@ S14 butuh saldo > 0 — paling praktis insert manual lewat Supabase (bukan lewat
 
 ### Terakhir: S16/S17 (Chat & Calendar re-verify), S28 i18n sweep, S29 pull-to-refresh sweep, S30 realtime 2 device, S01/S02/S31 (butuh OAuth manual + hati-hati lockout PIN)
 
+## Rencana setelah S23/S26 (urutan yang disarankan)
+
+**Langkah 1 — perbaiki 2 temuan tinggi dulu** (keduanya memblokir alur, bukan sekadar kosmetik):
+1. Feedback/konfirmasi selesai per-sesi (`app/customer/feedback/index.tsx`) — kunci `training_feedbacks` per
+   (booking, tanggal, jam) atau pisahkan aksi "konfirmasi selesai" dari "beri feedback". Tanpa ini booking
+   multi-sesi tidak akan pernah `completed`, dan S25/S27 berikutnya juga akan terhambat.
+2. Entry point evaluasi akhir & foto sesi selesai — paling murah: taruh chip "Isi/Lihat Evaluasi Akhir" dan
+   "Lihat Foto Sesi" di tab Attachments `app/trainer/booking-detail/[bookingId].tsx` (rollup-nya sudah di sana),
+   sekalian perbaiki Coach Notes supaya menggabungkan semua sesi. Setelah itu putuskan nasib
+   `app/trainer/history/index.tsx`: dihidupkan lagi entry point-nya, atau di-pensiun seperti `schedule/index.tsx`.
+
+**Langkah 2 — lanjut QA**: S25 Reschedule → S27 Cancelled → Blok B (S10 Availability, S11 Certificate,
+S13 Bank Account, S14 Balance/Withdraw, S15 Help/Privacy/Ratings/Videos) → S28 i18n sweep → S29 pull-to-refresh
+sweep → S30 realtime 2 device → S01/S02/S31 (OAuth manual, hati-hati lockout PIN).
+
 ## Template prompt sesi berikutnya (salin-tempel)
 
 ```
-Live testing section: S20 lanjutan (Reject/Start/aturan 1 in_progress) + S24 (Finish Session & Share Notes)
+Perbaiki 2 temuan tinggi dari S23/S26, lalu lanjut live testing S25 (Reschedule) + S27 (Cancelled).
 
 Device trainer: 127.0.0.1:16384 (MuMu, 900x1600) — akun VEXORA
 Device customer: 192.168.18.159:34653 (SM-A217F, 720x1600) — akun 4IA07_Kevin Febrian
-Acuan Figma: Figma_Trainer/Bookings/Active Bookings/{Confirm,Ready,Finish Session}.png,
-             Figma_Trainer/Bookings/{Start Your First Session, Share a Notes Single, Share a Notes Couple-Group}.png
-File kode: app/trainer/booking-detail/[bookingId].tsx, app/trainer/schedule/StartChoiceModal.tsx,
-           app/trainer/training-finish/index.tsx, app/trainer/training-finish/ShareNotesModal.tsx,
-           hooks/trainer/useTrainerCalendarRealtime.ts
-Prasyarat data: seed booking baru dari device customer dengan sesi hari ini 1–2 jam dari sekarang.
+Laporan sebelumnya: plan/QA_RESULTS/S23-S26-Attachments-Final-Evaluation.md
 
-Langkah: seed data dulu → jalankan alur trainer (Confirm → Start → Finish → Share Notes) →
-bandingkan tiap layar 1-1 dengan Figma → uji aturan 1 in_progress & urut waktu → ambil logcat error.
+Perbaikan dulu:
+1. app/customer/feedback/index.tsx — cek feedback existing per (booking_id, date, time), bukan per booking.
+   Verifikasi: booking 2 sesi, customer konfirmasi kedua sesi sampai booking benar-benar completed.
+2. app/trainer/booking-detail/[bookingId].tsx tab Attachments — tambah chip "Isi/Lihat Evaluasi Akhir"
+   (-> booking-evaluation/[bookingId]) dan "Lihat Foto Sesi" (SessionAttachmentsModal mode completed),
+   plus perbaiki Coach Notes supaya menggabungkan feedback SEMUA sesi (sekarang cuma sesi pertama).
+
+Lalu QA:
+S25 Reschedule — sesi upcoming >=1 jam dari sekarang -> tombol Reschedule -> calendarsessions?mode=reschedule
+                 -> kembali -> kartu strikethrough + Confirm Reschedule.
+S27 Cancelled  — tolak/batalkan satu booking -> cek tab Cancelled + layar booking-cancelled/[bookingId].
 
 Output: tabel perbandingan Figma, tabel uji fungsional, daftar temuan (severity + reproduksi + screenshot),
-daftar yang tidak bisa dites. JANGAN perbaiki apa pun dulu — laporan saja.
+daftar yang tidak bisa dites.
 
 Catatan lingkungan (jangan diulang sebagai bug):
-- `adb shell input text` yang mengandung dua huruf "r" memicu reload dev-menu RN di MuMu.
-- `keyevent 111` (ESC) menutup layar, bukan keyboard.
-- Device customer punya notifikasi aplikasi OFF di level OS (allowNoti=false) — push ke customer tidak bisa diuji sampai user mengaktifkannya di Settings.
-- Baris input chatroom di device customer tertimpa navigation bar (bug diketahui, belum diperbaiki).
+- `adb shell input text` yang mengandung dua huruf "r" memicu reload dev-menu RN di MuMu; pakai `%s` untuk spasi.
+- `keyevent 111` (ESC) menutup layar, bukan keyboard — jangan dipakai untuk menutup keyboard di atas modal.
+- Deep link manual: `adb shell am start -a android.intent.action.VIEW -d "my-coach://trainer/<route>"`.
+- Data seed QA yang masih ada: 3 booking bertanda "QA seed ..." milik trainer VEXORA (28 Jul 05:00/07:00, 09:00, 11:00).
+- Trainer approved di DB semuanya >15 km dari lokasi gym customer, jadi daftar coach customer memang kosong.
 ```
 
 ## Hal yang perlu keputusan user sebelum lanjut
