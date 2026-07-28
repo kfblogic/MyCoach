@@ -53,6 +53,15 @@ const dayName = (ymd: string) => INDO_DAYS[new Date(`${ymd}T12:00:00`).getDay()]
 const canCancel = (date: string, time: string) => toDateTime(date, time).getTime() - Date.now() > 60 * 60 * 1000;
 const planKey = (date: string, time: string) => `${date}|${normalizeHM(time)}`;
 
+// bookingType datang mentah dari kolom DB (mis. "Single"/"couple") — map ke kamus
+// common.single/couple/group supaya ikut berganti bahasa, bukan textTransform saja.
+const bookingTypeLabel = (t: ReturnType<typeof useTranslation>["t"], bookingType: string) => {
+  const norm = (bookingType || "").toLowerCase();
+  if (norm === "couple") return t("common", "couple");
+  if (norm === "group") return t("common", "group");
+  return t("common", "single");
+};
+
 const openNavigation = (lat: number, lng: number, name?: string) => {
   const label = encodeURIComponent(name || "Lokasi Customer");
   const googleUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
@@ -458,7 +467,10 @@ export default function BookingDetailScreen() {
                   </View>
                 </View>
                 <Text style={{ color: colors.subtext, fontSize: 13, marginTop: 10, textTransform: "capitalize" }}>
-                  {data.bookingType} · For {data.participants.length} people
+                  {bookingTypeLabel(t, data.bookingType)} ·{" "}
+                  {data.participants.length === 1
+                    ? t("common", "forPersonSingular")
+                    : t("common", "forPeoplePlural").replace("{n}", String(data.participants.length))}
                 </Text>
                 <View style={{ flexDirection: "row", gap: 16, marginTop: 10, flexWrap: "wrap" }}>
                   {data.participants.map((p) => (

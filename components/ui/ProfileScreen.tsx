@@ -572,7 +572,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
                     <MenuItem
                         icon={<ChevronRightIcon color="orange" size={0} />}
-                        label="Deactivate Account"
+                        label={t("akun", "deactivateAccount")}
                         textColor="text-orange-400"
                         chevron={
                             <ChevronRightIcon
@@ -584,7 +584,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     />
                     <MenuItem
                         icon={<ChevronRightIcon color="red" size={0} />}
-                        label="Logout"
+                        label={t("akun", "logout")}
                         textColor="text-red-500"
                         chevron={
                             <ChevronRightIcon

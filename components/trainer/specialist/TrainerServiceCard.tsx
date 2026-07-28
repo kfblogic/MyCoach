@@ -9,6 +9,7 @@ import { formatRupiah } from "@utils/formatRupiah";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
 import { useTheme } from "@hooks/useTheme";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 type Props = {
   item: TrainerServiceView;
@@ -28,6 +29,7 @@ export default function TrainerServiceCard({
   onToggleActive,
 }: Props) {
   const { theme, colors } = useTheme();
+  const { t } = useTranslation();
   const { Icon: GroupIcon, fg: groupColor, bg: groupBg } = getGroupStyle(item.groupName);
 
   return (
@@ -76,7 +78,7 @@ export default function TrainerServiceCard({
                   {item.groupName}
                 </Text>
                 {item.price != null && (
-                  <Text className="text-[11px] text-[#E7CA66] mt-1">Start from {formatRupiah(item.price)}</Text>
+                  <Text className="text-[11px] text-[#E7CA66] mt-1">{t("serviceSetting", "startFrom")} {formatRupiah(item.price)}</Text>
                 )}
                 {!!item.bookingTypes?.length && (
                   <Text className="text-[10px] mt-1" style={{ color: colors.subtext }} numberOfLines={1}>
@@ -144,7 +146,7 @@ export default function TrainerServiceCard({
                   }}
                 >
                   <PencilIcon size={14} color="#E7CA66" />
-                  <Text style={{ marginLeft: wp(1), fontSize: wp(3), color: "#E7CA66", fontWeight: "500" }}>Edit</Text>
+                  <Text style={{ marginLeft: wp(1), fontSize: wp(3), color: "#E7CA66", fontWeight: "500" }}>{t("serviceSetting", "edit")}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity

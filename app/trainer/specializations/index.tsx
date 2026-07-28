@@ -25,6 +25,7 @@ import AddServiceModal from "@components/trainer/specialist/AddServiceModal";
 import CertificatePreviewModal from "@components/trainer/specialist/CertificatePreviewModal";
 import { useTheme } from "@hooks/useTheme";
 import { insertTrainerSpecialization } from "@lib/trainer/specializationActions";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 const buildServices = (
   specItems: any[],
@@ -68,6 +69,7 @@ const buildServices = (
 
 const SpecializationScreen: React.FC = () => {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const certPreview = useCertificatePreview(getSignedUrl, "certificate");
 
   const { userId: trainerId, loading: loadingAuth } = useAuthUserId();
@@ -197,7 +199,7 @@ const SpecializationScreen: React.FC = () => {
   return (
     <GradientPage>
       <BackHeader
-        title="Service Setting"
+        title={t("serviceSetting", "title")}
         backTo="/trainer/profile"
         rightElement={
           <TouchableOpacity
@@ -206,7 +208,7 @@ const SpecializationScreen: React.FC = () => {
             style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E7CA66", borderRadius: 999, paddingHorizontal: wp(3.2), paddingVertical: hp(0.9) }}
           >
             <PlusIcon size={14} color="#1C1C1C" />
-            <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: wp(3.2) }}>Add Service</Text>
+            <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: wp(3.2) }}>{t("serviceSetting", "addService")}</Text>
           </TouchableOpacity>
         }
       />
@@ -231,7 +233,7 @@ const SpecializationScreen: React.FC = () => {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search Service"
+            placeholder={t("serviceSetting", "searchService")}
             placeholderTextColor={colors.placeholder}
             style={{ flex: 1, marginRight: wp(2), color: colors.text, fontSize: wp(3.5) }}
           />

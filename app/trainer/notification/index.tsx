@@ -56,13 +56,47 @@ type DisplayNotification = {
 function getIcon(type: NotificationType) {
   switch (type) {
     case "upcoming":
+    case "booking_confirmed":
+    case "pending_confirm_reminder":
       return <ClockIcon size={wp(6)} color="#E7CA66" />;
     case "ongoing":
+    case "training_done":
       return <CheckCircleIcon size={wp(6)} color="#C79B44" />;
     case "canceled":
+    case "booking_rejected":
+    case "booking_cancelled":
       return <ExclamationCircleIcon size={wp(6)} color="#B8860B" />;
     case "rescheduled":
       return <ArrowPathRoundedSquareIcon size={wp(6)} color="#E7CA66" />;
+    default:
+      return <ClockIcon size={wp(6)} color="#E7CA66" />;
+  }
+}
+
+// Label badge terjemahan — sebelumnya menampilkan nilai enum mentah dari DB
+// (mis. "PENDING_CONFIRM_REMINDER") apa adanya, tidak terbaca & tidak ikut bahasa.
+function statusLabel(t: ReturnType<typeof useTranslation>["t"], type: NotificationType): string {
+  switch (type) {
+    case "upcoming":
+      return t("notification", "statusUpcoming");
+    case "ongoing":
+      return t("notification", "statusOngoing");
+    case "canceled":
+      return t("notification", "statusCanceled");
+    case "rescheduled":
+      return t("notification", "statusRescheduled");
+    case "booking_confirmed":
+      return t("notification", "statusBookingConfirmed");
+    case "booking_rejected":
+      return t("notification", "statusBookingRejected");
+    case "booking_cancelled":
+      return t("notification", "statusBookingCancelled");
+    case "training_done":
+      return t("notification", "statusTrainingDone");
+    case "pending_confirm_reminder":
+      return t("notification", "statusPendingConfirmReminder");
+    default:
+      return String(type).toUpperCase();
   }
 }
 
@@ -190,7 +224,7 @@ export default function TrainerNotificationScreen() {
           style={{ fontSize: wp(3.2), marginLeft: 6 }}
           className="text-white font-semibold"
         >
-          Hapus
+          {t("notification", "delete")}
         </Text>
       </TouchableOpacity>
     </View>
@@ -272,7 +306,7 @@ export default function TrainerNotificationScreen() {
             style={{ fontSize: wp(3.2) }}
             className="text-neutral-400 text-center mt-4"
           >
-            Memuat notifikasi...
+            {t("notification", "loading")}
           </Text>
         )}
 
@@ -290,7 +324,7 @@ export default function TrainerNotificationScreen() {
             style={{ fontSize: wp(3.2) }}
             className="text-neutral-500 text-center mt-4"
           >
-            Belum ada notifikasi.
+            {t("notification", "empty")}
           </Text>
         )}
 
@@ -397,28 +431,26 @@ export default function TrainerNotificationScreen() {
                           paddingHorizontal: wp(2.8),
                         }}
                         className={
-                          displayType === "upcoming"
+                          displayType === "upcoming" || displayType === "pending_confirm_reminder"
                             ? "border-[#E7CA66] bg-[#1B1A17]"
-                            : displayType === "ongoing"
+                            : displayType === "ongoing" || displayType === "booking_confirmed" || displayType === "training_done"
                             ? "border-[#4AAFFF] bg-[#1B1A17]"
-                            : displayType === "canceled"
+                            : displayType === "canceled" || displayType === "booking_rejected" || displayType === "booking_cancelled"
                             ? "border-[#D9534F] bg-[#1B1A17]"
-                            : ""
+                            : "border-[#D9534F] bg-[#1B1A17]"
                         }
                       >
                         <Text
                           style={{ fontSize: wp(2.7) }}
                           className={
-                            displayType === "upcoming"
+                            displayType === "upcoming" || displayType === "pending_confirm_reminder"
                               ? "text-[#E7CA66] font-bold"
-                              : displayType === "ongoing"
+                              : displayType === "ongoing" || displayType === "booking_confirmed" || displayType === "training_done"
                               ? "text-[#4AAFFF] font-bold"
-                              : displayType === "canceled"
-                              ? "text-[#D9534F] font-bold"
                               : "text-[#D9534F] font-bold"
                           }
                         >
-                          {displayType.toUpperCase()}
+                          {statusLabel(t, displayType)}
                         </Text>
                       </View>
 
@@ -436,7 +468,7 @@ export default function TrainerNotificationScreen() {
                             style={{ fontSize: wp(2.65) }}
                             className="text-[#C79B44] font-bold"
                           >
-                            RESCHEDULED
+                            {t("notification", "statusRescheduled")}
                           </Text>
                         </View>
                       )}

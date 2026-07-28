@@ -38,7 +38,12 @@ export default function BackHeader({ title, backTo, rightElement }: Props) {
         <ArrowLeftIcon size={wp(isTablet ? 2.5 : 5)} color={colors.accent} />
       </TouchableOpacity>
 
-      <Text style={[styles.title, { fontSize: wp(isTablet ? 2.4 : 5), color: colors.accent }]}>{title}</Text>
+      <Text
+        style={[styles.title, { fontSize: wp(isTablet ? 2.4 : 5), color: colors.accent, flexShrink: 1, marginRight: wp(2) }]}
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
       {rightElement ?? <View style={{ width: wp(isTablet ? 2.5 : 5) }} />}
     </View>
   );
