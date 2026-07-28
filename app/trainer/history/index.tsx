@@ -595,7 +595,7 @@ const TrainerHistory: React.FC = () => {
     closeSessionModal();
 
     router.push({
-      pathname: "/customer/booking/calendarsessions",
+      pathname: "/trainer/reschedule-calendar",
       params: {
         mode: "reschedule",
         bookingId: sessionModalItem.bookingId,

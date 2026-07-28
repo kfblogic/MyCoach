@@ -5,7 +5,8 @@
 // customer & trainer), lalu dikonfirmasi di sini (langsung update bookings.sessions,
 // tanpa state "pending" terpisah di DB).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
@@ -41,7 +42,9 @@ export function useRescheduleDraft(onDone?: () => void) {
     }
   }, []);
 
-  useEffect(() => { loadReschedDraft(); }, [loadReschedDraft]);
+  // Draft ditulis oleh layar pemilihan jadwal yang di-push di atas layar ini, jadi
+  // pembacaan harus terjadi setiap kali layar kembali fokus — bukan sekali saat mount.
+  useFocusEffect(useCallback(() => { loadReschedDraft(); }, [loadReschedDraft]));
 
   const clearDraft = useCallback(async () => {
     await AsyncStorage.removeItem(RESCHEDULE_SESSIONS_KEY);

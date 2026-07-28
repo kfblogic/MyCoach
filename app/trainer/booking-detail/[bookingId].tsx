@@ -308,7 +308,7 @@ export default function BookingDetailScreen() {
   const doRescheduleSession = (s: SessionRow) => {
     if (!data) return;
     router.push({
-      pathname: "/customer/booking/calendarsessions",
+      pathname: "/trainer/reschedule-calendar",
       params: { mode: "reschedule", bookingId, trainerId: data.trainerId, serviceCategoryId: data.categoryId ?? undefined, originalCount: "1" },
     });
   };
@@ -583,7 +583,10 @@ export default function BookingDetailScreen() {
                           </TouchableOpacity>
                         )}
 
-                        {st === "upcoming" && !isFirstActive && canCancel(s.date, s.time) && (
+                        {/* Sesi `upcoming` belum bisa dimulai (Start baru muncul saat `ongoing`),
+                            jadi Batalkan/Reschedule tidak boleh ikut disembunyikan untuk sesi
+                            paling awal — kalau tidak, booking 1 sesi tidak punya aksi apa pun. */}
+                        {st === "upcoming" && canCancel(s.date, s.time) && (
                           <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
                             <TouchableOpacity onPress={() => doCancelSession(s)} disabled={actionLoading} style={{ flex: 1, paddingVertical: 9, borderRadius: 10, backgroundColor: "#EF444412", borderWidth: 1, borderColor: "#EF444433", alignItems: "center" }}>
                               <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 12 }}>Batalkan</Text>
