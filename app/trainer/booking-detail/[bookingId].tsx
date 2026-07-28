@@ -235,6 +235,12 @@ export default function BookingDetailScreen() {
   const isAllPending = pendingCount > 0 && pendingCount === liveSessions.length;
   const { done, total } = data ? sessionProgress({ sessions: data.sessions, status_group: data.finalEvaluationSubmittedAt ? "completed" : "" }) : { done: 0, total: 0 };
   const isFullyCompleted = data ? data.sessions.every((s) => (s.status ?? "").toLowerCase() === "completed") : false;
+  // Rollup Coach Notes = feedback SEMUA sesi, urut sesuai urutan sesi (bukan hanya sesi pertama).
+  const allCoachNotes = data
+    ? data.sessions
+        .map((s) => coachNotesMap[planKey(s.date, s.time)])
+        .filter((n): n is string => !!n && !!n.trim())
+    : [];
   const hasAnyPlan = Object.keys(sessionPlansMap).length > 0;
 
   const catStyle = data ? getGroupStyleByHash(data.categoryId || data.categoryName) : null;
@@ -609,12 +615,38 @@ export default function BookingDetailScreen() {
                   <ChevronRightIcon size={16} color={colors.subtext} />
                 </TouchableOpacity>
 
-                {!!coachNotesMap && Object.keys(coachNotesMap).length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setAttachmentsVisible(true)}
+                  style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14 }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <PaperClipIcon size={18} color={colors.subtext} />
+                    <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>{t("bookingDetail", "sessionPhotos")}</Text>
+                  </View>
+                  <ChevronRightIcon size={16} color={colors.subtext} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => router.push(`/trainer/booking-evaluation/${bookingId}`)}
+                  style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14 }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <ClipboardDocumentCheckIcon size={18} color="#E7CA66" />
+                    <Text style={{ color: "#E7CA66", fontSize: 13, fontWeight: "700" }}>
+                      {t("bookingDetail", data.finalEvaluationSubmittedAt ? "viewFinalEvaluation" : "fillFinalEvaluation")}
+                    </Text>
+                  </View>
+                  <ChevronRightIcon size={16} color="#E7CA66" />
+                </TouchableOpacity>
+
+                {allCoachNotes.length > 0 && (
                   <View style={{ backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14 }}>
                     <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13, marginBottom: 6 }}>{t("bookingDetail", "coachNotes")}</Text>
-                    <Text style={{ color: colors.subtext, fontSize: 12.5, lineHeight: 18 }}>
-                      {Object.values(coachNotesMap)[0]}
-                    </Text>
+                    {allCoachNotes.map((note, i) => (
+                      <Text key={i} style={{ color: colors.subtext, fontSize: 12.5, lineHeight: 18, marginTop: i === 0 ? 0 : 8 }}>
+                        {note}
+                      </Text>
+                    ))}
                   </View>
                 )}
 
