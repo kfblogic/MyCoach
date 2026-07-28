@@ -495,6 +495,13 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
 
 - **S27 Cancelled lolos tanpa perbaikan**: batalkan sesi → badge/tab Cancelled → layar `booking-cancelled/[bookingId]` tampil benar. Sisa temuan rendah: teks "Single · For - People" saat `members` kosong, redbox `whatwg-fetch` sekali saat cancel (aksi tetap sukses), dan booking-detail tidak menyegarkan dirinya sendiri setelah sesi dibatalkan.
 
+## QA Live Testing Trainer — S29 Pull-to-refresh sweep + S30 Realtime 2 device
+> Laporan: `plan/QA_RESULTS/S29-S30-Refresh-Realtime.md`.
+
+- **S29**: audit ulang (statis `grep` + spot-check live) — rollout pull-to-refresh dari sesi-sesi sebelumnya masih utuh, tidak ada layar list/detail yang kehilangan `RefreshControl`. Layar yang baru disentuh hari ini (Balance, Bank Account, Ratings, booking-detail, Certificate) semuanya sudah ikut pola yang sama.
+- **S30 booking realtime**: dikonfirmasi live — trainer mengonfirmasi sesi `pending_confirmation`, badge di device customer berubah dari "Menunggu Konfirmasi Trainer" ke "Dikonfirmasi — Terjadwal" **tanpa pull-to-refresh maupun reopen aplikasi**. Chat dua arah sudah diverifikasi terpisah di S16.
+- **Bug SEDANG ditemukan — booking dengan payment macet ditampilkan "Dibatalkan" ke CUSTOMER**: `hooks/useBookingsRealtime.ts` (dipakai `app/customer/activity/index.tsx`) mereklasifikasi booking `upcoming` jadi `cancelled` kalau ada baris `payments` berstatus pending >1 jam — persis logic yang sama dengan `hooks/trainer/useTrainerBookingsRealtime.ts` (sudah tercatat sebagai temuan sedang di sisi trainer, lihat `S20-S24-Start-Finish-ShareNotes.md`). Ditemukan lewat booking nyata yang payment-nya macet karena Cloudflare menghalangi checkout Pakasir (lihat `NEXT_STEPS.md`) — sesi di dalamnya sebenarnya masih `upcoming`/`pending_confirmation` dan bisa dikonfirmasi trainer seperti biasa, tapi customer melihat badge "Dibatalkan" di kartu rollup-nya. **Dampaknya lebih parah di customer** karena terlihat seperti booking hilang/gagal padahal tidak. Kedua hook perlu diperbaiki bersamaan (belum diperbaiki).
+
 ## Push Notifications & Device Token
 - Token Expo disimpan di tabel `push_tokens(user_id, token, platform)` dengan unique `(user_id, token)`; lookup pengiriman by `user_id` saja (tanpa kolom role).
 - `lib/auth/registerPushToken.ts`: saat registrasi (dipanggil tiap login), token device **dilepas dari user lain** (`DELETE WHERE token = ? AND user_id <> current`) sebelum upsert ke user aktif. Ini mencegah notifikasi akun lama (mis. trainer) masuk ke device setelah ganti ke akun customer di device yang sama.

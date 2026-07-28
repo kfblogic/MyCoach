@@ -55,7 +55,15 @@ Laporan: `plan/QA_RESULTS/S16-S17-S28-Chat-Calendar-i18n.md`. Chat & Calendar lo
 "Deactivate Account"/"Logout" ikut kamus. Bonus: `BackHeader` dapat `flexShrink`+`numberOfLines` pada judul
 karena string Indonesia yang lebih panjang sempat menimpa tombol kanan header (ditemukan & diperbaiki saat verifikasi).
 
-### Sisa: S29 pull-to-refresh sweep, S30 realtime 2 device, S01/S02/S31 (butuh OAuth manual + hati-hati lockout PIN)
+### ~~S29 pull-to-refresh sweep + S30 realtime 2 device~~ — SELESAI 28 Jul 2026
+Laporan: `plan/QA_RESULTS/S29-S30-Refresh-Realtime.md`. S29: tidak ada temuan baru, rollout sebelumnya masih utuh
+dan layar-layar baru hari ini (Balance, Bank Account, Ratings, booking-detail, Certificate) sudah ikut pola yang sama.
+S30: booking confirm trainer→customer sampai **realtime tanpa refresh** (diverifikasi live); chat dua arah sudah
+diverifikasi di S16. **1 temuan sedang baru**: booking dengan payment macet ditampilkan "Dibatalkan" ke CUSTOMER
+padahal sesinya masih aktif/bisa dikonfirmasi trainer — pola sama dengan temuan reklasifikasi status di sisi trainer
+(`useTrainerBookingsRealtime.ts`), sekarang terkonfirmasi juga ada di `hooks/useBookingsRealtime.ts` (customer).
+
+### Sisa: S1/S2/S31 (butuh OAuth manual + hati-hati lockout PIN — tidak bisa diotomasi adb sepenuhnya)
 
 ## Rencana setelah S23/S26 (urutan yang disarankan)
 
