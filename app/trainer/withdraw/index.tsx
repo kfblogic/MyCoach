@@ -22,7 +22,7 @@ import {
 } from "react-native-heroicons/outline";
 import { CreditCardIcon, ArrowDownIcon, ArrowUpIcon } from "react-native-heroicons/solid";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
@@ -275,6 +275,15 @@ export default function WithdrawScreen() {
     setRefreshing(false);
   };
 
+  // Kartu saldo berada di luar ScrollView, jadi gesture pull-to-refresh di atasnya tidak
+  // menjangkau RefreshControl — muat ulang juga setiap layar kembali fokus.
+  useFocusEffect(
+    React.useCallback(() => {
+      load();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+  );
+
   useEffect(() => {
     load();
 
@@ -302,6 +311,13 @@ export default function WithdrawScreen() {
             // reload setiap ada perubahan
             load();
           }
+        )
+        // Saldo (trainer.total_points) bisa berubah tanpa baris history baru — tanpa listener
+        // ini angka saldo hanya ikut ter-update setelah aplikasi di-restart.
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "trainer", filter: `id=eq.${trainerId}` },
+          () => load()
         )
         .subscribe();
     })();
