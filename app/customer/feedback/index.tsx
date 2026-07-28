@@ -45,6 +45,11 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
 
   const router = useRouter();
 
+  // Feedback + konfirmasi selesai berlaku PER SESI, bukan per booking.
+  const sessionDateVal = params.date ?? "";
+  const sessionTimeVal = (params.time || params.sessionTime || "").slice(0, 5);
+  const draftKey = `feedback_draft:${params.bookingId ?? ""}:${sessionDateVal}:${sessionTimeVal}`;
+
   const trainingDetails = {
     category: params.category ?? "Personal Coaching",
     coach: params.coachName ?? "Coach",
@@ -57,7 +62,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
 
   // Load draft feedback if any
   const loadDraft = async () => {
-    const saved = await AsyncStorage.getItem("feedback_draft");
+    const saved = await AsyncStorage.getItem(draftKey);
     if (!saved) return;
 
     try {
@@ -100,6 +105,8 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
           )
           .eq("booking_id", params.bookingId)
           .eq("customer_id", user.id)
+          .eq("session_date", sessionDateVal)
+          .eq("session_time", sessionTimeVal)
           .maybeSingle();
 
         if (error) {
@@ -121,7 +128,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
           setHasSubmitted(true);
 
           // draft lokal tidak dibutuhkan lagi
-          await AsyncStorage.removeItem("feedback_draft");
+          await AsyncStorage.removeItem(draftKey);
         } else {
           // Kalau belum ada feedback di server → pakai draft lokal kalau ada
           await loadDraft();
@@ -137,7 +144,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
         setLoadingInitial(false);
       }
     })();
-  }, [params.bookingId]);
+  }, [params.bookingId, sessionDateVal, sessionTimeVal]);
 
 
   // Auto save draft to local storage
@@ -147,7 +154,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
     if (loadingInitial || hasSubmitted) return;
 
     const data = { trainerRating, trainerFeedback, appRating, appFeedback };
-    AsyncStorage.setItem("feedback_draft", JSON.stringify(data)).catch(() => { });
+    AsyncStorage.setItem(draftKey, JSON.stringify(data)).catch(() => { });
   }, [trainerRating, trainerFeedback, appRating, appFeedback, loadingInitial, hasSubmitted]);
 
 
@@ -190,6 +197,8 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
         booking_id: params.bookingId,
         customer_id: user.id,
         trainer_id: params.trainerId,
+        session_date: sessionDateVal || null,
+        session_time: sessionTimeVal || null,
         trainer_rating: trainerRating,
         trainer_feedback: trainerFeedback.trim(),
         app_rating: appRating,
@@ -224,7 +233,6 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
       }
 
       // Konfirmasi selesai: update session ke completed + panggil RPC complete_booking_session
-      const sessionTimeVal = (params.time || params.sessionTime || "").slice(0, 5);
       if (params.bookingId && params.date && sessionTimeVal) {
         try {
           const { data: bk } = await supabase
@@ -259,7 +267,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
         }
       }
 
-      await AsyncStorage.removeItem("feedback_draft");
+      await AsyncStorage.removeItem(draftKey);
       setHasSubmitted(true);           // ⬅️ tandai sudah submit
       setShowSuccess(true);
 
