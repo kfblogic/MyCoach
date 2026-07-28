@@ -40,8 +40,12 @@ draft tidak terbaca saat kembali) — ketiganya diperbaiki dan alurnya sekarang 
 S27 Cancelled lolos tanpa perbaikan. Sisa temuan rendah: "For - People", redbox fetch sekali saat cancel,
 booking-detail tidak auto-refresh setelah cancel.
 
-### Lalu Blok B sisa: S10 Availability, S11 Certificate, S13 Bank Account, S14 Balance/Withdraw, S15 Help/Privacy/Ratings/Videos
-S14 butuh saldo > 0 — paling praktis insert manual lewat Supabase (bukan lewat UI).
+### ~~Blok B: S10 Availability, S11 Certificate, S13 Bank Account, S14 Balance/Withdraw, S15 Help/Privacy/Ratings/Videos~~ — SELESAI 28 Jul 2026
+Laporan: `plan/QA_RESULTS/S10-S15-Blok-B.md`. Semua alur utama lolos (durasi sesi tersimpan, sertifikat ter-upload,
+bank tersimpan lewat PIN, withdraw sampai layar sukses + tercatat di DB).
+**PIN akun uji direset ke `123456`** — hash lama tercatat di laporan kalau mau dikembalikan.
+Temuan sedang: My Ratings baca tabel yang tidak pernah diisi (rating asli ada di `training_feedbacks`),
+dialog PIN Bank Account masih keypad custom, saldo tidak ikut pull-to-refresh, Service Fee cuma kosmetik.
 
 ### Terakhir: S16/S17 (Chat & Calendar re-verify), S28 i18n sweep, S29 pull-to-refresh sweep, S30 realtime 2 device, S01/S02/S31 (butuh OAuth manual + hati-hati lockout PIN)
 

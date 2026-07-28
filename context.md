@@ -471,6 +471,16 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
   1. `booking-detail` merender Batalkan/Reschedule dengan syarat `!isFirstActive`, padahal tombol Start baru muncul saat status `ongoing` — akibatnya sesi `upcoming` paling awal (termasuk **semua booking 1 sesi**) tidak punya aksi apa pun. Syarat itu dihapus.
   2. Tombol Reschedule push ke `/customer/booking/calendarsessions`, sementara seluruh route `/customer` dijaga `<Protected requiredRole="customer" redirectOnDeny="/login">` → trainer selalu dilempar ke layar login lama. Ditutup dengan route baru **`app/trainer/reschedule-calendar.tsx`** yang me-render ulang komponen yang sama di bawah layout trainer; `booking-detail` dan `trainer/history` diarahkan ke sana.
   3. `hooks/trainer/useRescheduleDraft` membaca draft hanya saat mount, jadi kartu "Confirm Reschedule" tidak pernah muncul setelah kembali dari layar pemilihan jadwal — diganti `useFocusEffect`.
+## QA Live Testing Trainer — Blok B (Availability, Certificate, Bank, Withdraw, Ratings/Videos/Privacy/Help)
+> Laporan: `plan/QA_RESULTS/S10-S15-Blok-B.md`. Alur utamanya lolos semua; temuannya soal data yang salah sumber & konsistensi UI.
+
+- **My Ratings selalu kosong padahal rating customer sudah ada** (SEDANG, belum diperbaiki): `app/trainer/ratings/index.tsx` membaca `trainer_reviews` yang tidak pernah diisi alur mana pun. Rating asli tersimpan di **`training_feedbacks`** (`trainer_rating` + `trainer_feedback`, diisi lewat layar Training Feedback saat customer konfirmasi selesai) dan sudah dipakai menghitung `trainer.rating`. Akun uji: 3 baris `training_feedbacks`, `trainer.rating = 5.00`, tapi layar menampilkan "0.0 / 0 Ratings". Catatan lama di dokumen ini ("kosong sampai fitur submit-review customer dibangun") **tidak akurat** — fiturnya ada, cuma menulis ke tabel lain.
+- **Withdraw**: alur penuh (Input Amount → Payment Details → PIN `PinBoxInput` → layar sukses) berfungsi dan tercatat benar di DB (`total_points` berkurang, `trainer_points_history` `withdraw_request`, baris `trainer_withdraw_requests`). Tapi **Service Fee Rp10.000 hanya kosmetik** — layar menampilkan Total Rp 490.000 sementara yang dipotong & dicatat tetap 500.000 penuh.
+- **Dialog PIN di `app/trainer/bankconfig` masih keypad custom**, tidak ikut dipindah ke `PinBoxInput` + keyboard native seperti layar PIN lain.
+- **Saldo tidak ikut pull-to-refresh** di layar Balance (riwayat poin ikut ter-update, angka saldo tidak; baru benar setelah restart app).
+- **Privacy Policy trainer memakai copy milik customer** ("read to the bottom to enable the Accept button", "By proceeding with a coach booking…") padahal layarnya read-only tanpa tombol Accept. FAQ juga masih memuat "What if I forget my password?" walau Sign In sudah OAuth-only.
+- **PIN akun uji trainer VEXORA direset ke `123456`** supaya S13/S14 bisa diuji (PIN lama tidak diketahui, menebak berisiko lockout). Hash lama tercatat di laporan dan bisa dikembalikan kapan saja.
+
 - **S27 Cancelled lolos tanpa perbaikan**: batalkan sesi → badge/tab Cancelled → layar `booking-cancelled/[bookingId]` tampil benar. Sisa temuan rendah: teks "Single · For - People" saat `members` kosong, redbox `whatwg-fetch` sekali saat cancel (aksi tetap sukses), dan booking-detail tidak menyegarkan dirinya sendiri setelah sesi dibatalkan.
 
 ## Push Notifications & Device Token
