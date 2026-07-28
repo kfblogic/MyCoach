@@ -43,11 +43,13 @@ export default function PrivacyPolicyScreen() {
       </Text>
 
       <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Layar ini read-only untuk trainer — tidak ada tombol Accept, dan trainer
+            bukan pihak yang melakukan booking coach. */}
         <Text style={{ color: colors.text, fontWeight: "700", marginBottom: 6 }}>
-          Please read to the bottom to enable the Accept button
+          Terms that apply to every session you deliver
         </Text>
         <Text style={{ color: colors.subtext, marginBottom: 20, lineHeight: 20 }}>
-          By proceeding with a coach booking, you agree to the following terms:
+          By accepting bookings on MyCoach, you agree to the following terms:
         </Text>
 
         {SECTIONS.map((section) => (
@@ -63,7 +65,7 @@ export default function PrivacyPolicyScreen() {
 
         <Text style={{ color: "#E7CA66", fontWeight: "700", marginBottom: 8 }}>4) Agreement</Text>
         <Text style={{ color: colors.subtext, fontSize: 13, lineHeight: 19, marginBottom: 40 }}>
-          By clicking Accept, you confirm that you have read, understood, and agreed to all the terms above.
+          Continuing to accept bookings on MyCoach means you have read, understood, and agreed to all the terms above.
         </Text>
       </ScrollView>
     </LinearGradient>

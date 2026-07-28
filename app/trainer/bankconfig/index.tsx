@@ -386,7 +386,9 @@ export default function BankConfigAllBanks(): JSX.Element {
         onPressChat={() => router.push("/trainer/message/TrainerChatList")}
       />
 
-      <Text className="text-[#E7CA66] text-2xl font-bold text-center mt-8 mb-4">
+      {/* HeaderActions absolute — judul butuh clearance penuh, kalau tidak judul dan
+          kartu "Saved Bank" di bawahnya saling bertumpuk dengan baris header. */}
+      <Text className="text-[#E7CA66] text-2xl font-bold text-center mt-20 mb-4">
         Saved Bank Account
       </Text>
 
