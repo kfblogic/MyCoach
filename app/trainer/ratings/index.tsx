@@ -27,33 +27,43 @@ export default function MyRatingsScreen() {
 
   const load = useCallback(async () => {
     if (!userId) return;
+    // Sumber rating = training_feedbacks (diisi customer lewat layar Training Feedback saat
+    // konfirmasi sesi selesai). Tabel trainer_reviews tidak pernah diisi alur mana pun,
+    // jadi layar ini selalu kosong ketika membacanya.
     const { data, error } = await supabase
-      .from("trainer_reviews")
-      .select("id, rating, comment, created_at, customer_id, category_id")
+      .from("training_feedbacks")
+      .select("id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id")
       .eq("trainer_id", userId)
       .order("created_at", { ascending: false });
     if (error) { logErrorToServer({ error, tag: "MyRatingsScreen:load" }); setReviews([]); return; }
 
     const rows = data ?? [];
     const customerIds = Array.from(new Set(rows.map((r: any) => r.customer_id)));
-    const categoryIds = Array.from(new Set(rows.map((r: any) => r.category_id).filter(Boolean)));
+    const bookingIds = Array.from(new Set(rows.map((r: any) => r.booking_id).filter(Boolean)));
 
-    const [{ data: profiles }, { data: cats }] = await Promise.all([
+    const [{ data: profiles }, { data: bookings }] = await Promise.all([
       customerIds.length ? supabase.from("profiles").select("id, full_name, avatar_url").in("id", customerIds) : Promise.resolve({ data: [] as any[] }),
-      categoryIds.length ? supabase.from("service_categories").select("id, name").in("id", categoryIds) : Promise.resolve({ data: [] as any[] }),
+      bookingIds.length ? supabase.from("bookings").select("id, service_category_id").in("id", bookingIds) : Promise.resolve({ data: [] as any[] }),
     ]);
 
+    const categoryIds = Array.from(new Set((bookings ?? []).map((b: any) => b.service_category_id).filter(Boolean)));
+    const { data: cats } = categoryIds.length
+      ? await supabase.from("service_categories").select("id, name").in("id", categoryIds)
+      : { data: [] as any[] };
+
     const profileMap = new Map((profiles ?? []).map((p: any) => [p.id, p]));
-    const catMap = new Map((cats ?? []).map((c: any) => [c.id, c.name]));
+    const catByBooking = new Map(
+      (bookings ?? []).map((b: any) => [b.id, (cats ?? []).find((c: any) => c.id === b.service_category_id)?.name ?? null])
+    );
 
     setReviews(rows.map((r: any) => ({
       id: r.id,
-      rating: r.rating,
-      comment: r.comment,
+      rating: r.trainer_rating,
+      comment: r.trainer_feedback,
       created_at: r.created_at,
       customer_name: profileMap.get(r.customer_id)?.full_name ?? "Customer",
       customer_avatar: profileMap.get(r.customer_id)?.avatar_url ?? null,
-      category_name: r.category_id ? catMap.get(r.category_id) ?? null : null,
+      category_name: r.booking_id ? catByBooking.get(r.booking_id) ?? null : null,
     })));
   }, [userId]);
 
