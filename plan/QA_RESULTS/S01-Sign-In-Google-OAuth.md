@@ -92,6 +92,19 @@ registrasi. Tidak ada jalur normal yang benar-benar membawa user ke dashboard de
    "onboarding_completed", bukan menyimpulkan dari kelengkapan field yang bisa saja memang sengaja dikosongkan
    pengguna lama.
 
+## Status perbaikan (28-29 Jul 2026, sesi yang sama)
+
+Kedua temuan **sudah diperbaiki dan diverifikasi ulang live** dengan akun yang sama:
+
+| Perbaikan | Detail |
+|---|---|
+| #1 — dua handler race | `app/(auth)/callback.tsx` sekarang `return` di awal effect kalau `Platform.OS !== "web"` — screen ini jadi no-op di native, satu-satunya handler OAuth-completion di native tinggal alur inline `WebBrowser.openAuthSessionAsync` di tiap layar (`sign-in`, `signup`, `trainer-quiz`). Web tidak terpengaruh (redirect penuh lewat `window.location.href`, tetap butuh `callback.tsx`). |
+| #2 — existing user dilempar ke wizard | `routeByRole()` di `app/(auth)/sign-in/index.tsx` sekarang hanya redirect ke `/signup?role=...` kalau `user.created_at` (dari Supabase Auth, bukan `profiles`) masih dalam 10 menit terakhir — sinyal "baru saja OAuth pertama kali", bukan sekadar "kebetulan field kosong". |
+
+**Verifikasi ulang**: logout → Sign In with Google → pilih akun yang sama, diulang **2×** setelah perbaikan.
+Keduanya langsung mendarat di Home (bukan wizard) dalam ~15-20 detik, tanpa macet di
+"Menyelesaikan sesi login…" sama sekali. Sebelumnya 0 dari 2 percobaan berhasil bersih.
+
 ## Tidak sempat diuji
 
 - Sign In dengan Apple (belum dicoba — device Android, Apple Sign In sengaja untuk semua platform tapi jalur
