@@ -84,51 +84,64 @@ Belum diperbaiki — laporan berisi rekomendasi perbaikan, menunggu keputusan us
 
 ### Sisa: S31 (Sign Up wizard, akun Google baru)
 
-## Rencana setelah S23/S26 (urutan yang disarankan)
+## Status ringkas (per 29 Jul 2026)
 
-**Langkah 1 — perbaiki 2 temuan tinggi dulu** (keduanya memblokir alur, bukan sekadar kosmetik):
-1. Feedback/konfirmasi selesai per-sesi (`app/customer/feedback/index.tsx`) — kunci `training_feedbacks` per
-   (booking, tanggal, jam) atau pisahkan aksi "konfirmasi selesai" dari "beri feedback". Tanpa ini booking
-   multi-sesi tidak akan pernah `completed`, dan S25/S27 berikutnya juga akan terhambat.
-2. Entry point evaluasi akhir & foto sesi selesai — paling murah: taruh chip "Isi/Lihat Evaluasi Akhir" dan
-   "Lihat Foto Sesi" di tab Attachments `app/trainer/booking-detail/[bookingId].tsx` (rollup-nya sudah di sana),
-   sekalian perbaiki Coach Notes supaya menggabungkan semua sesi. Setelah itu putuskan nasib
-   `app/trainer/history/index.tsx`: dihidupkan lagi entry point-nya, atau di-pensiun seperti `schedule/index.tsx`.
+Semua section selesai **kecuali S31**. S1/S2 sudah lolos (S1 sempat 2 bug tinggi, sudah diperbaiki +
+diverifikasi 2× sukses berturut-turut). Total 25 commit lokal belum di-push ke origin.
 
-**Langkah 2 — lanjut QA**: S25 Reschedule → S27 Cancelled → Blok B (S10 Availability, S11 Certificate,
-S13 Bank Account, S14 Balance/Withdraw, S15 Help/Privacy/Ratings/Videos) → S28 i18n sweep → S29 pull-to-refresh
-sweep → S30 realtime 2 device → S01/S02/S31 (OAuth manual, hati-hati lockout PIN).
+## Rencana langkah selanjutnya — S31 Sign Up wizard (trainer, akun Google baru)
+
+Satu-satunya section QA trainer yang tersisa. Wajib akun Google **yang belum pernah daftar di MyCoach**
+(existing account akan gagal — sistem akan mendeteksinya sebagai user lama, bukan alur sign-up).
+
+**Kenapa sekarang lebih aman dari sebelumnya**: perbaikan S1 (`callback.tsx` no-op di native) berlaku untuk
+SEMUA layar OAuth, termasuk `app/(auth)/signup/trainer-quiz.tsx` — race dua-handler yang bikin Sign In macet
+seharusnya juga tidak muncul lagi di wizard ini. Tetap perlu diverifikasi karena belum pernah dicoba langsung.
+
+**Device**: `127.0.0.1:16384` (MuMu, trainer) — perlu logout dulu dari akun VEXORA (data VEXORA aman, tidak
+terhapus, tinggal login lagi nanti kalau perlu lanjut QA trainer yang lain).
+
+**Alur yang diuji** (`app/(auth)/signup/trainer-quiz.tsx`, acuan `Figma_Trainer/Sign Up/*.png`):
+1. Select Sign Up (`signup/role.tsx`) → tap kartu **COACH**.
+2. OAuth-gate → "Sign Up with Google" → pilih **akun Google baru** kamu.
+3. Wizard 4 step: (1) Let's Get To Know You — nama/tanggal lahir/gender/lokasi (tanpa email), (2) Add Your
+   Profile Photo — kamera/galeri, (3) Build Your Coaching Profile — bio/pengalaman, (4) Showcase Your
+   Certifications — Yes/No + upload sertifikat.
+4. Create PIN (2 layar: buat + konfirmasi).
+5. "Coach Profile Ready" (screen sukses, belum pernah diverifikasi live).
+
+**Yang perlu dicek eksplisit**: tidak ada hang di layar manapun setelah OAuth selesai (fix S1), wizard step
+demi step sesuai Figma, PIN baru bisa dipakai buat login berikutnya, akun baru muncul dengan role=trainer +
+status verifikasi `empty`/`pending` yang benar di DB setelah selesai.
 
 ## Template prompt sesi berikutnya (salin-tempel)
 
 ```
-Perbaiki 2 temuan tinggi dari S23/S26, lalu lanjut live testing S25 (Reschedule) + S27 (Cancelled).
+Live testing S31: Sign Up wizard trainer (akun Google baru).
 
-Device trainer: 127.0.0.1:16384 (MuMu, 900x1600) — akun VEXORA
-Device customer: 192.168.18.159:34653 (SM-A217F, 720x1600) — akun 4IA07_Kevin Febrian
-Laporan sebelumnya: plan/QA_RESULTS/S23-S26-Attachments-Final-Evaluation.md
+Device: 127.0.0.1:16384 (MuMu, 900x1600) — logout dulu dari akun VEXORA (data aman, tinggal login lagi nanti).
+Akun uji: Google baru milik user (belum pernah daftar di MyCoach) — user pegang device untuk tap OAuth,
+Sign In Google sebelumnya terbukti bisa full diotomasi lewat adb tanpa biometric/2FA, jadi coba tap otomatis
+dulu sebelum minta user tap manual.
+Laporan sebelumnya: plan/QA_RESULTS/S01-Sign-In-Google-OAuth.md (2 bug macet/salah-arah yang sudah diperbaiki
+di sini — perbaikannya berlaku juga untuk wizard ini karena sama-sama lewat callback.tsx yang sudah di-fix).
 
-Perbaikan dulu:
-1. app/customer/feedback/index.tsx — cek feedback existing per (booking_id, date, time), bukan per booking.
-   Verifikasi: booking 2 sesi, customer konfirmasi kedua sesi sampai booking benar-benar completed.
-2. app/trainer/booking-detail/[bookingId].tsx tab Attachments — tambah chip "Isi/Lihat Evaluasi Akhir"
-   (-> booking-evaluation/[bookingId]) dan "Lihat Foto Sesi" (SessionAttachmentsModal mode completed),
-   plus perbaiki Coach Notes supaya menggabungkan feedback SEMUA sesi (sekarang cuma sesi pertama).
+Alur: Select Sign Up -> tap kartu COACH -> Sign Up with Google -> pilih akun baru -> wizard 4 step
+(Tell Us About Yourself -> Add Profile Photo -> Build Coaching Profile -> Showcase Certifications)
+-> Create PIN (buat + konfirmasi) -> layar "Coach Profile Ready".
 
-Lalu QA:
-S25 Reschedule — sesi upcoming >=1 jam dari sekarang -> tombol Reschedule -> calendarsessions?mode=reschedule
-                 -> kembali -> kartu strikethrough + Confirm Reschedule.
-S27 Cancelled  — tolak/batalkan satu booking -> cek tab Cancelled + layar booking-cancelled/[bookingId].
+Cek eksplisit: tidak ada hang setelah OAuth (verifikasi fix S1 berlaku di jalur ini juga), tiap step
+step cocok Figma_Trainer/Sign Up/*.png, PIN baru bisa dipakai login ulang, dan setelah selesai query DB
+untuk pastikan profiles.role='trainer' + baris verifications status empty/pending kebuat benar.
 
 Output: tabel perbandingan Figma, tabel uji fungsional, daftar temuan (severity + reproduksi + screenshot),
-daftar yang tidak bisa dites.
+daftar yang tidak bisa dites (mis. WhatsApp OTP — BLOCKED, provider belum ada, sudah didokumentasikan).
 
 Catatan lingkungan (jangan diulang sebagai bug):
 - `adb shell input text` yang mengandung dua huruf "r" memicu reload dev-menu RN di MuMu; pakai `%s` untuk spasi.
-- `keyevent 111` (ESC) menutup layar, bukan keyboard — jangan dipakai untuk menutup keyboard di atas modal.
+- `keyevent 111` (ESC) menutup layar, bukan keyboard.
 - Deep link manual: `adb shell am start -a android.intent.action.VIEW -d "my-coach://trainer/<route>"`.
-- Data seed QA yang masih ada: 3 booking bertanda "QA seed ..." milik trainer VEXORA (28 Jul 05:00/07:00, 09:00, 11:00).
-- Trainer approved di DB semuanya >15 km dari lokasi gym customer, jadi daftar coach customer memang kosong.
+- Trainer approved di DB semuanya >15 km dari lokasi gym customer test — tidak relevan untuk S31.
 ```
 
 ## Hal yang perlu keputusan user sebelum lanjut
