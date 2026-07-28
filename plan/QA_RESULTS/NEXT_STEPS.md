@@ -49,9 +49,11 @@ dialog PIN Bank Account masih keypad custom, saldo tidak ikut pull-to-refresh, S
 
 ### ~~S16/S17 (Chat & Calendar re-verify) + S28 i18n sweep~~ — SELESAI 28 Jul 2026
 Laporan: `plan/QA_RESULTS/S16-S17-S28-Chat-Calendar-i18n.md`. Chat & Calendar lolos tanpa perbaikan.
-i18n: Home/Akun/Bookings/booking-detail/Notification sudah penuh; Service Setting & Balance masih English
-(Balance malah campur dua bahasa), badge notifikasi menampilkan enum mentah (`PENDING_CONFIRM_REMINDER`),
-"Single · For 1 People" dan "Deactivate Account" belum ikut berganti bahasa.
+4 temuan i18n **sudah diperbaiki** (sesi yang sama): Service Setting & Balance/Withdraw penuh diterjemahkan
+(termasuk seluruh alur Payment Details/PIN/success), badge notifikasi tidak lagi menampilkan enum mentah
+(`PENDING_CONFIRM_REMINDER` → "PERLU KONFIRMASI"), "For 1 People" → "Untuk 1 Orang" (jamak benar),
+"Deactivate Account"/"Logout" ikut kamus. Bonus: `BackHeader` dapat `flexShrink`+`numberOfLines` pada judul
+karena string Indonesia yang lebih panjang sempat menimpa tombol kanan header (ditemukan & diperbaiki saat verifikasi).
 
 ### Sisa: S29 pull-to-refresh sweep, S30 realtime 2 device, S01/S02/S31 (butuh OAuth manual + hati-hati lockout PIN)
 
