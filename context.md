@@ -479,6 +479,14 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
 - **Dialog PIN di `app/trainer/bankconfig`** (SUDAH DIPERBAIKI): keypad custom diganti `PinBoxInput` + keyboard native, auto-submit saat 6 digit terisi — konsisten dengan layar PIN lain. `confirmPin` menerima `pinOverride` karena state belum ter-update saat auto-submit.
 - **Saldo tidak ikut ter-refresh** (SUDAH DIPERBAIKI): `app/trainer/withdraw/index.tsx` menambah listener realtime baris `trainer` (saldo bisa berubah tanpa baris history baru) + `useFocusEffect` reload. Catatan: kartu saldo berada **di luar** `ScrollView`, jadi gesture pull-to-refresh hanya menjangkau area daftar riwayat.
 - **Privacy Policy trainer memakai copy milik customer** ("read to the bottom to enable the Accept button", "By proceeding with a coach booking…") padahal layarnya read-only tanpa tombol Accept. FAQ juga masih memuat "What if I forget my password?" walau Sign In sudah OAuth-only.
+## QA Live Testing Trainer — S16 Chat, S17 Calendar, S28 i18n sweep
+> Laporan: `plan/QA_RESULTS/S16-S17-S28-Chat-Calendar-i18n.md`. Chat & Calendar **lolos tanpa perbaikan** (filter All/Unread/Active, search in-chat highlight, month↔week collapse, menu More, deep-link sesi ke booking-detail).
+
+- **Sisa pekerjaan i18n yang dikonfirmasi live** (bahasa aktif Indonesia): Service Setting dan Balance/Withdraw masih 100% Bahasa Inggris di sisi label — Balance bahkan campur dua bahasa dalam satu layar karena isi riwayatnya hardcode Bahasa Indonesia ("Filter Riwayat", "Riwayat Poin", "Permintaan Penarikan") sementara judul/tombolnya English.
+- **Badge tipe notifikasi menampilkan nilai enum mentah** (`PENDING_CONFIRM_REMINDER`, `UPCOMING`, `RESCHEDULED`) langsung dari kolom `notifications.type`, tidak diterjemahkan dan tidak ramah dibaca. Label peran ("Customer") juga belum di-key.
+- **Baris tipe booking di tab Detail** (`booking-detail`) belum ikut kamus: tetap "Single · For 1 People" saat bahasa Indonesia, dan bentuk jamaknya salah untuk 1 orang.
+- Menu **Deactivate Account** tetap English (komponen shared dengan customer, sudah tercatat sebelumnya).
+
 - **PIN akun uji trainer VEXORA direset ke `123456`** supaya S13/S14 bisa diuji (PIN lama tidak diketahui, menebak berisiko lockout). Hash lama tercatat di laporan dan bisa dikembalikan kapan saja.
 
 - **S27 Cancelled lolos tanpa perbaikan**: batalkan sesi → badge/tab Cancelled → layar `booking-cancelled/[bookingId]` tampil benar. Sisa temuan rendah: teks "Single · For - People" saat `members` kosong, redbox `whatwg-fetch` sekali saat cancel (aksi tetap sukses), dan booking-detail tidak menyegarkan dirinya sendiri setelah sesi dibatalkan.
