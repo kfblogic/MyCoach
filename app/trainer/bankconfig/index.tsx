@@ -31,6 +31,7 @@ import {
 import { supabase } from "@lib/supabase";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTheme } from "@hooks/useTheme";
+import PinBoxInput from "@components/trainer/PinBoxInput";
 
 /**
  * Final single-file component
@@ -237,28 +238,12 @@ export default function BankConfigAllBanks(): JSX.Element {
     setPinModal(true);
   };
 
-  /* PIN keypad logic */
-  const pressPin = (digit: string) => {
-    setPinDigits((prev) => {
-      const arr = [...prev];
-      if (digit === "del") {
-        const lastIdx = arr
-          .map((d, i) => (d ? i : -1))
-          .filter((i) => i !== -1)
-          .pop();
-        if (lastIdx !== undefined && lastIdx !== -1) arr[lastIdx] = "";
-        return arr;
-      }
-      const next = arr.indexOf("");
-      if (next !== -1) arr[next] = digit;
-      return arr;
-    });
-  };
-
   const pinValue = pinDigits.join("");
 
-  const confirmPin = async () => {
-    if (pinValue.length < 6) {
+  // pinOverride dipakai saat auto-submit dari PinBoxInput (state belum sempat ter-update).
+  const confirmPin = async (pinOverride?: string) => {
+    const pin = pinOverride ?? pinValue;
+    if (pin.length < 6) {
       Alert.alert("Incomplete PIN", "Please enter 6 digits.");
       return;
     }
@@ -267,7 +252,7 @@ export default function BankConfigAllBanks(): JSX.Element {
       // 1) verify PIN di DB
       const { data: ok, error: pinErr } = await supabase.rpc(
         "trainer_verify_pin",
-        { p_pin: pinValue }
+        { p_pin: pin }
       );
 
       if (pinErr) {
@@ -580,50 +565,16 @@ export default function BankConfigAllBanks(): JSX.Element {
                 Enter your 6-digit PIN to confirm saving bank info.
               </Text>
 
-              {/* PIN dots */}
-              <View className="flex-row justify-center mb-4">
-                {pinDigits.map((d, i) => (
-                  <View
-                    key={i}
-                    className={`w-3 h-3 mx-2 rounded-full ${d ? "bg-[#E7CA66]" : "bg-[#2f2f2f]"
-                      }`}
-                  />
-                ))}
-              </View>
-
-              {/* Keypad */}
-              <View className="mb-3">
-                {[
-                  ["1", "2", "3"],
-                  ["4", "5", "6"],
-                  ["7", "8", "9"],
-                  ["del", "0", "ok"],
-                ].map((row, ri) => (
-                  <View key={ri} className="flex-row justify-center mb-3">
-                    {row.map((k) => (
-                      <TouchableOpacity
-                        key={k}
-                        onPress={() => {
-                          if (k === "ok") return confirmPin();
-                          pressPin(k);
-                        }}
-                        className={`w-16 h-16 mx-2 rounded-full ${k === "ok" ? "bg-[#E7CA66]" : ""
-                          } justify-center items-center`}
-                        style={k === "ok" ? undefined : { backgroundColor: colors.surfaceMuted }}
-                        activeOpacity={0.85}
-                      >
-                        <Text
-                          className={`text-2xl ${k === "ok"
-                            ? "text-black font-bold"
-                            : "text-[#E7CA66]"
-                            }`}
-                        >
-                          {k === "del" ? "⌫" : k === "ok" ? "✓" : k}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                ))}
+              {/* Kotak PIN + keyboard native (samakan dengan layar PIN lain, bukan keypad custom) */}
+              <View className="mb-4">
+                <PinBoxInput
+                  value={pinValue}
+                  onChangeText={(v) => {
+                    const next = v.replace(/\D/g, "").slice(0, 6);
+                    setPinDigits([...next.split(""), ...Array(6 - next.length).fill("")]);
+                    if (next.length === 6) confirmPin(next);
+                  }}
+                />
               </View>
 
               <TouchableOpacity
