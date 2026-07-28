@@ -30,9 +30,29 @@ Device trainer: `127.0.0.1:16384` (MuMu) — akun VEXORA
 | S15 | Privacy Policy | ⚠️ tampil, tapi copy-nya milik customer — lihat Temuan #5 |
 | S15 | Help & Support: tab FAQ (hero, kategori, Trending, accordion) & Contact Us (Email/WhatsApp/Instagram/Chat CS) | ✅ |
 
+## Status perbaikan (28 Jul 2026, sesi yang sama)
+
+Empat temuan sedang (#1–#4) **sudah diperbaiki dan diverifikasi ulang di device**:
+
+| Temuan | Perbaikan | Bukti |
+|---|---|---|
+| #1 My Ratings kosong | layar membaca `training_feedbacks` (bukan `trainer_reviews`); kategori diambil lewat `booking_id` → `bookings.service_category_id` | "5.0 — 3 Ratings" + 3 kartu ulasan bernama, berkomentar, berbadge Gym |
+| #2 keypad PIN custom | dialog PIN Bank Account memakai `PinBoxInput` + keyboard native, auto-submit saat 6 digit | PIN diketik lewat keyboard HP → "Bank information saved" |
+| #3 saldo tak ikut refresh | listener realtime baris `trainer` + `useFocusEffect` reload | pull-to-refresh di daftar riwayat langsung memperbarui Rp 0 → Rp 75.000 |
+| #4 Service Fee kosmetik | RPC `trainer_submit_withdraw` diperbaiki (lihat catatan bug uang di bawah) | request tercatat `points=200000, amount=190000` |
+
+**Bug lebih besar yang ikut ketahuan saat memperbaiki #4**: RPC lama menghitung
+`v_amount := p_points * 100`, sementara seluruh UI memperlakukan 1 poin = Rp1 (saldo `500000`
+ditampilkan "Rp 500.000"). Permintaan pencairan yang diterima admin karena itu tercatat
+**Rp 50.000.000 untuk saldo Rp 500.000** — 100× lipat. Sekarang `amount` = poin dikurangi biaya
+layanan, dan RPC menolak penarikan yang lebih kecil dari biaya layanan.
+Migration: `supabase/migrations/trainer_submit_withdraw_fix_amount.sql`.
+
+Temuan #5–#7 (copy Privacy Policy, kartu tertimpa header, FAQ password) **belum diperbaiki**.
+
 ## Temuan
 
-### #1 — SEDANG: My Ratings selalu kosong padahal rating customer sudah masuk
+### #1 — SEDANG (SUDAH DIPERBAIKI): My Ratings selalu kosong padahal rating customer sudah masuk
 
 Layar `app/trainer/ratings/index.tsx` membaca tabel `trainer_reviews`, yang **tidak pernah diisi** oleh alur mana pun.
 Rating customer yang sebenarnya tersimpan di `training_feedbacks` (`trainer_rating` + `trainer_feedback`, diisi lewat
