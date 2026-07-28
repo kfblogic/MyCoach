@@ -33,9 +33,12 @@ Upload foto, viewer full-screen, rollup Attachments, dan form Final Evaluation s
 tidak punya entry point sama sekali, sehingga Final Evaluation & grid foto sesi selesai tidak terjangkau
 (uji dilakukan lewat deep link).
 
-### Lalu S25 Reschedule dan S27 Cancelled
-Reschedule: sesi upcoming ≥1 jam dari sekarang → `calendarsessions?mode=reschedule` → confirm.
-Cancelled: reject/cancel salah satu booking untuk mengisi tab Cancelled.
+### ~~S25 Reschedule dan S27 Cancelled~~ — SELESAI 28 Jul 2026
+Laporan: `plan/QA_RESULTS/S25-S27-Reschedule-Cancelled.md`. Reschedule ternyata **tidak bisa dipakai sama sekali**
+(3 bug: sesi pertama tanpa tombol aksi, tombol Reschedule melempar trainer ke layar login karena guard route customer,
+draft tidak terbaca saat kembali) — ketiganya diperbaiki dan alurnya sekarang lolos penuh sampai Confirm Reschedule.
+S27 Cancelled lolos tanpa perbaikan. Sisa temuan rendah: "For - People", redbox fetch sekali saat cancel,
+booking-detail tidak auto-refresh setelah cancel.
 
 ### Lalu Blok B sisa: S10 Availability, S11 Certificate, S13 Bank Account, S14 Balance/Withdraw, S15 Help/Privacy/Ratings/Videos
 S14 butuh saldo > 0 — paling praktis insert manual lewat Supabase (bukan lewat UI).

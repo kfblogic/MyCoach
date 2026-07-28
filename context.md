@@ -462,6 +462,17 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
 - **Bug SEDANG**: kartu "Coach Notes" di tab Attachments `booking-detail` hanya menampilkan feedback sesi pertama, padahal form Final Evaluation menampilkan rollup semua sesi dengan benar. Grid Attachments di tab juga tidak ikut refresh setelah upload dari modal.
 - **Bug RENDAH**: tombol "Submit Feedback" di `app/customer/feedback/index.tsx` tertimpa navigation bar — kelas bug bottom-inset yang sama dengan input chatroom yang sudah diperbaiki.
 
+## QA Live Testing Trainer — perbaikan S23/S26 + S25 Reschedule & S27 Cancelled
+> Laporan: `plan/QA_RESULTS/S25-S27-Reschedule-Cancelled.md`.
+
+- **Konfirmasi selesai sekarang per sesi**: `training_feedbacks` dapat kolom `session_date`/`session_time` + unique index `(booking_id, session_date, session_time, customer_id)` (migration `training_feedbacks_per_session`, sudah di-apply). `app/customer/feedback/index.tsx` mengecek/menyimpan feedback per sesi dan draft AsyncStorage-nya juga dipisah per sesi. Diverifikasi live: booking 2 sesi bisa dikonfirmasi dua-duanya sampai `completed`.
+- **Evaluasi akhir & foto sesi kembali terjangkau**: tab Attachments `app/trainer/booking-detail/[bookingId].tsx` dapat chip "Session Photos" (buka `SessionAttachmentsModal` mode `completed`, lengkap dengan Unduh Semua/Bagikan) dan chip "Isi/Lihat Evaluasi Akhir" (label mengikuti `final_evaluation_submitted_at`). Coach Notes di tab itu sekarang menggabungkan feedback **semua** sesi sesuai urutan sesi, bukan hanya sesi pertama. `app/trainer/history/index.tsx` tetap dibiarkan (masih tanpa entry point).
+- **Reschedule trainer-initiated ternyata rusak total, sekarang diperbaiki** (3 bug):
+  1. `booking-detail` merender Batalkan/Reschedule dengan syarat `!isFirstActive`, padahal tombol Start baru muncul saat status `ongoing` — akibatnya sesi `upcoming` paling awal (termasuk **semua booking 1 sesi**) tidak punya aksi apa pun. Syarat itu dihapus.
+  2. Tombol Reschedule push ke `/customer/booking/calendarsessions`, sementara seluruh route `/customer` dijaga `<Protected requiredRole="customer" redirectOnDeny="/login">` → trainer selalu dilempar ke layar login lama. Ditutup dengan route baru **`app/trainer/reschedule-calendar.tsx`** yang me-render ulang komponen yang sama di bawah layout trainer; `booking-detail` dan `trainer/history` diarahkan ke sana.
+  3. `hooks/trainer/useRescheduleDraft` membaca draft hanya saat mount, jadi kartu "Confirm Reschedule" tidak pernah muncul setelah kembali dari layar pemilihan jadwal — diganti `useFocusEffect`.
+- **S27 Cancelled lolos tanpa perbaikan**: batalkan sesi → badge/tab Cancelled → layar `booking-cancelled/[bookingId]` tampil benar. Sisa temuan rendah: teks "Single · For - People" saat `members` kosong, redbox `whatwg-fetch` sekali saat cancel (aksi tetap sukses), dan booking-detail tidak menyegarkan dirinya sendiri setelah sesi dibatalkan.
+
 ## Push Notifications & Device Token
 - Token Expo disimpan di tabel `push_tokens(user_id, token, platform)` dengan unique `(user_id, token)`; lookup pengiriman by `user_id` saja (tanpa kolom role).
 - `lib/auth/registerPushToken.ts`: saat registrasi (dipanggil tiap login), token device **dilepas dari user lain** (`DELETE WHERE token = ? AND user_id <> current`) sebelum upsert ke user aktif. Ini mencegah notifikasi akun lama (mis. trainer) masuk ke device setelah ganti ke akun customer di device yang sama.
