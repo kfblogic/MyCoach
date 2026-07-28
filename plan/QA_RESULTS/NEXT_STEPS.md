@@ -63,7 +63,12 @@ diverifikasi di S16. **1 temuan sedang baru**: booking dengan payment macet dita
 padahal sesinya masih aktif/bisa dikonfirmasi trainer — pola sama dengan temuan reklasifikasi status di sisi trainer
 (`useTrainerBookingsRealtime.ts`), sekarang terkonfirmasi juga ada di `hooks/useBookingsRealtime.ts` (customer).
 
-### Sisa: S1/S2/S31 (butuh OAuth manual + hati-hati lockout PIN — tidak bisa diotomasi adb sepenuhnya)
+### ~~S2 PIN success screen~~ — SELESAI 28 Jul 2026
+Laporan: `plan/QA_RESULTS/S02-PIN-Success-Screen.md`. Karena PIN VEXORA sudah diketahui (`123456`, direset sesi Blok B),
+S2 ternyata **tidak butuh OAuth/tap manual** — layar "PIN CHANGED SUCCESSFULLY" yang belum pernah diverifikasi live
+sekarang terbukti benar persis Figma. Tidak ada temuan.
+
+### Sisa: S1 (Sign In) + S31 (Sign Up wizard) — betul-betul butuh tap OAuth manual user
 
 ## Rencana setelah S23/S26 (urutan yang disarankan)
 
