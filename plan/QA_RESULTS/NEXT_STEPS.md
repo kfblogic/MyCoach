@@ -68,7 +68,21 @@ Laporan: `plan/QA_RESULTS/S02-PIN-Success-Screen.md`. Karena PIN VEXORA sudah di
 S2 ternyata **tidak butuh OAuth/tap manual** — layar "PIN CHANGED SUCCESSFULLY" yang belum pernah diverifikasi live
 sekarang terbukti benar persis Figma. Tidak ada temuan.
 
-### Sisa: S1 (Sign In) + S31 (Sign Up wizard) — betul-betul butuh tap OAuth manual user
+### ~~S1 Sign In (Google OAuth)~~ — SELESAI 28 Jul 2026, **2 temuan TINGGI ditemukan, belum diperbaiki**
+Laporan: `plan/QA_RESULTS/S01-Sign-In-Google-OAuth.md`. Diuji live (user pegang device fisik, dipandu tap
+Google OAuth) dengan akun customer aktif (`arukakyuza@gmail.com`).
+1. Percobaan pertama **macet permanen** 4+ menit di "Menyelesaikan sesi login…" — dikonfirmasi lewat Supabase
+   Auth logs bahwa hang terjadi di sisi client (kemungkinan besar race 2 handler OAuth-completion independen:
+   `sign-in/index.tsx` inline vs `app/(auth)/callback.tsx` deep-link listener global, keduanya memproses URL
+   callback yang sama). Tidak ada tombol Cancel/Retry — satu-satunya jalan keluar force-close app.
+2. Percobaan kedua **berhasil login tapi salah arah**: existing customer aktif dilempar ke wizard registrasi
+   ("TELL US ABOUT YOURSELF") karena `routeByRole()` di `sign-in/index.tsx` mensyaratkan `profiles.birth_date`
+   terisi — kolom itu `null` untuk akun ini (walau akun sudah dipakai aktif sepanjang hari), sehingga **setiap**
+   sign in akan selalu ke wizard, bukan dashboard.
+
+Belum diperbaiki — laporan berisi rekomendasi perbaikan, menunggu keputusan user.
+
+### Sisa: S31 (Sign Up wizard, akun Google baru)
 
 ## Rencana setelah S23/S26 (urutan yang disarankan)
 
