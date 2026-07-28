@@ -1,6 +1,6 @@
 // app/(auth)/callback.tsx
 import React, { useEffect, useState } from "react";
-import { View, Text, ActivityIndicator, TouchableOpacity } from "react-native";
+import { View, Text, ActivityIndicator, TouchableOpacity, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Linking from "expo-linking";
@@ -57,6 +57,17 @@ export default function AuthCallback() {
   useEffect(() => {
     (async () => {
       try {
+        // Di native, deep link my-coach://callback juga di-auto-navigate expo-router
+        // ke screen ini, TAPI setiap layar OAuth (sign-in, signup, trainer-quiz) sudah
+        // memproses hasil WebBrowser.openAuthSessionAsync-nya sendiri secara inline dan
+        // memanggil router.replace() ke tujuan akhir begitu selesai. Kalau screen ini ikut
+        // memproses URL yang sama, dua panggilan setSession/exchangeCodeForSession untuk
+        // code sekali-pakai yang sama bisa saling rebutan lock internal supabase-js dan
+        // macet permanen tanpa error (terbukti di S1 QA — bisa macet 4+ menit di
+        // "Menyelesaikan sesi login…", satu-satunya jalan keluar force-close app).
+        // Screen ini hanya perlu aktif untuk platform web, yang memang redirect via
+        // window.location.href (bukan WebBrowser) dan TIDAK punya handler lain.
+        if (Platform.OS !== "web") return;
         if (!url) return;
         const hashParams = getHashParams(url);
         const queryParams = getQueryParams(url);

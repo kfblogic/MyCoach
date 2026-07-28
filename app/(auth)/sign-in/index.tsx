@@ -185,7 +185,14 @@ export default function SignIn() {
     try {
       const { data: profCheck } = await supabase
         .from("profiles").select("gender, birth_date").eq("id", userId).maybeSingle();
-      if (!profCheck?.gender || !profCheck?.birth_date) {
+      // Hanya lempar ke wizard kalau akun ini BARU SAJA dibuat (belum sempat
+      // menyelesaikan wizard registrasi) — bukan setiap kali gender/birth_date
+      // kosong. Tanpa syarat "baru", akun lama yang aktif tapi kebetulan field
+      // ini kosong akan selalu dilempar balik ke wizard setiap sign in, bukan
+      // ke dashboard mereka (ditemukan di S1 QA lewat akun customer aktif).
+      const createdAt = user.created_at ? new Date(user.created_at).getTime() : 0;
+      const isBrandNewAccount = createdAt > 0 && Date.now() - createdAt < 10 * 60 * 1000;
+      if (isBrandNewAccount && (!profCheck?.gender || !profCheck?.birth_date)) {
         return `/signup?role=${role}&from=oauth`;
       }
     } catch (e) { /* ignore */ }
