@@ -82,67 +82,241 @@ Google OAuth) dengan akun customer aktif (`arukakyuza@gmail.com`).
 
 Belum diperbaiki — laporan berisi rekomendasi perbaikan, menunggu keputusan user.
 
-### Sisa: S31 (Sign Up wizard, akun Google baru)
+### ~~S31 Sign Up wizard~~ — SELESAI 29 Jul 2026
+Laporan: `plan/QA_RESULTS/S31-Signup-Wizard-Trainer.md`. Akun Google baru (`arukyuza@gmail.com`), wizard 4 step
++ Create PIN + Coach Profile Ready semua lolos match Figma. **2 bug ditemukan, sudah diperbaiki + diverifikasi
+live ulang**: (1) layar `/callback` nyangkut permanen 65+ detik setelah OAuth sukses (fix: native langsung
+`router.back()`, bukan cuma no-op) — retest via Sign In Google, Home dalam ~3-4 detik. (2) `birth_date`
+tersimpan mundur 1 hari untuk semua timezone Indonesia (`toISOString()` UTC-shift, fix: helper
+`lib/toLocalDateString.ts`) — retest DB match persis tanggal input.
 
-## Status ringkas (per 29 Jul 2026)
+## Status ringkas (per 29 Jul 2026, dikoreksi)
 
-Semua section selesai **kecuali S31**. S1/S2 sudah lolos (S1 sempat 2 bug tinggi, sudah diperbaiki +
-diverifikasi 2× sukses berturut-turut). Total 25 commit lokal belum di-push ke origin.
+**Klaim lama "semua section selesai kecuali S31" salah** — audit ulang menemukan 7 fitur yang tidak pernah
+tercakup laporan manapun (baik karena hilang dari tabel master plan, atau ditandai "PARSIAL"/"belum diuji sesi
+ini" tapi tidak pernah dilanjutkan). Daftar & prompt siap pakai di bawah.
 
-## Rencana langkah selanjutnya — S31 Sign Up wizard (trainer, akun Google baru)
+## Gap ditemukan — belum pernah live-tested sama sekali
 
-Satu-satunya section QA trainer yang tersisa. Wajib akun Google **yang belum pernah daftar di MyCoach**
-(existing account akan gagal — sistem akan mendeteksinya sebagai user lama, bukan alur sign-up).
+| # | Fitur | Kenapa kelewat |
+|---|---|---|
+| G1 | Members list + Members Details (Home) | Tidak pernah masuk tabel S-number master plan sama sekali; S03 cuma menguji stat card "Total Members" di Home, bukan layarnya sendiri |
+| G2 | Coach Profile preview (`profile-preview/index.tsx`) | Sempat diberi nomor S8 di master plan, tidak pernah ada laporan `S08-*.md` |
+| G3 | Verify Your ID (`profile/verify/`) | Nomor S12, hilang dari judul `S10-S15-Blok-B.md` (cuma S10,S11,S13,S14,S15) — akun test `approved`, form terkunci by design |
+| G4 | Add Service (modal 4 langkah, kategori baru) | `S09-ServiceSetting.md` eksplisit: "Add Service (modal 4 langkah) & Edit Service → Availability belum dijalankan sesi ini" — Edit Service sudah ketest belakangan (lihat context.md bug-fix Service Setting), Add Service tidak |
+| G5 | ~~Upload Video sungguhan~~ | **DITUNDA atas permintaan user (29 Jul 2026)** — fitur ini "untuk nanti", jangan dikerjakan/ditest dulu sampai ada instruksi lanjut |
+| G6 | Save di Profile Setting (tab General/Coaching) | `S07-ProfileSetting.md` PARSIAL: "Save: belum diuji sesi ini", "Upload/hapus foto & Save: perlu file gambar di device emulator" |
+| G7 | Add Certifications jalur "Yes" (Sign Up wizard step 4) | `S31-Signup-Wizard-Trainer.md`: "dites jalur 'No' saja; upload file certificate + kategori dropdown belum divalidasi live" |
 
-**Kenapa sekarang lebih aman dari sebelumnya**: perbaikan S1 (`callback.tsx` no-op di native) berlaku untuk
-SEMUA layar OAuth, termasuk `app/(auth)/signup/trainer-quiz.tsx` — race dua-handler yang bikin Sign In macet
-seharusnya juga tidak muncul lagi di wizard ini. Tetap perlu diverifikasi karena belum pernah dicoba langsung.
+Kendala umum G4-G7: emulator MuMu **tidak punya file foto/video contoh di galeri** — perlu `adb push` file
+dummy dulu (`adb push local.jpg /sdcard/Pictures/`) sebelum sesi, atau minta user push manual.
 
-**Device**: `127.0.0.1:16384` (MuMu, trainer) — perlu logout dulu dari akun VEXORA (data VEXORA aman, tidak
-terhapus, tinggal login lagi nanti kalau perlu lanjut QA trainer yang lain).
+## Prompt siap pakai — 1 fitur per sesi
 
-**Alur yang diuji** (`app/(auth)/signup/trainer-quiz.tsx`, acuan `Figma_Trainer/Sign Up/*.png`):
-1. Select Sign Up (`signup/role.tsx`) → tap kartu **COACH**.
-2. OAuth-gate → "Sign Up with Google" → pilih **akun Google baru** kamu.
-3. Wizard 4 step: (1) Let's Get To Know You — nama/tanggal lahir/gender/lokasi (tanpa email), (2) Add Your
-   Profile Photo — kamera/galeri, (3) Build Your Coaching Profile — bio/pengalaman, (4) Showcase Your
-   Certifications — Yes/No + upload sertifikat.
-4. Create PIN (2 layar: buat + konfirmasi).
-5. "Coach Profile Ready" (screen sukses, belum pernah diverifikasi live).
-
-**Yang perlu dicek eksplisit**: tidak ada hang di layar manapun setelah OAuth selesai (fix S1), wizard step
-demi step sesuai Figma, PIN baru bisa dipakai buat login berikutnya, akun baru muncul dengan role=trainer +
-status verifikasi `empty`/`pending` yang benar di DB setelah selesai.
-
-## Template prompt sesi berikutnya (salin-tempel)
-
+### G1 — Members list + Members Details
 ```
-Live testing S31: Sign Up wizard trainer (akun Google baru).
+Live testing: Members list + Members Details (Home)
 
-Device: 127.0.0.1:16384 (MuMu, 900x1600) — logout dulu dari akun VEXORA (data aman, tinggal login lagi nanti).
-Akun uji: Google baru milik user (belum pernah daftar di MyCoach) — user pegang device untuk tap OAuth,
-Sign In Google sebelumnya terbukti bisa full diotomasi lewat adb tanpa biometric/2FA, jadi coba tap otomatis
-dulu sebelum minta user tap manual.
-Laporan sebelumnya: plan/QA_RESULTS/S01-Sign-In-Google-OAuth.md (2 bug macet/salah-arah yang sudah diperbaiki
-di sini — perbaikannya berlaku juga untuk wizard ini karena sama-sama lewat callback.tsx yang sudah di-fix).
+Device: 127.0.0.1:16384 (MuMu, 900x1600) — akun VEXORA (booking aktif "4IA07_Kevin Febrian" sudah ada).
+Acuan Figma: Figma_Trainer/Home/Members.png, Members Details.png
+Acuan plan: plan/Home/Members.md, Members Details.md
+Kode: app/trainer/members/index.tsx, app/trainer/members/[customerId].tsx,
+components/trainer/BookingProgressCard.tsx
 
-Alur: Select Sign Up -> tap kartu COACH -> Sign Up with Google -> pilih akun baru -> wizard 4 step
-(Tell Us About Yourself -> Add Profile Photo -> Build Coaching Profile -> Showcase Certifications)
--> Create PIN (buat + konfirmasi) -> layar "Coach Profile Ready".
+Belum pernah live-tested sama sekali (tidak ada di master plan S-number manapun).
 
-Cek eksplisit: tidak ada hang setelah OAuth (verifikasi fix S1 berlaku di jalur ini juga), tiap step
-step cocok Figma_Trainer/Sign Up/*.png, PIN baru bisa dipakai login ulang, dan setelah selesai query DB
-untuk pastikan profiles.role='trainer' + baris verifications status empty/pending kebuat benar.
+Langkah:
+1. Home -> tap stat card "Total Members" -> masuk Members list.
+2. Cek search bar, badge Active/Last Session per baris, tap 1 member -> Members Details.
+3. Di Members Details: cek active bookings + history dengan session progress bar
+   (reuse BookingProgressCard, sama dengan Bookings tab).
+4. Tap avatar/baris -> pastikan navigasi benar (bukan ke chatroom langsung, itu bukan bug
+   sesuai catatan context.md).
+5. Bandingkan 1-1 ke Figma: layout, badge, avatar, warna kategori (hash-based).
 
-Output: tabel perbandingan Figma, tabel uji fungsional, daftar temuan (severity + reproduksi + screenshot),
-daftar yang tidak bisa dites (mis. WhatsApp OTP — BLOCKED, provider belum ada, sudah didokumentasikan).
-
-Catatan lingkungan (jangan diulang sebagai bug):
-- `adb shell input text` yang mengandung dua huruf "r" memicu reload dev-menu RN di MuMu; pakai `%s` untuk spasi.
-- `keyevent 111` (ESC) menutup layar, bukan keyboard.
-- Deep link manual: `adb shell am start -a android.intent.action.VIEW -d "my-coach://trainer/<route>"`.
-- Trainer approved di DB semuanya >15 km dari lokasi gym customer test — tidak relevan untuk S31.
+Output: tabel perbandingan Figma, tabel uji fungsional, temuan (severity+reproduksi+screenshot),
+hal yang tidak bisa dites. JANGAN perbaiki dulu, laporan saja.
+Simpan ke plan/QA_RESULTS/G01-Members.md
 ```
+
+### G2 — Coach Profile preview
+```
+Live testing: Coach Profile preview
+
+Device: 127.0.0.1:16384 (MuMu, 900x1600) — akun VEXORA.
+Acuan Figma: Figma_Trainer/Profile/Coach Profile.png
+Acuan plan: plan/Profile/Coach Profile.md
+Kode: app/trainer/profile-preview/index.tsx
+
+Belum pernah live-tested sama sekali (nomor S8 di master plan, tidak pernah ada laporan).
+
+Langkah:
+1. Akun -> tap "See Profile" -> masuk Coach Profile preview.
+2. Cek tiap section: avatar+badge verified, "X Years Experience - rating (count)", bio, lokasi,
+   social handle chip, Certification (chip nama), Review (kemungkinan kosong -- fitur submit-review
+   customer belum ada, ini deviasi disengaja bukan bug), N Services, N Videos (kemungkinan 0 --
+   video Coming Soon), Photos grid, Social Media section bawah.
+3. Bandingkan 1-1 ke Figma.
+4. Cek pull-to-refresh.
+
+Deviasi disengaja (jangan dilaporkan sebagai bug): modal preview sertifikat (image/PDF viewer) sengaja
+dihapus dari versi rebuild -- Figma juga tidak menampilkan detail file sertifikat.
+
+Output: tabel perbandingan Figma, tabel uji fungsional, temuan (severity+reproduksi+screenshot),
+hal yang tidak bisa dites. JANGAN perbaiki dulu, laporan saja.
+Simpan ke plan/QA_RESULTS/G02-Coach-Profile-Preview.md
+```
+
+### G3 — Verify Your ID
+```
+Live testing: Verify Your ID
+
+Device: 127.0.0.1:16384 (MuMu, 900x1600).
+Acuan Figma: Figma_Trainer/Profile/Verify Your ID.png ... -6.png
+Acuan plan: plan/Profile/Verify Your ID.md
+Kode: app/trainer/profile/verify/, components/verify/VerifyDataBase.tsx, CaptureScreen.tsx,
+lib/verify/faceScanValidation.ts
+
+Belum pernah live-tested sama sekali (nomor S12, hilang dari judul S10-S15-Blok-B.md).
+BLOCKER: akun VEXORA sudah status approved -> form terkunci by design, tidak bisa submit ulang.
+
+Langkah (perlu keputusan dulu sebelum eksekusi):
+1. Pilih salah satu: (a) buat akun trainer baru khusus buat tes ini (OAuth Google baru + wizard
+   signup, seperti S31), atau (b) reset manual status akun VEXORA di verifications jadi 'empty'/'pending'
+   via SQL (reversible, tapi mengubah state akun asli -- minta izin eksplisit dulu).
+2. Isi form: Full Name, NIK, Place of Birth, Date of Birth, Gender, Street Address, RT/RW, Village,
+   City, Province, Postal Code (field trainer-only, cek urutan persis Figma).
+3. Capture KTP + wajah lewat kamera native (bukan overlay custom -- deviasi disengaja).
+4. Cek validasi wajah (validateFaceCapture) -- foto gelap/tanpa wajah harus ditolak dengan alasan
+   jelas (fitur ini sudah pernah diverifikasi lewat avatar-picker, cek konsisten di sini juga).
+5. Submit -> cek status jadi 'pending' di DB -> layar hub menampilkan status terkunci benar.
+
+Output: tabel perbandingan Figma, tabel uji fungsional, temuan (severity+reproduksi+screenshot),
+hal yang tidak bisa dites. JANGAN perbaiki dulu, laporan saja.
+Simpan ke plan/QA_RESULTS/G03-Verify-Your-ID.md
+```
+
+### G4 — Add Service (modal 4 langkah)
+```
+Live testing: Add Service (kategori baru)
+
+Device: 127.0.0.1:16384 (MuMu, 900x1600) — akun VEXORA.
+Acuan Figma: Figma_Trainer/Profile/Add Service.png
+Acuan plan: plan/Profile/Add Service.md
+Kode: components/trainer/specialist/AddServiceModal.tsx, app/trainer/specializations/index.tsx
+
+Belum pernah live-tested (S09-ServiceSetting.md eksplisit: "Add Service belum dijalankan sesi ini").
+Edit Service sudah ketest belakangan (lihat context.md), tidak perlu diulang.
+
+Langkah:
+1. Service Setting -> tap "+ Add Service" -> modal 4 step: pilih grup -> pilih kategori (yang
+   BELUM aktif untuk trainer ini) -> upload sertifikat -> isi harga -> Save.
+2. Cek kartu baru muncul di list dengan status "Pending Verify" (bukan Verified -- approval
+   admin diperlukan, sesuai enum trainer_specializations.status: pending|approved|pending_delete).
+3. Cek DB: baris baru trainer_specializations + trainer_availability (jadwal default 7 hari).
+4. Cek validasi tiap step (kategori sudah aktif -> harus ditolak/di-skip dari pilihan; harga kosong
+   -> validasi jalan).
+
+Deviasi disengaja: "Add Service" full-screen Figma (kategori dropdown + session types + duration +
+price dalam 1 layar) TIDAK dibangun ulang -- tetap modal 4-step existing.
+
+Output: tabel perbandingan Figma, tabel uji fungsional, temuan (severity+reproduksi+screenshot),
+hal yang tidak bisa dites. JANGAN perbaiki dulu, laporan saja.
+Simpan ke plan/QA_RESULTS/G04-Add-Service.md
+```
+
+### G5 — Upload Video sungguhan — DITUNDA, jangan jalankan dulu
+Fitur "untuk nanti" per instruksi user 29 Jul 2026. Prompt disimpan buat referensi kalau sudah waktunya,
+tapi JANGAN dieksekusi sampai user minta lanjut.
+```
+Live testing: Upload Video (file asli)
+
+Device: 127.0.0.1:16384 (MuMu, 900x1600) — akun VEXORA.
+Acuan Figma: Figma_Trainer/Profile/Upload Video.png, -1, Edit Video.png, Manage Video.png
+Acuan plan: plan/Profile/Upload Video.md, Edit Video.md, Manage Video.md
+Kode: app/trainer/videos/index.tsx, upload.tsx, [videoId].tsx
+
+Belum pernah live-tested dengan file video sungguhan (S10-S15-Blok-B.md: "galeri emulator tidak
+punya file video"). Perlu `adb push` file video contoh ke emulator dulu:
+adb -s 127.0.0.1:16384 push <file-lokal.mp4> /sdcard/Movies/
+
+Catatan: fitur ini butuh native module (expo-video, expo-video-thumbnails) -- pastikan build
+dev-client, bukan Expo Go (sudah dev-client per prasyarat 0.1).
+"My Videos" di Akun sengaja "Coming Soon" (tidak dipromosikan) -- akses lewat deep link atau
+menu lain kalau ada, screen-nya sendiri tetap hidup di kode.
+
+Langkah:
+1. Buka Manage Video (/trainer/videos) -> tap Upload Video.
+2. Step 1: pilih video dari galeri (file yang di-push tadi) -> preview native player muncul.
+3. Step 2: isi title/description/category -> Save.
+4. Cek thumbnail auto-generate (expo-video-thumbnails) benar-benar muncul, bukan placeholder.
+5. Cek video baru muncul di Manage Video list, playback preview jalan.
+6. Tap Edit Video -> ubah title -> Save -> cek perubahan tersimpan.
+7. Cek DB: baris baru trainer_videos + file ter-upload ke bucket trainer-videos.
+
+Output: tabel perbandingan Figma, tabel uji fungsional, temuan (severity+reproduksi+screenshot),
+hal yang tidak bisa dites. JANGAN perbaiki dulu, laporan saja.
+Simpan ke plan/QA_RESULTS/G05-Upload-Video.md
+```
+
+### G6 — Save di Profile Setting (General/Coaching)
+```
+Live testing: Profile Setting -- aksi Save (General & Coaching tab)
+
+Device: 127.0.0.1:16384 (MuMu, 900x1600) — akun VEXORA.
+Acuan Figma: Figma_Trainer/Profile/Frame 1171276198.png
+Acuan plan: plan/Profile/Frame 1171276198.md
+Kode: app/trainer/profile/edit.tsx
+
+S07-ProfileSetting.md PARSIAL -- prefill data sudah ketest, tapi Save (persist ke DB) dan upload/hapus
+foto belum. Perlu `adb push` file foto dummy dulu:
+adb -s 127.0.0.1:16384 push <file-lokal.jpg> /sdcard/Pictures/
+
+Langkah:
+1. Tab General: ubah Username -> tap Save -> reload layar -> cek perubahan persist.
+2. Tab General: tap ikon kamera avatar -> pilih dari galeri (file yang di-push) -> cek
+   validateFaceCapture jalan (foto wajah jelas harus lolos) -> Save -> cek avatar_url berubah di DB.
+3. Tap tombol hapus (trash) di avatar -> cek reset ke default placeholder -> Save -> cek DB.
+4. Tab General: tap thumbnail strip foto -> pilih foto lain jadi avatar -> Save.
+5. Tab Coaching: tambah foto ke strip (bukan avatar) -> cek masuk trainer_photos tanpa jadi avatar
+   aktif.
+6. Tab Coaching: ubah Bio/Experience -> Save -> cek persist ke profiles.bio / trainer.years_experience.
+7. Tab Social Media: isi Instagram/TikTok/YouTube handle -> Save -> cek persist + tampil di
+   Coach Profile preview (G2).
+
+Output: tabel perbandingan Figma, tabel uji fungsional, temuan (severity+reproduksi+screenshot),
+hal yang tidak bisa dites. JANGAN perbaiki dulu, laporan saja.
+Simpan ke plan/QA_RESULTS/G06-Profile-Setting-Save.md
+```
+
+### G7 — Add Certifications jalur "Yes" (Sign Up wizard)
+```
+Live testing: Sign Up wizard trainer -- Add Certifications jalur "Yes"
+
+Device: 127.0.0.1:16384 (MuMu, 900x1600) — perlu akun Google BARU lagi (belum pernah daftar di
+MyCoach), sama seperti S31. Logout dulu dari akun trainer yang lagi login.
+Acuan Figma: Figma_Trainer/Sign Up/Add Certifications.png
+Acuan plan: plan/Sign Up/Add Certifications.md
+Kode: app/(auth)/signup/trainer-quiz.tsx (step 4), lib/trainer/certificateActions.ts
+
+S31-Signup-Wizard-Trainer.md cuma tes jalur "No" (skip upload). Perlu `adb push` file contoh dulu:
+adb -s 127.0.0.1:16384 push <file-lokal.jpg> /sdcard/Pictures/
+
+Langkah:
+1. Ulangi alur S31 (Select Sign Up -> COACH -> Sign Up with Google -> wizard step 1-3) sampai step 4
+   "Showcase Your Certifications".
+2. Kali ini tap "Yes" (bukan "No") -> cek modal "Add Certifications" muncul: input nama, dropdown
+   kategori, upload file (nama+ukuran file ditampilkan setelah pilih), tombol Save.
+3. Isi lengkap -> Save -> cek kartu sertifikat muncul di list dengan badge kategori.
+4. Lanjut ke Create PIN -> Coach Profile Ready seperti S31.
+5. Cek DB: trainer.certificates jsonb terisi benar dengan entry baru.
+
+Output: tabel perbandingan Figma, tabel uji fungsional, temuan (severity+reproduksi+screenshot),
+hal yang tidak bisa dites. JANGAN perbaiki dulu, laporan saja.
+Simpan ke plan/QA_RESULTS/G07-Add-Certifications-Yes.md
+```
+
+Total 25+ commit lokal belum di-push ke origin.
 
 ## Hal yang perlu keputusan user sebelum lanjut
 1. ~~Notifikasi aplikasi di device customer OFF~~ — dicek ulang 28 Jul: "Show notifications" sudah ON di device customer.
