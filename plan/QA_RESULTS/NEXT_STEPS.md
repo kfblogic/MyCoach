@@ -102,6 +102,22 @@ Coach Profile baca tabel mati; 1 blocker belum diperbaiki: reload app di modal A
 sedang (upload sertifikat mid-wizard reset step), beberapa temuan rendah kosmetik. Detail per laporan `G0N-*.md`
 di bawah.
 
+**Update 30 Jul 2026**: semua temuan G1/G2/G4 (rendah+sedang) **sudah diperbaiki & diverifikasi live** —
+lihat commit `fix(trainer): perbaiki temuan QA G1/G2/G4` dan section "QA gap-testing (G1-G7)" di context.md.
+G7 (blocker reload Add Certifications) diinvestigasi lanjut — bukan bug kode, kemungkinan besar Metro
+dev-client flakiness, lihat update di `G07-Add-Certifications-Yes.md`.
+
+**Audit ulang `plan/` menyeluruh (30 Jul 2026)** — dicek semua folder (Sign In, Sign Up, Home, Calendar,
+Chat, Bookings, Profile) vs laporan QA existing. Hasil: Sign In/Home/Calendar/Chat/Bookings **full coverage**.
+Sign Up: semua tertutup kecuali Select Location (deviasi disengaja, picker lama dipertahankan) dan Input
+WhatsApp Number (**BLOCKED**, butuh kredensial Twilio). Profile: 3 temuan rendah lama dari Blok B
+(#5 Privacy Policy copy, #6 Saved Bank Account header, #7 FAQ password question) ternyata **sudah
+diperbaiki di commit `7172592` (28 Jul)** tapi laporannya tidak pernah diupdate — sudah disinkronkan +
+diverifikasi ulang live sesi ini (lihat `S10-S15-Blok-B.md`). Earnings & Saved/Add/Edit Bank Account juga
+diverifikasi live, tidak ada bug baru (Bank Account tetap 1-layar vs 3-layar Figma, deviasi disengaja).
+Sisa gap: My Videos (**ditunda atas permintaan user**), **iOS tidak pernah ditest** (tidak ada Mac/simulator
+di environment ini, dan screen-mirror pun tidak membantu karena tidak ada tool input-injection untuk iOS).
+
 ## Gap ditemukan — belum pernah live-tested sama sekali
 
 | # | Fitur | Kenapa kelewat |
