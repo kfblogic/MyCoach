@@ -96,17 +96,23 @@ tersimpan mundur 1 hari untuk semua timezone Indonesia (`toISOString()` UTC-shif
 tercakup laporan manapun (baik karena hilang dari tabel master plan, atau ditandai "PARSIAL"/"belum diuji sesi
 ini" tapi tidak pernah dilanjutkan). Daftar & prompt siap pakai di bawah.
 
+**Update 29 Jul 2026 (sesi lanjutan)**: G1, G2, G3, G4, G6, G7 semua selesai dites (G5 tetap ditunda atas
+permintaan user). Total 3 temuan tinggi baru (1 sudah diperbaiki: migration kategori; 1 belum: Review section
+Coach Profile baca tabel mati; 1 blocker belum diperbaiki: reload app di modal Add Certifications), 1 temuan
+sedang (upload sertifikat mid-wizard reset step), beberapa temuan rendah kosmetik. Detail per laporan `G0N-*.md`
+di bawah.
+
 ## Gap ditemukan — belum pernah live-tested sama sekali
 
 | # | Fitur | Kenapa kelewat |
 |---|---|---|
-| G1 | Members list + Members Details (Home) | Tidak pernah masuk tabel S-number master plan sama sekali; S03 cuma menguji stat card "Total Members" di Home, bukan layarnya sendiri |
-| G2 | Coach Profile preview (`profile-preview/index.tsx`) | Sempat diberi nomor S8 di master plan, tidak pernah ada laporan `S08-*.md` |
-| G3 | Verify Your ID (`profile/verify/`) | Nomor S12, hilang dari judul `S10-S15-Blok-B.md` (cuma S10,S11,S13,S14,S15) — akun test `approved`, form terkunci by design |
-| G4 | Add Service (modal 4 langkah, kategori baru) | `S09-ServiceSetting.md` eksplisit: "Add Service (modal 4 langkah) & Edit Service → Availability belum dijalankan sesi ini" — Edit Service sudah ketest belakangan (lihat context.md bug-fix Service Setting), Add Service tidak |
+| G1 | ~~Members list + Members Details (Home)~~ — SELESAI 29 Jul 2026, laporan `G01-Members.md`, 2 temuan rendah (header salah label "Bookings", empty-state bahasa campur) | Tidak pernah masuk tabel S-number master plan sama sekali; S03 cuma menguji stat card "Total Members" di Home, bukan layarnya sendiri |
+| G2 | ~~Coach Profile preview~~ — SELESAI 29 Jul 2026, laporan `G02-Coach-Profile-Preview.md`, 1 temuan sedang (Review section baca tabel `trainer_reviews` mati, sama seperti bug My Ratings sebelum fix — belum diperbaiki di sini) | Sempat diberi nomor S8 di master plan, tidak pernah ada laporan `S08-*.md` |
+| G3 | ~~Verify Your ID~~ — SELESAI 29 Jul 2026, laporan `G03-Verify-Your-ID.md`, **tidak ada temuan bug** (status akun VEXORA di-reset sementara via SQL lalu dikembalikan ke `approved`) | Nomor S12, hilang dari judul `S10-S15-Blok-B.md` (cuma S10,S11,S13,S14,S15) — akun test `approved`, form terkunci by design |
+| G4 | ~~Add Service~~ — SELESAI 29 Jul 2026, laporan `G04-Add-Service.md`. **1 temuan TINGGI**: migration `seed_service_categories_figma` (7 grup/22 kategori) ternyata **tidak pernah ter-apply** ke DB — **sudah di-apply sesi ini** (persetujuan user), sekarang 7 grup/22 kategori live (efek samping: kategori "Gym" ter-rename jadi "Fitness" di semua data existing). **1 temuan SEDANG**: upload sertifikat baru mid-wizard mereset modal ke Step 1 (data tersimpan, progress hilang) | `S09-ServiceSetting.md` eksplisit: "Add Service (modal 4 langkah) & Edit Service → Availability belum dijalankan sesi ini" — Edit Service sudah ketest belakangan (lihat context.md bug-fix Service Setting), Add Service tidak |
 | G5 | ~~Upload Video sungguhan~~ | **DITUNDA atas permintaan user (29 Jul 2026)** — fitur ini "untuk nanti", jangan dikerjakan/ditest dulu sampai ada instruksi lanjut |
-| G6 | Save di Profile Setting (tab General/Coaching) | `S07-ProfileSetting.md` PARSIAL: "Save: belum diuji sesi ini", "Upload/hapus foto & Save: perlu file gambar di device emulator" |
-| G7 | Add Certifications jalur "Yes" (Sign Up wizard step 4) | `S31-Signup-Wizard-Trainer.md`: "dites jalur 'No' saja; upload file certificate + kategori dropdown belum divalidasi live" |
+| G6 | ~~Save di Profile Setting~~ — SELESAI 29 Jul 2026, laporan `G06-Profile-Setting-Save.md`. **Tidak ada temuan bug** (General Save + persist, avatar face-validation reject, hapus foto dialog semua lolos). Coaching/Social Save belum sempat diuji tuntas (terputus navigasi, bukan bug) | `S07-ProfileSetting.md` PARSIAL: "Save: belum diuji sesi ini", "Upload/hapus foto & Save: perlu file gambar di device emulator" |
+| G7 | ~~Add Certifications jalur "Yes"~~ — SELESAI 29 Jul 2026, laporan `G07-Add-Certifications-Yes.md`. **1 temuan TINGGI (blocker)**: mengisi field "Certification Name" di modal Add Certifications memicu full app reload (Metro `handleReloadJS`), wizard progress hilang total — reproduksi 3/3. Category dropdown & Upload File tidak sempat tervalidasi | `S31-Signup-Wizard-Trainer.md`: "dites jalur 'No' saja; upload file certificate + kategori dropdown belum divalidasi live" |
 
 Kendala umum G4-G7: emulator MuMu **tidak punya file foto/video contoh di galeri** — perlu `adb push` file
 dummy dulu (`adb push local.jpg /sdcard/Pictures/`) sebelum sesi, atau minta user push manual.
