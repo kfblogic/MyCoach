@@ -199,83 +199,90 @@ const SpecializationScreen: React.FC = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <LinearGradient
-        colors={colors.gradient}
-        style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-      >
-        <Text className="text-[#E7CA66] text-sm">Memuat kategori, spesialisasi & sertifikat...</Text>
-      </LinearGradient>
-    );
-  }
-
+  // AddServiceModal dirender sekali di root (Fragment stabil), BUKAN di dalam cabang `loading`
+  // vs cabang normal — kalau modal ikut jadi bagian dari salah satu cabang, React meng-unmount
+  // & membuat instance baru tiap kali root element berpindah antar cabang (mis. `loadingCert`
+  // berkedip true sebentar setelah upload sertifikat baru memanggil reloadCerts), yang mereset
+  // seluruh state wizard-nya (step, kategori terpilih, dst) ke awal.
   return (
-    <GradientPage>
-      <BackHeader
-        title={t("serviceSetting", "title")}
-        backTo="/trainer/profile"
-        rightElement={
-          <TouchableOpacity
-            onPress={() => setModalVisible(true)}
-            activeOpacity={0.85}
-            style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E7CA66", borderRadius: 999, paddingHorizontal: wp(3.2), paddingVertical: hp(0.9) }}
-          >
-            <PlusIcon size={14} color="#1C1C1C" />
-            <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: wp(3.2) }}>{t("serviceSetting", "addService")}</Text>
-          </TouchableOpacity>
-        }
-      />
-
-      <View className="px-5" style={{ flex: 1, paddingTop: Platform.OS === "ios" ? hp(1) : hp(3) }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            marginHorizontal: wp(2),
-            marginTop: hp(1),
-            marginBottom: hp(2),
-            paddingHorizontal: wp(4),
-            paddingVertical: hp(1.2),
-            borderRadius: 16,
-            backgroundColor: colors.surfaceMuted,
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
+    <>
+      {loading ? (
+        <LinearGradient
+          colors={colors.gradient}
+          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
         >
-          {/* Figma: ikon kaca pembesar di kanan input, bukan kiri */}
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder={t("serviceSetting", "searchService")}
-            placeholderTextColor={colors.placeholder}
-            style={{ flex: 1, marginRight: wp(2), color: colors.text, fontSize: wp(3.5) }}
+          <Text className="text-[#E7CA66] text-sm">Memuat kategori, spesialisasi & sertifikat...</Text>
+        </LinearGradient>
+      ) : (
+        <GradientPage>
+          <BackHeader
+            title={t("serviceSetting", "title")}
+            backTo="/trainer/profile"
+            rightElement={
+              <TouchableOpacity
+                onPress={() => setModalVisible(true)}
+                activeOpacity={0.85}
+                style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E7CA66", borderRadius: 999, paddingHorizontal: wp(3.2), paddingVertical: hp(0.9) }}
+              >
+                <PlusIcon size={14} color="#1C1C1C" />
+                <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: wp(3.2) }}>{t("serviceSetting", "addService")}</Text>
+              </TouchableOpacity>
+            }
           />
-          <MagnifyingGlassIcon size={18} color={colors.subtext} />
-        </View>
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: hp(12), paddingHorizontal: wp(2) }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
-        >
-          {filteredServices.length === 0 ? (
-            <TrainerServiceEmptyState />
-          ) : (
-            filteredServices.map((s, idx) => (
-              <TrainerServiceCard
-                key={s.id}
-                item={s}
-                index={idx}
-                onPressPreview={(cert) => certPreview.open(cert)}
-                onPressDelete={(id) => requestDeleteService(id)}
-                onPressEdit={(categoryId) => router.push(`/trainer/availability?categoryId=${categoryId}` as any)}
-                onToggleActive={(id, next) => toggleActive(id, next)}
+          <View className="px-5" style={{ flex: 1, paddingTop: Platform.OS === "ios" ? hp(1) : hp(3) }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                marginHorizontal: wp(2),
+                marginTop: hp(1),
+                marginBottom: hp(2),
+                paddingHorizontal: wp(4),
+                paddingVertical: hp(1.2),
+                borderRadius: 16,
+                backgroundColor: colors.surfaceMuted,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              {/* Figma: ikon kaca pembesar di kanan input, bukan kiri */}
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder={t("serviceSetting", "searchService")}
+                placeholderTextColor={colors.placeholder}
+                style={{ flex: 1, marginRight: wp(2), color: colors.text, fontSize: wp(3.5) }}
               />
-            ))
-          )}
-        </ScrollView>
-      </View>
+              <MagnifyingGlassIcon size={18} color={colors.subtext} />
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: hp(12), paddingHorizontal: wp(2) }}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+            >
+              {filteredServices.length === 0 ? (
+                <TrainerServiceEmptyState />
+              ) : (
+                filteredServices.map((s, idx) => (
+                  <TrainerServiceCard
+                    key={s.id}
+                    item={s}
+                    index={idx}
+                    onPressPreview={(cert) => certPreview.open(cert)}
+                    onPressDelete={(id) => requestDeleteService(id)}
+                    onPressEdit={(categoryId) => router.push(`/trainer/availability?categoryId=${categoryId}` as any)}
+                    onToggleActive={(id, next) => toggleActive(id, next)}
+                  />
+                ))
+              )}
+            </ScrollView>
+          </View>
+
+          <CertificatePreviewModal {...certPreview.modalProps} />
+        </GradientPage>
+      )}
 
       <AddServiceModal
         visible={modalVisible}
@@ -287,9 +294,7 @@ const SpecializationScreen: React.FC = () => {
         saving={saving}
         onSubmit={saveService}
       />
-
-      <CertificatePreviewModal {...certPreview.modalProps} />
-    </GradientPage>
+    </>
   );
 };
 

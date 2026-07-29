@@ -99,34 +99,50 @@ export default function TrainerPreview() {
     loadTrainerPhotos(user.id).then(setPhotos).catch(() => {});
 
     (async () => {
-      const { data, count } = await supabase
-        .from("trainer_reviews")
-        .select("id, rating, comment, created_at, customer_id, service_categories(name)", { count: "exact" })
+      try {
+      // Sumber rating = training_feedbacks (diisi customer lewat layar Training Feedback saat
+      // konfirmasi sesi selesai) — sama seperti My Ratings (app/trainer/ratings/index.tsx).
+      // Tabel trainer_reviews tidak pernah diisi alur mana pun, selalu kosong kalau dibaca.
+      const { data, count, error } = await supabase
+        .from("training_feedbacks")
+        .select("id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id", { count: "exact" })
         .eq("trainer_id", user.id)
         .order("created_at", { ascending: false })
         .limit(10);
+      if (error) throw error;
 
       setReviewCount(count ?? 0);
 
       const rows = data ?? [];
       const customerIds = Array.from(new Set(rows.map((r: any) => r.customer_id).filter(Boolean)));
-      let profileMap = new Map<string, { full_name?: string; avatar_url?: string }>();
-      if (customerIds.length) {
-        const { data: profs } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", customerIds);
-        (profs ?? []).forEach((p: any) => profileMap.set(p.id, p));
-      }
+      const bookingIds = Array.from(new Set(rows.map((r: any) => r.booking_id).filter(Boolean)));
+
+      const [{ data: profs }, { data: bks }] = await Promise.all([
+        customerIds.length ? supabase.from("profiles").select("id, full_name, avatar_url").in("id", customerIds) : Promise.resolve({ data: [] as any[] }),
+        bookingIds.length ? supabase.from("bookings").select("id, service_category_id").in("id", bookingIds) : Promise.resolve({ data: [] as any[] }),
+      ]);
+      const categoryIds = Array.from(new Set((bks ?? []).map((b: any) => b.service_category_id).filter(Boolean)));
+      const { data: cats } = categoryIds.length
+        ? await supabase.from("service_categories").select("id, name").in("id", categoryIds)
+        : { data: [] as any[] };
+
+      const profileMap = new Map<string, { full_name?: string; avatar_url?: string }>((profs ?? []).map((p: any) => [p.id, p]));
+      const catByBooking = new Map((bks ?? []).map((b: any) => [b.id, (cats ?? []).find((c: any) => c.id === b.service_category_id)?.name ?? null]));
 
       setReviews(
         rows.map((r: any) => ({
           id: r.id,
-          rating: r.rating,
-          comment: r.comment,
+          rating: r.trainer_rating,
+          comment: r.trainer_feedback,
           created_at: r.created_at,
-          category_name: r.service_categories?.name ?? null,
+          category_name: r.booking_id ? catByBooking.get(r.booking_id) ?? null : null,
           customer_name: profileMap.get(r.customer_id)?.full_name ?? "Customer",
           customer_avatar: profileMap.get(r.customer_id)?.avatar_url ?? null,
         }))
       );
+      } catch (e) {
+        logErrorToServer({ error: e, tag: "TrainerPreview:loadReviews" });
+      }
     })();
   }, [user?.id]);
 

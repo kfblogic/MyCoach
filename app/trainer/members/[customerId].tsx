@@ -28,7 +28,7 @@ export default function MemberDetailScreen() {
 
   return (
     <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
-      <HeaderActions backTo="back" title="Bookings" hideChat />
+      <HeaderActions backTo="back" hideChat />
 
       <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginTop: 40, marginBottom: 20, borderWidth: 1, borderColor: colors.border }}>
         <Image

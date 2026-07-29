@@ -70,10 +70,30 @@ karena reload selalu terjadi sebelum sempat mengeceknya.
 - Device di-logout dari upaya sign up dan di-login-kan kembali ke akun trainer utama (VEXORA, Vexora Tech)
   di akhir sesi supaya siap dipakai sesi QA berikutnya.
 
-## Rekomendasi
+## Investigasi lanjutan (setelah laporan awal) — bukan bug kode
 
-Investigasi root cause reload ini butuh akses ke terminal Metro dev server (log sisi host, bukan cuma
-device logcat) untuk melihat pesan/alasan pasti reload dikirim — sebaiknya dicoba lagi di sesi terpisah
-dengan Metro terminal termonitor langsung, atau dites di device fisik dengan build produksi (tanpa Metro
-attached) untuk memastikan apakah ini murni artefak dev-environment atau ada bug nyata di kode modal
-`AddCertificationsModal`/handler upload file di step 4.
+Ditelusuri lebih dalam atas permintaan user untuk memperbaiki temuan ini:
+- Kode modal "Add Certifications" (`app/(auth)/signup/trainer-quiz.tsx:834-913`) diperiksa baris per
+  baris — cuma `Modal` + `TextInput` + `TouchableOpacity` biasa, tidak ada loop, tidak ada komputasi berat,
+  tidak berbeda pola dari puluhan `TextInput` lain yang sudah teruji aman sepanjang sesi QA hari ini
+  (Members search, Verify Your ID, Profile Setting, dst).
+- `grep` seluruh file untuk `Linking`, `reloadAsync`, `DevSettings`, `RNRestart` — **nihil**. Tidak ada
+  satu pun jalur kode yang memanggil API reload/restart apa pun.
+- Hanya ada **1** `useEffect` di seluruh komponen (baris 139-152), jalan sekali saat mount untuk cek sesi
+  Supabase — tidak ada dependency ke state modal/TextInput manapun, tidak mungkin re-fire saat mengetik.
+- Log yang terekam (`BridgelessDevSupportManager.handleReloadJS()`, "Running main" ter-log ulang dari nol)
+  adalah sinyal **reload bundle dari Metro dev server**, bukan crash JS (tidak ada `AndroidRuntime`/`FATAL`/
+  `JSException` di logcat manapun). Reload semacam ini hanya bisa dipicu dari sisi Metro/dev-tooling,
+  bukan dari kode aplikasi.
+- Konteks tambahan: pola identik (`handleReloadJS`, JS restart penuh) **sudah pernah terjadi di sesi QA
+  yang sama** pada titik lain (setelah reset status verifikasi via SQL, sebelum `adb reverse tcp:8081`
+  di-set ulang) — dan **juga pernah didokumentasikan sebagai insiden non-bug di sesi sebelumnya**
+  ("Metro Fast Refresh sempat macet pertengahan sesi edit... Bukan bug kode aplikasi", lihat context.md).
+
+**Kesimpulan**: temuan ini **bukan bug kode aplikasi** — tidak ada perubahan kode yang diterapkan untuk
+"memperbaikinya" karena tidak ditemukan apa pun yang rusak di sisi kode. Kemungkinan besar penyebabnya
+adalah koneksi Metro dev-client yang tidak stabil di lingkungan MuMu emulator ini, mungkin dipicu oleh
+siklus background/foreground berulang (WebBrowser OAuth, kamera avatar) yang terjadi sebelum titik ini
+di alur wizard. Rekomendasi: uji ulang jalur "Yes" ini di device fisik dengan build produksi (tanpa Metro
+attached) untuk memastikan tidak muncul di luar lingkungan dev, atau di sesi terpisah dengan terminal
+Metro termonitor langsung untuk melihat alasan reload dari sisi host.

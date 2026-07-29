@@ -64,7 +64,7 @@ export default function MembersScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
         >
           {members.length === 0 ? (
-            <Text style={{ color: colors.subtext, textAlign: "center", marginTop: 20 }}>Belum ada member.</Text>
+            <Text style={{ color: colors.subtext, textAlign: "center", marginTop: 20 }}>No members yet.</Text>
           ) : (
             members.map((m) => (
               <TouchableOpacity
