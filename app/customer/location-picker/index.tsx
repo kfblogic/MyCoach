@@ -12,7 +12,6 @@ import {
   Pressable,
   KeyboardAvoidingView,
   useWindowDimensions,
-  Alert,
 } from "react-native";
 import MapView, { Marker, Circle, Region, PROVIDER_GOOGLE, MapPressEvent } from "react-native-maps";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -21,6 +20,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import * as Location from "expo-location";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type Params = {
   categoryId?: string;
@@ -376,7 +376,7 @@ export default function LocationPickerScreen() {
     const result = await getCurrentUserLocation();
     setLocatingUser(false);
     if (!result.ok) {
-      Alert.alert("Tidak bisa ambil lokasi", result.reason);
+      showAppAlert({ type: "error", title: "Tidak bisa ambil lokasi", message: result.reason });
       return;
     }
     const coords = result;

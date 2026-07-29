@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  Alert,
   Modal,
   ScrollView,
   KeyboardAvoidingView,
@@ -22,6 +21,7 @@ import {
   ExclamationCircleIcon,
   PencilSquareIcon,
 } from "react-native-heroicons/solid";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 export type Status =
   | "completed"
@@ -515,10 +515,11 @@ const CardHistory: React.FC<CardHistoryProps> = ({
                         onPress={() => {
                           if (!selected) return;
                           if (!canCustomerConfirm) {
-                            Alert.alert(
-                              "Belum bisa",
-                              "Tunggu trainer menyelesaikan sesi terlebih dahulu."
-                            );
+                            showAppAlert({
+                              type: "warning",
+                              title: "Belum bisa",
+                              message: "Tunggu trainer menyelesaikan sesi terlebih dahulu.",
+                            });
                             return;
                           }
                           customerConfirmDone?.(selected.id);

@@ -4,7 +4,6 @@ import {
     View,
     Text,
     TouchableOpacity,
-    Alert,
     ScrollView,
     KeyboardAvoidingView,
     Platform,
@@ -18,6 +17,7 @@ import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import PinBoxInput from "@components/trainer/PinBoxInput";
 import OtpInput from "@components/auth/OtpInput";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const RESEND_SECONDS = 60;
 
@@ -46,9 +46,12 @@ export default function ForgotPin() {
         });
         if (error) {
             logErrorToServer({ error, tag: "ForgotPin:sendOtp" });
-            Alert.alert("Error", "Gagal mengirim kode verifikasi ke email kamu.", [
-                { text: "OK", onPress: () => router.back() },
-            ]);
+            showAppAlert({
+                type: "error",
+                title: "Error",
+                message: "Gagal mengirim kode verifikasi ke email kamu.",
+                actions: [{ label: "OK", onPress: () => router.back() }],
+            });
             return false;
         }
         return true;
@@ -59,7 +62,12 @@ export default function ForgotPin() {
             const { data } = await supabase.auth.getUser();
             const userEmail = data.user?.email;
             if (!userEmail) {
-                Alert.alert("Error", "Email akun tidak ditemukan.", [{ text: "OK", onPress: () => router.back() }]);
+                showAppAlert({
+                    type: "error",
+                    title: "Error",
+                    message: "Email akun tidak ditemukan.",
+                    actions: [{ label: "OK", onPress: () => router.back() }],
+                });
                 return;
             }
             setEmail(userEmail);
@@ -94,7 +102,7 @@ export default function ForgotPin() {
             const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
             if (error) {
                 logErrorToServer({ error, tag: "ForgotPin:verifyOtp" });
-                Alert.alert("Kode Salah", "Kode verifikasi salah atau kadaluarsa.");
+                showAppAlert({ type: "error", title: "Kode Salah", message: "Kode verifikasi salah atau kadaluarsa." });
                 setCode("");
                 return;
             }
@@ -106,7 +114,7 @@ export default function ForgotPin() {
 
     const submitNewPin = () => {
         if (newPin.length !== 6) {
-            Alert.alert("PIN Tidak Valid", "PIN harus 6 digit.");
+            showAppAlert({ type: "warning", title: "PIN Tidak Valid", message: "PIN harus 6 digit." });
             return;
         }
         setStep("confirm");
@@ -114,7 +122,7 @@ export default function ForgotPin() {
 
     const submitConfirmPin = async () => {
         if (confirmPin !== newPin) {
-            Alert.alert("Tidak Cocok", "Konfirmasi PIN tidak sama dengan PIN baru.");
+            showAppAlert({ type: "warning", title: "Tidak Cocok", message: "Konfirmasi PIN tidak sama dengan PIN baru." });
             setConfirmPin("");
             return;
         }
@@ -123,7 +131,7 @@ export default function ForgotPin() {
             const { data, error } = await supabase.rpc("trainer_reset_pin", { p_new_pin: newPin });
             if (error || !data) {
                 logErrorToServer({ error, tag: "ForgotPin:trainer_reset_pin" });
-                Alert.alert("Error", "Gagal menyimpan PIN baru.");
+                showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan PIN baru." });
                 return;
             }
             setStep("success");

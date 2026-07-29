@@ -4,13 +4,14 @@
 // pilih video -> tersimpan di AsyncStorage (lokal, per-device) -> bisa diputar lagi kapan saja.
 // ponytail: sengaja tanpa upload/network sama sekali — murni preview lokal sampai backend asli aktif.
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, Modal, FlatList, Alert, TextInput } from "react-native";
+import { View, Text, TouchableOpacity, Modal, FlatList, TextInput } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { FilmIcon, PlusIcon, PlayIcon, TrashIcon, XMarkIcon, ArrowLeftIcon } from "react-native-heroicons/solid";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const STORAGE_KEY = "trainer_local_video_demo_v1";
 
@@ -49,7 +50,7 @@ export default function LocalVideoDemoModal({ visible, onClose }: { visible: boo
   const pickVideo = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Izin diperlukan", "Izinkan akses galeri untuk memilih video.");
+      showAppAlert({ type: "warning", title: "Izin diperlukan", message: "Izinkan akses galeri untuk memilih video." });
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
@@ -68,17 +69,22 @@ export default function LocalVideoDemoModal({ visible, onClose }: { visible: boo
   };
 
   const removeVideo = (id: string) => {
-    Alert.alert("Hapus Video", "Hapus video ini dari daftar lokal?", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus", style: "destructive",
-        onPress: async () => {
-          const next = videos.filter((v) => v.id !== id);
-          setVideos(next);
-          await saveLocalVideos(next);
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Video",
+      message: "Hapus video ini dari daftar lokal?",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus", style: "destructive",
+          onPress: async () => {
+            const next = videos.filter((v) => v.id !== id);
+            setVideos(next);
+            await saveLocalVideos(next);
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   return (

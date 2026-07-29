@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, ScrollView, Alert, Platform, TextInput, TouchableOpacity, RefreshControl } from "react-native";
+import { View, Text, ScrollView, Platform, TextInput, TouchableOpacity, RefreshControl } from "react-native";
 import { MagnifyingGlassIcon, PlusIcon } from "react-native-heroicons/solid";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
@@ -7,6 +7,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { supabase } from "@lib/supabase";
 import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 import { useCategoriesRealtime, type CategoryGroup } from "@hooks/useCategoriesRealtime";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
@@ -126,23 +127,36 @@ const SpecializationScreen: React.FC = () => {
       await setActive(id, next);
     } catch (err) {
       logErrorToServer({ error: err, tag: "spesialist:toggleActive" });
-      Alert.alert("Error", "Gagal mengubah status aktif jasa.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal mengubah status aktif jasa." });
     }
   };
 
   const requestDeleteService = async (id: string) => {
+    const target = services.find((s) => s.id === id);
+    const ok = await new Promise<boolean>((res) =>
+      showAppAlert({
+        type: "warning",
+        title: "Hapus Jasa",
+        message: `Ajukan hapus jasa "${target?.category ?? "ini"}"? Permintaan akan diproses admin dan tidak bisa dibatalkan setelah dikirim.`,
+        actions: [
+          { label: "Batal", style: "cancel", onPress: () => res(false) },
+          { label: "Hapus", style: "destructive", onPress: () => res(true) },
+        ],
+      })
+    );
+    if (!ok) return;
     try {
       const { error } = await supabase.from("trainer_specializations").update({ status: "pending_delete" }).eq("id", id);
       if (error) {
         logErrorToServer({ error, tag: "spesialist:deleteService(error delete)" });
-        Alert.alert("Gagal", "Tidak dapat mengajukan hapus jasa.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat mengajukan hapus jasa." });
         return;
       }
       reloadSpecs();
-      Alert.alert("Permintaan hapus dikirim", "Jasa pelatihan akan dihapus setelah diverifikasi admin.");
+      showAppAlert({ type: "success", title: "Permintaan hapus dikirim", message: "Jasa pelatihan akan dihapus setelah diverifikasi admin." });
     } catch (err) {
       logErrorToServer({ error: err, tag: "spesialist:deleteService(error request delete)" });
-      Alert.alert("Error", "Terjadi kesalahan saat mengajukan hapus.");
+      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat mengajukan hapus." });
     }
   };
 
@@ -154,7 +168,7 @@ const SpecializationScreen: React.FC = () => {
     price: number;
   }) => {
     if (!trainerId) {
-      Alert.alert("Error", "Akun trainer tidak ditemukan.");
+      showAppAlert({ type: "error", title: "Error", message: "Akun trainer tidak ditemukan." });
       return;
     }
 
@@ -170,7 +184,7 @@ const SpecializationScreen: React.FC = () => {
         });
       } catch (error) {
         logErrorToServer({ error, tag: "spesialist:saveService(error save jasa)" });
-        Alert.alert("Gagal", "Gagal menyimpan jasa. Coba lagi.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Gagal menyimpan jasa. Coba lagi." });
         return;
       }
 
@@ -179,7 +193,7 @@ const SpecializationScreen: React.FC = () => {
       reloadCerts();
     } catch (err) {
       logErrorToServer({ error: err, tag: "spesialist:saveService(error save)" });
-      Alert.alert("Error", "Terjadi kesalahan saat menyimpan.");
+      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat menyimpan." });
     } finally {
       setSaving(false);
     }

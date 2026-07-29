@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Alert } from "react-native";
+import { View, Text, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -11,6 +11,7 @@ import {
 import { router } from "expo-router";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 export default function VerifyIdentityTrainer() {
   const { theme, colors } = useTheme();
@@ -36,7 +37,7 @@ export default function VerifyIdentityTrainer() {
         status === "approved"
           ? "Verifikasi kamu sudah DISETUJUI. Data ID card tidak dapat diubah."
           : "Data kamu sudah terkirim dan sedang ditinjau. Kamu tidak bisa mengubah data sementara status masih PENDING.";
-      Alert.alert("Tidak dapat mengubah data", msg);
+      showAppAlert({ type: "warning", title: "Tidak dapat mengubah data", message: msg });
       return;
     }
     router.push("/trainer/profile/verify/data");

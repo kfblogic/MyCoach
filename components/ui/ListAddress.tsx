@@ -4,7 +4,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Alert,
   RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -22,6 +21,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 /**
  * Base shape alamat untuk list.
@@ -92,16 +92,21 @@ function AddressListInner<T extends AddressBase = AddressBase>({
   };
 
   const handleDelete = (id: T["id"]) => {
-    Alert.alert("Hapus Alamat", "Yakin ingin menghapus alamat ini?", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus",
-        style: "destructive",
-        onPress: () => {
-          onDelete?.(id);
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Alamat",
+      message: "Yakin ingin menghapus alamat ini?",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus",
+          style: "destructive",
+          onPress: () => {
+            onDelete?.(id);
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   return (

@@ -1,10 +1,11 @@
 // app/trainer/videos/[videoId].tsx
 import React, { useEffect, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { ChevronDownIcon } from "react-native-heroicons/outline";
 import HeaderActions from "@ui/BackChatHeader";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTheme } from "@hooks/useTheme";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
@@ -47,14 +48,14 @@ export default function EditVideoScreen() {
   const categoryStyle = selectedCategory ? getGroupStyle(selectedCategory.groupName) : null;
 
   const handleSave = async () => {
-    if (!title.trim()) { Alert.alert("Lengkapi Data", "Title wajib diisi."); return; }
+    if (!title.trim()) { showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Title wajib diisi." }); return; }
     setSaving(true);
     try {
       await updateTrainerVideo(videoId, { title: title.trim(), description: description.trim(), categoryId });
       router.back();
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "EditVideoScreen:handleSave" });
-      Alert.alert("Error", "Gagal menyimpan perubahan.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan perubahan." });
     } finally {
       setSaving(false);
     }

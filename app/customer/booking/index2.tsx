@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Image, ScrollView, Alert } from "react-native";
+import { View, Text, TouchableOpacity, Image, ScrollView } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
@@ -16,6 +16,7 @@ import PaymentMethodSelector, { type PayMode } from "@components/customer/bookin
 import PaymentSummaryCard from "@components/customer/booking/PaymentSummaryCard";
 import TncAgreementCard from "@components/customer/booking/TncAgreementCard";
 import RemoteLocationModal from "@components/customer/booking/RemoteLocationModal";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
@@ -466,7 +467,7 @@ const BookingTrainer: React.FC = () => {
 
   const handleEditSessions = () => {
     if (!coachId) {
-      Alert.alert("Coach belum dipilih");
+      showAppAlert({ type: "warning", title: "Coach belum dipilih" });
       return;
     }
 
@@ -530,24 +531,24 @@ const BookingTrainer: React.FC = () => {
 
   const handleConfirmPayment = async () => {
     if (!tncAccepted) {
-      Alert.alert("Persetujuan diperlukan", "Silakan baca dan setujui Terms & Conditions sebelum konfirmasi pembayaran.");
+      showAppAlert({ type: "warning", title: "Persetujuan diperlukan", message: "Silakan baca dan setujui Terms & Conditions sebelum konfirmasi pembayaran." });
       openTnc();
       return;
     }
 
     if (payMode === "package" || payMode === "loyalty") {
-      Alert.alert("Info", "Mode ini belum diaktifkan untuk flow ini.");
+      showAppAlert({ type: "info", title: "Info", message: "Mode ini belum diaktifkan untuk flow ini." });
       return;
     }
 
     try {
       if (!coach || !coachId) {
-        Alert.alert("Error", "Data coach tidak ditemukan.");
+        showAppAlert({ type: "error", title: "Error", message: "Data coach tidak ditemukan." });
         return;
       }
 
       if (!sessions.length) {
-        Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+        showAppAlert({ type: "warning", title: "Jadwal kosong", message: "Tambahkan minimal 1 sesi terlebih dahulu." });
         return;
       }
 
@@ -564,7 +565,7 @@ const BookingTrainer: React.FC = () => {
         : null;
 
       if (!bookingAddress) {
-        Alert.alert("Alamat belum dipilih", "Silakan pilih atau isi alamat terlebih dahulu.");
+        showAppAlert({ type: "warning", title: "Alamat belum dipilih", message: "Silakan pilih atau isi alamat terlebih dahulu." });
         return;
       }
 
@@ -573,7 +574,7 @@ const BookingTrainer: React.FC = () => {
       const { data: auth } = await supabase.auth.getUser();
       const user = auth?.user;
       if (!user) {
-        Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memuat akun, silakan login ulang." });
         return;
       }
 
@@ -602,7 +603,7 @@ const BookingTrainer: React.FC = () => {
         .single();
 
       if (bErr || !booking) {
-        Alert.alert("Error", "Gagal membuat booking.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal membuat booking." });
         return;
       }
 
@@ -624,7 +625,7 @@ const BookingTrainer: React.FC = () => {
       });
 
       if (fnErr || !fnRes?.redirect_url) {
-        Alert.alert("Error", "Gagal memulai pembayaran. Silakan coba lagi.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memulai pembayaran. Silakan coba lagi." });
         return;
       }
 
@@ -632,7 +633,7 @@ const BookingTrainer: React.FC = () => {
       setPaymentUrl(String(fnRes.redirect_url));
       setPaymentVisible(true);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran.");
+      showAppAlert({ type: "error", title: "Error", message: e?.message || "Terjadi kesalahan saat memulai pembayaran." });
     } finally {
       setProcessing(false);
     }

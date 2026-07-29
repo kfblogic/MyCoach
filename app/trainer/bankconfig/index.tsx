@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  Alert,
   ScrollView,
   FlatList,
   Platform,
@@ -23,6 +22,7 @@ import {
   MagnifyingGlassIcon,
 } from "react-native-heroicons/outline";
 import HeaderActions from "@ui/BackChatHeader";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { router } from "expo-router";
 import {
   widthPercentageToDP as wp,
@@ -201,36 +201,37 @@ export default function BankConfigAllBanks(): JSX.Element {
   /* Save flow -> cek PIN dulu -> kalau ok, baru buka PIN modal */
   const onSave = () => {
     if (!selectedBank) {
-      Alert.alert("Error", "Please select a bank first.");
+      showAppAlert({ type: "error", title: "Error", message: "Please select a bank first." });
       return;
     }
     if (!accountName.trim()) {
-      Alert.alert("Error", "Account holder name is required.");
+      showAppAlert({ type: "error", title: "Error", message: "Account holder name is required." });
       return;
     }
     if (!isNumeric(accountNumber) || accountNumber.length < 6) {
-      Alert.alert("Error", "Please enter a valid account number (min 6 digits).");
+      showAppAlert({ type: "error", title: "Error", message: "Please enter a valid account number (min 6 digits)." });
       return;
     }
 
     if (hasPinLoading) {
-      Alert.alert("Sebentar", "Sedang mengecek status PIN, coba lagi sebentar.");
+      showAppAlert({ type: "info", title: "Sebentar", message: "Sedang mengecek status PIN, coba lagi sebentar." });
       return;
     }
 
     // BELUM PUNYA PIN -> suruh set PIN dulu
     if (hasPin === false) {
-      Alert.alert(
-        "Set PIN terlebih dahulu",
-        "Untuk menyimpan rekening bank, kamu perlu mengatur PIN keamanan terlebih dahulu di menu Privacy > PIN.",
-        [
-          { text: "Nanti", style: "cancel" },
+      showAppAlert({
+        type: "warning",
+        title: "Set PIN terlebih dahulu",
+        message: "Untuk menyimpan rekening bank, kamu perlu mengatur PIN keamanan terlebih dahulu di menu Privacy > PIN.",
+        actions: [
+          { label: "Nanti", style: "cancel" },
           {
-            text: "Pergi ke Set PIN",
+            label: "Pergi ke Set PIN",
             onPress: () => router.push("/trainer/profile/privacy/pin"),
           },
-        ]
-      );
+        ],
+      });
       return;
     }
 
@@ -244,7 +245,7 @@ export default function BankConfigAllBanks(): JSX.Element {
   const confirmPin = async (pinOverride?: string) => {
     const pin = pinOverride ?? pinValue;
     if (pin.length < 6) {
-      Alert.alert("Incomplete PIN", "Please enter 6 digits.");
+      showAppAlert({ type: "error", title: "Incomplete PIN", message: "Please enter 6 digits." });
       return;
     }
 
@@ -260,12 +261,12 @@ export default function BankConfigAllBanks(): JSX.Element {
           error: pinErr,
           tag: "BankConfig:trainer_verify_pin"
         })
-        Alert.alert("Error", "Gagal memverifikasi PIN.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memverifikasi PIN." });
         return;
       }
 
       if (!ok) {
-        Alert.alert("Wrong PIN", "The PIN you entered is incorrect.");
+        showAppAlert({ type: "error", title: "Wrong PIN", message: "The PIN you entered is incorrect." });
         setPinDigits(["", "", "", "", "", ""]);
         return;
       }
@@ -277,7 +278,7 @@ export default function BankConfigAllBanks(): JSX.Element {
       } = await supabase.auth.getUser();
 
       if (userErr || !user) {
-        Alert.alert("Error", "Tidak bisa menemukan data trainer.");
+        showAppAlert({ type: "error", title: "Error", message: "Tidak bisa menemukan data trainer." });
         return;
       }
 
@@ -298,7 +299,7 @@ export default function BankConfigAllBanks(): JSX.Element {
           error: upsertErr,
           tag: "BankConfigAllBanks:confirmPin(savebank)"
         })
-        Alert.alert("Error", "Failed to save bank information.");
+        showAppAlert({ type: "error", title: "Error", message: "Failed to save bank information." });
         return;
       }
 
@@ -306,38 +307,43 @@ export default function BankConfigAllBanks(): JSX.Element {
       setPinDigits(["", "", "", "", "", ""]);
       setPinModal(false);
 
-      Alert.alert("Success", "Bank information saved.");
+      showAppAlert({ type: "success", title: "Success", message: "Bank information saved." });
       reload();
     } catch (e) {
       console.warn("Save bank with PIN error:", e);
-      Alert.alert("Error", "Failed to save bank information.");
+      showAppAlert({ type: "error", title: "Error", message: "Failed to save bank information." });
     }
   };
 
   const removeSaved = async () => {
-    Alert.alert("Remove", "Are you sure you want to remove the saved bank?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Remove",
-        style: "destructive",
-        onPress: async () => {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          if (!user) return;
+    showAppAlert({
+      type: "warning",
+      title: "Remove",
+      message: "Are you sure you want to remove the saved bank?",
+      actions: [
+        { label: "Cancel", style: "cancel" },
+        {
+          label: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            const {
+              data: { user },
+            } = await supabase.auth.getUser();
+            if (!user) return;
 
-          await supabase
-            .from("trainer_bank_accounts")
-            .delete()
-            .eq("trainer_id", user.id);
+            await supabase
+              .from("trainer_bank_accounts")
+              .delete()
+              .eq("trainer_id", user.id);
 
-          setSaved(null);
-          setSelectedBank(null);
-          setAccountName("");
-          setAccountNumber("");
+            setSaved(null);
+            setSelectedBank(null);
+            setAccountName("");
+            setAccountNumber("");
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   /* Bank row item */

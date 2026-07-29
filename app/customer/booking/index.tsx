@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Image, ScrollView, Alert } from "react-native";
+import { View, Text, TouchableOpacity, Image, ScrollView } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
@@ -16,6 +16,7 @@ import PaymentMethodSelector, { type PayMode } from "@components/customer/bookin
 import PaymentSummaryCard from "@components/customer/booking/PaymentSummaryCard";
 import TncAgreementCard from "@components/customer/booking/TncAgreementCard";
 import RemoteLocationModal from "@components/customer/booking/RemoteLocationModal";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
@@ -494,7 +495,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const handleEditSessions = () => {
     if (!coachId) {
-      Alert.alert("Coach belum dipilih");
+      showAppAlert({ type: "warning", title: "Coach belum dipilih" });
       return;
     }
 
@@ -558,7 +559,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const handleConfirmPayment = async () => {
     if (!tncAccepted) {
-      Alert.alert("Persetujuan diperlukan", "Silakan baca dan setujui Terms & Conditions sebelum konfirmasi pembayaran.");
+      showAppAlert({ type: "warning", title: "Persetujuan diperlukan", message: "Silakan baca dan setujui Terms & Conditions sebelum konfirmasi pembayaran." });
       openTnc();
       return;
     }
@@ -570,19 +571,19 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
     if (payMode === "package") {
       if (!packageId || !selectedPackage) {
-        Alert.alert("Paket tidak valid", "Pilih paket sesi terlebih dahulu.");
+        showAppAlert({ type: "warning", title: "Paket tidak valid", message: "Pilih paket sesi terlebih dahulu." });
         return;
       }
       if (!sessions.length) {
-        Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+        showAppAlert({ type: "warning", title: "Jadwal kosong", message: "Tambahkan minimal 1 sesi terlebih dahulu." });
         return;
       }
       if (!packageAvailable || packageAvailable <= 0) {
-        Alert.alert("Paket habis", "Sisa paket sesi kamu sudah habis.");
+        showAppAlert({ type: "warning", title: "Paket habis", message: "Sisa paket sesi kamu sudah habis." });
         return;
       }
       if (sessions.length > packageAvailable) {
-        Alert.alert("Sesi melebihi sisa paket", `Sisa paket kamu ${packageAvailable} sesi. Kurangi jumlah sesi booking.`);
+        showAppAlert({ type: "warning", title: "Sesi melebihi sisa paket", message: `Sisa paket kamu ${packageAvailable} sesi. Kurangi jumlah sesi booking.` });
         return;
       }
     }
@@ -591,23 +592,23 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     if (payMode === "package") {
       try {
         if (!tncAccepted) {
-          Alert.alert("Persetujuan diperlukan", "Silakan setujui Terms & Conditions.");
+          showAppAlert({ type: "warning", title: "Persetujuan diperlukan", message: "Silakan setujui Terms & Conditions." });
           openTnc();
           return;
         }
 
         if (!coach || !coachId) {
-          Alert.alert("Error", "Data coach tidak ditemukan.");
+          showAppAlert({ type: "error", title: "Error", message: "Data coach tidak ditemukan." });
           return;
         }
 
         if (!packageId) {
-          Alert.alert("Paket tidak dipilih", "Silakan pilih paket sesi dulu.");
+          showAppAlert({ type: "warning", title: "Paket tidak dipilih", message: "Silakan pilih paket sesi dulu." });
           return;
         }
 
         if (!sessions.length) {
-          Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+          showAppAlert({ type: "warning", title: "Jadwal kosong", message: "Tambahkan minimal 1 sesi terlebih dahulu." });
           return;
         }
 
@@ -626,20 +627,20 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           : null;
 
         if (!bookingAddress) {
-          Alert.alert("Lokasi Belum Diatur", "Atur lokasi gym dulu di Gym Hub sebelum booking.");
+          showAppAlert({ type: "warning", title: "Lokasi Belum Diatur", message: "Atur lokasi gym dulu di Gym Hub sebelum booking." });
           return;
         }
 
         const { data: auth } = await supabase.auth.getUser();
         const user = auth?.user;
         if (!user) {
-          Alert.alert("Error", "Silakan login ulang.");
+          showAppAlert({ type: "error", title: "Error", message: "Silakan login ulang." });
           return;
         }
 
         // ✅ extra guard
         if (!packageAvailable || sessions.length > packageAvailable) {
-          Alert.alert("Sesi melebihi sisa paket", `Sisa paket kamu ${packageAvailable ?? 0} sesi.`);
+          showAppAlert({ type: "warning", title: "Sesi melebihi sisa paket", message: `Sisa paket kamu ${packageAvailable ?? 0} sesi.` });
           return;
         }
 
@@ -679,14 +680,14 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         if (error) {
           const msg = String(error.message || "");
           if (msg.includes("INSUFFICIENT_SESSIONS")) {
-            Alert.alert("Paket tidak cukup", "Sisa paket kamu tidak cukup untuk jumlah sesi yang dipilih.");
+            showAppAlert({ type: "error", title: "Paket tidak cukup", message: "Sisa paket kamu tidak cukup untuk jumlah sesi yang dipilih." });
             return;
           }
           if (msg.includes("PACKAGE_NOT_FOUND_OR_INACTIVE")) {
-            Alert.alert("Paket tidak valid", "Paket tidak ditemukan / sudah tidak aktif.");
+            showAppAlert({ type: "error", title: "Paket tidak valid", message: "Paket tidak ditemukan / sudah tidak aktif." });
             return;
           }
-          Alert.alert("Error", "Gagal membuat booking dengan paket. Coba lagi.");
+          showAppAlert({ type: "error", title: "Error", message: "Gagal membuat booking dengan paket. Coba lagi." });
           return;
         }
 
@@ -713,11 +714,11 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         //   console.log("Failed to insert notification", e);
         // }
 
-        Alert.alert("Berhasil", "Booking berhasil dibuat menggunakan paket sesi.");
+        showAppAlert({ type: "success", title: "Berhasil", message: "Booking berhasil dibuat menggunakan paket sesi." });
         router.replace({ pathname: "/customer/booking/result", params: { bookingId: String(bookingId) } });
         return;
       } catch (e: any) {
-        Alert.alert("Error", e?.message || "Terjadi kesalahan.");
+        showAppAlert({ type: "error", title: "Error", message: e?.message || "Terjadi kesalahan." });
         return;
       } finally {
         setProcessing(false);
@@ -727,12 +728,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
     try {
       if (!coach || !coachId) {
-        Alert.alert("Error", "Data coach tidak ditemukan.");
+        showAppAlert({ type: "error", title: "Error", message: "Data coach tidak ditemukan." });
         return;
       }
 
       if (!sessions.length) {
-        Alert.alert("Jadwal kosong", "Tambahkan minimal 1 sesi terlebih dahulu.");
+        showAppAlert({ type: "warning", title: "Jadwal kosong", message: "Tambahkan minimal 1 sesi terlebih dahulu." });
         return;
       }
 
@@ -749,7 +750,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         : null;
 
       if (!bookingAddress) {
-        Alert.alert("Lokasi Belum Diatur", "Atur lokasi gym dulu di Gym Hub sebelum booking.");
+        showAppAlert({ type: "warning", title: "Lokasi Belum Diatur", message: "Atur lokasi gym dulu di Gym Hub sebelum booking." });
         return;
       }
 
@@ -758,7 +759,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       const { data: auth } = await supabase.auth.getUser();
       const user = auth?.user;
       if (!user) {
-        Alert.alert("Error", "Gagal memuat akun, silakan login ulang.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memuat akun, silakan login ulang." });
         return;
       }
 
@@ -794,7 +795,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         .single();
 
       if (bErr || !booking) {
-        Alert.alert("Error", "Gagal membuat booking.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal membuat booking." });
         return;
       }
 
@@ -816,7 +817,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       });
 
       if (fnErr || !fnRes?.redirect_url) {
-        Alert.alert("Error", "Gagal memulai pembayaran. Silakan coba lagi.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memulai pembayaran. Silakan coba lagi." });
         return;
       }
 
@@ -839,7 +840,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       setPaymentUrl(String(fnRes.redirect_url));
       setPaymentVisible(true);
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran.");
+      showAppAlert({ type: "error", title: "Error", message: e?.message || "Terjadi kesalahan saat memulai pembayaran." });
     } finally {
       setProcessing(false);
     }

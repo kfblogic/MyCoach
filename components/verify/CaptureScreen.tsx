@@ -1,6 +1,6 @@
 // components/verify/CaptureScreen.tsx
 import React, { useState } from "react";
-import { View, Text, TouchableOpacity, Dimensions, Alert, Image, Platform } from "react-native";
+import { View, Text, TouchableOpacity, Dimensions, Image, Platform } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown, FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
@@ -32,7 +32,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
   async function handleCapture() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Permission", "Camera permission is required.");
+      showAppAlert({ type: "warning", title: "Permission", message: "Camera permission is required." });
       return;
     }
     const res = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: false });

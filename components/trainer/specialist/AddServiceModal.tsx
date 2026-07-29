@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Modal, ScrollView, TouchableOpacity, Image, TextInput, Alert, ActivityIndicator } from "react-native";
+import { View, Text, Modal, ScrollView, TouchableOpacity, Image, TextInput, ActivityIndicator } from "react-native";
 import Animated, { ZoomIn, FadeOutDown } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { CheckCircleIcon, ArrowUpTrayIcon } from "react-native-heroicons/solid";
@@ -11,6 +11,7 @@ import { findCategoryById } from "@utils/categories";
 import { formatRupiah, formatRupiahInput, rupiahInputToNumber } from "@utils/formatRupiah";
 import { guessMime, uploadLocalToBucket, saveCertificates } from "@lib/trainer/certificateActions";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type SubmitPayload = {
   groupId: string;
@@ -80,7 +81,7 @@ export default function AddServiceModal({
       await saveCertificates(trainerId, merged);
       await onCertificatesChanged?.();
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message ?? "Tidak dapat mengunggah sertifikat.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak dapat mengunggah sertifikat." });
     } finally {
       setUploadingCert(false);
     }
@@ -110,11 +111,11 @@ export default function AddServiceModal({
 
   const next = () => {
     if (!canNext()) {
-      if (step === 1) return Alert.alert("Pilih jenis kategori terlebih dahulu");
-      if (step === 2) return Alert.alert("Pilih subkategori terlebih dahulu");
+      if (step === 1) return showAppAlert({ type: "info", title: "Pilih jenis kategori terlebih dahulu" });
+      if (step === 2) return showAppAlert({ type: "info", title: "Pilih subkategori terlebih dahulu" });
       if (step === 3) {
-        if (certificates.length === 0) return Alert.alert("Sertifikat belum ada", "Silakan upload sertifikat terlebih dahulu.");
-        return Alert.alert("Pilih sertifikat", "Silakan pilih salah satu sertifikat.");
+        if (certificates.length === 0) return showAppAlert({ type: "info", title: "Sertifikat belum ada", message: "Silakan upload sertifikat terlebih dahulu." });
+        return showAppAlert({ type: "info", title: "Pilih sertifikat", message: "Silakan pilih salah satu sertifikat." });
       }
       return;
     }
@@ -128,24 +129,24 @@ export default function AddServiceModal({
 
   const submit = async () => {
     if (!chosenGroupId || !chosenCategoryId || !chosenCategoryName) {
-      Alert.alert("Lengkapi data", "Pilih jenis dan kategori terlebih dahulu.");
+      showAppAlert({ type: "info", title: "Lengkapi data", message: "Pilih jenis dan kategori terlebih dahulu." });
       return;
     }
 
     if (certificates.length === 0 || selectedCertificateIndex == null) {
-      Alert.alert("Pilih sertifikat", "Silakan pilih satu sertifikat.");
+      showAppAlert({ type: "info", title: "Pilih sertifikat", message: "Silakan pilih satu sertifikat." });
       return;
     }
 
     const price = rupiahInputToNumber(priceInput);
     if (!price || price <= 0) {
-      Alert.alert("Harga tidak valid", "Masukkan harga per sesi yang valid (lebih dari 0).");
+      showAppAlert({ type: "error", title: "Harga tidak valid", message: "Masukkan harga per sesi yang valid (lebih dari 0)." });
       return;
     }
 
     const max = typeof (chosenCategory as any)?.price_per_session === "number" ? (chosenCategory as any).price_per_session : null;
     if (max && max > 0 && price > max) {
-      Alert.alert("Harga terlalu tinggi", `Maksimal harga per sesi untuk kategori ini adalah ${formatRupiah(max)}.`);
+      showAppAlert({ type: "error", title: "Harga terlalu tinggi", message: `Maksimal harga per sesi untuk kategori ini adalah ${formatRupiah(max)}.` });
       return;
     }
 

@@ -7,7 +7,6 @@ import {
   ScrollView,
   Modal,
   ActivityIndicator,
-  Alert,
   Keyboard,
 } from "react-native";
 import MapView, { PROVIDER_GOOGLE, Region } from "react-native-maps";
@@ -18,6 +17,7 @@ import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type Role = "trainer" | "customer";
 type Mode = "create" | "edit";
@@ -899,7 +899,7 @@ const AddressForm: React.FC<Props> = ({
 
   const handleSave = useCallback(async () => {
     if (!label || !phone || !provinceCode || !regencyCode || !districtCode || !villageCode || !address) {
-      Alert.alert("Lengkapi Data", "Label, telepon, wilayah & alamat wajib diisi.");
+      showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Label, telepon, wilayah & alamat wajib diisi." });
       return;
     }
 
@@ -913,7 +913,7 @@ const AddressForm: React.FC<Props> = ({
 
       if (userErr || !user) {
         logErrorToServer({ error: userErr, tag: "AddressForm:handleSave(gagal memuat akun)" });
-        Alert.alert("Error", "Gagal memuat akun.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memuat akun." });
         return;
       }
 
@@ -966,16 +966,19 @@ const AddressForm: React.FC<Props> = ({
 
       if (upErr) {
         logErrorToServer({ error: upErr, tag: "AddressForm:handleSave(gagal menyimpan alamat)" });
-        Alert.alert("Error", "Gagal menyimpan alamat.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan alamat." });
         return;
       }
 
-      Alert.alert("Berhasil", `Alamat berhasil ${mode === "edit" ? "diperbarui" : "ditambahkan"}.`, [
-        { text: "OK", onPress: () => onSubmit?.(newItem) },
-      ]);
+      showAppAlert({
+        type: "success",
+        title: "Berhasil",
+        message: `Alamat berhasil ${mode === "edit" ? "diperbarui" : "ditambahkan"}.`,
+        actions: [{ label: "OK", onPress: () => onSubmit?.(newItem) }],
+      });
     } catch (e) {
       logErrorToServer({ error: e, tag: "AddressForm:handleSave(error simpan)" });
-      Alert.alert("Error", "Terjadi kesalahan saat menyimpan.");
+      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat menyimpan." });
     } finally {
       setSaving(false);
     }
@@ -1098,7 +1101,7 @@ const AddressForm: React.FC<Props> = ({
               style={inputStyle}
               onPress={async () => {
                 if (!provinceCode) {
-                  Alert.alert("Pilih Provinsi", "Pilih provinsi terlebih dahulu.");
+                  showAppAlert({ type: "info", title: "Pilih Provinsi", message: "Pilih provinsi terlebih dahulu." });
                   return;
                 }
                 if (regencies.length === 0) {
@@ -1120,7 +1123,7 @@ const AddressForm: React.FC<Props> = ({
               style={inputStyle}
               onPress={async () => {
                 if (!regencyCode) {
-                  Alert.alert("Pilih Kab/Kota", "Pilih kabupaten/kota terlebih dahulu.");
+                  showAppAlert({ type: "info", title: "Pilih Kab/Kota", message: "Pilih kabupaten/kota terlebih dahulu." });
                   return;
                 }
                 if (districts.length === 0) {
@@ -1140,7 +1143,7 @@ const AddressForm: React.FC<Props> = ({
               style={inputStyle}
               onPress={async () => {
                 if (!districtCode) {
-                  Alert.alert("Pilih Kecamatan", "Pilih kecamatan terlebih dahulu.");
+                  showAppAlert({ type: "info", title: "Pilih Kecamatan", message: "Pilih kecamatan terlebih dahulu." });
                   return;
                 }
                 if (villages.length === 0) {

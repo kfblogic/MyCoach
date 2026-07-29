@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Alert } from "react-native";
+import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,6 +10,7 @@ import {
 } from "react-native-responsive-screen";
 import { router } from "expo-router";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 export default function VerifyIdentityCustomer() {
   const { loading, status, hasIdCard, hasFace } =
@@ -28,7 +29,7 @@ export default function VerifyIdentityCustomer() {
         status === "approved"
           ? "Verifikasi kamu sudah DISETUJUI. Data ID card tidak dapat diubah."
           : "Data kamu sudah terkirim dan sedang ditinjau. Kamu tidak bisa mengubah data sementara status masih PENDING.";
-      Alert.alert("Tidak dapat mengubah data", msg);
+      showAppAlert({ type: "warning", title: "Tidak dapat mengubah data", message: msg });
       return;
     }
     router.push("/customer/profile/verify/data");

@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, Modal,
-  Pressable, Alert, ActivityIndicator, RefreshControl,
+  Pressable, ActivityIndicator, RefreshControl,
   Animated, PanResponder, Dimensions, Image, TextInput,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
@@ -23,6 +23,7 @@ import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime
 import { useNotifications } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTheme } from "@hooks/useTheme";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
@@ -708,11 +709,11 @@ function AddSessionModal({
   const handleAdd = async () => {
     if (!booking) return;
     if (!selectedDate) {
-      Alert.alert("Pilih Tanggal", "Pilih tanggal sesi terlebih dahulu.");
+      showAppAlert({ type: "warning", title: "Pilih Tanggal", message: "Pilih tanggal sesi terlebih dahulu." });
       return;
     }
     if (!selectedTime) {
-      Alert.alert("Pilih Waktu", "Pilih jam sesi dari slot yang tersedia.");
+      showAppAlert({ type: "warning", title: "Pilih Waktu", message: "Pilih jam sesi dari slot yang tersedia." });
       return;
     }
     // Tulis sesi ke AsyncStorage agar booking page auto-load & hitung harga
@@ -1444,7 +1445,7 @@ function AjukanKendalaActivity({
   const reset = () => { setDescription(""); setPhotos([]); };
 
   const pickPhoto = async () => {
-    if (photos.length >= 3) { Alert.alert("Maks 3 foto"); return; }
+    if (photos.length >= 3) { showAppAlert({ type: "warning", title: "Maks 3 foto" }); return; }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 });
     if (!result.canceled && result.assets[0]) {
       setPhotos((prev) => [...prev, result.assets[0].uri]);
@@ -1452,7 +1453,7 @@ function AjukanKendalaActivity({
   };
 
   const handleSubmit = async () => {
-    if (!info || !description.trim()) { Alert.alert("Isi kendala terlebih dahulu"); return; }
+    if (!info || !description.trim()) { showAppAlert({ type: "warning", title: "Isi kendala terlebih dahulu" }); return; }
     setSubmitting(true);
     try {
       const { data: auth } = await supabase.auth.getUser();
@@ -1492,12 +1493,12 @@ function AjukanKendalaActivity({
         data: { bookingId: info.booking.id },
       });
 
-      Alert.alert("Berhasil", "Kendala berhasil diajukan.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Kendala berhasil diajukan." });
       reset();
       onClose();
     } catch (err: any) {
       logErrorToServer({ error: err, tag: "AjukanKendalaActivity:submit" });
-      Alert.alert("Gagal", err.message || "Terjadi kesalahan");
+      showAppAlert({ type: "error", title: "Gagal", message: err.message || "Terjadi kesalahan" });
     } finally {
       setSubmitting(false);
     }

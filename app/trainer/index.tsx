@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   ScrollView,
   RefreshControl,
-  Alert,
   Dimensions,
 } from "react-native";
 import {
@@ -32,6 +31,7 @@ import { useTrainerBookingsRealtime, type TrainerHistoryBooking } from "@hooks/t
 import { useNotifications } from "@hooks/useNotifications";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 import ScheduleBlockModal from "@components/trainer/ScheduleBlockModal";
 import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
@@ -101,7 +101,7 @@ export default function HomeScreen() {
     const { error } = await supabase.from("trainer_schedule_blocks").delete().eq("id", id);
     if (error) {
       logErrorToServer({ error, tag: "TrainerHome:endBlock" });
-      Alert.alert("Error", "Gagal mengakhiri pengaturan jadwal.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal mengakhiri pengaturan jadwal." });
       return;
     }
     setActiveBlocks((prev) => prev.filter((b) => b.id !== id));
@@ -381,7 +381,7 @@ export default function HomeScreen() {
           kind={activeModal}
           trainerId={user?.id ?? ""}
           onClose={() => setActiveModal(null)}
-          onSaved={() => { loadActiveBlocks(); Alert.alert("Berhasil", "Pengaturan jadwal disimpan."); }}
+          onSaved={() => { loadActiveBlocks(); showAppAlert({ type: "success", title: "Berhasil", message: "Pengaturan jadwal disimpan." }); }}
         />
       )}
     </LinearGradient>

@@ -9,7 +9,6 @@ import {
   FlatList,
   Platform,
   KeyboardAvoidingView,
-  Alert,
   InteractionManager,
   RefreshControl
 } from "react-native";
@@ -26,6 +25,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 import { useLatestBookingPayments } from "@hooks/useLatestBookingPayments";
 import { isPendingPaymentStatus } from "@lib/payment/paymentStatus";
@@ -380,14 +380,14 @@ const CustomerHistory: React.FC = () => {
         .maybeSingle();
 
       if (error || !b) {
-        Alert.alert("Gagal", "Tidak bisa memuat data booking.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa memuat data booking." });
         return;
       }
 
       const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
 
       if (!oldSessions.length) {
-        Alert.alert("Gagal", "Booking ini belum memiliki sesi.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Booking ini belum memiliki sesi." });
         return;
       }
 
@@ -418,7 +418,7 @@ const CustomerHistory: React.FC = () => {
       const { error: upErr } = await supabase.from("bookings").update({ sessions: merged }).eq("id", bookingId);
 
       if (upErr) {
-        Alert.alert("Gagal", "Tidak bisa menyimpan perubahan jadwal.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa menyimpan perubahan jadwal." });
         return;
       }
 
@@ -435,7 +435,7 @@ const CustomerHistory: React.FC = () => {
       await AsyncStorage.removeItem(RESCHEDULE_SESSIONS_KEY);
       setReschedDraft(null);
       closeSessionModal();
-      Alert.alert("Berhasil", "Reschedule berhasil dikonfirmasi.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Reschedule berhasil dikonfirmasi." });
       reload();
     } finally {
       setConfirmingReschedule(false);
@@ -449,7 +449,7 @@ const CustomerHistory: React.FC = () => {
     try {
       const session = sessionModalItem.sessions.find((s) => s.time.slice(0, 5) === selectedSessionTime);
       if (!session) {
-        Alert.alert("Gagal", "Sesi tidak ditemukan.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Sesi tidak ditemukan." });
         return;
       }
 
@@ -462,7 +462,7 @@ const CustomerHistory: React.FC = () => {
         .maybeSingle();
 
       if (error || !b) {
-        Alert.alert("Gagal", "Gagal memuat data booking.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Gagal memuat data booking." });
         return;
       }
 
@@ -478,7 +478,7 @@ const CustomerHistory: React.FC = () => {
       const { error: upErr } = await supabase.from("bookings").update({ sessions: updatedSessions }).eq("id", bookingId);
 
       if (upErr) {
-        Alert.alert("Gagal", "Tidak bisa membatalkan sesi.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa membatalkan sesi." });
         return;
       }
 
@@ -502,7 +502,7 @@ const CustomerHistory: React.FC = () => {
         },
       });
 
-      Alert.alert("Berhasil", "Sesi berhasil dibatalkan.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Sesi berhasil dibatalkan." });
       setSessionModalVisible(false);
       reload();
     } finally {
@@ -517,26 +517,26 @@ const CustomerHistory: React.FC = () => {
 
       const latest = latestPaymentMap[bookingId];
       if (!latest || !isPendingPaymentStatus(latest.status)) {
-        Alert.alert("Info", "Pembayaran tidak dalam status pending.");
+        showAppAlert({ type: "info", title: "Info", message: "Pembayaran tidak dalam status pending." });
         return;
       }
 
       const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
       if (diffMs >= 60 * 60 * 1000) {
-        Alert.alert("Info", "Waktu pembayaran telah habis (lebih dari 1 jam). Silakan buat booking baru.");
+        showAppAlert({ type: "info", title: "Info", message: "Waktu pembayaran telah habis (lebih dari 1 jam). Silakan buat booking baru." });
         return;
       }
 
       const total = Number(latest.total_amount ?? 0);
       if (!Number.isFinite(total) || total <= 0) {
-        Alert.alert("Error", "Total pembayaran tidak valid.");
+        showAppAlert({ type: "error", title: "Error", message: "Total pembayaran tidak valid." });
         return;
       }
 
       const { data: auth } = await supabase.auth.getUser();
       const user = auth?.user;
       if (!user) {
-        Alert.alert("Error", "Silakan login ulang.");
+        showAppAlert({ type: "error", title: "Error", message: "Silakan login ulang." });
         return;
       }
 
@@ -547,7 +547,7 @@ const CustomerHistory: React.FC = () => {
         .maybeSingle();
 
       if (bErr || !b) {
-        Alert.alert("Error", "Gagal memuat data booking.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memuat data booking." });
         return;
       }
 
@@ -574,7 +574,7 @@ const CustomerHistory: React.FC = () => {
 
       if (fnErr || !fnRes?.redirect_url) {
         console.log("pay_again_error", fnErr, fnRes);
-        Alert.alert("Error", "Gagal memulai pembayaran ulang. Silakan coba lagi.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memulai pembayaran ulang. Silakan coba lagi." });
         return;
       }
 
@@ -583,7 +583,7 @@ const CustomerHistory: React.FC = () => {
       setTimeout(() => setPaymentVisible(true), 0);
 
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran ulang.");
+      showAppAlert({ type: "error", title: "Error", message: e?.message || "Terjadi kesalahan saat memulai pembayaran ulang." });
     } finally {
       setPaying(false);
     }

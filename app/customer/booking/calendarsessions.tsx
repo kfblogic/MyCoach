@@ -1,7 +1,7 @@
 // app/customer/booking/calendarsessions.tsx
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
-  View, Text, TouchableOpacity, ScrollView, Alert, Animated, Platform,
+  View, Text, TouchableOpacity, ScrollView, Animated, Platform,
   Modal, RefreshControl,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -14,6 +14,7 @@ import {
 } from "react-native-heroicons/solid";
 import { RESCHEDULE_SESSIONS_KEY, BOOKING_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 
 // === Konstanta baru ===
@@ -393,7 +394,7 @@ export default function CalendarSessionScreen() {
     const iso = day.dateString as string;
     if (iso === selectedDate && !slotsLoading) return;
     if (disabledMap[iso]?.disabled) {
-      Alert.alert("Tidak tersedia", "Coach tidak memiliki slot pada tanggal ini.");
+      showAppAlert({ type: "warning", title: "Tidak tersedia", message: "Coach tidak memiliki slot pada tanggal ini." });
       return;
     }
     setAvailableSlots([]);       // ⬅️ cegah flicker jam lama
@@ -402,12 +403,12 @@ export default function CalendarSessionScreen() {
   };
 
   const addOrEditSession = () => {
-    if (!selectedDate) { Alert.alert("Peringatan", "Pilih tanggal terlebih dahulu!"); return; }
+    if (!selectedDate) { showAppAlert({ type: "warning", title: "Peringatan", message: "Pilih tanggal terlebih dahulu!" }); return; }
 
     // validasi slot tersedia & lead time
     const pickedHM = hmFromDate(selectedTime);
     if (!availableSlots.includes(pickedHM)) {
-      Alert.alert("Tidak tersedia", "Jam ini tidak tersedia (di luar ketersediaan, tabrakan, atau kurang dari lead time). Pilih jam lain.");
+      showAppAlert({ type: "warning", title: "Tidak tersedia", message: "Jam ini tidak tersedia (di luar ketersediaan, tabrakan, atau kurang dari lead time). Pilih jam lain." });
       return;
     }
 
@@ -415,10 +416,11 @@ export default function CalendarSessionScreen() {
     if (mode === "reschedule" && maxReschedSessions !== null) {
       const isAdding = editingIndex === null;
       if (isAdding && sessions.length >= maxReschedSessions) {
-        Alert.alert(
-          "Batas sesi tercapai",
-          `Kamu hanya boleh memilih hingga ${maxReschedSessions} sesi sesuai jumlah sesi awal.`
-        );
+        showAppAlert({
+          type: "warning",
+          title: "Batas sesi tercapai",
+          message: `Kamu hanya boleh memilih hingga ${maxReschedSessions} sesi sesuai jumlah sesi awal.`,
+        });
         return;
       }
     }
@@ -426,10 +428,11 @@ export default function CalendarSessionScreen() {
     if (mode !== "reschedule" && maxNewSessions !== null) {
       const isAdding = editingIndex === null;
       if (isAdding && sessions.length >= maxNewSessions) {
-        Alert.alert(
-          "Batas sesi tercapai",
-          `Kamu hanya boleh memilih hingga ${maxNewSessions} sesi untuk booking ini.`
-        );
+        showAppAlert({
+          type: "warning",
+          title: "Batas sesi tercapai",
+          message: `Kamu hanya boleh memilih hingga ${maxNewSessions} sesi untuk booking ini.`,
+        });
         return;
       }
     }
@@ -448,7 +451,7 @@ export default function CalendarSessionScreen() {
     setSessions(updated);
     markDatesFromSessions(updated);
     setSelectedDate("");
-    Alert.alert("Sesi Disimpan", "Sesi latihan telah disimpan!");
+    showAppAlert({ type: "success", title: "Sesi Disimpan", message: "Sesi latihan telah disimpan!" });
   };
 
   const editSession = (i: number) => {
@@ -460,20 +463,25 @@ export default function CalendarSessionScreen() {
   };
 
   const deleteSession = (i: number) => {
-    Alert.alert("Hapus Sesi", "Yakin hapus sesi ini?", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus", style: "destructive", onPress: () => {
-          const updated = sessions.filter((_, idx) => idx !== i);
-          setSessions(updated); markDatesFromSessions(updated);
-        }
-      },
-    ]);
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Sesi",
+      message: "Yakin hapus sesi ini?",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus", style: "destructive", onPress: () => {
+            const updated = sessions.filter((_, idx) => idx !== i);
+            setSessions(updated); markDatesFromSessions(updated);
+          }
+        },
+      ],
+    });
   };
 
   const saveSessions = async () => {
     if (sessions.length === 0) {
-      Alert.alert("Peringatan", "Tambahkan minimal satu sesi latihan!");
+      showAppAlert({ type: "warning", title: "Peringatan", message: "Tambahkan minimal satu sesi latihan!" });
       return;
     }
 
@@ -496,13 +504,14 @@ export default function CalendarSessionScreen() {
       );
     }
 
-    Alert.alert(
-      "Berhasil",
-      mode === "reschedule"
+    showAppAlert({
+      type: "success",
+      title: "Berhasil",
+      message: mode === "reschedule"
         ? "Jadwal reschedule tersimpan. Lanjutkan 'Confirm Reschedule' di halaman sebelumnya."
         : "Semua sesi berhasil disimpan!",
-      [{ text: "OK", onPress: () => router.back() }]
-    );
+      actions: [{ label: "OK", onPress: () => router.back() }],
+    });
   };
 
 

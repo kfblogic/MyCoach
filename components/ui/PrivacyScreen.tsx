@@ -14,7 +14,6 @@ import { useScreenSize } from "@hooks/useScreenSize";
 import { router } from "expo-router";
 import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
 import {
-  Alert,
   ActivityIndicator,
   Modal,
   View,
@@ -24,6 +23,7 @@ import {
 import { supabase } from "@lib/supabase";
 import { handleLogout } from "@lib/profile";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type BioKind = "face" | "fingerprint" | "iris" | "unknown";
 
@@ -71,13 +71,14 @@ export default function PrivacyScreen({
     // Kalau lagi proses, jangan show Alert lagi
     if (deleting) return;
 
-    Alert.alert(
-      "Delete Account",
-      "Akun kamu dan data profil akan DIHAPUS PERMANEN.\n\nTindakan ini tidak bisa dibatalkan. Lanjutkan?",
-      [
-        { text: "Cancel", style: "cancel" },
+    showAppAlert({
+      type: "warning",
+      title: "Delete Account",
+      message: "Akun kamu dan data profil akan DIHAPUS PERMANEN.\n\nTindakan ini tidak bisa dibatalkan. Lanjutkan?",
+      actions: [
+        { label: "Cancel", style: "cancel" },
         {
-          text: "Delete",
+          label: "Delete",
           style: "destructive",
           onPress: async () => {
             safeSetDeleting(true);
@@ -85,7 +86,7 @@ export default function PrivacyScreen({
               // Pastikan user masih login
               const { data, error } = await supabase.auth.getUser();
               if (error || !data.user) {
-                Alert.alert("Error", "Gagal mendapatkan data user.");
+                showAppAlert({ type: "error", title: "Error", message: "Gagal mendapatkan data user." });
                 safeSetDeleting(false);
                 return;
               }
@@ -103,11 +104,11 @@ export default function PrivacyScreen({
                   error: fnErr || fnRes,
                   tag: "PrivacyScreen:delete-account"
                 })
-                Alert.alert(
-                  "Error",
-                  fnRes?.error ??
-                  "Gagal menghapus akun. Coba lagi beberapa saat."
-                );
+                showAppAlert({
+                  type: "error",
+                  title: "Error",
+                  message: fnRes?.error ?? "Gagal menghapus akun. Coba lagi beberapa saat.",
+                });
                 safeSetDeleting(false);
                 return;
               }
@@ -118,25 +119,27 @@ export default function PrivacyScreen({
               // Kalau masih di layar ini (mis. web), matikan loader
               safeSetDeleting(false);
 
-              Alert.alert(
-                "Account Deleted",
-                "Akun kamu sudah dihapus permanen."
-              );
+              showAppAlert({
+                type: "success",
+                title: "Account Deleted",
+                message: "Akun kamu sudah dihapus permanen.",
+              });
             } catch (e: any) {
               logErrorToServer({
                 error: e,
                 tag: "PrivacyScreen:delete-account(catch)"
               })
-              Alert.alert(
-                "Error",
-                e?.message ?? "Terjadi kesalahan saat menghapus akun."
-              );
+              showAppAlert({
+                type: "error",
+                title: "Error",
+                message: e?.message ?? "Terjadi kesalahan saat menghapus akun.",
+              });
               safeSetDeleting(false);
             }
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   useEffect(() => {

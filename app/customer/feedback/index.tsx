@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
@@ -21,6 +20,7 @@ import Animated, {
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
   onCloseModal,
@@ -160,7 +160,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
 
   const handleSubmit = async () => {
     if (hasSubmitted) {
-      Alert.alert("Info", "You have already submitted feedback for this training.");
+      showAppAlert({ type: "info", title: "Info", message: "You have already submitted feedback for this training." });
       return;
     }
 
@@ -170,15 +170,16 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
       !appRating ||
       !appFeedback.trim()
     ) {
-      Alert.alert("Incomplete", "Please fill out all fields before submitting.");
+      showAppAlert({ type: "warning", title: "Incomplete", message: "Please fill out all fields before submitting." });
       return;
     }
 
     if (!params.bookingId || !params.trainerId) {
-      Alert.alert(
-        "Error",
-        "Feedback context is missing. Please go to this page from your training history."
-      );
+      showAppAlert({
+        type: "error",
+        title: "Error",
+        message: "Feedback context is missing. Please go to this page from your training history.",
+      });
       return;
     }
 
@@ -189,7 +190,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
       } = await supabase.auth.getUser();
 
       if (authError || !user) {
-        Alert.alert("Error", "Unable to get current user.");
+        showAppAlert({ type: "error", title: "Error", message: "Unable to get current user." });
         return;
       }
 
@@ -207,7 +208,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
 
       if (error) {
         console.error(error);
-        Alert.alert("Error", "Failed to submit feedback.");
+        showAppAlert({ type: "error", title: "Error", message: "Failed to submit feedback." });
         return;
       }
 
@@ -278,7 +279,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
       }, 2000);
     } catch (e) {
       console.error(e);
-      Alert.alert("Error", "Unexpected error while submitting feedback.");
+      showAppAlert({ type: "error", title: "Error", message: "Unexpected error while submitting feedback." });
     }
   };
 

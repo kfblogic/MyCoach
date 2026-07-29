@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Alert } from "react-native";
 import type { TrainerCertificate } from "@hooks/useSpecializationsRealtime";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 export type PreviewType = "image" | "pdf" | "file";
 
@@ -33,7 +33,7 @@ export function useCertificatePreview(
   const open = async (cert?: TrainerCertificate) => {
     const raw = cert?.url;
     if (!raw) {
-      Alert.alert("Tidak ada sertifikat", "Sertifikat tidak tersedia.");
+      showAppAlert({ type: "info", title: "Tidak ada sertifikat", message: "Sertifikat tidak tersedia." });
       return;
     }
 
@@ -46,7 +46,7 @@ export function useCertificatePreview(
       setType(detectType(signed, (cert as any)?.type));
     } catch (e) {
       close();
-      Alert.alert("Error", "Gagal memuat sertifikat.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal memuat sertifikat." });
     } finally {
       setLoading(false);
     }

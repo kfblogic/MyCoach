@@ -1,10 +1,11 @@
 // app/trainer/videos/index.tsx
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert, RefreshControl } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect } from "expo-router";
 import { PencilSquareIcon, TrashIcon, FilmIcon } from "react-native-heroicons/outline";
 import HeaderActions from "@ui/BackChatHeader";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTheme } from "@hooks/useTheme";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { loadTrainerVideos, deleteTrainerVideo, getVideoPublicUrl, type TrainerVideo } from "@lib/trainer/videoActions";
@@ -38,20 +39,25 @@ export default function ManageVideoScreen() {
   };
 
   const handleDelete = (video: TrainerVideo) => {
-    Alert.alert("Hapus Video", "Video ini akan dihapus permanen.", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus", style: "destructive", onPress: async () => {
-          try {
-            await deleteTrainerVideo(video.id);
-            load();
-          } catch (e: any) {
-            logErrorToServer({ error: e, tag: "ManageVideoScreen:delete" });
-            Alert.alert("Error", "Gagal menghapus video.");
-          }
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Video",
+      message: "Video ini akan dihapus permanen.",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus", style: "destructive", onPress: async () => {
+            try {
+              await deleteTrainerVideo(video.id);
+              load();
+            } catch (e: any) {
+              logErrorToServer({ error: e, tag: "ManageVideoScreen:delete" });
+              showAppAlert({ type: "error", title: "Error", message: "Gagal menghapus video." });
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   return (

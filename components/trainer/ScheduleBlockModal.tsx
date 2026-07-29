@@ -1,10 +1,11 @@
 // components/trainer/ScheduleBlockModal.tsx
 import React, { useEffect, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Modal, Platform, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Modal, Platform } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { XMarkIcon, ClockIcon, CalendarDaysIcon } from "react-native-heroicons/outline";
 import { useTheme } from "@hooks/useTheme";
 import { insertScheduleBlock, type ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type Props = {
   visible: boolean;
@@ -99,7 +100,7 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
       }
 
       if (endAt <= startAt) {
-        Alert.alert("Waktu Tidak Valid", "Waktu selesai harus setelah waktu mulai.");
+        showAppAlert({ type: "error", title: "Waktu Tidak Valid", message: "Waktu selesai harus setelah waktu mulai." });
         setSaving(false);
         return;
       }
@@ -109,7 +110,7 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
       onClose();
     } catch (e: any) {
       logErrorToServer({ error: e, tag: `ScheduleBlockModal:${kind}` });
-      Alert.alert("Error", "Gagal menyimpan. Coba lagi.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan. Coba lagi." });
     } finally {
       setSaving(false);
     }

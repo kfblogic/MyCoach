@@ -14,7 +14,7 @@ import {
   Inter_500Medium as OpenSauceOne_500Medium,
   Inter_600SemiBold as OpenSauceOne_600SemiBold,
 } from "@expo-google-fonts/inter";
-import { View, StyleSheet, Alert, BackHandler, Platform } from "react-native";
+import { View, StyleSheet, BackHandler, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 
@@ -24,7 +24,7 @@ import { useUserPresence } from "@hooks/useUserPresence";
 
 import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
 import { useMaintenanceGate } from "@hooks/useMaintenanceGate";
-import AppAlertHost from "@components/ui/AppAlert";
+import AppAlertHost, { showAppAlert } from "@components/ui/AppAlert";
 import { ThemeProvider, useTheme } from "@lib/ThemeContext";
 
 function RootLayoutContent() {
@@ -41,11 +41,12 @@ function RootLayoutContent() {
       return;
     }
 
-    Alert.alert(
-      "Maintenance",
-      "Aplikasi sedang maintenance. Silakan tutup aplikasi secara manual (swipe up dari App Switcher), lalu coba lagi nanti.",
-      [{ text: "OK" }]
-    );
+    showAppAlert({
+      type: "info",
+      title: "Maintenance",
+      message: "Aplikasi sedang maintenance. Silakan tutup aplikasi secara manual (swipe up dari App Switcher), lalu coba lagi nanti.",
+      actions: [{ label: "OK" }],
+    });
   }, []);
 
   return (

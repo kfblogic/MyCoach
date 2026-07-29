@@ -6,13 +6,13 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Alert,
   Image,
   Animated,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import HeaderActions from "@components/ui/BackChatHeader";
 import { useLocalSearchParams, router } from "expo-router";
+import { showAppAlert } from "@components/ui/AppAlert";
 import {
   XMarkIcon,
   UserPlusIcon,
@@ -159,21 +159,22 @@ export default function InviteMembers() {
 
     // validasi: 4 digit angka
     if (!/^\d{4}$/.test(code)) {
-      Alert.alert("Format salah", "ID Customer harus 4 digit angka.");
+      showAppAlert({ type: "error", title: "Format salah", message: "ID Customer harus 4 digit angka." });
       return;
     }
 
     // sudah ada di list?
     if (members.find((m) => m.customerCode === code)) {
-      Alert.alert("Sudah ditambahkan", "Customer dengan ID ini sudah ada di daftar.");
+      showAppAlert({ type: "warning", title: "Sudah ditambahkan", message: "Customer dengan ID ini sudah ada di daftar." });
       return;
     }
 
     if (totalMembers >= modeInfo.max) {
-      Alert.alert(
-        "Maksimal Anggota",
-        `Mode ${modeInfo.title} maksimal ${modeInfo.max} orang.`
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Maksimal Anggota",
+        message: `Mode ${modeInfo.title} maksimal ${modeInfo.max} orang.`,
+      });
       return;
     }
 
@@ -189,10 +190,11 @@ export default function InviteMembers() {
         error: e,
         tag: "InviteMembers:handleAdd",
       })
-      Alert.alert(
-        "Tidak ditemukan",
-        e?.message || "Customer dengan ID tersebut tidak ditemukan."
-      );
+      showAppAlert({
+        type: "error",
+        title: "Tidak ditemukan",
+        message: e?.message || "Customer dengan ID tersebut tidak ditemukan.",
+      });
     }
   };
 
@@ -203,10 +205,11 @@ export default function InviteMembers() {
 
   const handleContinue = async () => {
     if (totalMembers < modeInfo.min) {
-      Alert.alert(
-        "Jumlah Tidak Cukup",
-        `Mode ${modeInfo.title} membutuhkan minimal ${modeInfo.min} orang.`
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Jumlah Tidak Cukup",
+        message: `Mode ${modeInfo.title} membutuhkan minimal ${modeInfo.min} orang.`,
+      });
       return;
     }
 

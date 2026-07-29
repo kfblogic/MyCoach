@@ -6,7 +6,6 @@ import {
   ScrollView,
   TextInput,
   Modal,
-  Alert,
   Animated,
   ActivityIndicator,
   RefreshControl,
@@ -24,6 +23,7 @@ import { CreditCardIcon, ArrowDownIcon, ArrowUpIcon } from "react-native-heroico
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import { router, useFocusEffect } from "expo-router";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 import { useTheme } from "@hooks/useTheme";
@@ -357,11 +357,11 @@ export default function WithdrawScreen() {
   const proceed = () => {
     const nominal = all ? balance : Number(amount);
     if (!nominal || nominal <= 0) {
-      Alert.alert("Gagal", "Nominal tidak valid.");
+      showAppAlert({ type: "error", title: "Gagal", message: "Nominal tidak valid." });
       return;
     }
     if (nominal > balance) {
-      Alert.alert("Gagal", "Poin tidak mencukupi.");
+      showAppAlert({ type: "error", title: "Gagal", message: "Poin tidak mencukupi." });
       return;
     }
 
@@ -397,22 +397,23 @@ export default function WithdrawScreen() {
           error: pinErr,
           tag: "WithdrawScreen:trainer_verify_pin"
         })
-        Alert.alert("Error", "Gagal memverifikasi PIN.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memverifikasi PIN." });
         return;
       }
 
       if (!ok) {
-        Alert.alert("PIN salah", "PIN yang kamu masukkan tidak sesuai.");
+        showAppAlert({ type: "error", title: "PIN salah", message: "PIN yang kamu masukkan tidak sesuai." });
         setPin("");
         return;
       }
 
       // 2) pastikan sudah ada config bank (double-check)
       if (!bankConfig) {
-        Alert.alert(
-          "Belum ada rekening",
-          "Silakan atur rekening bank terlebih dahulu di menu Saved Bank Account."
-        );
+        showAppAlert({
+          type: "warning",
+          title: "Belum ada rekening",
+          message: "Silakan atur rekening bank terlebih dahulu di menu Saved Bank Account.",
+        });
         return;
       }
     } finally {
@@ -424,11 +425,11 @@ export default function WithdrawScreen() {
       const nominal = all ? balance : Number(amount);
 
       if (!nominal || nominal <= 0) {
-        Alert.alert("Gagal", "Nominal tidak valid.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Nominal tidak valid." });
         return;
       }
       if (nominal > balance) {
-        Alert.alert("Gagal", "Poin tidak mencukupi.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Poin tidak mencukupi." });
         return;
       }
 
@@ -445,10 +446,11 @@ export default function WithdrawScreen() {
           error: rpcErr,
           tag: "WithdrawScreen:trainer_submit_withdraw"
         })
-        Alert.alert(
-          "Gagal",
-          rpcErr.message || "Gagal mengirim permintaan pencairan."
-        );
+        showAppAlert({
+          type: "error",
+          title: "Gagal",
+          message: rpcErr.message || "Gagal mengirim permintaan pencairan.",
+        });
         return;
       }
 
@@ -466,7 +468,7 @@ export default function WithdrawScreen() {
         error: e,
         tag: "WithdrawScreen:submitPin withdraw"
       })
-      Alert.alert("Error", "Terjadi kesalahan saat mengirim permintaan.");
+      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat mengirim permintaan." });
     } finally {
       setLoading(false);
     }
@@ -476,23 +478,25 @@ export default function WithdrawScreen() {
 
   const openWithdraw = () => {
     if (bankLoading || pinStatusLoading) {
-      Alert.alert("Mohon tunggu", "Sedang memuat data keamanan.");
+      showAppAlert({ type: "info", title: "Mohon tunggu", message: "Sedang memuat data keamanan." });
       return;
     }
 
     if (!bankConfig) {
-      Alert.alert(
-        "Belum ada rekening",
-        "Silakan atur rekening bank terlebih dahulu di menu Saved Bank Account."
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Belum ada rekening",
+        message: "Silakan atur rekening bank terlebih dahulu di menu Saved Bank Account.",
+      });
       return;
     }
 
     if (!hasPin) {
-      Alert.alert(
-        "Belum ada PIN",
-        "Silakan buat PIN keamanan di menu Privacy > PIN sebelum melakukan penarikan."
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Belum ada PIN",
+        message: "Silakan buat PIN keamanan di menu Privacy > PIN sebelum melakukan penarikan.",
+      });
       return;
     }
 

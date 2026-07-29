@@ -1,11 +1,12 @@
 // app/customer/booking/package-session/index.tsx
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView, Alert, Image } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 import BookingTncModal from "@components/modal/BookingTncModal";
@@ -434,18 +435,18 @@ export default function BuyPackageScreen() {
 
   const startPurchase = async () => {
     if (!tncAccepted) {
-      Alert.alert("Persetujuan diperlukan", "Silakan baca & setujui Terms & Conditions sebelum membeli paket.");
+      showAppAlert({ type: "warning", title: "Persetujuan diperlukan", message: "Silakan baca & setujui Terms & Conditions sebelum membeli paket." });
       openTnc();
       return;
     }
 
     if (!coachId || !coach) {
-      Alert.alert("Coach belum siap", "Data coach belum termuat.");
+      showAppAlert({ type: "warning", title: "Coach belum siap", message: "Data coach belum termuat." });
       return;
     }
 
     if (!selectedPkg) {
-      Alert.alert("Pilih paket", "Silakan pilih salah satu paket sesi terlebih dahulu.");
+      showAppAlert({ type: "warning", title: "Pilih paket", message: "Silakan pilih salah satu paket sesi terlebih dahulu." });
       return;
     }
 
@@ -455,7 +456,7 @@ export default function BuyPackageScreen() {
       const { data: auth } = await supabase.auth.getUser();
       const user = auth?.user;
       if (!user) {
-        Alert.alert("Login diperlukan", "Silakan login ulang.");
+        showAppAlert({ type: "warning", title: "Login diperlukan", message: "Silakan login ulang." });
         return;
       }
 
@@ -483,7 +484,7 @@ export default function BuyPackageScreen() {
 
       console.log(error);
       if (error || !data?.redirect_url || !data?.package_session_id) {
-        Alert.alert("Error", "Gagal memulai pembayaran paket. Silakan coba lagi.");
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memulai pembayaran paket. Silakan coba lagi." });
         return;
       }
 
@@ -492,7 +493,7 @@ export default function BuyPackageScreen() {
       setPaymentVisible(true);
 
     } catch (e: any) {
-      Alert.alert("Error", e?.message || "Gagal memulai pembelian paket.");
+      showAppAlert({ type: "error", title: "Error", message: e?.message || "Gagal memulai pembelian paket." });
     } finally {
       setProcessing(false);
     }
@@ -729,12 +730,13 @@ export default function BuyPackageScreen() {
               });
 
               if (error || !data?.ok) {
-                Alert.alert(
-                  "Menunggu Konfirmasi",
-                  "Pembayaran kamu sedang diproses. Jika sudah sukses, paket akan otomatis aktif."
-                );
+                showAppAlert({
+                  type: "info",
+                  title: "Menunggu Konfirmasi",
+                  message: "Pembayaran kamu sedang diproses. Jika sudah sukses, paket akan otomatis aktif.",
+                });
               } else {
-                Alert.alert("Berhasil", "Pembayaran paket selesai. Paket aktif di akun kamu.");
+                showAppAlert({ type: "success", title: "Berhasil", message: "Pembayaran paket selesai. Paket aktif di akun kamu." });
               }
 
               setPaymentUrl(null);

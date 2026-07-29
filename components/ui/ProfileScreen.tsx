@@ -37,12 +37,12 @@ import { useScreenSize } from "@hooks/useScreenSize";
 import { useProfile } from "@hooks/useProfile";
 import { router, useFocusEffect } from "expo-router";
 import { handleLogout } from "@lib/profile";
-import { Alert } from "react-native";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import LocalVideoDemoModal from "@components/trainer/LocalVideoDemoModal";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 function shortUserCode(userId: string) {
     let hash = 0;
@@ -83,7 +83,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const copyUserId = async () => {
         if (!user?.id) return;
         await Clipboard.setStringAsync(shortUserCode(user.id));
-        Alert.alert("Disalin", "User ID berhasil disalin.");
+        showAppAlert({ type: "success", title: "Disalin", message: "User ID berhasil disalin." });
     };
 
     // Data fallback
@@ -96,19 +96,20 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const bio = profile?.bio || "Belum ada bio";
 
     const handleDeactivateAccount = () => {
-        Alert.alert(
-            "Deactivate Account",
-            "Akun kamu akan dinonaktifkan dan tidak bisa digunakan untuk booking / menerima booking.\n\nKamu bisa menghubungi support jika ingin re-aktivasi.\n\nLanjutkan?",
-            [
-                { text: "Cancel", style: "cancel" },
+        showAppAlert({
+            type: "warning",
+            title: "Deactivate Account",
+            message: "Akun kamu akan dinonaktifkan dan tidak bisa digunakan untuk booking / menerima booking.\n\nKamu bisa menghubungi support jika ingin re-aktivasi.\n\nLanjutkan?",
+            actions: [
+                { label: "Cancel", style: "cancel" },
                 {
-                    text: "Deactivate",
+                    label: "Deactivate",
                     style: "destructive",
                     onPress: async () => {
                         try {
                             const { data, error } = await supabase.auth.getUser();
                             if (error || !data.user) {
-                                Alert.alert("Error", "Gagal mendapatkan data user.");
+                                showAppAlert({ type: "error", title: "Error", message: "Gagal mendapatkan data user." });
                                 return;
                             }
 
@@ -125,40 +126,43 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                     error: updErr,
                                     tag: "ProfileScreen:deactivate"
                                 })
-                                Alert.alert(
-                                    "Error",
-                                    "Gagal menonaktifkan akun. Coba lagi beberapa saat."
-                                );
+                                showAppAlert({
+                                    type: "error",
+                                    title: "Error",
+                                    message: "Gagal menonaktifkan akun. Coba lagi beberapa saat.",
+                                });
                                 return;
                             }
 
-                            Alert.alert(
-                                "Account Deactivated",
-                                "Akun kamu sudah dinonaktifkan. Kamu akan logout dari aplikasi.",
-                                [
+                            showAppAlert({
+                                type: "success",
+                                title: "Account Deactivated",
+                                message: "Akun kamu sudah dinonaktifkan. Kamu akan logout dari aplikasi.",
+                                actions: [
                                     {
-                                        text: "OK",
+                                        label: "OK",
                                         onPress: () => {
                                             // handleLogout biasa sudah ada
                                             handleLogout();
                                         },
                                     },
-                                ]
-                            );
+                                ],
+                            });
                         } catch (e: any) {
                             logErrorToServer({
                                 error: e,
                                 tag: "ProfileScreen:deactivate(catch)"
                             })
-                            Alert.alert(
-                                "Error",
-                                e?.message ?? "Terjadi kesalahan saat menonaktifkan akun."
-                            );
+                            showAppAlert({
+                                type: "error",
+                                title: "Error",
+                                message: e?.message ?? "Terjadi kesalahan saat menonaktifkan akun.",
+                            });
                         }
                     },
                 },
-            ]
-        );
+            ],
+        });
     };
 
 

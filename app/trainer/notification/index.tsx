@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   TouchableWithoutFeedback,
-  Alert,
   Dimensions,
   RefreshControl,
 } from "react-native";
@@ -33,6 +32,7 @@ import {
   type NotificationType,
 } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTheme } from "@hooks/useTheme";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 import { useTranslation } from "@lib/i18n/useTranslation";
@@ -185,13 +185,13 @@ export default function TrainerNotificationScreen() {
 
       if (error) {
         console.error(error);
-        Alert.alert("Gagal", "Tidak bisa menghapus notifikasi.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa menghapus notifikasi." });
         // kalau gagal, ideally fetch ulang; minimal kasih info ke user
       }
       // realtime DELETE tetap akan datang tapi sudah tidak ada di list -> no-op
     } catch (e) {
       console.error(e);
-      Alert.alert("Gagal", "Terjadi kesalahan saat menghapus notifikasi.");
+      showAppAlert({ type: "error", title: "Gagal", message: "Terjadi kesalahan saat menghapus notifikasi." });
     }
   };
 

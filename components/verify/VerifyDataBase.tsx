@@ -31,6 +31,7 @@ import { GradientButton } from "@ui/GradientButton";
 import { useServerDraft, DraftShape } from "@lib/verify/useServerDraft";
 import { useVerifyStore } from "@lib/verify/verify-store";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type Draft = DraftShape;
 
@@ -368,14 +369,14 @@ export default function VerifyDataBase({
 
       // 5. Reset lokal & navigate
       await resetStore();
-      Alert.alert("Berhasil", "Data verifikasi terkirim. Status: PENDING.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Data verifikasi terkirim. Status: PENDING." });
       router.replace(afterSubmitReplaceTo);
     } catch (e: any) {
       logErrorToServer({
         error: e,
         tag: "VerifyDatabase:submitVerification(verifySubmit)"
       })
-      Alert.alert("Gagal", e?.message ?? "Gagal mengirim verifikasi.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Gagal mengirim verifikasi." });
     } finally {
       setSubmitting(false);
     }

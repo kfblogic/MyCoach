@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Image,
   ScrollView,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
@@ -172,7 +171,11 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (perm.status !== "granted") {
-      Alert.alert("Permission Required", source === "camera" ? "Please allow camera access." : "Please allow gallery access.");
+      showAppAlert({
+        type: "warning",
+        title: "Permission Required",
+        message: source === "camera" ? "Please allow camera access." : "Please allow gallery access.",
+      });
       return;
     }
 
@@ -211,11 +214,15 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
   };
 
   const pickImage = () => {
-    Alert.alert("Ubah Foto Profil", undefined, [
-      { text: "Ambil Foto", onPress: () => pickImageFrom("camera") },
-      { text: "Pilih dari Galeri", onPress: () => pickImageFrom("library") },
-      { text: "Batal", style: "cancel" },
-    ]);
+    showAppAlert({
+      type: "info",
+      title: "Ubah Foto Profil",
+      actions: [
+        { label: "Ambil Foto", onPress: () => pickImageFrom("camera") },
+        { label: "Pilih dari Galeri", onPress: () => pickImageFrom("library") },
+        { label: "Batal", style: "cancel" },
+      ],
+    });
   };
 
   const buildFullAddress = (a: AddressParts) => {
@@ -243,7 +250,7 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
   const handleSave = async () => {
     try {
       if (!user?.id) {
-        Alert.alert("Error", "User not found.");
+        showAppAlert({ type: "error", title: "Error", message: "User not found." });
         return;
       }
 
@@ -309,10 +316,10 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
       setAvatarUrl(finalAvatarUrl);
       setLocalAvatarUri(null);
 
-      Alert.alert("Success", "Profile updated successfully.");
+      showAppAlert({ type: "success", title: "Success", message: "Profile updated successfully." });
       router.replace(role === "trainer" ? "/trainer/profile" : "/customer/profile");
     } catch (e: any) {
-      Alert.alert("Failed", e?.message ?? "Could not save profile.");
+      showAppAlert({ type: "error", title: "Failed", message: e?.message ?? "Could not save profile." });
     } finally {
       setSaving(false);
     }

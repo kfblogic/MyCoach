@@ -2,7 +2,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -45,6 +44,7 @@ import {
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useProfile } from "@hooks/useProfile";
 import {
   useBookingsRealtime,
@@ -2372,7 +2372,7 @@ function ComplaintModal({
   const reset = () => { setDescription(""); setPhotos([]); };
 
   const pickPhoto = async () => {
-    if (photos.length >= 3) { Alert.alert("Maks 3 foto"); return; }
+    if (photos.length >= 3) { showAppAlert({ type: "warning", title: "Maks 3 foto" }); return; }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsMultipleSelection: false,
@@ -2385,7 +2385,7 @@ function ComplaintModal({
 
   const handleSubmit = async () => {
     if (!item || !description.trim()) {
-      Alert.alert("Isi kendala terlebih dahulu");
+      showAppAlert({ type: "warning", title: "Isi kendala terlebih dahulu" });
       return;
     }
     setSubmitting(true);
@@ -2431,12 +2431,12 @@ function ComplaintModal({
         data: { bookingId: item.bookingId },
       });
 
-      Alert.alert("Berhasil", "Kendala berhasil diajukan. Trainer akan segera menghubungi Anda.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Kendala berhasil diajukan. Trainer akan segera menghubungi Anda." });
       reset();
       onClose();
     } catch (err: any) {
       logErrorToServer({ error: err, tag: "ComplaintModal:submit" });
-      Alert.alert("Gagal", err.message || "Terjadi kesalahan");
+      showAppAlert({ type: "error", title: "Gagal", message: err.message || "Terjadi kesalahan" });
     } finally {
       setSubmitting(false);
     }

@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, RefreshControl } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
 import { supabase } from "@lib/supabase";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions from "@components/ui/BackChatHeader";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { ArrowLeftIcon, LockClosedIcon } from "react-native-heroicons/solid";
 import { router, useLocalSearchParams } from "expo-router";
 
@@ -123,13 +124,13 @@ const TrainerAvailabilityScreen: React.FC = () => {
   };
 
   const handleSave = async () => {
-    if (!userId) return Alert.alert("Error", "Silakan login ulang.");
-    if (!selectedCategoryId) return Alert.alert("Peringatan", "Pilih kategori layanan terlebih dahulu.");
-    if (selectedDays.length === 0) return Alert.alert("Peringatan", "Pilih minimal 1 hari.");
-    if (selectedBookings.length === 0) return Alert.alert("Peringatan", "Pilih minimal 1 tipe booking.");
+    if (!userId) return showAppAlert({ type: "error", title: "Error", message: "Silakan login ulang." });
+    if (!selectedCategoryId) return showAppAlert({ type: "warning", title: "Peringatan", message: "Pilih kategori layanan terlebih dahulu." });
+    if (selectedDays.length === 0) return showAppAlert({ type: "warning", title: "Peringatan", message: "Pilih minimal 1 hari." });
+    if (selectedBookings.length === 0) return showAppAlert({ type: "warning", title: "Peringatan", message: "Pilih minimal 1 tipe booking." });
 
     const built = sessionPackages.validateAndBuild();
-    if (!built.ok) return Alert.alert(built.title || "Error", built.message || "Terjadi kesalahan.");
+    if (!built.ok) return showAppAlert({ type: "error", title: built.title || "Error", message: built.message || "Terjadi kesalahan." });
 
     const start = toHHMM(startTime) + ":00";
     const end = toHHMM(endTime) + ":00";
@@ -137,12 +138,12 @@ const TrainerAvailabilityScreen: React.FC = () => {
     const toMin = (d: Date) => d.getHours() * 60 + d.getMinutes();
     const dur = toMin(endTime) - toMin(startTime);
 
-    if (dur <= 0) return Alert.alert("Waktu tidak valid", "Jam selesai harus lebih besar dari jam mulai.");
-    if (dur < 30) return Alert.alert("Terlalu pendek", "Durasi minimal 30 menit.");
+    if (dur <= 0) return showAppAlert({ type: "error", title: "Waktu tidak valid", message: "Jam selesai harus lebih besar dari jam mulai." });
+    if (dur < 30) return showAppAlert({ type: "error", title: "Terlalu pendek", message: "Durasi minimal 30 menit." });
 
     const priceNum = rupiahInputToNumber(priceText);
     if (!priceNum || priceNum <= 0) {
-      return Alert.alert("Harga tidak valid", "Isi harga per sesi terlebih dahulu.");
+      return showAppAlert({ type: "error", title: "Harga tidak valid", message: "Isi harga per sesi terlebih dahulu." });
     }
 
     try {
@@ -168,10 +169,10 @@ const TrainerAvailabilityScreen: React.FC = () => {
       } as any);
 
       resetForm();
-      Alert.alert("Berhasil", `Jadwal ${editingId ? "diperbarui" : "disimpan"}!`);
+      showAppAlert({ type: "success", title: "Berhasil", message: `Jadwal ${editingId ? "diperbarui" : "disimpan"}!` });
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "TrainerAvailabilityScreen:handleSave" });
-      Alert.alert("Error", "Gagal menyimpan jadwal.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan jadwal." });
     }
   };
 
@@ -213,21 +214,26 @@ const TrainerAvailabilityScreen: React.FC = () => {
   }, [categoryIdParam, categoryOptions, openWorks]);
 
   const handleDelete = (id: string) => {
-    Alert.alert("Hapus Jadwal", "Yakin ingin menghapus?", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await remove(id);
-          } catch (e) {
-            logErrorToServer({ error: e, tag: "TrainerAvailabilityScreen:handleDelete" });
-            Alert.alert("Error", "Gagal menghapus jadwal.");
-          }
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Jadwal",
+      message: "Yakin ingin menghapus?",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await remove(id);
+            } catch (e) {
+              logErrorToServer({ error: e, tag: "TrainerAvailabilityScreen:handleDelete" });
+              showAppAlert({ type: "error", title: "Error", message: "Gagal menghapus jadwal." });
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   if (!verifLoading && verifStatus !== "approved") {
@@ -357,7 +363,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
             perSessionPrice={perSessionPrice}
             enabled={sessionPackages.enabled}
             onToggleEnabled={() => {
-              if (!sessionPackages.canEnable) return Alert.alert("Pilih kategori dulu", "Paket sesi baru bisa diaktifkan setelah kategori layanan dipilih.");
+              if (!sessionPackages.canEnable) return showAppAlert({ type: "warning", title: "Pilih kategori dulu", message: "Paket sesi baru bisa diaktifkan setelah kategori layanan dipilih." });
               sessionPackages.setEnabled(!sessionPackages.enabled);
             }}
             selectedCounts={sessionPackages.selectedCounts}

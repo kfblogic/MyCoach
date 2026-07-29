@@ -1,12 +1,13 @@
 // components/forms/PasswordForm.tsx
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Platform, KeyboardAvoidingView, ScrollView, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Platform, KeyboardAvoidingView, ScrollView } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import BackHeader from "@ui/BackHeader";
 import GradientPage from "@ui/GradientPage";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 import Svg, { Path } from "react-native-svg";
 
@@ -63,15 +64,15 @@ export default function PasswordForm({ backTo, title = "Update Password", onSucc
   const handleUpdate = async () => {
     try {
       if (!oldPassword || !newPassword || !confirmPassword) {
-        Alert.alert("Error", "Please fill out all fields.");
+        showAppAlert({ type: "error", title: "Error", message: "Please fill out all fields." });
         return;
       }
       if (newPassword !== confirmPassword) {
-        Alert.alert("Error", "Passwords do not match!");
+        showAppAlert({ type: "error", title: "Error", message: "Passwords do not match!" });
         return;
       }
       if (newPassword.length < 6) {
-        Alert.alert("Error", "New password must be at least 6 characters.");
+        showAppAlert({ type: "error", title: "Error", message: "New password must be at least 6 characters." });
         return;
       }
 
@@ -81,21 +82,21 @@ export default function PasswordForm({ backTo, title = "Update Password", onSucc
       const { data: { session } } = await supabase.auth.getSession();
       const email = session?.user?.email;
       if (!email) {
-        Alert.alert("Error", "No active session. Please login again.");
+        showAppAlert({ type: "error", title: "Error", message: "No active session. Please login again." });
         return;
       }
 
       // 2) re-auth pakai password lama
       const { error: reauthErr } = await supabase.auth.signInWithPassword({ email, password: oldPassword });
       if (reauthErr) {
-        Alert.alert("Error", "Old password is incorrect.");
+        showAppAlert({ type: "error", title: "Error", message: "Old password is incorrect." });
         return;
       }
 
       // 3) update password
       const { error: updErr } = await supabase.auth.updateUser({ password: newPassword });
       if (updErr) {
-        Alert.alert("Error", updErr.message ?? "Failed to update password.");
+        showAppAlert({ type: "error", title: "Error", message: updErr.message ?? "Failed to update password." });
         return;
       }
 
@@ -104,10 +105,10 @@ export default function PasswordForm({ backTo, title = "Update Password", onSucc
 
       if (onSuccess) await onSuccess();
 
-      Alert.alert("Success", "Password updated successfully!");
+      showAppAlert({ type: "success", title: "Success", message: "Password updated successfully!" });
       setOldPassword(""); setNewPassword(""); setConfirmPassword("");
     } catch (e: any) {
-      Alert.alert("Error", e?.message ?? "Unexpected error.");
+      showAppAlert({ type: "error", title: "Error", message: e?.message ?? "Unexpected error." });
     } finally {
       setLoading(false);
     }

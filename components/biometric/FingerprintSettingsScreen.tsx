@@ -3,7 +3,6 @@ import {
   View,
   Text,
   Switch,
-  Alert,
 } from "react-native";
 import {
   saveBiometricSession,
@@ -16,7 +15,8 @@ import BackHeader from "@ui/BackHeader";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
-import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind"; 
+import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 type Props = {
   /** path tujuan tombol back */
@@ -81,10 +81,11 @@ export default function FingerprintSettingsScreen({
 
   const toggleSwitch = async () => {
     if (!available) {
-      Alert.alert(
-        "Biometrik tidak tersedia",
-        `Aktifkan ${bioLabel} di perangkat Anda terlebih dahulu.`
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Biometrik tidak tersedia",
+        message: `Aktifkan ${bioLabel} di perangkat Anda terlebih dahulu.`,
+      });
       return;
     }
 
@@ -95,7 +96,7 @@ export default function FingerprintSettingsScreen({
       const { data } = await supabase.auth.getSession();
       let rt = data.session?.refresh_token;
       if (!rt) {
-        Alert.alert("Gagal", "Tidak ada sesi aktif. Login ulang lalu coba lagi.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak ada sesi aktif. Login ulang lalu coba lagi." });
         return;
       }
       console.log("Data:", data);

@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   TextInput,
   Dimensions,
-  Alert,
   RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -24,6 +23,7 @@ import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
 import { useCustomerChatList } from "@hooks/customer/useCustomerChatList";
 import { useTheme } from "@hooks/useTheme";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 export type Role = "trainer" | "customer";
 
@@ -224,7 +224,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
       const target = baseChats.find((c) => c.customerId && c.isNew);
 
       if (!target) {
-        Alert.alert(t("chat", "noNewCustomerTitle"), t("chat", "noNewCustomerDesc"));
+        showAppAlert({ type: "info", title: t("chat", "noNewCustomerTitle"), message: t("chat", "noNewCustomerDesc") });
         return;
       }
 
@@ -244,10 +244,11 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
     const target = baseChats.find((c) => c.trainerId && c.isNew);
 
     if (!target) {
-      Alert.alert(
-        "Tidak ada trainer baru",
-        "Semua trainer yang kamu booking sudah punya chat."
-      );
+      showAppAlert({
+        type: "info",
+        title: "Tidak ada trainer baru",
+        message: "Semua trainer yang kamu booking sudah punya chat.",
+      });
       return;
     }
 
@@ -305,7 +306,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
 
             <TouchableOpacity
               onPress={() =>
-                Alert.alert("Coming Soon!", "Chat settings will be here.")
+                showAppAlert({ type: "info", title: "Coming Soon!", message: "Chat settings will be here." })
               }
               className="p-2 rounded-full border"
               style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}

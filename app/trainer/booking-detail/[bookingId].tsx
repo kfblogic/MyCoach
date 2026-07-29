@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image,
-  Alert, Linking, ActionSheetIOS, Platform, RefreshControl,
+  Linking, ActionSheetIOS, Platform, RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -21,6 +21,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { useTheme } from "@hooks/useTheme";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
 import { sessionProgress, ProgressBar } from "@components/trainer/BookingProgressCard";
 import { useTrainerCalendar, firstActionableSession } from "@hooks/trainer/useTrainerCalendarRealtime";
@@ -75,10 +76,15 @@ const openNavigation = (lat: number, lng: number, name?: string) => {
       }
     );
   } else {
-    Alert.alert("Buka Navigasi", "Pilih aplikasi peta:", [
-      { text: "Google Maps", onPress: () => Linking.openURL(googleUrl) },
-      { text: "Batal", style: "cancel" },
-    ]);
+    showAppAlert({
+      type: "info",
+      title: "Buka Navigasi",
+      message: "Pilih aplikasi peta:",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        { label: "Google Maps", onPress: () => Linking.openURL(googleUrl) },
+      ],
+    });
   }
 };
 
@@ -259,32 +265,37 @@ export default function BookingDetailScreen() {
     setActionLoading(true);
     const res = await confirmSession(bookingId, s.date, s.time);
     setActionLoading(false);
-    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa konfirmasi sesi."); return; }
-    Alert.alert("Sesi Dikonfirmasi", `Sesi ${s.date} ${normalizeHM(s.time)} dikonfirmasi. Customer diberitahu.`);
+    if (!res.ok) { showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa konfirmasi sesi." }); return; }
+    showAppAlert({ type: "success", title: "Sesi Dikonfirmasi", message: `Sesi ${s.date} ${normalizeHM(s.time)} dikonfirmasi. Customer diberitahu.` });
     loadAll();
   };
 
   const doRejectSession = async (s: SessionRow) => {
     const ok = await new Promise<boolean>((res) =>
-      Alert.alert("Tolak Sesi", `Tolak sesi ${s.date} ${normalizeHM(s.time)}? Customer akan diberitahu.`, [
-        { text: "Batal", style: "cancel", onPress: () => res(false) },
-        { text: "Tolak", style: "destructive", onPress: () => res(true) },
-      ])
+      showAppAlert({
+        type: "warning",
+        title: "Tolak Sesi",
+        message: `Tolak sesi ${s.date} ${normalizeHM(s.time)}? Customer akan diberitahu.`,
+        actions: [
+          { label: "Batal", style: "cancel", onPress: () => res(false) },
+          { label: "Tolak", style: "destructive", onPress: () => res(true) },
+        ],
+      })
     );
     if (!ok) return;
     setActionLoading(true);
     const res = await rejectSession(bookingId, s.date, s.time);
     setActionLoading(false);
-    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa menolak sesi."); return; }
-    Alert.alert("Sesi Ditolak", "Customer sudah diberitahu.");
+    if (!res.ok) { showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa menolak sesi." }); return; }
+    showAppAlert({ type: "success", title: "Sesi Ditolak", message: "Customer sudah diberitahu." });
     loadAll();
   };
 
   const doHealthChecked = useCallback(async () => {
     if (!pendingStart) return;
     const res = await startSession(bookingId, pendingStart.date, pendingStart.time);
-    if (!res.ok) Alert.alert("Gagal", res.error || "Tidak bisa memulai sesi.");
-    else Alert.alert("Pelatihan Dimulai! 💪", `Sesi ${pendingStart.date} pukul ${normalizeHM(pendingStart.time)} sudah dimulai.`);
+    if (!res.ok) showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa memulai sesi." });
+    else showAppAlert({ type: "success", title: "Pelatihan Dimulai! 💪", message: `Sesi ${pendingStart.date} pukul ${normalizeHM(pendingStart.time)} sudah dimulai.` });
     setPendingStart(null);
     loadAll();
   }, [pendingStart, bookingId, startSession]);
@@ -324,27 +335,32 @@ export default function BookingDetailScreen() {
 
   const doConfirmReschedule = async (s: SessionRow) => {
     const res = await confirmReschedule({ date: s.date, time: s.time });
-    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa konfirmasi reschedule."); return; }
-    Alert.alert("Berhasil", "Reschedule berhasil dikonfirmasi.");
+    if (!res.ok) { showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa konfirmasi reschedule." }); return; }
+    showAppAlert({ type: "success", title: "Berhasil", message: "Reschedule berhasil dikonfirmasi." });
   };
 
   const doCancelSession = async (s: SessionRow) => {
     if (!canCancel(s.date, s.time)) {
-      Alert.alert("Tidak Dapat Dibatalkan", "Pembatalan hanya bisa dilakukan lebih dari 1 jam sebelum jadwal pelatihan.");
+      showAppAlert({ type: "warning", title: "Tidak Dapat Dibatalkan", message: "Pembatalan hanya bisa dilakukan lebih dari 1 jam sebelum jadwal pelatihan." });
       return;
     }
     const ok = await new Promise<boolean>((res) =>
-      Alert.alert("Batalkan Sesi", `Batalkan sesi ${s.date} pukul ${normalizeHM(s.time)}?`, [
-        { text: "Tidak", style: "cancel", onPress: () => res(false) },
-        { text: "Batalkan", style: "destructive", onPress: () => res(true) },
-      ])
+      showAppAlert({
+        type: "warning",
+        title: "Batalkan Sesi",
+        message: `Batalkan sesi ${s.date} pukul ${normalizeHM(s.time)}?`,
+        actions: [
+          { label: "Tidak", style: "cancel", onPress: () => res(false) },
+          { label: "Batalkan", style: "destructive", onPress: () => res(true) },
+        ],
+      })
     );
     if (!ok) return;
     setActionLoading(true);
     const res = await cancelWithin1Hour(bookingId, s.date, s.time);
     setActionLoading(false);
-    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa membatalkan."); return; }
-    Alert.alert("Sesi Dibatalkan", "Customer sudah diberitahu.");
+    if (!res.ok) { showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa membatalkan." }); return; }
+    showAppAlert({ type: "success", title: "Sesi Dibatalkan", message: "Customer sudah diberitahu." });
     loadAll();
   };
 

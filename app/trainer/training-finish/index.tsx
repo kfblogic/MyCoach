@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   TextInput,
   Image,
-  Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform
@@ -33,6 +32,7 @@ import { GradientButton } from "@ui/GradientButton";
 
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 import ShareNotesModal, { type NoteParticipant } from "./ShareNotesModal";
 
 const TRAINING_REPORT_BUCKET = "training-session-photos"; // ganti sesuai bucket kamu
@@ -116,11 +116,12 @@ export default function TrainingFinishScreen() {
   const [notesSession, setNotesSession] = useState<{ bookingId: string; date: string; time: string; trainerId: string } | null>(null);
 
   const finishAndGoHome = () => {
-    Alert.alert(
-      "Laporan Terkirim",
-      "Laporan pelatihan berhasil dikirim. Customer akan mengkonfirmasi selesai pelatihan.",
-      [{ text: "Tutup", onPress: () => router.push("/trainer") }]
-    );
+    showAppAlert({
+      type: "success",
+      title: "Laporan Terkirim",
+      message: "Laporan pelatihan berhasil dikirim. Customer akan mengkonfirmasi selesai pelatihan.",
+      actions: [{ label: "Tutup", onPress: () => router.push("/trainer") }],
+    });
   };
 
   const addTraining = () => {
@@ -153,7 +154,7 @@ export default function TrainingFinishScreen() {
   const takePhoto = async () => {
     let permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert("Izin Diperlukan", "Aktifkan izin kamera terlebih dahulu.");
+      showAppAlert({ type: "warning", title: "Izin Diperlukan", message: "Aktifkan izin kamera terlebih dahulu." });
       return;
     }
     const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
@@ -165,22 +166,24 @@ export default function TrainingFinishScreen() {
 
   const submit = async () => {
     if (!duration || !calorie || photos.length === 0 || !feedback.trim()) {
-      Alert.alert("Lengkapi Data", "Semua form wajib diisi.");
+      showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Semua form wajib diisi." });
       return;
     }
 
     if (trainingList.length === 0) {
-      Alert.alert(
-        "Daftar Latihan Kosong",
-        "Mohon isi daftar latihan yang dilakukan."
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Daftar Latihan Kosong",
+        message: "Mohon isi daftar latihan yang dilakukan.",
+      });
       return;
     }
     if (!bookingId || !date || !startHour) {
-      Alert.alert(
-        "Data kurang",
-        "Booking / jadwal sesi tidak lengkap. Mohon kembali dan pilih dari calendar."
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Data kurang",
+        message: "Booking / jadwal sesi tidak lengkap. Mohon kembali dan pilih dari calendar.",
+      });
       return;
     }
 
@@ -188,10 +191,11 @@ export default function TrainingFinishScreen() {
     const durationInt = parseInt(duration, 10);
     const calorieInt = parseInt(calorie, 10);
     if (isNaN(durationInt) || isNaN(calorieInt)) {
-      Alert.alert(
-        "Format angka salah",
-        "Durasi dan kalori harus berupa angka."
-      );
+      showAppAlert({
+        type: "warning",
+        title: "Format angka salah",
+        message: "Durasi dan kalori harus berupa angka.",
+      });
       return;
     }
 
@@ -217,7 +221,7 @@ export default function TrainingFinishScreen() {
           error: userErr,
           tag: "TrainingFinish:auth getUser"
         })
-        Alert.alert("Error", "Tidak dapat menemukan data trainer.");
+        showAppAlert({ type: "error", title: "Error", message: "Tidak dapat menemukan data trainer." });
         return;
       }
       const trainerId = user.id;
@@ -234,7 +238,7 @@ export default function TrainingFinishScreen() {
           error: bookingErr,
           tag: "TrainingFinish:fetch booking error"
         })
-        Alert.alert("Error", "Data booking tidak ditemukan.");
+        showAppAlert({ type: "error", title: "Error", message: "Data booking tidak ditemukan." });
         return;
       }
       const customerId = bookingRow.customer_id as string;
@@ -302,10 +306,11 @@ export default function TrainingFinishScreen() {
           error: reportErr,
           tag: "TrainingFinish:insert training_session_reports"
         })
-        Alert.alert(
-          "Gagal",
-          reportErr.message || "Gagal menyimpan laporan sesi."
-        );
+        showAppAlert({
+          type: "error",
+          title: "Gagal",
+          message: reportErr.message || "Gagal menyimpan laporan sesi.",
+        });
         return;
       }
 
@@ -354,7 +359,7 @@ export default function TrainingFinishScreen() {
         error: e,
         tag: "TrainingFinish:TrainingFinish submit"
       })
-      Alert.alert("Error", "Terjadi kesalahan saat mengirim laporan.");
+      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat mengirim laporan." });
     } finally {
       setLoading(false);
     }

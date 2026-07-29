@@ -7,7 +7,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, RefreshControl,
+  View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -19,6 +19,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 function Section({
   icon, title, expanded, onToggle, colors, children,
@@ -109,10 +110,13 @@ export default function FinalEvaluationScreen() {
         final_evaluation_submitted_at: new Date().toISOString(),
       }).eq("id", bookingId);
 
-      if (error) { Alert.alert("Gagal Menyimpan", error.message); return; }
-      Alert.alert("Tersimpan", "Evaluasi akhir berhasil dikirim.", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
+      if (error) { showAppAlert({ type: "error", title: "Gagal Menyimpan", message: error.message }); return; }
+      showAppAlert({
+        type: "success",
+        title: "Tersimpan",
+        message: "Evaluasi akhir berhasil dikirim.",
+        actions: [{ label: "OK", onPress: () => router.back() }],
+      });
     } finally {
       setSubmitting(false);
     }

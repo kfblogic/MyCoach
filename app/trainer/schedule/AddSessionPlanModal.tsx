@@ -4,12 +4,13 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  View, Text, TouchableOpacity, Modal, TextInput, ScrollView, ActivityIndicator, Alert,
+  View, Text, TouchableOpacity, Modal, TextInput, ScrollView, ActivityIndicator,
 } from "react-native";
 import { XMarkIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { loadSessionPlans, upsertSessionPlans, type SessionPlanEntry } from "@lib/trainer/sessionPlanActions";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const GOLD = "#C79B44";
 const GOLD_LIGHT = "#E7CA66";
@@ -74,7 +75,7 @@ export default function AddSessionPlanModal({
       onSaved?.();
       onClose();
     } catch (e: any) {
-      Alert.alert("Gagal Menyimpan", e?.message || "Tidak bisa menyimpan rencana sesi.");
+      showAppAlert({ type: "error", title: "Gagal Menyimpan", message: e?.message || "Tidak bisa menyimpan rencana sesi." });
     } finally {
       setSubmitting(false);
     }

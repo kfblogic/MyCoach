@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Modal, View, ActivityIndicator, TouchableOpacity, Text, Alert, Linking } from "react-native";
+import { Modal, View, ActivityIndicator, TouchableOpacity, Text, Linking } from "react-native";
 import { WebView } from "react-native-webview";
 import { XMarkIcon } from "react-native-heroicons/solid";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const DEEP_LINK_PREFIX = "my-coach://payment/finish";
 const WEB_FINISH_PREFIX = "https://your-domain.tld/payment/finish";
@@ -115,12 +116,12 @@ export const PaymentWebviewModal = ({
               onLoadEnd={() => setLoading(false)}
               onHttpError={() => {
                 setLoading(false);
-                Alert.alert("Gagal memuat", "Halaman pembayaran error. Coba lagi atau gunakan metode lain.");
+                showAppAlert({ type: "error", title: "Gagal memuat", message: "Halaman pembayaran error. Coba lagi atau gunakan metode lain." });
               }}
               onError={(e) => {
                 setLoading(false);
                 console.log("PAY_WEBVIEW_ERROR", e.nativeEvent);
-                Alert.alert("Tidak bisa membuka pembayaran", "WebView gagal memuat halaman pembayaran. Coba lagi.");
+                showAppAlert({ type: "error", title: "Tidak bisa membuka pembayaran", message: "WebView gagal memuat halaman pembayaran. Coba lagi." });
               }}
             />
 

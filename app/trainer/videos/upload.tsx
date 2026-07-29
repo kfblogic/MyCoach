@@ -1,12 +1,13 @@
 // app/trainer/videos/upload.tsx
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { FilmIcon, ArrowUpTrayIcon, ChevronDownIcon } from "react-native-heroicons/outline";
 import HeaderActions from "@ui/BackChatHeader";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTheme } from "@hooks/useTheme";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
@@ -32,7 +33,7 @@ export default function UploadVideoScreen() {
 
   const pickVideo = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Alert.alert("Izin diperlukan", "Izinkan akses galeri untuk memilih video."); return; }
+    if (!perm.granted) { showAppAlert({ type: "warning", title: "Izin diperlukan", message: "Izinkan akses galeri untuk memilih video." }); return; }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
     if (result.canceled || !result.assets?.[0]?.uri) return;
     setVideoUri(result.assets[0].uri);
@@ -43,7 +44,7 @@ export default function UploadVideoScreen() {
 
   const handleUpload = async () => {
     if (!userId || !videoUri) return;
-    if (!title.trim()) { Alert.alert("Lengkapi Data", "Title wajib diisi."); return; }
+    if (!title.trim()) { showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Title wajib diisi." }); return; }
     setUploading(true);
     try {
       const thumbnailUri = await generateThumbnail(videoUri);
@@ -58,7 +59,7 @@ export default function UploadVideoScreen() {
       router.back();
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "UploadVideoScreen:handleUpload" });
-      Alert.alert("Error", "Gagal mengunggah video.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal mengunggah video." });
     } finally {
       setUploading(false);
     }

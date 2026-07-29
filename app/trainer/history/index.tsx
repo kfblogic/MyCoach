@@ -9,7 +9,6 @@ import {
   FlatList,
   Platform,
   KeyboardAvoidingView,
-  Alert,
   RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -34,6 +33,7 @@ import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
 import { isPendingPaymentStatus } from "@lib/payment/paymentStatus";
 import { HistoryCard } from "@components/customer/history/HistoryCard";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 // ✅ jangan hilangkan
 import SessionDetailModal from "@components/customer/history/SessionDetailModal";
@@ -398,9 +398,9 @@ const TrainerHistory: React.FC = () => {
       ? { date: sessionModalItem.date, time: selectedSessionTime }
       : undefined;
     const res = await confirmReschedule(target);
-    if (!res.ok) { Alert.alert("Gagal", res.error || "Tidak bisa konfirmasi reschedule."); return; }
+    if (!res.ok) { showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa konfirmasi reschedule." }); return; }
     closeSessionModal();
-    Alert.alert("Berhasil", "Reschedule berhasil dikonfirmasi.");
+    showAppAlert({ type: "success", title: "Berhasil", message: "Reschedule berhasil dikonfirmasi." });
   }, [confirmReschedule, sessionModalItem, reschedDraft, selectedSessionTime]);
 
   // ✅ FULL LOGIC: CANCEL CURRENT SESSION (dari versi lama)
@@ -411,7 +411,7 @@ const TrainerHistory: React.FC = () => {
     try {
       const session = sessionModalItem.sessions.find((s) => s.time.slice(0, 5) === selectedSessionTime);
       if (!session) {
-        Alert.alert("Gagal", "Sesi tidak ditemukan.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Sesi tidak ditemukan." });
         return;
       }
 
@@ -424,7 +424,7 @@ const TrainerHistory: React.FC = () => {
         .maybeSingle();
 
       if (error || !b) {
-        Alert.alert("Gagal", "Gagal memuat data booking.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Gagal memuat data booking." });
         return;
       }
 
@@ -439,7 +439,7 @@ const TrainerHistory: React.FC = () => {
 
       const { error: upErr } = await supabase.from("bookings").update({ sessions: updatedSessions }).eq("id", bookingId);
       if (upErr) {
-        Alert.alert("Gagal", "Tidak bisa membatalkan sesi.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa membatalkan sesi." });
         return;
       }
 
@@ -465,7 +465,7 @@ const TrainerHistory: React.FC = () => {
         },
       });
 
-      Alert.alert("Berhasil", "Sesi berhasil dibatalkan.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Sesi berhasil dibatalkan." });
       closeSessionModal();
 
       reload();
@@ -485,26 +485,26 @@ const TrainerHistory: React.FC = () => {
 
         const latest = latestPaymentMap[bookingId];
         if (!latest || !isPendingPaymentStatus(latest.status)) {
-          Alert.alert("Info", "Pembayaran tidak dalam status pending.");
+          showAppAlert({ type: "info", title: "Info", message: "Pembayaran tidak dalam status pending." });
           return;
         }
 
         const diffMs = new Date().getTime() - new Date(latest.created_at).getTime();
         if (diffMs >= 60 * 60 * 1000) {
-          Alert.alert("Info", "Waktu pembayaran telah habis (lebih dari 1 jam).");
+          showAppAlert({ type: "info", title: "Info", message: "Waktu pembayaran telah habis (lebih dari 1 jam)." });
           return;
         }
 
         const total = Number(latest.total_amount ?? 0);
         if (!Number.isFinite(total) || total <= 0) {
-          Alert.alert("Error", "Total pembayaran tidak valid.");
+          showAppAlert({ type: "error", title: "Error", message: "Total pembayaran tidak valid." });
           return;
         }
 
         const { data: auth } = await supabase.auth.getUser();
         const user = auth?.user;
         if (!user) {
-          Alert.alert("Error", "Silakan login ulang.");
+          showAppAlert({ type: "error", title: "Error", message: "Silakan login ulang." });
           return;
         }
 
@@ -515,7 +515,7 @@ const TrainerHistory: React.FC = () => {
           .maybeSingle();
 
         if (bErr || !b) {
-          Alert.alert("Error", "Gagal memuat data booking.");
+          showAppAlert({ type: "error", title: "Error", message: "Gagal memuat data booking." });
           return;
         }
 
@@ -549,7 +549,7 @@ const TrainerHistory: React.FC = () => {
 
         if (fnErr || !fnRes?.redirect_url) {
           console.log("pay_again_error", fnErr, fnRes);
-          Alert.alert("Error", "Gagal memulai pembayaran ulang. Silakan coba lagi.");
+          showAppAlert({ type: "error", title: "Error", message: "Gagal memulai pembayaran ulang. Silakan coba lagi." });
           return;
         }
 
@@ -559,7 +559,7 @@ const TrainerHistory: React.FC = () => {
           setPaymentVisible(true);
         });
       } catch (e: any) {
-        Alert.alert("Error", e?.message || "Terjadi kesalahan saat memulai pembayaran ulang.");
+        showAppAlert({ type: "error", title: "Error", message: e?.message || "Terjadi kesalahan saat memulai pembayaran ulang." });
       } finally {
         setPaying(false);
       }

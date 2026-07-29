@@ -9,7 +9,6 @@ import {
   Dimensions,
   Modal,
   Image,
-  Alert,
   findNodeHandle,
   KeyboardAvoidingView,
   Platform,
@@ -28,6 +27,7 @@ import {
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useTheme } from "@hooks/useTheme";
 import {
   CertItem,
@@ -227,7 +227,7 @@ export default function CertificationScreen() {
       setDraft(next);
       await saveDraft(uid, next);
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message ?? "Tidak bisa menambahkan file.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak bisa menambahkan file." });
     }
   };
 
@@ -256,7 +256,7 @@ export default function CertificationScreen() {
       await saveDraft(uid, next);
       setUrl("");
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message ?? "Tidak bisa menambahkan URL.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak bisa menambahkan URL." });
     }
   };
 
@@ -278,7 +278,7 @@ export default function CertificationScreen() {
       const uid = await getUserId();
       if (uid) await saveCertificates(uid, next);
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message ?? "Hapus file gagal.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Hapus file gagal." });
     } finally {
       setUploading(false);
     }
@@ -292,7 +292,7 @@ export default function CertificationScreen() {
       const uid = await getUserId();
       if (uid) await saveDraft(uid, next);
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message ?? "Hapus draft gagal.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Hapus draft gagal." });
     }
   };
 
@@ -322,14 +322,14 @@ export default function CertificationScreen() {
         await WebBrowser.openBrowserAsync(d.url);
       }
     } catch (e: any) {
-      Alert.alert("Preview gagal", e?.message ?? "Tidak bisa membuka file.");
+      showAppAlert({ type: "error", title: "Preview gagal", message: e?.message ?? "Tidak bisa membuka file." });
     }
   };
 
   /* Confirm -> upload semua draft -> simpan ke certificates */
   const handleConfirm = async () => {
     if (draft.length === 0) {
-      Alert.alert("Tidak ada perubahan", "Belum ada draft certificate.");
+      showAppAlert({ type: "info", title: "Tidak ada perubahan", message: "Belum ada draft certificate." });
       return;
     }
 
@@ -369,9 +369,9 @@ export default function CertificationScreen() {
       await clearDraft(uid);
       setDraft([]);
 
-      Alert.alert("Sukses", "Certificate berhasil disimpan.");
+      showAppAlert({ type: "success", title: "Sukses", message: "Certificate berhasil disimpan." });
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message ?? "Upload gagal.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Upload gagal." });
     } finally {
       setUploading(false);
     }
@@ -389,7 +389,7 @@ export default function CertificationScreen() {
     const uid = await getUserId();
     if (uid) await clearDraft(uid);
     setDraft([]);
-    Alert.alert("Bersih", "Draft dihapus (file tersimpan tidak dihapus).");
+    showAppAlert({ type: "success", title: "Bersih", message: "Draft dihapus (file tersimpan tidak dihapus)." });
   };
 
   /* =========================

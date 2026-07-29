@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   View, Text, TouchableOpacity, Modal, Image, ScrollView, FlatList,
-  ActivityIndicator, Alert, Dimensions, Share,
+  ActivityIndicator, Dimensions, Share,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { File, Directory, Paths } from "expo-file-system";
@@ -18,6 +18,7 @@ import {
   loadReportPhotos, loadManualAttachments, uploadManualAttachment, deleteManualAttachment,
   type Attachment,
 } from "@lib/trainer/bookingAttachmentActions";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const GOLD_LIGHT = "#E7CA66";
 const CARD = "#1A1812";
@@ -52,7 +53,7 @@ export default function SessionAttachmentsModal({
       ]);
       setItems([...manual, ...reports]);
     } catch (e: any) {
-      Alert.alert("Gagal Memuat", e?.message || "Tidak bisa memuat attachments.");
+      showAppAlert({ type: "error", title: "Gagal Memuat", message: e?.message || "Tidak bisa memuat attachments." });
     } finally {
       setLoading(false);
     }
@@ -62,7 +63,7 @@ export default function SessionAttachmentsModal({
 
   const handleUpload = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Alert.alert("Izin Ditolak", "Izinkan akses galeri untuk upload foto."); return; }
+    if (!perm.granted) { showAppAlert({ type: "warning", title: "Izin Ditolak", message: "Izinkan akses galeri untuk upload foto." }); return; }
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"], allowsMultipleSelection: true, quality: 0.8,
     });
@@ -74,7 +75,7 @@ export default function SessionAttachmentsModal({
       }
       await reload();
     } catch (e: any) {
-      Alert.alert("Gagal Upload", e?.message || "Tidak bisa upload foto.");
+      showAppAlert({ type: "error", title: "Gagal Upload", message: e?.message || "Tidak bisa upload foto." });
     } finally {
       setBusy(false);
     }
@@ -82,22 +83,27 @@ export default function SessionAttachmentsModal({
 
   const handleDelete = (item: Attachment) => {
     if (!item.deletable) return;
-    Alert.alert("Hapus Foto", "Yakin hapus foto ini?", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus", style: "destructive", onPress: async () => {
-          setBusy(true);
-          try {
-            await deleteManualAttachment(item.id, item.storagePath);
-            await reload();
-          } catch (e: any) {
-            Alert.alert("Gagal", e?.message || "Tidak bisa menghapus foto.");
-          } finally {
-            setBusy(false);
-          }
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Foto",
+      message: "Yakin hapus foto ini?",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus", style: "destructive", onPress: async () => {
+            setBusy(true);
+            try {
+              await deleteManualAttachment(item.id, item.storagePath);
+              await reload();
+            } catch (e: any) {
+              showAppAlert({ type: "error", title: "Gagal", message: e?.message || "Tidak bisa menghapus foto." });
+            } finally {
+              setBusy(false);
+            }
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const handleShare = async () => {
@@ -114,11 +120,11 @@ export default function SessionAttachmentsModal({
         await File.downloadFileAsync(item.url, new Directory(Paths.document));
         saved++;
       }
-      Alert.alert("Selesai", `${saved} foto tersimpan di folder aplikasi.`);
+      showAppAlert({ type: "success", title: "Selesai", message: `${saved} foto tersimpan di folder aplikasi.` });
       // ponytail: simpan ke document directory app (butuh expo-media-library kalau mau
       // langsung masuk galeri device — belum jadi dependency project ini).
     } catch (e: any) {
-      Alert.alert("Gagal", e?.message || "Tidak bisa mengunduh foto.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message || "Tidak bisa mengunduh foto." });
     } finally {
       setBusy(false);
     }

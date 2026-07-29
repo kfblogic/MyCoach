@@ -16,7 +16,6 @@ import {
   TextInput,
   Modal,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -31,6 +30,7 @@ import {
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const GOLD = "#C79B44";
@@ -350,7 +350,7 @@ export default function CustomerHealthModal({
     }
   }, [visible]);
 
-  const alertIncomplete = (msg: string) => Alert.alert("Belum Lengkap", msg);
+  const alertIncomplete = (msg: string) => showAppAlert({ type: "warning", title: "Belum Lengkap", message: msg });
 
   const canProceed = (s: number): boolean => {
     if (s === 1) {
@@ -409,10 +409,10 @@ export default function CustomerHealthModal({
         updated_at: new Date().toISOString(),
       }, { onConflict: "customer_id" });
 
-      if (error) { Alert.alert("Gagal Menyimpan", error.message); return; }
+      if (error) { showAppAlert({ type: "error", title: "Gagal Menyimpan", message: error.message }); return; }
       setStep(6);
     } catch {
-      Alert.alert("Error", "Gagal menyimpan data health assessment customer.");
+      showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan data health assessment customer." });
     } finally {
       setSubmitting(false);
     }

@@ -2,13 +2,13 @@
 import { supabase } from "@lib/supabase";
 import type { User } from '@supabase/supabase-js';
 import { router } from "expo-router";
-import { Alert } from "react-native";
 import { setBiometricRefreshTokenSilentlyIfEnabled } from "@lib/auth/biometric";
 import { unregisterPushToken } from "@lib/auth/registerPushToken";
 import { clearCachedProfile } from "@lib/profile-cache";
 import { clearVerifyLocalCache } from "@lib/verify/verify-clean";
 import { useVerifyStore } from "@lib/verify/verify-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 export type AppRole = "customer" | "trainer";
 export type Gender = "male" | "female";
@@ -252,7 +252,7 @@ export async function handleLogout(opts?: LogoutOptions) {
       return;
     }
 
-    Alert.alert("Logout gagal", msg || "Coba lagi.");
+    showAppAlert({ type: "error", title: "Logout gagal", message: msg || "Coba lagi." });
   }
 }
 

@@ -10,7 +10,6 @@ import {
   Platform,
   KeyboardAvoidingView,
   ActivityIndicator,
-  Alert,
   Modal,
   ScrollView,
 } from "react-native";
@@ -37,6 +36,7 @@ import { File, Paths } from "expo-file-system";
 import { Buffer } from "buffer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const FS_CACHE_DIR: string = Paths.cache.uri;
 
@@ -78,16 +78,16 @@ const generateMessageId = () => Crypto.randomUUID();
 // ---------------------- Helpers ----------------------
 async function askCropChoice(): Promise<boolean> {
   return new Promise((resolve) => {
-    Alert.alert(
-      "Crop image?",
-      "Mau crop dulu atau langsung kirim?",
-      [
-        { text: "Tanpa Crop", onPress: () => resolve(false), style: "default" },
-        { text: "Crop", onPress: () => resolve(true) },
-        { text: "Batal", onPress: () => resolve(false), style: "cancel" },
+    showAppAlert({
+      type: "info",
+      title: "Crop image?",
+      message: "Mau crop dulu atau langsung kirim?",
+      actions: [
+        { label: "Tanpa Crop", onPress: () => resolve(false), style: "default" },
+        { label: "Crop", onPress: () => resolve(true) },
+        { label: "Batal", onPress: () => resolve(false), style: "cancel" },
       ],
-      { cancelable: true }
-    );
+    });
   });
 }
 async function optimizeImage(uri: string) {
@@ -546,7 +546,7 @@ const ChatInput: React.FC<{
 
   const pickImage = async () => {
     const p = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!p.granted) return Alert.alert("Permission required", "Please allow gallery access.");
+    if (!p.granted) return showAppAlert({ type: "warning", title: "Permission required", message: "Please allow gallery access." });
 
     const crop = await askCropChoice();
 
@@ -565,7 +565,7 @@ const ChatInput: React.FC<{
 
   const takePhoto = async () => {
     const p = await ImagePicker.requestCameraPermissionsAsync();
-    if (!p.granted) return Alert.alert("Permission required", "Please allow camera access.");
+    if (!p.granted) return showAppAlert({ type: "warning", title: "Permission required", message: "Please allow camera access." });
 
     const crop = await askCropChoice();
 
@@ -584,7 +584,7 @@ const ChatInput: React.FC<{
   const shareLocation = async () => {
     const p = await Location.requestForegroundPermissionsAsync();
     if (!p.granted) {
-      Alert.alert("Permission required", "Please allow location access.");
+      showAppAlert({ type: "warning", title: "Permission required", message: "Please allow location access." });
       return;
     }
     const loc = await Location.getCurrentPositionAsync({});
@@ -1026,7 +1026,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
   // ---------------------- Send Message ----------------------
   const handleSend = useCallback(async (payload: Partial<Message>) => {
     if (!userId || !trainerId || !customerId) {
-      Alert.alert("Error", "User not ready for sending message.");
+      showAppAlert({ type: "error", title: "Error", message: "User not ready for sending message." });
       return;
     }
 
@@ -1084,7 +1084,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
         setMessages((prev) =>
           prev.map((m) => (m.id === msgId ? { ...m, uploading: false } : m))
         );
-        Alert.alert("Error", e?.message ?? "Failed to upload image.");
+        showAppAlert({ type: "error", title: "Error", message: e?.message ?? "Failed to upload image." });
         return;
       }
     }
@@ -1141,7 +1141,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
         .single();
 
       if (convErr || !conv) {
-        Alert.alert("Error", "Failed to start conversation.");
+        showAppAlert({ type: "error", title: "Error", message: "Failed to start conversation." });
         return;
       }
 
@@ -1161,7 +1161,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
 
       if (convErr) {
         console.log(convErr);
-        Alert.alert("Error", "Failed to send message.");
+        showAppAlert({ type: "error", title: "Error", message: "Failed to send message." });
         return;
       }
 
@@ -1195,7 +1195,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
 
       if (updErr) {
         console.log(updErr);
-        Alert.alert("Error", "Failed to send message.");
+        showAppAlert({ type: "error", title: "Error", message: "Failed to send message." });
         return;
       }
 

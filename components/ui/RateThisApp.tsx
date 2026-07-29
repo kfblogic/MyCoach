@@ -8,7 +8,6 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon } from "react-native-heroicons/solid";
@@ -18,6 +17,7 @@ import {
 } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 interface RateThisAppProps {
   title?: string;
@@ -45,7 +45,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
     if (submitting) return;
 
     if (rating === 0 && !bug.trim() && !need.trim() && !suggestion.trim()) {
-      Alert.alert("Feedback kosong", "Silakan isi rating atau salah satu field feedback.");
+      showAppAlert({ type: "warning", title: "Feedback kosong", message: "Silakan isi rating atau salah satu field feedback." });
       return;
     }
 
@@ -63,7 +63,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
           error: userError,
           tag: "RateThisApp:handleSubmit(getUser)"
         })
-        Alert.alert("Butuh login", "Silakan login terlebih dahulu sebelum memberi feedback.");
+        showAppAlert({ type: "error", title: "Butuh login", message: "Silakan login terlebih dahulu sebelum memberi feedback." });
         return;
       }
 
@@ -81,7 +81,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
           error: error,
           tag: "RateThisApp:handleSubmit(insert feedback_app)"
         })
-        Alert.alert("Gagal", "Terjadi kesalahan saat menyimpan feedback.");
+        showAppAlert({ type: "error", title: "Gagal", message: "Terjadi kesalahan saat menyimpan feedback." });
         return;
       }
 
@@ -93,7 +93,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
         suggestion,
       });
 
-      Alert.alert("Terima kasih!", "Feedback kamu sudah tersimpan 🙏");
+      showAppAlert({ type: "success", title: "Terima kasih!", message: "Feedback kamu sudah tersimpan 🙏" });
 
       // Reset form
       setRating(0);

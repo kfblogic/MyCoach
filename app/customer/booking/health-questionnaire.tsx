@@ -7,11 +7,11 @@ import {
   ScrollView,
   TextInput,
   Animated,
-  Alert,
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { showAppAlert } from "@components/ui/AppAlert";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
@@ -389,7 +389,7 @@ export default function HealthQuestionnaire() {
 
   const goToStep2 = () => {
     if (!parqAllAnswered) {
-      Alert.alert("Belum Lengkap", "Harap jawab semua pertanyaan PAR-Q terlebih dahulu.");
+      showAppAlert({ type: "warning", title: "Belum Lengkap", message: "Harap jawab semua pertanyaan PAR-Q terlebih dahulu." });
       return;
     }
     setStep(2);
@@ -434,7 +434,7 @@ export default function HealthQuestionnaire() {
   const handleSubmit = async () => {
     const v = validateStep2();
     if (v) {
-      Alert.alert("Belum Lengkap", v);
+      showAppAlert({ type: "warning", title: "Belum Lengkap", message: v });
       return;
     }
 

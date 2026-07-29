@@ -4,7 +4,6 @@ import {
     View,
     Text,
     TouchableOpacity,
-    Alert,
     Animated,
     ScrollView,
     KeyboardAvoidingView,
@@ -18,6 +17,7 @@ import { supabase } from "@lib/supabase";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 import { useTheme } from "@hooks/useTheme";
 import PinBoxInput from "@components/trainer/PinBoxInput";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 /* ============================================================
    TRAINER PIN Screen — Figma_Trainer "Input PIN" style
@@ -54,7 +54,7 @@ export default function TrainerPinScreen() {
     const handleSubmitOldPin = async () => {
         if (!oldPin || oldPin.length !== 6) {
             triggerShake();
-            return Alert.alert("PIN Tidak Valid", "PIN harus 6 digit.");
+            return showAppAlert({ type: "warning", title: "PIN Tidak Valid", message: "PIN harus 6 digit." });
         }
 
         const { data, error } = await supabase.rpc("trainer_verify_pin", {
@@ -64,7 +64,7 @@ export default function TrainerPinScreen() {
         if (error) {
             logErrorToServer({ error, tag: "TrainerPinScreen:trainer_verify_pin" });
             triggerShake();
-            return Alert.alert("Error", "Gagal memverifikasi PIN.");
+            return showAppAlert({ type: "error", title: "Error", message: "Gagal memverifikasi PIN." });
         }
 
         if (!data) {
@@ -74,15 +74,16 @@ export default function TrainerPinScreen() {
             setFailedAttempts(attempts);
 
             if (attempts >= 3) {
-                Alert.alert(
-                    "Terlalu Banyak Percobaan",
-                    "PIN salah 3 kali. Gunakan Forgot PIN untuk verifikasi ulang lewat email.",
-                    [{ text: "OK", onPress: () => router.push("/trainer/profile/privacy/forgot-pin") }]
-                );
+                showAppAlert({
+                    type: "warning",
+                    title: "Terlalu Banyak Percobaan",
+                    message: "PIN salah 3 kali. Gunakan Forgot PIN untuk verifikasi ulang lewat email.",
+                    actions: [{ label: "OK", onPress: () => router.push("/trainer/profile/privacy/forgot-pin") }],
+                });
                 return;
             }
 
-            return Alert.alert("PIN Salah", `Percobaan: ${attempts}/3`);
+            return showAppAlert({ type: "warning", title: "PIN Salah", message: `Percobaan: ${attempts}/3` });
         }
 
         setStep("new");
@@ -91,7 +92,7 @@ export default function TrainerPinScreen() {
     const handleSubmitNewPin = () => {
         if (newPin.length !== 6) {
             triggerShake();
-            return Alert.alert("PIN Tidak Valid", "PIN harus 6 digit.");
+            return showAppAlert({ type: "warning", title: "PIN Tidak Valid", message: "PIN harus 6 digit." });
         }
         setStep("confirm");
     };
@@ -100,7 +101,7 @@ export default function TrainerPinScreen() {
         if (confirmPin !== newPin) {
             triggerShake();
             setConfirmPin("");
-            return Alert.alert("Tidak Cocok", "Konfirmasi PIN tidak sama dengan PIN baru.");
+            return showAppAlert({ type: "warning", title: "Tidak Cocok", message: "Konfirmasi PIN tidak sama dengan PIN baru." });
         }
 
         const { data, error } = await supabase.rpc("trainer_set_pin", {
@@ -111,12 +112,12 @@ export default function TrainerPinScreen() {
         if (error) {
             logErrorToServer({ error, tag: "TrainerPinScreen:trainer_set_pin" });
             triggerShake();
-            return Alert.alert("Error", "Gagal menyimpan PIN.");
+            return showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan PIN." });
         }
 
         if (!data) {
             triggerShake();
-            return Alert.alert("Error", "Gagal menyimpan PIN.");
+            return showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan PIN." });
         }
 
         setOldPin("");

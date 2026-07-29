@@ -8,7 +8,6 @@ import {
   Pressable,
   Image,
   ScrollView,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -184,7 +183,7 @@ export default function TrainerProfileSetting() {
       ? await ImagePicker.requestCameraPermissionsAsync()
       : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (perm.status !== "granted") {
-      Alert.alert("Izin Ditolak", source === "camera" ? "Izin akses kamera ditolak." : "Izin akses galeri ditolak.");
+      showAppAlert({ type: "error", title: "Izin Ditolak", message: source === "camera" ? "Izin akses kamera ditolak." : "Izin akses galeri ditolak." });
       return null;
     }
     const result = source === "camera"
@@ -225,18 +224,22 @@ export default function TrainerProfileSetting() {
       if (rows[0]) setAvatarUrl(getPhotoPublicUrl(rows[0].photo_path));
     } catch (e) {
       logErrorToServer({ error: e, tag: "TrainerProfileSetting:pickAvatar" });
-      Alert.alert("Gagal", "Tidak dapat mengunggah foto.");
+      showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat mengunggah foto." });
     } finally {
       setAvatarBusy(false);
     }
   };
 
   const pickAvatar = () => {
-    Alert.alert("Ubah Foto Profil", undefined, [
-      { text: "Ambil Foto", onPress: () => doPickAvatar("camera") },
-      { text: "Pilih dari Galeri", onPress: () => doPickAvatar("library") },
-      { text: "Batal", style: "cancel" },
-    ]);
+    showAppAlert({
+      type: "info",
+      title: "Ubah Foto Profil",
+      actions: [
+        { label: "Ambil Foto", onPress: () => doPickAvatar("camera") },
+        { label: "Pilih dari Galeri", onPress: () => doPickAvatar("library") },
+        { label: "Batal", style: "cancel" },
+      ],
+    });
   };
 
   const selectAvatar = (photo: TrainerPhoto) => {
@@ -244,10 +247,15 @@ export default function TrainerProfileSetting() {
   };
 
   const removeAvatar = () => {
-    Alert.alert("Hapus Foto Profil", "Foto profil akan dikembalikan ke default. Tap Save untuk menyimpan.", [
-      { text: "Batal", style: "cancel" },
-      { text: "Hapus", style: "destructive", onPress: () => setAvatarUrl(DEFAULT_AVATAR) },
-    ]);
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Foto Profil",
+      message: "Foto profil akan dikembalikan ke default. Tap Save untuk menyimpan.",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        { label: "Hapus", style: "destructive", onPress: () => setAvatarUrl(DEFAULT_AVATAR) },
+      ],
+    });
   };
 
   const doPickPhoto = async (source: "camera" | "library") => {
@@ -264,27 +272,32 @@ export default function TrainerProfileSetting() {
       await loadPhotos();
     } catch (e) {
       logErrorToServer({ error: e, tag: "TrainerProfileSetting:pickPhoto" });
-      Alert.alert("Gagal", "Tidak dapat mengunggah foto.");
+      showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat mengunggah foto." });
     }
   };
 
   const pickPhoto = () => {
-    Alert.alert("Tambah Foto", undefined, [
-      { text: "Ambil Foto", onPress: () => doPickPhoto("camera") },
-      { text: "Pilih dari Galeri", onPress: () => doPickPhoto("library") },
-      { text: "Batal", style: "cancel" },
-    ]);
+    showAppAlert({
+      type: "info",
+      title: "Tambah Foto",
+      actions: [
+        { label: "Ambil Foto", onPress: () => doPickPhoto("camera") },
+        { label: "Pilih dari Galeri", onPress: () => doPickPhoto("library") },
+        { label: "Batal", style: "cancel" },
+      ],
+    });
   };
 
   const removePhoto = (photo: TrainerPhoto) => {
     const isCurrentAvatar = getPhotoPublicUrl(photo.photo_path) === avatarUrl;
-    Alert.alert(
-      "Hapus Foto",
-      isCurrentAvatar ? "Foto ini sedang dipakai sebagai foto profil. Yakin ingin menghapusnya?" : "Yakin ingin menghapus foto ini?",
-      [
-        { text: "Batal", style: "cancel" },
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Foto",
+      message: isCurrentAvatar ? "Foto ini sedang dipakai sebagai foto profil. Yakin ingin menghapusnya?" : "Yakin ingin menghapus foto ini?",
+      actions: [
+        { label: "Batal", style: "cancel" },
         {
-          text: "Hapus",
+          label: "Hapus",
           style: "destructive",
           onPress: async () => {
             try {
@@ -296,12 +309,12 @@ export default function TrainerProfileSetting() {
               }
             } catch (e) {
               logErrorToServer({ error: e, tag: "TrainerProfileSetting:removePhoto" });
-              Alert.alert("Gagal", "Tidak dapat menghapus foto.");
+              showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat menghapus foto." });
             }
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   const saveGeneral = async () => {
@@ -311,10 +324,10 @@ export default function TrainerProfileSetting() {
       await updateProfile(user.id, { full_name: name || null, phone: phone || null, avatar_url: avatarUrl || null } as any);
       await setCachedProfile({ id: user.id, full_name: name || null, phone: phone || null, avatar_url: avatarUrl || null, updatedAt: Date.now() } as any);
       await refresh();
-      Alert.alert("Berhasil", "Profil berhasil diperbarui.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Profil berhasil diperbarui." });
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "TrainerProfileSetting:saveGeneral" });
-      Alert.alert("Gagal", e?.message ?? "Tidak dapat menyimpan profil.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak dapat menyimpan profil." });
     } finally {
       setSaving(false);
     }
@@ -328,10 +341,10 @@ export default function TrainerProfileSetting() {
       const { error } = await supabase.from("trainer").upsert({ id: user.id, years_experience: yearsExperience || null }, { onConflict: "id" });
       if (error) throw error;
       await refresh();
-      Alert.alert("Berhasil", "Coaching profile berhasil diperbarui.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Coaching profile berhasil diperbarui." });
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "TrainerProfileSetting:saveCoaching" });
-      Alert.alert("Gagal", e?.message ?? "Tidak dapat menyimpan.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak dapat menyimpan." });
     } finally {
       setSaving(false);
     }
@@ -351,10 +364,10 @@ export default function TrainerProfileSetting() {
         { onConflict: "id" }
       );
       if (error) throw error;
-      Alert.alert("Berhasil", "Social media berhasil diperbarui.");
+      showAppAlert({ type: "success", title: "Berhasil", message: "Social media berhasil diperbarui." });
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "TrainerProfileSetting:saveSocial" });
-      Alert.alert("Gagal", e?.message ?? "Tidak dapat menyimpan.");
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak dapat menyimpan." });
     } finally {
       setSaving(false);
     }

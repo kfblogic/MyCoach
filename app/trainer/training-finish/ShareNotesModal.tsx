@@ -5,12 +5,13 @@
 
 import React, { useState } from "react";
 import {
-  View, Text, TouchableOpacity, Modal, TextInput, ScrollView, Image, ActivityIndicator, Alert,
+  View, Text, TouchableOpacity, Modal, TextInput, ScrollView, Image, ActivityIndicator,
 } from "react-native";
 import { XMarkIcon, ClipboardDocumentCheckIcon, ChevronDownIcon, ChevronUpIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { shareSessionNotes } from "@lib/trainer/sessionNotesActions";
+import { showAppAlert } from "@components/ui/AppAlert";
 
 const GOLD_LIGHT = "#E7CA66";
 const CARD = "#1A1812";
@@ -48,7 +49,7 @@ export default function ShareNotesModal({
       );
       onClose();
     } catch (e: any) {
-      Alert.alert("Gagal Membagikan", e?.message || "Tidak bisa membagikan catatan.");
+      showAppAlert({ type: "error", title: "Gagal Membagikan", message: e?.message || "Tidak bisa membagikan catatan." });
     } finally {
       setSubmitting(false);
     }
