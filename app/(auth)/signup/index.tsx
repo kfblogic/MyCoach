@@ -20,6 +20,7 @@ import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 import { supabase } from "@lib/supabase";
+import { toLocalDateString } from "@lib/toLocalDateString";
 import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
@@ -172,7 +173,7 @@ export default function SignUpCustomer() {
       email: user.email ?? meta.email ?? (email.trim() || null),
       full_name: fullName.trim(),
       gender: gender || null,
-      birth_date: birthDate ? birthDate.toISOString().slice(0, 10) : null,
+      birth_date: birthDate ? toLocalDateString(birthDate) : null,
       height: height ? Number(height) : null,
       weight: weight ? Number(weight) : null,
       role: "customer",

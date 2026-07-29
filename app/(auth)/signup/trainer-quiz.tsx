@@ -33,6 +33,7 @@ import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 import { ensureRoleRecord, uploadAvatar } from "@lib/profile";
+import { toLocalDateString } from "@lib/toLocalDateString";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { uploadLocalToBucket, saveCertificates, guessMime, type CertItem } from "@lib/trainer/certificateActions";
 import { C, F } from "@components/auth/AuthTokens";
@@ -349,7 +350,7 @@ export default function TrainerQuiz() {
       email: user.email ?? meta.email ?? null,
       full_name: fullName.trim(),
       gender: gender || null,
-      birth_date: birthDate ? birthDate.toISOString().slice(0, 10) : null,
+      birth_date: birthDate ? toLocalDateString(birthDate) : null,
       bio: bio.trim() || null,
       role: "trainer",
       avatar_url: finalAvatarUrl,

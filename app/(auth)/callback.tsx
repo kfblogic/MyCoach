@@ -55,19 +55,25 @@ export default function AuthCallback() {
   const url = Linking.useLinkingURL();
 
   useEffect(() => {
+    // Di native, deep link my-coach://callback juga di-auto-navigate expo-router
+    // ke screen ini, TAPI setiap layar OAuth (sign-in, signup, trainer-quiz) sudah
+    // memproses hasil WebBrowser.openAuthSessionAsync-nya sendiri secara inline dan
+    // memanggil router.replace() ke tujuan akhir begitu selesai. Kalau screen ini ikut
+    // memproses URL yang sama, dua panggilan setSession/exchangeCodeForSession untuk
+    // code sekali-pakai yang sama bisa saling rebutan lock internal supabase-js dan
+    // macet permanen tanpa error (terbukti di S1 QA). Dulu bagian native cuma `return`
+    // (no-op efeknya) tanpa menavigasi keluar — screen ini sendiri tetap ter-mount lewat
+    // auto-navigate expo-router dan macet permanen di state "loading" (terbukti di S31 QA,
+    // signup sukses di background tapi ketutup layar mati 65+ detik). Sekarang native
+    // langsung menyingkir begitu mount, screen ini hanya aktif untuk platform web (redirect
+    // via window.location.href, bukan WebBrowser, TIDAK punya handler lain).
+    if (Platform.OS !== "web") {
+      if (router.canGoBack()) router.back();
+      else router.replace("/");
+      return;
+    }
     (async () => {
       try {
-        // Di native, deep link my-coach://callback juga di-auto-navigate expo-router
-        // ke screen ini, TAPI setiap layar OAuth (sign-in, signup, trainer-quiz) sudah
-        // memproses hasil WebBrowser.openAuthSessionAsync-nya sendiri secara inline dan
-        // memanggil router.replace() ke tujuan akhir begitu selesai. Kalau screen ini ikut
-        // memproses URL yang sama, dua panggilan setSession/exchangeCodeForSession untuk
-        // code sekali-pakai yang sama bisa saling rebutan lock internal supabase-js dan
-        // macet permanen tanpa error (terbukti di S1 QA — bisa macet 4+ menit di
-        // "Menyelesaikan sesi login…", satu-satunya jalan keluar force-close app).
-        // Screen ini hanya perlu aktif untuk platform web, yang memang redirect via
-        // window.location.href (bukan WebBrowser) dan TIDAK punya handler lain.
-        if (Platform.OS !== "web") return;
         if (!url) return;
         const hashParams = getHashParams(url);
         const queryParams = getQueryParams(url);
