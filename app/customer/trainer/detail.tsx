@@ -239,8 +239,23 @@ export default function CoachProfileScreen() {
 
         <SectionHeader title={`${services.length} Services`} />
         {services.map((s) => (
-          <View
+          // Layar lama punya satu tombol "Book Now" yang memilih service termurah.
+          // Figma tidak punya tombol itu — daftar Services-lah yang bisa ditap,
+          // jadi tiap kartu langsung membawa kategori yang dipilih ke checkout.
+          <TouchableOpacity
             key={s.id}
+            activeOpacity={0.85}
+            onPress={() =>
+              router.push({
+                pathname: "/customer/booking",
+                params: {
+                  coachId: String(id),
+                  ...(s.categoryId ? { serviceCategoryId: s.categoryId } : {}),
+                  serviceCategoryName: s.categoryName,
+                  serviceDuration: String(s.durationMinutes),
+                },
+              })
+            }
             style={{
               backgroundColor: C.surface,
               borderRadius: cw(3),
@@ -280,7 +295,7 @@ export default function CoachProfileScreen() {
                 {s.bookingTypes.join(", ")}
               </Text>
             ) : null}
-          </View>
+          </TouchableOpacity>
         ))}
 
         {videos.length ? (

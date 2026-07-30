@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Image, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, Image, ScrollView, Modal } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChevronUpIcon, ChevronRightIcon, CreditCardIcon } from "react-native-heroicons/outline";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
@@ -107,6 +112,9 @@ const BookingTrainer: React.FC = () => {
   const { location: workoutLoc } = useWorkoutLocation();
   
 
+  const insets = useSafeAreaInsets();
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [payPickerOpen, setPayPickerOpen] = useState(false);
   const [showDistanceModal, setShowDistanceModal] = useState(false);
 
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -856,13 +864,16 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
       <HeaderActions
         backTo={"back"}
+        title="Checkout"
         showChatDot={true}
-        onPressChat={() => router.push("/customer/message/TrainerChatList")}
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
 
-      <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-20 mb-4">Checkout</Text>
-
-      <ScrollView showsVerticalScrollIndicator={false} className="px-6 mb-10 pt-3">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        className="px-6"
+        contentContainerStyle={{ paddingTop: hp("13%"), paddingBottom: hp("26%") }}
+      >
         <AddressCard
           name={addressName}
           phone={addressPhone}
@@ -964,52 +975,138 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           )}
         </View>
 
-        <PaymentSummaryCard
-          sessionsCount={sessions.length}
-          isPackagePay={isPackagePay}
-          isLoyaltyPay={isLoyaltyPay}
-          serviceCategoryName={serviceCategoryName}
-          packageAvailable={packageAvailable}
-          subtotal={subtotal}
-          taxRate={taxRate}
-          tax={tax}
-          serviceFeeApplied={serviceFeeApplied}
-          total={total}
-          pointsNeeded={pointsNeeded}
-        />
-
-        <PaymentMethodSelector
-          payMode={payMode}
-          onChange={setPayMode}
-          canUsePackage={canUsePackage}
-          canUseLoyalty={canUseLoyalty}
-          packageAvailable={packageAvailable}
-          sessionsCount={sessions.length}
-          loyaltyPoints={loyaltyPoints}
-          pointsNeeded={pointsNeeded}
-          forcePackage={fromPackagePage}
-          disableOnline={fromPackagePage}
-        />
-
         {params.skipTnc !== "true" && <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />}
 
         <BookingTncModal visible={tncVisible} onClose={closeTnc} onAccept={handleTncAccept} onDecline={handleTncDecline} />
+      </ScrollView>
+
+      {/* Bar sticky (Figma Checkout.png): Total -> Payment Details, metode bayar, Book Now */}
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: C.bg,
+          borderTopWidth: 1,
+          borderTopColor: C.divider,
+          paddingHorizontal: wp("5%"),
+          paddingTop: hp("1.4%"),
+          paddingBottom: hp("1.4%") + insets.bottom,
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setSummaryOpen(true)}
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+        >
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary }}>Total</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary }}>
+              Rp {total.toLocaleString("id-ID")}
+            </Text>
+            <ChevronUpIcon size={cw(4)} color={C.textSecondary} />
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setPayPickerOpen(true)}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: cw(3),
+            marginTop: hp("1.2%"),
+            marginBottom: hp("1.2%"),
+          }}
+        >
+          <CreditCardIcon size={cw(6)} color={C.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>
+              {payMode === "package" ? "Package Sessions" : payMode === "loyalty" ? "Points" : "Online Payment"}
+            </Text>
+            <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: C.textSecondary }}>
+              QRIS / others payment method. Tax & Service Fee Included
+            </Text>
+          </View>
+          <ChevronRightIcon size={cw(4)} color={C.textSecondary} />
+        </TouchableOpacity>
 
         <TouchableOpacity
           activeOpacity={0.9}
           disabled={processing || !tncAccepted}
           onPress={handleConfirmPayment}
-          className={`flex-1 rounded-full overflow-hidden mb-8 ${processing || !tncAccepted ? "opacity-60" : ""}`}
+          style={{
+            backgroundColor: C.primary,
+            borderRadius: cw(3),
+            paddingVertical: cw(4),
+            alignItems: "center",
+            opacity: processing || !tncAccepted ? 0.5 : 1,
+          }}
         >
-          <LinearGradient colors={["#E7CA66", "#C79B44", "#B8860B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-            <View className="py-4 items-center">
-              <Text className="text-black font-semibold text-base">
-                {processing ? "Memproses..." : "Konfirmasi Pembayaran"}
-              </Text>
-            </View>
-          </LinearGradient>
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>
+            {processing ? "Processing..." : "Book Now"}
+          </Text>
         </TouchableOpacity>
-      </ScrollView>
+      </View>
+
+      {/* Payment Details (Figma Payment Details.png) */}
+      <Modal visible={summaryOpen} transparent animationType="slide" onRequestClose={() => setSummaryOpen(false)}>
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setSummaryOpen(false)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}
+        >
+          <View style={{ backgroundColor: C.bg, borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6), padding: wp("5%") }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary, marginBottom: hp("2%") }}>
+              Payment Details
+            </Text>
+            <PaymentSummaryCard
+              sessionsCount={sessions.length}
+              isPackagePay={isPackagePay}
+              isLoyaltyPay={isLoyaltyPay}
+              serviceCategoryName={serviceCategoryName}
+              packageAvailable={packageAvailable}
+              subtotal={subtotal}
+              taxRate={taxRate}
+              tax={tax}
+              serviceFeeApplied={serviceFeeApplied}
+              total={total}
+              pointsNeeded={pointsNeeded}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Choose Payment Method (Figma Choose Payment Method.png) */}
+      <Modal visible={payPickerOpen} transparent animationType="slide" onRequestClose={() => setPayPickerOpen(false)}>
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setPayPickerOpen(false)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}
+        >
+          <View style={{ backgroundColor: C.bg, borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6), padding: wp("5%") }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary, marginBottom: hp("2%") }}>
+              Choose Payment Method
+            </Text>
+            <PaymentMethodSelector
+              payMode={payMode}
+              onChange={(m) => {
+                setPayMode(m);
+                setPayPickerOpen(false);
+              }}
+              canUsePackage={canUsePackage}
+              canUseLoyalty={canUseLoyalty}
+              packageAvailable={packageAvailable}
+              sessionsCount={sessions.length}
+              loyaltyPoints={loyaltyPoints}
+              pointsNeeded={pointsNeeded}
+              forcePackage={fromPackagePage}
+              disableOnline={fromPackagePage}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <RemoteLocationModal visible={showDistanceModal} onClose={() => setShowDistanceModal(false)} />
 
