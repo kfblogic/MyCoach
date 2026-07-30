@@ -223,6 +223,14 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 - Tombol simpan di `AddressForm` = gradient gold full-width tanpa ikon, dengan aksi "Batal" sebagai teks subtle di bawahnya.
 - Modal pemilih wilayah (provinsi/kab/kec/desa) memiliki input pencarian dengan filter real-time + indikator jumlah hasil.
 
+## Customer Area (Figma_Customer rebuild)
+
+- **Bottom tab bar**: `components/ui/AppTabBar.tsx` (shared trainer+customer). Customer memakai **ikon outline** (`react-native-heroicons/outline`) sesuai Figma customer, trainer tetap solid. Tab aktif memakai gold Figma `#EFD36A` (bukan `#E7CA66` legacy), tab non-aktif `colors.subtext`. Surface `colors.surface` + garis atas `colors.border`, inset bawah lewat `SafeAreaView edges={["bottom"]}` — layar tab root **tidak boleh** memasang inset bawah lagi, cukup `TAB_BAR_SPACER_HEIGHT` sebagai padding konten.
+- **Ikon kategori**: dipakai apa adanya dari `assets/icons/*.svg` lewat `lib/icons/categoryIcon.tsx`. Badge-nya sudah termasuk lingkaran + warna grup dari Figma, jadi **jangan** dibungkus lagi dengan lingkaran berwarna sendiri atau di-tint. Glyph UI di folder yang sama sudah diubah ke `currentColor` sehingga bisa diberi prop `color`.
+- **Foto full-bleed**: aset Figma dikirim rasio 9:16 (setinggi layar). Pakai `ImageLayer` (`components/auth/AutoRotatingBackground.tsx`) yang memasang ukuran eksplisit dari `useWindowDimensions()` + `resizeMode="cover"`, lalu `LinearGradient` transparan ke `C.bg` di bagian bawah sebagai area teks — pola ini dipakai Onboarding & Sign In. **Jangan** memasang `StyleSheet.absoluteFill` pada `<Image>`: di RN Fabric itu tidak mengikat ukuran ke layar dan foto ter-render jauh lebih besar dari viewport.
+- **Skala responsif**: `cw()` dari `lib/responsive.ts` untuk fontSize/ukuran ikon/padding/gap (clamp lebar referensi ke 480 supaya tidak meledak di tablet), `wp()` untuk lebar kartu/kolom, `hp()` untuk ritme vertikal, px tetap untuk hairline dan radius kecil.
+- **PIN customer** memakai 4 kotak (`PinBoxInput length={4}`), trainer tetap 6. Keduanya memakai keyboard native lewat TextInput tersembunyi — tidak ada keypad custom.
+
 ---
 
 ## Documentation Sync Rule
