@@ -2,13 +2,14 @@
 // Figma_Customer/Bookings/Active Bookings*.png + Completed Bookings*.png
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BookmarkIcon, ChatBubbleOvalLeftIcon, ChevronDownIcon, PaperClipIcon } from "react-native-heroicons/outline";
+import { BookmarkIcon, ChatBubbleOvalLeftIcon, ChevronDownIcon, PaperClipIcon, PencilIcon } from "react-native-heroicons/outline";
 import { CheckCircleIcon, StarIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { showAppAlert } from "@ui/AppAlert";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { CategoryIcon } from "@lib/icons/categoryIcon";
@@ -16,6 +17,8 @@ import { ProgressBar, sessionProgress } from "@ui/BookingProgress";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { formatSessionDate } from "@lib/formatSessionDate";
+import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
+import { MIN_RESCHEDULE_LEAD_HOURS, canRescheduleSession } from "@lib/customer/rescheduleRules";
 
 type SessionRow = { date: string; time: string; status?: string };
 
@@ -46,6 +49,7 @@ export default function CustomerBookingDetail() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [openNote, setOpenNote] = useState<string | null>(null);
   const [tab, setTab] = useState<TabKey>("Detail");
+  const [reschedTarget, setReschedTarget] = useState<{ date: string; time: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -117,6 +121,13 @@ export default function CustomerBookingDetail() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Reuse mesin slot/availability yang sudah ada lewat layar Set Schedule
+  // (mode=reschedule) daripada menduplikasi ~700 baris logikanya ke modal.
+  const { reschedDraft, confirming, loadReschedDraft, clearDraft, confirmReschedule } =
+    useRescheduleDraft(() => load(true), "customer");
+
+  useFocusEffect(useCallback(() => { void loadReschedDraft(); }, [loadReschedDraft]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -339,8 +350,103 @@ export default function CustomerBookingDetail() {
                         </Text>
                       ) : null}
                     </View>
-                    {done ? <CheckCircleIcon size={cw(4.6)} color={C.success} /> : null}
+                    {done ? (
+                      <CheckCircleIcon size={cw(4.6)} color={C.success} />
+                    ) : canRescheduleSession(s) ? (
+                      <TouchableOpacity
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        onPress={() => {
+                          setReschedTarget({ date: s.date, time: s.time.slice(0, 5) });
+                          router.push({
+                            pathname: "/customer/booking/calendarsessions",
+                            params: {
+                              mode: "reschedule",
+                              bookingId: detail.id,
+                              trainerId: detail.trainer_id,
+                              maxSessions: "1",
+                            },
+                          });
+                        }}
+                      >
+                        <PencilIcon size={cw(4.4)} color={C.primary} />
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
+
+                  {reschedDraft?.bookingId === detail.id &&
+                  reschedTarget?.date === s.date &&
+                  reschedTarget?.time === s.time.slice(0, 5) ? (
+                    <View
+                      style={{
+                        borderWidth: 1,
+                        borderColor: C.error,
+                        borderRadius: cw(2.2),
+                        padding: cw(3),
+                        marginTop: cw(2.5),
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: F.body,
+                          fontSize: cw(2.9),
+                          color: C.textMuted,
+                          textDecorationLine: "line-through",
+                        }}
+                      >
+                        {formatSessionDate(s.date, s.time)}
+                      </Text>
+                      <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary, marginTop: cw(0.8) }}>
+                        {formatSessionDate(reschedDraft.sessions[0].date, reschedDraft.sessions[0].time)}
+                      </Text>
+
+                      <View style={{ flexDirection: "row", gap: cw(2.5), marginTop: cw(2.5) }}>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={async () => {
+                            await clearDraft();
+                            setReschedTarget(null);
+                          }}
+                          style={{
+                            flex: 1,
+                            borderWidth: 1,
+                            borderColor: C.border,
+                            borderRadius: cw(2),
+                            paddingVertical: cw(2.6),
+                            alignItems: "center",
+                          }}
+                        >
+                          <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary }}>Cancel</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          disabled={confirming}
+                          onPress={async () => {
+                            const res = await confirmReschedule(reschedTarget!);
+                            setReschedTarget(null);
+                            if (!res.ok) {
+                              showAppAlert({ type: "error", title: "Gagal", message: res.error ?? "Coba lagi." });
+                            } else {
+                              showAppAlert({
+                                type: "success",
+                                title: "Jadwal diajukan",
+                                message: "Menunggu konfirmasi coach untuk jadwal barunya.",
+                              });
+                            }
+                          }}
+                          style={{
+                            flex: 1,
+                            backgroundColor: C.primary,
+                            borderRadius: cw(2),
+                            paddingVertical: cw(2.6),
+                            alignItems: "center",
+                            opacity: confirming ? 0.6 : 1,
+                          }}
+                        >
+                          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.1), color: C.bg }}>Confirm</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ) : null}
 
                   {note ? (
                     <TouchableOpacity

@@ -10,6 +10,7 @@ import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
+import { logErrorToServer } from "@lib/errorLogger";
 
 export type RescheduleDraft = {
   bookingId: string;
@@ -18,7 +19,21 @@ export type RescheduleDraft = {
   sessions: { date: string; time: string }[];
 };
 
-export function useRescheduleDraft(onDone?: () => void) {
+type Initiator = "trainer" | "customer";
+
+/**
+ * @param initiatedBy siapa yang mengubah jadwal. Menentukan status sesi setelah
+ * perubahan dan siapa yang diberi notifikasi:
+ *  - "trainer"  -> sesi jadi `upcoming` (trainer memang pihak yang mengonfirmasi),
+ *                  customer yang diberi tahu.
+ *  - "customer" -> sesi kembali ke `pending_confirmation` supaya trainer
+ *                  mengonfirmasi ulang jam barunya, trainer yang diberi tahu.
+ * Sebelumnya hook ini selalu menulis `upcoming` dan selalu menotifikasi trainer
+ * dengan judul "Jadwal Diubah Customer" — salah untuk reschedule yang justru
+ * dilakukan trainer, dan melewati aturan konfirmasi trainer untuk yang dilakukan
+ * customer.
+ */
+export function useRescheduleDraft(onDone?: () => void, initiatedBy: Initiator = "trainer") {
   const [reschedDraft, setReschedDraft] = useState<RescheduleDraft | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -66,6 +81,7 @@ export function useRescheduleDraft(onDone?: () => void) {
 
       if (error || !b) return { ok: false, error: "Tidak bisa memuat data booking." };
 
+      const statusAfter = initiatedBy === "customer" ? "pending_confirmation" : "upcoming";
       const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
       if (!oldSessions.length) return { ok: false, error: "Booking ini belum memiliki sesi." };
 
@@ -76,7 +92,7 @@ export function useRescheduleDraft(onDone?: () => void) {
         merged = oldSessions.map((s) => {
           const sTime = s.time.slice(0, 5);
           if (s.date === targetSession.date && sTime === targetSession.time) {
-            return { ...s, date: replacement.date, time: replacement.time, status: "upcoming" as const };
+            return { ...s, date: replacement.date, time: replacement.time, status: statusAfter };
           }
           return s;
         });
@@ -85,22 +101,35 @@ export function useRescheduleDraft(onDone?: () => void) {
           const st = s.status ?? "";
           return st === "completed" || st === "cancelled" || st === "ongoing";
         });
-        const upcomingNew = newSessions.map((s) => ({ date: s.date, time: s.time, status: "upcoming" as const }));
+        const upcomingNew = newSessions.map((s) => ({ date: s.date, time: s.time, status: statusAfter }));
         merged = [...preserved, ...upcomingNew];
       }
 
       const { error: upErr } = await supabase.from("bookings").update({ sessions: merged }).eq("id", bookingId);
       if (upErr) return { ok: false, error: "Tidak bisa menyimpan perubahan jadwal." };
 
-      await supabase.from("notifications").insert({
-        user_id: b.trainer_id,
-        role: "trainer",
+      const notif =
+        initiatedBy === "customer"
+          ? {
+              user_id: b.trainer_id,
+              role: "trainer" as const,
+              title: "Jadwal Diubah Customer",
+              message: "Customer mengubah jadwal sesi latihan. Mohon konfirmasi jadwal barunya.",
+            }
+          : {
+              user_id: b.customer_id,
+              role: "customer" as const,
+              title: "Jadwal Diubah Coach",
+              message: "Coach mengubah jadwal sesi latihanmu.",
+            };
+
+      const { error: notifErr } = await supabase.from("notifications").insert({
+        ...notif,
         type: "rescheduled",
-        title: "Jadwal Diubah Customer",
-        message: "Customer mengubah jadwal sesi latihan.",
         booking_id: bookingId,
         data: { customer_id: b.customer_id, service_category_id: b.service_category_id, sessions: newSessions },
       });
+      if (notifErr) await logErrorToServer({ error: notifErr, tag: "useRescheduleDraft:notify" });
 
       await clearDraft();
       onDone?.();
@@ -108,7 +137,7 @@ export function useRescheduleDraft(onDone?: () => void) {
     } finally {
       setConfirming(false);
     }
-  }, [reschedDraft, clearDraft, onDone]);
+  }, [reschedDraft, clearDraft, onDone, initiatedBy]);
 
   return { reschedDraft, confirming, loadReschedDraft, clearDraft, confirmReschedule };
 }
