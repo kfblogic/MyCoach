@@ -16,6 +16,10 @@ import { RESCHEDULE_SESSIONS_KEY, BOOKING_SESSIONS_KEY } from "@lib/bookingStora
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
+import HeaderActions from "@ui/BackChatHeader";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 // === Konstanta baru ===
 const ROLLING_DAYS = 90;       // disable tanggal di luar 90 hari ke depan
@@ -60,6 +64,7 @@ export default function CalendarSessionScreen() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [allSlots, setAllSlots] = useState<string[]>([]);
   const [disabledMap, setDisabledMap] = useState<Record<string, { disabled: boolean; disableTouchEvent: boolean }>>({});
   const [slotsLoading, setSlotsLoading] = useState(false);
   const calcSeqRef = useRef(0);
@@ -372,6 +377,9 @@ export default function CalendarSessionScreen() {
         // 4) Commit hanya jika belum ada kalkulasi lebih baru
         if (calcSeqRef.current === mySeq) {
           setAvailableSlots(Array.from(new Set(slotsLeadOk)).sort(compareHM));
+          // Slot dalam jam kerja coach yang gagal lead-time tetap disimpan supaya
+          // bisa ditampilkan redup ("Not Available") seperti Figma, bukan hilang.
+          setAllSlots(Array.from(new Set(all)).sort(compareHM));
         }
       } catch (e) {
         logErrorToServer({
@@ -518,29 +526,68 @@ export default function CalendarSessionScreen() {
   // Chip slot
   const SlotChips: React.FC = () => {
     if (!selectedDate) return null;
+    if (slotsLoading) {
+      return <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginTop: cw(2) }}>Calculating slots…</Text>;
+    }
+    if (allSlots.length === 0) {
+      return <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginTop: cw(2) }}>No slots on this date.</Text>;
+    }
+    const availableSet = new Set(availableSlots);
     return (
-      <View className="mt-3 flex-row flex-wrap">
-        {slotsLoading ? (
-          <Text className="text-neutral-400 text-xs">Menghitung slot waktu…</Text>
-        ) : availableSlots.length === 0 ? (
-          <Text className="text-neutral-400 text-xs">Tidak ada jam tersedia pada tanggal ini.</Text>
-        ) : (
-          availableSlots.map((hm) => {
-            const picked = hmFromDate(selectedTime) === hm;
-            return (
-              <TouchableOpacity
-                key={hm}
-                onPress={() => { const { h, m } = parseHM(hm); const d = new Date(); d.setHours(h, m, 0, 0); setSelectedTime(d); }}
-                className={`px-3 py-2 mr-2 mb-2 rounded-full border ${picked ? "bg-[#E7CA66] border-[#E7CA66]" : "bg-[#1B1B1B] border-[#E7CA66]/30"}`}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: cw(2.5) }}>
+        {allSlots.map((hm) => {
+          const usable = availableSet.has(hm);
+          const picked = usable && hmFromDate(selectedTime) === hm;
+          return (
+            <TouchableOpacity
+              key={hm}
+              disabled={!usable}
+              onPress={() => {
+                const { h, m } = parseHM(hm);
+                const d = new Date();
+                d.setHours(h, m, 0, 0);
+                setSelectedTime(d);
+              }}
+              style={{
+                paddingHorizontal: cw(3.4),
+                paddingVertical: cw(2),
+                marginRight: cw(2),
+                marginBottom: cw(2),
+                borderRadius: cw(2),
+                backgroundColor: picked ? C.primary : C.surfaceAlt,
+                opacity: usable ? 1 : 0.35,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: F.body,
+                  fontSize: cw(3.1),
+                  color: picked ? C.bg : usable ? C.textPrimary : C.textMuted,
+                }}
               >
-                <Text className={picked ? "text-black font-semibold" : "text-[#E7CA66]"}>{hm}</Text>
-              </TouchableOpacity>
-            );
-          })
-        )}
+                {hm}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     );
   };
+
+  const SlotLegend: React.FC = () => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: cw(4), marginTop: cw(1) }}>
+      {[
+        { label: "Not Available", color: C.textMuted },
+        { label: "Available", color: C.textPrimary },
+        { label: "Selected", color: C.primary },
+      ].map((l) => (
+        <View key={l.label} style={{ flexDirection: "row", alignItems: "center", gap: cw(1.4) }}>
+          <View style={{ width: cw(2), height: cw(2), borderRadius: cw(1), backgroundColor: l.color }} />
+          <Text style={{ fontFamily: F.body, fontSize: cw(2.7), color: C.textSecondary }}>{l.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
 
   const reachedLimit =
     (
@@ -553,18 +600,18 @@ export default function CalendarSessionScreen() {
   // === Render
   return (
     <LinearGradient colors={["#000000", "#121212", "#0A0A0A"]} style={{ flex: 1 }}>
+      <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} hideChat />
       <ScrollView
         className="flex-1 p-5"
+        contentContainerStyle={{ paddingTop: hp("11%") }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         <Animated.View style={{ opacity: fadeAnim }}>
-          {/* Header */}
-          <View className="items-center mb-6 mt-8">
-            <CalendarDaysIcon color="#E7CA66" size={38} />
-            <Text className="text-[#E7CA66] text-2xl font-bold mt-2">
-              {mode === "reschedule" ? "Reschedule Jadwal" : "Atur Jadwal Latihan"}
+          {/* Judul + jumlah sesi (Figma Set Schedule.png) */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.5), marginBottom: hp("2%") }}>
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.primary }}>
+              {sessions.length} {sessions.length === 1 ? "Session" : "Sessions"}
             </Text>
-            <Text className="text-neutral-400 text-sm mt-1">Pilih tanggal & jam yang tersedia sesuai jadwal coach</Text>
           </View>
 
           {/* Kalender */}
@@ -607,12 +654,15 @@ export default function CalendarSessionScreen() {
 
           {/* Pilih Jam */}
           <View className="mb-2">
-            <View className="flex-row items-center mb-2">
-              <ClockIcon size={18} color="#E7CA66" />
-              <Text className="text-[#E7CA66] font-semibold ml-2 text-base">Pilih Jam (hanya slot tersedia)</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2) }}>
+              <ClockIcon size={cw(4.4)} color={C.primary} />
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary }}>
+                Set Available Slot
+              </Text>
             </View>
 
             <SlotChips />
+            <SlotLegend />
 
             {/* Picker manual (tetap tervalidasi saat tambah) */}
             <TouchableOpacity
@@ -696,56 +746,78 @@ export default function CalendarSessionScreen() {
           <TouchableOpacity
             onPress={addOrEditSession}
             disabled={reachedLimit}
-            activeOpacity={0.8}
-            className={`py-3 rounded-full flex-row items-center justify-center gap-2 mt-4 ${reachedLimit ? "bg-[#555]" : "bg-[#E7CA66]"}`}
+            activeOpacity={0.85}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: cw(2),
+              borderWidth: 1,
+              borderColor: C.primary,
+              borderRadius: cw(3),
+              paddingVertical: cw(3.6),
+              marginTop: hp("2%"),
+              opacity: reachedLimit ? 0.4 : 1,
+            }}
           >
-            <PlusCircleIcon color={reachedLimit ? "#222" : "black"} size={20} />
-            <Text className={`font-bold text-center ${reachedLimit ? "text-[#222]" : "text-black"}`}>
-              {editingIndex !== null ? "Simpan Perubahan" : "Tambah Sesi"}
+            <PlusCircleIcon color={C.primary} size={cw(4.6)} />
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.primary }}>
+              {editingIndex !== null ? "Save Changes" : "Add Session"}
             </Text>
           </TouchableOpacity>
 
-          {/* Daftar Sesi */}
           {sessions.length > 0 && (
-            <View className="mt-10">
-              {sessions.map((s, i) => (
-                <LinearGradient key={i} colors={["#1a1a1a", "#0d0d0d"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="rounded-2xl mb-4 border border-[#E7CA66]/25 shadow-md shadow-black/30">
-                  <View className="flex-row justify-between items-center px-4 py-3 border-b border-[#E7CA66]/10">
-                    <View>
-                      <Text className="text-white font-semibold text-base">{toISODate(s.date)}</Text>
-                      <Text className="text-[#E7CA66] mt-1 font-medium">{normalizeHM(s.time)}</Text>
-                    </View>
-                    <View className="flex-row gap-3">
-                      <TouchableOpacity onPress={() => editSession(i)} activeOpacity={0.7} className="p-2 bg-[#E7CA66]/10 rounded-full border border-[#E7CA66]/30">
-                        <PencilIcon color="#E7CA66" size={18} />
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => deleteSession(i)} activeOpacity={0.7} className="p-2 bg-red-500/10 rounded-full border border-red-500/30">
-                        <TrashIcon color="#ff5555" size={18} />
-                      </TouchableOpacity>
-                    </View>
+            <View style={{ marginTop: hp("3%") }}>
+              {sessions.map((sItem, i) => (
+                <View
+                  key={`${sItem.date}-${sItem.time}-${i}`}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    backgroundColor: C.surface,
+                    borderRadius: cw(2.6),
+                    paddingHorizontal: cw(3.5),
+                    paddingVertical: cw(3),
+                    marginBottom: cw(2.5),
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: C.textSecondary }}>
+                      Session {i + 1}
+                    </Text>
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3.3), color: C.textPrimary, marginTop: cw(0.6) }}>
+                      {toISODate(sItem.date)} {normalizeHM(sItem.time)}
+                    </Text>
                   </View>
-                  <View className="flex-row justify-between items-center px-4 py-3">
-                    <View className="flex-row items-center px-3 py-1 rounded-full border w-fit self-start" style={{ backgroundColor: `#E7CA6620`, borderColor: `#E7CA6640` }}>
-                      <CheckCircleIcon color="#E7CA66" size={14} />
-                      <Text className="text-[#E7CA66] text-xs font-semibold ml-1">Sesi ke-{i + 1}</Text>
-                    </View>
-                    <View className="flex-row items-center">
-                      <View className="w-2 h-2 rounded-full bg-[#E7CA66] mr-2" />
-                      <Text className="text-gray-400 text-xs">Terjadwal</Text>
-                    </View>
-                  </View>
-                </LinearGradient>
+                  <TouchableOpacity onPress={() => editSession(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <PencilIcon color={C.primary} size={cw(4.2)} />
+                  </TouchableOpacity>
+                  <View style={{ width: cw(4) }} />
+                  <TouchableOpacity onPress={() => deleteSession(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <TrashIcon color={C.error} size={cw(4.2)} />
+                  </TouchableOpacity>
+                </View>
               ))}
             </View>
           )}
 
-          {/* Simpan */}
           {sessions.length > 0 && (
-            <TouchableOpacity onPress={saveSessions} activeOpacity={0.9} className="bg-[#E7CA66] py-3 rounded-full mt-8 mb-10 flex-row justify-center items-center">
-              <CheckCircleIcon color="black" size={20} />
-              <Text className="text-black font-bold text-center text-base ml-2">Simpan & Kembali</Text>
+            <TouchableOpacity
+              onPress={saveSessions}
+              activeOpacity={0.9}
+              style={{
+                backgroundColor: C.primary,
+                borderRadius: cw(3),
+                paddingVertical: cw(4),
+                alignItems: "center",
+                marginTop: hp("2%"),
+                marginBottom: hp("5%"),
+              }}
+            >
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>Save Session</Text>
             </TouchableOpacity>
           )}
+
         </Animated.View>
       </ScrollView>
     </LinearGradient>
