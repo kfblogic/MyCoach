@@ -29,6 +29,20 @@ export default function HeaderActions({
 
   return (
     <View pointerEvents="box-none" className="absolute top-2 left-0 right-0 flex-row justify-between items-center px-6 pt-16 z-10">
+      {/* Header ini absolute, jadi konten yang di-scroll lewat di BELAKANGNYA dan
+          terlihat menembus tombol/judul. Backdrop opaque ini menutupinya.
+          pointerEvents="none" supaya tidak ikut menelan sentuhan. */}
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: -8,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: colors.bg,
+        }}
+      />
 
       <View pointerEvents="box-none" className="flex-row items-center flex-1">
         {/* BUTTON BACK */}
