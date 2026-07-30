@@ -12,6 +12,11 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@lib/supabase";
 import HeaderActions from "@ui/BackChatHeader";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ClipboardDocumentCheckIcon } from "react-native-heroicons/solid";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
 import {
   CheckCircleIcon,
   XCircleIcon,
@@ -306,6 +311,84 @@ const total = isPackagePayment || isZeroInternal ? 0 : (payment?.total_amount ??
 
 
 
+
+  // Figma "Booking Succesful.png": begitu pembayaran beres, booking menunggu
+  // konfirmasi coach — layar ini yang ditampilkan. Status pending/expired tetap
+  // memakai tampilan rinci di bawah karena di situ user butuh detail VA.
+  if (isSuccess) {
+    return (
+      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+        <SafeAreaView style={{ flex: 1, justifyContent: "center", paddingHorizontal: wp("7%") }}>
+          <View style={{ alignItems: "center" }}>
+            <ClipboardDocumentCheckIcon size={cw(20)} color={C.primary} />
+          </View>
+
+          <Text
+            style={{
+              fontFamily: F.heading,
+              fontSize: cw(7),
+              color: C.textPrimary,
+              textAlign: "center",
+              letterSpacing: 0.5,
+              marginTop: hp("2.5%"),
+            }}
+          >
+            YOUR BOOKING SUCCESFUL
+          </Text>
+
+          <Text
+            style={{
+              fontFamily: F.body,
+              fontSize: cw(3.3),
+              color: C.textSecondary,
+              textAlign: "center",
+              lineHeight: cw(5),
+              marginTop: hp("1.2%"),
+            }}
+          >
+            Your booking has been submitted and is awaiting the coach&apos;s confirmation.
+            We&apos;ll notify you as soon as the schedule is confirmed.
+          </Text>
+
+          <View style={{ flexDirection: "row", gap: wp("3%"), marginTop: hp("4%") }}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => router.replace("/customer")}
+              style={{
+                flex: 1,
+                borderWidth: 1,
+                borderColor: C.primary,
+                borderRadius: cw(3),
+                paddingVertical: cw(3.6),
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.primary }}>Back to Home</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() =>
+                router.replace({
+                  pathname: "/customer/message",
+                  params: { trainerId: booking.trainer_id, meRole: "customer", otherName: "Coach" },
+                })
+              }
+              style={{
+                flex: 1,
+                backgroundColor: C.primary,
+                borderRadius: cw(3),
+                paddingVertical: cw(3.6),
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.bg }}>Chat Coach</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </LinearGradient>
+    );
+  }
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>

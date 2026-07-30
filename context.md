@@ -580,6 +580,43 @@ Onboarding (3 slide, foto asli, CTA outline), Sign In (framing foto benar), Sele
 - Ikon 7 grup minat di wizard step 2 masih heroicons; Figma memakai badge kategori asli yang kini sudah tersedia di `assets/icons/`.
 - Isi Home & Profile masih desain lama (garapan Fase 2 & 4).
 
+## Figma_Customer Rebuild — Fase 2: folder "Home" (discovery + transaksi)
+
+- **`app/customer/index.tsx` ditulis ulang** mengikuti `Home.png` (1778 baris turun jadi ~500): hero foto + greeting + bell, kartu Points & Package Sessions, search bar, 10 lingkaran kategori, Upcoming Sessions, promo carousel, Best Coach, Popular Coach Videos. Desain lama (hero biru, "Menu Cepat", "Jenis Latihan", `TRAINING_LIBRARY` hardcoded, copilot tour 5 langkah) **dihapus**.
+  - Urutan kategori di Home **dikunci ke daftar Figma** (`HOME_CATEGORY_ORDER`: Fitness, Bodybuilding, Yoga, Athletics, Combat, Cycling, Running, Recovery Training, Sports Psychology), bukan urutan DB. Nama yang belum di-seed dilewati, kekurangannya diisi kategori lain supaya baris tetap penuh.
+- **`components/customer/CategoriesSheet.tsx` (baru)**: bottom sheet "For You" + "Other Categories" per grup, sesuai `Categories.png`.
+- **`app/customer/notifications/` (baru)**: daftar notifikasi customer di atas `useNotifications` existing + pull-to-refresh. Tap baris **sementara** diarahkan ke `/customer/activity` karena `/customer/booking-detail/[bookingId]` baru dibangun di Fase 3 — jangan lupa di-repoint.
+- **`app/customer/videos/` (baru)**: grid sesuai `Videos.png` tapi terkunci "Coming Soon" + tombol **Try Preview** yang membuka `components/trainer/LocalVideoDemoModal` existing (pilih video dari galeri, tersimpan lokal, bisa diputar ulang). Backend komentar/upload sengaja di luar scope — keputusan user: video "coming soon tapi ada spoiler yang bisa dicoba".
+- **`hooks/useCoachProfile.ts` (baru)**: seluruh data profil coach di-keyed by `trainerId` (basics, sertifikat, review, video, foto, services). Diangkat dari `app/trainer/profile-preview/index.tsx` yang memuat data sama untuk dirinya sendiri. **UTANG: layar trainer itu belum dimigrasikan ke hook ini**, jadi query-nya masih dobel — sengaja tidak disentuh supaya layar yang sudah terverifikasi tidak berubah di pass yang sama.
+  - Sumber review = `training_feedbacks`, **bukan** `trainer_reviews` yang tidak pernah diisi alur mana pun.
+- **`app/customer/trainer/detail.tsx` ditulis ulang** jadi Coach Profile sesuai `Coach Profile.png`: avatar kotak, nama + badge verified, pengalaman + rating, bio, chip lokasi & sosial, Certification, Review, N Services, Videos, Photos, Social Media, CTA sticky "Ask Availability". Layar lama (stat card, "About Trainer", chip Expertise) tidak match Figma sama sekali.
+  - **Pintu masuk booking pindah ke kartu Services**: tiap kartu bisa ditap dan membawa kategori terpilih ke checkout. Layar lama punya satu tombol "Book Now" yang menebak service termurah; Figma tidak punya tombol itu.
+  - `hasCategoryIcon()` baru di `lib/icons/categoryIcon.tsx` — chip sertifikat memakai ikon dokumen kalau nama sertifikat bukan nama kategori, supaya tidak jatuh ke badge "Others" abu-abu.
+- **`app/customer/trainer/index.tsx` (Search Result)** direstyle sesuai `Search Result/Coach.png`: search bar + ikon filter, chip kategori aktif, pill **Coach | Videos**, kartu coach (foto kotak, nama + verified, rating, "Start from Rp", jarak berikon pin, penanda "Package Session", chip kategori berikon). Filter booking mode + paket sesi **tidak dihapus**, hanya disembunyikan di balik ikon filter — seluruh logika package-session dan `CategoryPickerModal` tetap utuh.
+- **`app/customer/booking/index.tsx` (Checkout)** direstyle sesuai `Checkout.png` + `Payment Details.png` + `Choose Payment Method.png`:
+  - Judul pindah ke header bar; ringkasan harga, pemilih metode bayar, dan tombol dipindah ke **bar sticky bawah** (Total → sheet Payment Details, baris metode → sheet Choose Payment Method, tombol "Book Now"). `PaymentSummaryCard` & `PaymentMethodSelector` dipakai ulang apa adanya di dalam sheet.
+  - Blok "Informasi Detail" diganti susunan Figma: toggle **Reguler | Package Sessions**, daftar **Session Type** (Single/Couple/Group/Corporate + "For N people"), baris **Add Session Members**, dan kartu **Session** dengan "+ Add Session" plus pensil/hapus per sesi.
+  - **Session Type kini bisa dipilih dari checkout** (sebelumnya hanya ikut parameter layar sebelumnya). Beralih ke Single membuang anggota supaya `participantCount` dan harga tidak menghitung orang yang sudah dibuang. Group/Corporate dinonaktifkan saat membayar dengan paket, mengikuti `canUsePackage` yang sudah ada.
+  - Menghapus sesi kini bisa per baris; sebelumnya hanya ada "Hapus Semua".
+  - Deviasi: pencarian anggota tetap memakai layar `invite-members` existing, tidak dibangun ulang inline seperti Figma.
+- **`app/customer/booking/calendarsessions.tsx` (Set Schedule)** direstyle sesuai `Set Schedule.png`: header back + judul, baris jumlah sesi, label "Set Available Slot" + chip jam + legend, daftar sesi dengan pensil/hapus, tombol "Add Session" outline + "Save Session" solid.
+  - Chip jam kini punya dua keadaan: slot dalam jam kerja coach yang **gagal lead-time 1 jam ditampilkan redup dan tidak bisa ditekan**, bukan hilang. Sebelumnya slot begitu tidak dirender sama sekali sehingga user tidak tahu jamnya ada tapi terlalu mepet.
+  - Deviasi: Figma punya tiga keadaan slot (Not Available / **Tentative** / Available). "Tentative" tidak punya padanan di data mana pun, jadi legend memakai Not Available/Available/Selected daripada mengarang keadaan ketiga.
+- **`app/customer/booking/result.tsx`**: saat pembayaran sukses, layar menampilkan versi Figma `Booking Succesful.png` (ikon clipboard-check gold, judul, subtitle, tombol "Back to Home" + "Chat Coach"). Status pending/expired **tetap** memakai tampilan rinci lama karena di situ user butuh detail VA.
+
+### Temuan penting selama Fase 2
+- **`canUseLoyalty` di checkout masih hardcode `false`** — opsi pembayaran Points bukan sekadar "nonaktif saat saldo kurang", tapi memang mati total. Mengaktifkannya masuk Fase 4 bersama PIN + keputusan nilai 1 poin.
+- **Regresi yang dibuat & diperbaiki sendiri**: rombakan Coach Profile sempat menghilangkan satu-satunya pintu masuk booking (tombol "Book Now" lama diganti "Ask Availability" tanpa pengganti). Ketahuan saat mencoba menembus alur checkout di perangkat. Sekarang kartu Services yang jadi pintu masuknya.
+- **`components/ui/BackChatHeader.tsx` dapat backdrop opaque**: header itu absolute tanpa background, jadi konten yang di-scroll lewat **di belakangnya** dan terlihat menembus tombol serta judul (sangat kelihatan di Checkout). Backdrop memakai `colors.bg` + `pointerEvents="none"`. Berlaku untuk 25+ layar di kedua role.
+
+### Terverifikasi live di device (Fase 2)
+Home (badge kategori render berbeda per kategori — bukti pipeline SVG bekerja, urutan sesuai Figma), Categories sheet, Coach Profile (termasuk perbaikan "4-7 Years Years Experience", chip sertifikat, dan CTA yang tadinya tertimpa navigation bar), Search Result (termasuk toggle filter), Checkout (bar sticky, sheet Payment Details, pemilihan Session Type Single→Couple, munculnya Add Session Members), Set Schedule.
+
+### Belum terverifikasi / sisa Fase 2
+- **Booking Successful belum bisa diuji di perangkat** — butuh pembayaran yang benar-benar selesai.
+- **Alur booking belum tembus ujung-ke-ujung**: akun coach uji belum punya `trainer_availability` untuk kategori yang dipakai, sehingga semua tanggal di Set Schedule nonaktif dan sesi tidak bisa dipilih. Kondisi data, bukan bug kode.
+- Teks filter di Search Result dan blok T&C di Checkout masih Bahasa Indonesia di layar yang sudah Inggris — bagian dari gap i18n customer yang lebih luas.
+
 ---
 
 ## Documentation Sync Rule
