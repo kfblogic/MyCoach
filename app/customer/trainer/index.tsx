@@ -19,7 +19,12 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
+import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon, CheckBadgeIcon } from "react-native-heroicons/solid";
+import { AdjustmentsHorizontalIcon, MapPinIcon } from "react-native-heroicons/outline";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { CategoryIcon } from "@lib/icons/categoryIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
@@ -225,6 +230,7 @@ export default function ListCoach() {
   const [sessionFilterEnabled, setSessionFilterEnabled] = useState(false);
   const [selectedSessionPackage, setSelectedSessionPackage] = useState<number | null>(null);
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [catModalVisible, setCatModalVisible] = useState(false);
   const [catModalCoach, setCatModalCoach] = useState<any | null>(null);
   const [catModalCats, setCatModalCats] = useState<CategoryPick[]>([]);
@@ -506,16 +512,67 @@ export default function ListCoach() {
           onPressChat={() => router.push("/customer/message/CustomerChatList")}
         />
 
-        {/* TITLE */}
-        <Text className="text-white text-xl font-semibold mb-3 tracking-wide mt-3">
-          {params.category
-            ? `Coach ${params.category}${centerLocation ? " (≤15 km)" : ""}`
-            : centerLocation
-              ? "Coach dekat lokasi gym (≤15 km)"
-              : "Semua Coach"}
-        </Text>
+        {/* Search + filter (Figma: Search Result/Coach.png) */}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: C.surface,
+            borderRadius: cw(3),
+            paddingHorizontal: cw(4),
+            marginBottom: hp("1.6%"),
+          }}
+        >
+          <TextInput
+            value={localSearch}
+            onChangeText={handleSearchChange}
+            placeholder="Search Coach"
+            placeholderTextColor={C.placeholder}
+            style={{ flex: 1, color: C.textPrimary, fontFamily: F.body, fontSize: cw(3.4), paddingVertical: cw(3.2) }}
+          />
+          <TouchableOpacity onPress={() => setFiltersOpen((v) => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <AdjustmentsHorizontalIcon size={cw(4.8)} color={filtersOpen ? C.primary : C.textSecondary} />
+          </TouchableOpacity>
+          <View style={{ width: cw(3) }} />
+          <MagnifyingGlassIcon size={cw(4.8)} color={C.primary} />
+        </View>
 
-        {/* Banner: belum set lokasi gym */}
+        {/* Chip kategori aktif */}
+        {params.category ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginBottom: hp("1.6%") }}>
+            <CategoryIcon name={String(params.category)} size={cw(8)} />
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.6), color: C.textPrimary }}>
+              {String(params.category)}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Pill Coach | Videos */}
+        <View style={{ flexDirection: "row", gap: cw(2.5), marginBottom: hp("1.6%") }}>
+          <View
+            style={{
+              backgroundColor: C.primarySurface,
+              borderRadius: cw(2.5),
+              paddingHorizontal: cw(5),
+              paddingVertical: cw(2.2),
+            }}
+          >
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.3), color: C.primary }}>Coach</Text>
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push("/customer/videos")}
+            style={{
+              backgroundColor: C.surface,
+              borderRadius: cw(2.5),
+              paddingHorizontal: cw(5),
+              paddingVertical: cw(2.2),
+            }}
+          >
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.3), color: C.textSecondary }}>Videos</Text>
+          </TouchableOpacity>
+        </View>
+
         {!centerLocation && (
           <TouchableOpacity
             onPress={() => router.push({ pathname: "/customer/location-picker", params: { returnTo: "/customer/trainer" } })}
@@ -523,26 +580,13 @@ export default function ListCoach() {
             className="flex-row items-center gap-2 bg-yellow-500/10 border border-yellow-500/30 rounded-2xl px-4 py-3 mb-3"
           >
             <Text className="text-yellow-400 font-bold text-xs flex-1">
-              Atur lokasi gym di Gym Hub agar trainer muncul sesuai jangkauan
+              Set your gym location so coaches show up within range
             </Text>
-            <Text className="text-yellow-400 font-bold text-xs">Atur →</Text>
+            <Text className="text-yellow-400 font-bold text-xs">Set →</Text>
           </TouchableOpacity>
         )}
 
-        <View className="flex-row items-center bg-[#2A2A2A] rounded-2xl border border-gray-700 mb-4">
-          <TextInput
-            value={localSearch}
-            onChangeText={handleSearchChange}
-            placeholder="Cari coach..."
-            placeholderTextColor="#8C8C8C"
-            className="flex-1 text-white px-5 py-3"
-          />
-          <View className="px-4">
-            <MagnifyingGlassIcon size={20} color="#F8D64E" />
-          </View>
-        </View>
-
-        <View className="mt-2 mb-4">
+        <View className="mt-2 mb-4" style={{ display: filtersOpen ? "flex" : "none" }}>
           {/* BOOKING MODE CHIPS (compact) */}
           <ScrollView
             horizontal
@@ -700,51 +744,72 @@ export default function ListCoach() {
                 key={coach.id}
                 activeOpacity={0.85}
                 onPress={() => handleSelectCoach(coach)}
-
-                className="rounded-3xl mb-5 bg-[#1C1C1E]"
                 style={{
-                  borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.08)",
-                  shadowColor: "#F8D64E",
-                  shadowOffset: { width: 0, height: 6 },
-                  shadowOpacity: 0.15,
-                  shadowRadius: 12,
-                  elevation: 6,
+                  flexDirection: "row",
+                  gap: wp("3%"),
+                  backgroundColor: C.surface,
+                  borderRadius: cw(3.5),
+                  padding: cw(3.5),
+                  marginBottom: hp("1.6%"),
                 }}
               >
-                <View className="flex-row items-center p-4">
-                  <Image
-                    source={{ uri: coach.avatar_url || undefined }}
-                    className="w-20 h-20 rounded-full mr-4 bg-[#222]"
-                  />
+                <Image
+                  source={{ uri: coach.avatar_url || undefined }}
+                  style={{ width: wp("22%"), height: wp("22%"), borderRadius: cw(2.5), backgroundColor: C.surfaceAlt }}
+                />
 
-                  <View className="flex-1">
-                    <Text className="text-white font-semibold text-lg">{coach.name}</Text>
-
-                    <Text className="text-gray-400 text-xs mt-1" numberOfLines={1}>
-                      {coach.categories?.map((c: any) => c.name).join(" • ")}
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
+                    <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(3.9), color: C.textPrimary }}>
+                      {coach.name}
                     </Text>
+                    <CheckBadgeIcon size={cw(4)} color={C.primary} />
+                  </View>
 
-                    <View className="flex-row items-center mt-1">
-                      <StarIcon color="#FFD700" size={16} />
-                      <Text className="text-gray-300 ml-1 text-sm">
-                        {coach.rating?.toFixed(1) ?? "4.8"}
-                      </Text>
-                    </View>
-
-                    {coach.min_price && (
-                      <Text className="text-yellow-400 text-xs mt-1">
+                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1) }}>
+                    <StarIcon size={cw(3.4)} color={C.primary} />
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary, marginLeft: cw(1) }}>
+                      {coach.rating?.toFixed(0) ?? "0"}
+                    </Text>
+                    <Text style={{ flex: 1 }} />
+                    {coach.min_price ? (
+                      <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary }}>
                         Start from Rp {coach.min_price.toLocaleString("id-ID")}
                       </Text>
-                    )}
+                    ) : null}
+                  </View>
 
-                    {SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg)) && (
-                      <Text className="text-gray-300 text-xs mt-2">
-                        Memiliki paket:{" "}
-                        {SESSION_PACKAGES.filter((pkg) => coachHasSessionPackage(coach, pkg)).join(", ")}{" "}
-                        sesi
+                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.2) }}>
+                    <MapPinIcon size={cw(3.4)} color={C.textSecondary} />
+                    <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginLeft: cw(1) }}>
+                      {typeof coach.distanceKm === "number" ? `${coach.distanceKm.toFixed(1)} km` : "-"}
+                    </Text>
+                    <Text style={{ flex: 1 }} />
+                    {SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg)) ? (
+                      <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary }}>
+                        Package Session
                       </Text>
-                    )}
+                    ) : null}
+                  </View>
+
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(1.5), marginTop: cw(2) }}>
+                    {(coach.categories ?? []).slice(0, 3).map((c: any) => (
+                      <View
+                        key={c.id}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: cw(1),
+                          backgroundColor: C.surfaceAlt,
+                          borderRadius: cw(1.8),
+                          paddingHorizontal: cw(2),
+                          paddingVertical: cw(1),
+                        }}
+                      >
+                        <CategoryIcon name={c.name} size={cw(3.6)} />
+                        <Text style={{ fontFamily: F.body, fontSize: cw(2.6), color: C.textPrimary }}>{c.name}</Text>
+                      </View>
+                    ))}
                   </View>
                 </View>
               </TouchableOpacity>
