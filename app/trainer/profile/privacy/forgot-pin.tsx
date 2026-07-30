@@ -15,7 +15,7 @@ import { LockClosedIcon, CheckCircleIcon } from "react-native-heroicons/solid";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
-import PinBoxInput from "@components/trainer/PinBoxInput";
+import PinBoxInput from "@ui/PinBoxInput";
 import OtpInput from "@components/auth/OtpInput";
 import { showAppAlert } from "@components/ui/AppAlert";
 

@@ -342,7 +342,7 @@ export default function AuthCallback() {
             <AnimatedContainer style={[btn, { width: wp("70%") }]}>
               <GradientButton
                 title="PERGI KE LOGIN"
-                onPress={() => router.replace("/login")}
+                onPress={() => router.replace("/sign-in")}
               />
             </AnimatedContainer>
           )}

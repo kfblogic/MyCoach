@@ -248,7 +248,7 @@ export async function handleLogout(opts?: LogoutOptions) {
         "[handleLogout] Ignoring error after delete-account:",
         msg
       );
-      router.replace("/login");
+      router.replace("/sign-in");
       return;
     }
 

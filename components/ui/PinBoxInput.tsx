@@ -1,4 +1,4 @@
-// components/trainer/PinBoxInput.tsx
+// components/ui/PinBoxInput.tsx
 import React, { useRef } from "react";
 import { View, Text, TextInput, TouchableWithoutFeedback } from "react-native";
 

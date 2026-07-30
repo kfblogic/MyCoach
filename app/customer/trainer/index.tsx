@@ -20,7 +20,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
-import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
@@ -752,19 +751,6 @@ export default function ListCoach() {
             ))}
         </ScrollView>
 
-        <View
-          pointerEvents="box-none"
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 50,
-            elevation: 50, // penting di Android biar naik ke atas
-          }}
-        >
-          <Navbar />
-        </View>
         <CategoryPickerModal
           visible={catModalVisible}
           coachName={String(catModalCoach?.name ?? "Coach")}

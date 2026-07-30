@@ -27,7 +27,7 @@ import { showAppAlert } from "@components/ui/AppAlert";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 import { useTheme } from "@hooks/useTheme";
-import PinBoxInput from "@components/trainer/PinBoxInput";
+import PinBoxInput from "@ui/PinBoxInput";
 import { useTranslation } from "@lib/i18n/useTranslation";
 
 

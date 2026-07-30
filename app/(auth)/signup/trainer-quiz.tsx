@@ -43,7 +43,7 @@ import { safeBack } from "@lib/auth/safeBack";
 import AuthStepShell from "@components/auth/AuthStepShell";
 import DateField from "@components/auth/DateField";
 import LocationHierarchyPicker, { AddressParts, DEFAULT_ADDRESS_PARTS } from "@components/auth/LocationHierarchyPicker";
-import PinBoxInput from "@components/trainer/PinBoxInput";
+import PinBoxInput from "@ui/PinBoxInput";
 
 const formatBytes = (bytes?: number) => {
   if (!bytes) return "";

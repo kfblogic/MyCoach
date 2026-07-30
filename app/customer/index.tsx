@@ -45,7 +45,6 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
-import { Navbar } from "@ui/Navbar";
 import SkeletonLoader from "@components/ui/SkeletonLoader";
 import SupportSection from "@components/customer/SupportSection";
 import TutorialOverlay from "@components/customer/TutorialOverlay";
@@ -1895,17 +1894,6 @@ export default function HomeScreen(): React.ReactNode {
           <SupportSection onOpenTNC={handleOpenTNC} />
         </ScrollView>
 
-        <View
-          pointerEvents="box-none"
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: hp("0.2%"),
-          }}
-        >
-          <Navbar />
-        </View>
 
         {showTutorial ? <TutorialOverlay onComplete={handleTutorialComplete} /> : null}
 

@@ -6,7 +6,6 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/outline";
-import { Navbar } from "@ui/Navbar";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
@@ -317,10 +316,6 @@ export default function CoachDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* BOTTOM NAVBAR */}
-      <View style={{ position: "absolute", left: 0, right: 0, bottom: 12 }} onLayout={(e) => setNavHeight(e.nativeEvent.layout.height)}>
-        <Navbar />
-      </View>
     </LinearGradient>
   );
 }

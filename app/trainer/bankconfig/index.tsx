@@ -31,7 +31,7 @@ import {
 import { supabase } from "@lib/supabase";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTheme } from "@hooks/useTheme";
-import PinBoxInput from "@components/trainer/PinBoxInput";
+import PinBoxInput from "@ui/PinBoxInput";
 
 /**
  * Final single-file component
