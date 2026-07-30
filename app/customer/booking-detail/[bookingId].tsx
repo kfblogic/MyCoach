@@ -1,0 +1,419 @@
+// app/customer/booking-detail/[bookingId].tsx
+// Figma_Customer/Bookings/Active Bookings*.png + Completed Bookings*.png
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BookmarkIcon, ChatBubbleOvalLeftIcon, ChevronDownIcon, PaperClipIcon } from "react-native-heroicons/outline";
+import { CheckCircleIcon } from "react-native-heroicons/solid";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+
+import HeaderActions from "@ui/BackChatHeader";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { CategoryIcon } from "@lib/icons/categoryIcon";
+import { ProgressBar, sessionProgress } from "@ui/BookingProgress";
+import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
+import { formatSessionDate } from "@lib/formatSessionDate";
+
+type SessionRow = { date: string; time: string; status?: string };
+
+type Detail = {
+  id: string;
+  trainer_id: string;
+  coach_name: string;
+  category_name: string;
+  sessions: SessionRow[];
+  address: { name?: string; address?: string; notes?: string } | null;
+  booking_type: string | null;
+  total_participants: number;
+  total_amount: number;
+  training_recommendation: string | null;
+  nutrition_recommendation: string | null;
+};
+
+const TABS = ["Detail", "Session", "Attachments"] as const;
+type TabKey = (typeof TABS)[number];
+
+export default function CustomerBookingDetail() {
+  const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
+  const insets = useSafeAreaInsets();
+
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [plans, setPlans] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [openNote, setOpenNote] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabKey>("Detail");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(
+    async (silent = false) => {
+      if (!bookingId) return;
+      if (!silent) setLoading(true);
+      try {
+        const { data: b } = await supabase
+          .from("bookings")
+          .select(
+            "id, trainer_id, service_category_id, sessions, address, booking_type, members, training_recommendation, nutrition_recommendation"
+          )
+          .eq("id", bookingId)
+          .maybeSingle();
+        if (!b) return;
+
+        const [{ data: prof }, { data: cat }, { data: pay }] = await Promise.all([
+          supabase.from("profiles").select("full_name").eq("id", b.trainer_id).maybeSingle(),
+          b.service_category_id
+            ? supabase.from("service_categories").select("name").eq("id", b.service_category_id).maybeSingle()
+            : Promise.resolve({ data: null as any }),
+          supabase.from("payments").select("total_amount").eq("booking_id", bookingId).maybeSingle(),
+        ]);
+
+        setDetail({
+          id: b.id,
+          trainer_id: b.trainer_id,
+          coach_name: prof?.full_name ?? "Coach",
+          category_name: cat?.name ?? "Training",
+          sessions: Array.isArray(b.sessions) ? b.sessions : [],
+          address: (b.address as any) ?? null,
+          booking_type: (b as any).booking_type ?? null,
+          total_participants:
+            1 + (Array.isArray((b as any).members?.member_ids) ? (b as any).members.member_ids.length : 0),
+          total_amount: Number(pay?.total_amount ?? 0),
+          training_recommendation: (b as any).training_recommendation ?? null,
+          nutrition_recommendation: (b as any).nutrition_recommendation ?? null,
+        });
+
+        const [{ data: planRows }, { data: reportRows }] = await Promise.all([
+          supabase.from("session_plans").select("session_date, session_time, plan_text").eq("booking_id", bookingId),
+          supabase
+            .from("training_session_reports")
+            .select("session_date, session_time, feedback")
+            .eq("booking_id", bookingId),
+        ]);
+
+        const pMap: Record<string, string> = {};
+        (planRows ?? []).forEach((r: any) => {
+          if (r.plan_text) pMap[`${r.session_date}|${r.session_time}`] = r.plan_text;
+        });
+        setPlans(pMap);
+
+        const nMap: Record<string, string> = {};
+        (reportRows ?? []).forEach((r: any) => {
+          if (r.feedback) nMap[`${r.session_date}|${r.session_time}`] = r.feedback;
+        });
+        setNotes(nMap);
+      } catch (e) {
+        logErrorToServer({ error: e, tag: "CustomerBookingDetail:load" });
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [bookingId]
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await load(true);
+    setRefreshing(false);
+  }, [load]);
+
+  const statusGroup = useMemo(() => {
+    if (!detail) return "upcoming";
+    const all = detail.sessions;
+    if (all.length && all.every((s) => (s.status ?? "").toLowerCase() === "completed")) return "completed";
+    if (all.length && all.every((s) => (s.status ?? "").toLowerCase() === "cancelled")) return "cancelled";
+    return "upcoming";
+  }, [detail]);
+
+  const progress = useMemo(
+    () => (detail ? sessionProgress({ sessions: detail.sessions, status_group: statusGroup }) : { done: 0, total: 1 }),
+    [detail, statusGroup]
+  );
+
+  if (loading && !detail) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={C.primary} />
+      </View>
+    );
+  }
+  if (!detail) {
+    return (
+      <View style={{ flex: 1 }}>
+        <HeaderActions backTo="back" hideChat />
+        <Text style={{ fontFamily: F.body, color: C.textSecondary, textAlign: "center", marginTop: hp("20%") }}>
+          Booking not found.
+        </Text>
+      </View>
+    );
+  }
+
+  const typeLabel =
+    (detail.booking_type ?? "single").toLowerCase() === "couple"
+      ? "Couple"
+      : (detail.booking_type ?? "single").toLowerCase() === "group"
+      ? "Group"
+      : (detail.booking_type ?? "single").toLowerCase() === "corporate"
+      ? "Corporate"
+      : "Single";
+
+  return (
+    <View style={{ flex: 1 }}>
+      <HeaderActions backTo="back" hideChat />
+
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: wp("5%"),
+          paddingTop: hp("12%"),
+          paddingBottom: hp("16%"),
+        }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
+        }
+      >
+        {/* Progress sesi */}
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>Session</Text>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary }}>
+            {progress.done} / {progress.total}
+          </Text>
+        </View>
+        <ProgressBar done={progress.done} total={progress.total} color={C.primary} />
+
+        {/* Address */}
+        {detail.address ? (
+          <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.8), marginTop: hp("2%") }}>
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary }}>Address</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginTop: cw(1.5) }}>
+              <BookmarkIcon size={cw(4.2)} color={C.primary} />
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary }}>
+                {detail.address.name || "Location"}
+              </Text>
+            </View>
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(1.2), lineHeight: cw(4.6) }}>
+              {detail.address.address ?? "-"}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Pill tabs */}
+        <View style={{ flexDirection: "row", gap: cw(2.5), marginTop: hp("2%") }}>
+          {TABS.map((t) => {
+            const active = tab === t;
+            return (
+              <TouchableOpacity
+                key={t}
+                activeOpacity={0.85}
+                onPress={() => setTab(t)}
+                style={{
+                  backgroundColor: active ? C.primarySurface : C.surface,
+                  borderRadius: cw(2.4),
+                  paddingHorizontal: cw(4.2),
+                  paddingVertical: cw(2.2),
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: F.bodySemiBold,
+                    fontSize: cw(3.2),
+                    color: active ? C.primary : C.textSecondary,
+                  }}
+                >
+                  {t}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {tab === "Detail" ? (
+          <View style={{ marginTop: hp("2%") }}>
+            <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.8) }}>
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary }}>
+                {detail.coach_name}
+              </Text>
+            </View>
+
+            <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.8), marginTop: hp("1.4%") }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.5) }}>
+                <CategoryIcon name={detail.category_name} size={cw(8)} />
+                <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary }}>
+                  {detail.category_name}
+                </Text>
+              </View>
+              <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(2.5) }}>
+                {typeLabel} · {detail.total_participants === 1 ? "For 1 person" : `For ${detail.total_participants} people`}
+              </Text>
+            </View>
+
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: C.surface,
+                borderRadius: cw(3),
+                padding: cw(3.8),
+                marginTop: hp("1.4%"),
+              }}
+            >
+              <Text style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.3), color: C.textSecondary }}>Total</Text>
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.textPrimary }}>
+                Rp {detail.total_amount.toLocaleString("id-ID")}
+              </Text>
+            </View>
+          </View>
+        ) : tab === "Session" ? (
+          <View style={{ marginTop: hp("2%") }}>
+            {detail.sessions.map((s, i) => {
+              const key = `${s.date}|${s.time}`;
+              const done = (s.status ?? "").toLowerCase() === "completed";
+              const note = notes[key];
+              const plan = plans[key];
+              return (
+                <View
+                  key={`${key}-${i}`}
+                  style={{
+                    backgroundColor: C.surface,
+                    borderRadius: cw(2.8),
+                    borderWidth: done ? 1 : 0,
+                    borderColor: done ? C.success : "transparent",
+                    padding: cw(3.5),
+                    marginBottom: cw(2.5),
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary }}>
+                        {formatSessionDate(s.date, s.time)}
+                      </Text>
+                      {plan ? (
+                        <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary, marginTop: cw(0.8) }}>
+                          {plan}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {done ? <CheckCircleIcon size={cw(4.6)} color={C.success} /> : null}
+                  </View>
+
+                  {note ? (
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() => setOpenNote(openNote === key ? null : key)}
+                      style={{
+                        backgroundColor: C.surfaceAlt,
+                        borderRadius: cw(2.2),
+                        padding: cw(3),
+                        marginTop: cw(2.5),
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center" }}>
+                        <Text style={{ flex: 1, fontFamily: F.body, fontSize: cw(2.8), color: C.textSecondary }}>
+                          Coach Notes
+                        </Text>
+                        <ChevronDownIcon size={cw(3.6)} color={C.textSecondary} />
+                      </View>
+                      <Text
+                        numberOfLines={openNote === key ? undefined : 1}
+                        style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textPrimary, marginTop: cw(1) }}
+                      >
+                        {note}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={{ marginTop: hp("2%") }}>
+            {statusGroup === "completed" ? (
+              <>
+                {detail.training_recommendation ? (
+                  <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.8), marginBottom: hp("1.4%") }}>
+                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>
+                      Training Recommendation
+                    </Text>
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(1.5), lineHeight: cw(4.8) }}>
+                      {detail.training_recommendation}
+                    </Text>
+                  </View>
+                ) : null}
+                {detail.nutrition_recommendation ? (
+                  <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.8) }}>
+                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>
+                      Nutrition Recommendation
+                    </Text>
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(1.5), lineHeight: cw(4.8) }}>
+                      {detail.nutrition_recommendation}
+                    </Text>
+                  </View>
+                ) : null}
+                {!detail.training_recommendation && !detail.nutrition_recommendation ? (
+                  <View style={{ alignItems: "center", marginTop: hp("6%") }}>
+                    <PaperClipIcon size={cw(8)} color={C.textMuted} />
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary, marginTop: cw(2) }}>
+                      No Attachments
+                    </Text>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <View style={{ alignItems: "center", marginTop: hp("6%") }}>
+                <PaperClipIcon size={cw(8)} color={C.textMuted} />
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary, marginTop: cw(2) }}>
+                  No Attachments
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* CTA sticky: Chat (Figma) */}
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: C.bg,
+          borderTopWidth: 1,
+          borderTopColor: C.divider,
+          paddingHorizontal: wp("5%"),
+          paddingTop: hp("1.5%"),
+          paddingBottom: hp("1.5%") + insets.bottom,
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() =>
+            router.push({
+              pathname: "/customer/message",
+              params: { trainerId: detail.trainer_id, otherName: detail.coach_name, meRole: "customer" },
+            })
+          }
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: cw(2),
+            borderWidth: 1,
+            borderColor: C.primary,
+            borderRadius: cw(3),
+            paddingVertical: cw(3.6),
+          }}
+        >
+          <ChatBubbleOvalLeftIcon size={cw(4.6)} color={C.primary} />
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.8), color: C.primary }}>Chat</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}

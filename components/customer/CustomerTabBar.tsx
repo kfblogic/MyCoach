@@ -18,16 +18,7 @@ const TABS: AppTab[] = [
     Icon: ChatBubbleOvalLeftIcon,
     match: (p) => p === "/customer/message/CustomerChatList",
   },
-  {
-    key: "bookings",
-    // TEMPORARY: the real Bookings tab root lands in Fase 3. Until then this
-    // points at the existing Activity screen so the tab is never a dead link —
-    // same interim pattern the trainer rebuild used. Repoint the route + match
-    // to "/customer/bookings" once that screen exists.
-    route: "/customer/activity",
-    Icon: ClipboardDocumentListIcon,
-    match: (p) => p === "/customer/activity" || p === "/customer/bookings",
-  },
+  { key: "bookings", route: "/customer/bookings", Icon: ClipboardDocumentListIcon, match: (p) => p === "/customer/bookings" },
   { key: "profile", route: "/customer/profile", Icon: UserIcon, match: (p) => p === "/customer/profile" },
 ];
 

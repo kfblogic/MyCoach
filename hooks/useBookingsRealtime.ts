@@ -19,7 +19,10 @@ export type EnrichedBooking = {
   status_raw: string;
   status_group: HistoryGroup;
   coach_name: string;
+  coach_avatar: string | null;
   coach_id: string;
+  booking_type: string | null;
+  total_participants: number;
   category_id: string | null   // diambil dari service_categories (approved)
   category_names: string[];
   sessions: { date: string; time: string, status: string }[];
@@ -111,7 +114,7 @@ export function useBookingsRealtime() {
       // ambil bookings milik customer saat ini
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
-        .select("id, customer_id, trainer_id, service_category_id, sessions, address, notes, created_at")
+        .select("id, customer_id, trainer_id, service_category_id, sessions, address, notes, created_at, booking_type, members")
         .eq("customer_id", userId)
         .order("created_at", { ascending: false });
 
@@ -134,7 +137,7 @@ export function useBookingsRealtime() {
       // profiles (coach name & avatar bila mau dipakai nanti)
       const { data: profiles, error: pErr } = await supabase
         .from("profiles")
-        .select("id, full_name")
+        .select("id, full_name, avatar_url")
         .in("id", trainerIds);
       if (pErr)         
         logErrorToServer({
@@ -168,6 +171,9 @@ export function useBookingsRealtime() {
 
       const nameByTrainer = new Map<string, string>(
         (profiles ?? []).map((p: any) => [p.id, p.full_name || "Coach"])
+      );
+      const avatarByTrainer = new Map<string, string | null>(
+        (profiles ?? []).map((p: any) => [p.id, p.avatar_url ?? null])
       );
 
       // Ambil data payments
@@ -221,6 +227,10 @@ export function useBookingsRealtime() {
           status_raw: statusGroup,
           status_group: statusGroup,
           coach_name: nameByTrainer.get(b.trainer_id) || "Coach",
+          coach_avatar: avatarByTrainer.get(b.trainer_id) ?? null,
+          booking_type: (b as any).booking_type ?? null,
+          total_participants:
+            1 + (Array.isArray((b as any).members?.member_ids) ? (b as any).members.member_ids.length : 0),
           coach_id: b.trainer_id,
           category_id: catId,
           category_names: catName ? [catName] : [],

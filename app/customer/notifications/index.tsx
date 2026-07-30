@@ -19,9 +19,7 @@ function formatWhen(iso: string): string {
 function NotificationRow({ item }: { item: AppNotification }) {
   const openBooking = () => {
     if (!item.booking_id) return;
-    // TEMPORARY: /customer/booking-detail/[bookingId] lands in Fase 3. Until then
-    // point at the existing activity screen so this is never a dead link.
-    router.push("/customer/activity" as never);
+    router.push(`/customer/booking-detail/${item.booking_id}` as never);
   };
 
   return (
