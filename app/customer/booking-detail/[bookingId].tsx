@@ -5,7 +5,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, 
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BookmarkIcon, ChatBubbleOvalLeftIcon, ChevronDownIcon, PaperClipIcon } from "react-native-heroicons/outline";
-import { CheckCircleIcon } from "react-native-heroicons/solid";
+import { CheckCircleIcon, StarIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 import HeaderActions from "@ui/BackChatHeader";
@@ -271,6 +271,45 @@ export default function CustomerBookingDetail() {
           </View>
         ) : tab === "Session" ? (
           <View style={{ marginTop: hp("2%") }}>
+            {/* Figma "Completed Bookings-2.png": prompt bintang di atas daftar sesi.
+                Tap mengarah ke layar feedback yang sudah ada — layar itulah satu-
+                satunya penulis training_feedbacks (unique per sesi) sekaligus yang
+                menandai sesi selesai, jadi jangan dibuat penulis kedua di sini. */}
+            {statusGroup === "completed" ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => {
+                  const last = detail.sessions[detail.sessions.length - 1];
+                  router.push({
+                    pathname: "/customer/feedback",
+                    params: {
+                      bookingId: detail.id,
+                      trainerId: detail.trainer_id,
+                      coachName: detail.coach_name,
+                      category: detail.category_name,
+                      date: last?.date ?? "",
+                      sessionTime: last?.time ?? "",
+                    },
+                  });
+                }}
+                style={{
+                  backgroundColor: C.surface,
+                  borderRadius: cw(3),
+                  padding: cw(3.8),
+                  marginBottom: hp("1.6%"),
+                  alignItems: "center",
+                }}
+              >
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>
+                  Tell us about your experience
+                </Text>
+                <View style={{ flexDirection: "row", gap: cw(2), marginTop: cw(2.5) }}>
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <StarIcon key={i} size={cw(7)} color={C.textMuted} />
+                  ))}
+                </View>
+              </TouchableOpacity>
+            ) : null}
             {detail.sessions.map((s, i) => {
               const key = `${s.date}|${s.time}`;
               const done = (s.status ?? "").toLowerCase() === "completed";
