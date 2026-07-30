@@ -43,3 +43,13 @@ export function useWorkoutLocation() {
 
   return { location, loading, reload: load };
 }
+
+/**
+ * Menetapkan lokasi latihan aktif. Dipakai dua jalur yang dikehendaki Figma:
+ *  - memilih salah satu Saved Address (bawa id, isManual=false)
+ *  - memilih titik langsung tanpa menyimpan (tanpa id, isManual=true)
+ * Semua consumer lain cukup membaca latitude/longitude, jadi keduanya setara.
+ */
+export async function setWorkoutLocation(loc: WorkoutLocation) {
+  await AsyncStorage.setItem(WORKOUT_LOCATION_KEY, JSON.stringify({ ...loc, updatedAt: Date.now() }));
+}
