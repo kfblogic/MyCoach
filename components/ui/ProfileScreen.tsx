@@ -205,7 +205,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
             style={{ flex: 1 }}
         >
             {/* HEADER — trainer: Akun sekarang tab-root (sejajar CHAT/CALENDAR/BOOKINGS), judul besar tanpa tombol back */}
-            {role === "trainer" ? (
+            {/* Customer: Profile kini juga tab-root (sejajar HOME/CHAT/BOOKINGS),
+                jadi ikut pola judul besar tanpa tombol back seperti trainer. */}
+            {role === "trainer" || role === "customer" ? (
                 <Text
                     style={{
                         color: colors.text,
@@ -218,7 +220,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         paddingBottom: hp(1.5),
                     }}
                 >
-                    {t("akun", "title")}
+                    {role === "customer" ? "PROFILE" : t("akun", "title")}
                 </Text>
             ) : (
                 <View
