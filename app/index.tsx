@@ -17,7 +17,7 @@ async function resolveBootPath(): Promise<string> {
 
   if (!session?.user?.id) {
     const hasSeenOnboarding = await AsyncStorage.getItem("has_seen_onboarding_v1");
-    return hasSeenOnboarding ? "/welcome" : "/onboarding";
+    return hasSeenOnboarding ? "/sign-in" : "/onboarding";
   }
 
   const uid = session.user.id;
@@ -31,7 +31,7 @@ async function resolveBootPath(): Promise<string> {
 
   if (error) {
     // kalau gagal query profiles, fallback aman:
-    return "/welcome";
+    return "/sign-in";
   }
 
   const role = prof?.role as Role | null;
@@ -61,7 +61,7 @@ export default function Splash() {
         // kalau ada error tak terduga, tetap arahkan aman
         await minSplash;
         if (!alive) return;
-        router.replace("/welcome");
+        router.replace("/sign-in");
       }
     })();
 

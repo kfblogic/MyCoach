@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Image, ImageSourcePropType, StyleSheet, View } from "react-native";
+import { Animated, Image, ImageSourcePropType, StyleSheet, useWindowDimensions, View } from "react-native";
 
 // Foto stand-in tema "wanita berolahraga" (Unsplash, lisensi bebas komersial,
 // crop portrait fokus wajah/subjek) karena aset asli Figma tidak bisa
@@ -15,12 +15,20 @@ type Props = {
   intervalMs?: number;
 };
 
-// Fullsize: foto isi penuh container (`cover`, edge-to-edge, tanpa letterbox/
-// blur padding) — dark tint tipis di atasnya supaya teks tetap kontras.
+// Fullsize: foto isi penuh layar (`cover`, edge-to-edge, tanpa letterbox) —
+// dark tint tipis di atasnya supaya teks tetap kontras.
+//
+// PENTING: ukuran Image di-set eksplisit dari useWindowDimensions(), BUKAN
+// StyleSheet.absoluteFill. Dengan absoluteFill, `cover` di RN Fabric tidak
+// terikat ke kotak layar dan foto ter-render jauh lebih besar dari viewport —
+// hasilnya gambar tampak ter-zoom ~3x dan subjeknya terpotong. Layer ini memang
+// selalu dipakai sebagai background satu layar penuh, jadi dimensi layar adalah
+// ukuran yang benar.
 export function ImageLayer({ source }: { source: ImageSourcePropType }) {
+  const { width, height } = useWindowDimensions();
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Image source={source} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <Image source={source} style={{ width, height }} resizeMode="cover" />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(10,10,10,0.3)" }]} />
     </View>
   );
