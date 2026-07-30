@@ -14,13 +14,16 @@ import {
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  BellIcon,
-  ChevronRightIcon,
-  MagnifyingGlassIcon,
-  Squares2X2Icon,
-} from "react-native-heroicons/outline";
-import { StarIcon } from "react-native-heroicons/solid";
+import { ChevronRightIcon, Squares2X2Icon } from "react-native-heroicons/outline";
+import { svgIcon } from "@lib/icons";
+import BellSvg from "@icons/notification.svg";
+import SearchSvg from "@icons/search.svg";
+import StarSvg from "@icons/star.svg";
+
+// Ikon Figma (assets/icons) menggantikan padanan heroicons di layar ini.
+const BellIcon = svgIcon(BellSvg);
+const MagnifyingGlassIcon = svgIcon(SearchSvg);
+const StarIcon = svgIcon(StarSvg);
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 import { C, F } from "@components/auth/AuthTokens";

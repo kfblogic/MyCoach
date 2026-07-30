@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckCircleIcon, ClipboardDocumentListIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { showAppAlert } from "@ui/AppAlert";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
@@ -97,6 +97,7 @@ const inputStyle = {
 
 export default function CustomerHealthAssessment() {
   const insets = useSafeAreaInsets();
+  const headerTop = useHeaderContentTop();
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -246,7 +247,7 @@ export default function CustomerHealthAssessment() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
-          paddingTop: hp("15%"),
+          paddingTop: headerTop,
           paddingBottom: hp("16%"),
         }}
         showsVerticalScrollIndicator={false}

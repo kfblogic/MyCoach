@@ -10,7 +10,7 @@ import { cw } from "@lib/responsive";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
@@ -122,6 +122,7 @@ const BookingTrainer: React.FC = () => {
   
 
   const insets = useSafeAreaInsets();
+  const headerTop = useHeaderContentTop();
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [payPickerOpen, setPayPickerOpen] = useState(false);
   const [showDistanceModal, setShowDistanceModal] = useState(false);
@@ -911,7 +912,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       <ScrollView
         showsVerticalScrollIndicator={false}
         className="px-6"
-        contentContainerStyle={{ paddingTop: hp("13%"), paddingBottom: hp("26%") }}
+        contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("26%") }}
       >
         <AddressCard
           name={addressName}

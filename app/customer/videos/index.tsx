@@ -8,7 +8,7 @@ import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { LockClosedIcon, PlayIcon } from "react-native-heroicons/solid";
 import { MagnifyingGlassIcon } from "react-native-heroicons/outline";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import LocalVideoDemoModal from "@components/trainer/LocalVideoDemoModal";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
@@ -23,6 +23,7 @@ const TEASERS = [
 
 export default function CustomerVideos() {
   const [demoOpen, setDemoOpen] = useState(false);
+  const headerTop = useHeaderContentTop();
 
   return (
     <View style={{ flex: 1 }}>
@@ -31,7 +32,7 @@ export default function CustomerVideos() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
-          paddingTop: hp("13%"),
+          paddingTop: headerTop,
           paddingBottom: TAB_BAR_SPACER_HEIGHT,
         }}
         showsVerticalScrollIndicator={false}

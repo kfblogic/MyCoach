@@ -48,3 +48,17 @@ export { default as StarIcon } from "@icons/star.svg";
 export { default as StarOutlineIcon } from "@icons/star-outline.svg";
 export { default as DoubleCheckIcon } from "@icons/double-check.svg";
 export { default as MoreIcon } from "@icons/more.svg";
+
+// ── Adapter ───────────────────────────────────────────────────────────────────
+// Komponen hasil react-native-svg-transformer menerima width/height, sedangkan
+// tab bar & sebagian besar pemakaian di app memakai kontrak {size, color} ala
+// heroicons. Adapter ini menyatukan keduanya supaya ikon Figma bisa dipasang di
+// tempat yang sebelumnya memakai heroicons tanpa mengubah pemanggilnya.
+import React from "react";
+import type { SvgProps } from "react-native-svg";
+
+export function svgIcon(Comp: React.FC<SvgProps>) {
+  return function Icon({ size = 24, color }: { size?: number; color?: string }) {
+    return <Comp width={size} height={size} color={color} />;
+  };
+}

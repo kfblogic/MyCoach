@@ -2,7 +2,7 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { MegaphoneIcon } from "react-native-heroicons/solid";
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { useNotifications, type AppNotification } from "@hooks/useNotifications";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
@@ -65,6 +65,7 @@ function NotificationRow({ item }: { item: AppNotification }) {
 
 export default function CustomerNotifications() {
   const { notifications, loading, reload } = useNotifications({ role: "customer" });
+  const headerTop = useHeaderContentTop();
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = useCallback(async () => {
@@ -79,7 +80,7 @@ export default function CustomerNotifications() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
-          paddingTop: hp("13%"),
+          paddingTop: headerTop,
           paddingBottom: TAB_BAR_SPACER_HEIGHT,
         }}
         showsVerticalScrollIndicator={false}

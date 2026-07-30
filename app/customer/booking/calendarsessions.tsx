@@ -16,7 +16,7 @@ import { RESCHEDULE_SESSIONS_KEY, BOOKING_SESSIONS_KEY } from "@lib/bookingStora
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { formatSessionDate } from "@lib/formatSessionDate";
@@ -38,6 +38,7 @@ type Avail = ReturnType<typeof useTrainerAvailabilityRealtime>["items"][number] 
 };
 
 export default function CalendarSessionScreen() {
+  const headerTop = useHeaderContentTop();
   const router = useRouter();
   const {
     mode, trainerId, bookingId, originalCount: originalCountParam,
@@ -604,7 +605,7 @@ export default function CalendarSessionScreen() {
       <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} hideChat />
       <ScrollView
         className="flex-1 p-5"
-        contentContainerStyle={{ paddingTop: hp("11%"), paddingBottom: hp("12%") }}
+        contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("12%") }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         <Animated.View style={{ opacity: fadeAnim }}>

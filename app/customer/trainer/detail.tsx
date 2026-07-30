@@ -16,7 +16,7 @@ import { ChatBubbleOvalLeftIcon, ClockIcon, DocumentTextIcon, MapPinIcon } from 
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { CategoryIcon, hasCategoryIcon } from "@lib/icons/categoryIcon";
@@ -79,6 +79,7 @@ export default function CoachProfileScreen() {
     useCoachProfile(id);
 
   const insets = useSafeAreaInsets();
+  const headerTop = useHeaderContentTop();
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -107,7 +108,7 @@ export default function CoachProfileScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
-          paddingTop: hp("13%"),
+          paddingTop: headerTop,
           paddingBottom: hp("14%"),
         }}
         showsVerticalScrollIndicator={false}

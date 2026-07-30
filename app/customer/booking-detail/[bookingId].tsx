@@ -8,7 +8,7 @@ import { BookmarkIcon, ChatBubbleOvalLeftIcon, ChevronDownIcon, PaperClipIcon } 
 import { CheckCircleIcon, StarIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { CategoryIcon } from "@lib/icons/categoryIcon";
@@ -39,6 +39,7 @@ type TabKey = (typeof TABS)[number];
 export default function CustomerBookingDetail() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const insets = useSafeAreaInsets();
+  const headerTop = useHeaderContentTop();
 
   const [detail, setDetail] = useState<Detail | null>(null);
   const [plans, setPlans] = useState<Record<string, string>>({});
@@ -170,7 +171,7 @@ export default function CustomerBookingDetail() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
-          paddingTop: hp("15%"),
+          paddingTop: headerTop,
           paddingBottom: hp("16%"),
         }}
         showsVerticalScrollIndicator={false}
