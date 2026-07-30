@@ -430,6 +430,7 @@ export default function CustomerBookingDetail() {
           paddingBottom: hp("1.5%") + insets.bottom,
         }}
       >
+        <View style={{ flexDirection: "row", gap: wp("3%") }}>
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() =>
@@ -443,6 +444,7 @@ export default function CustomerBookingDetail() {
             alignItems: "center",
             justifyContent: "center",
             gap: cw(2),
+            flex: 1,
             borderWidth: 1,
             borderColor: C.primary,
             borderRadius: cw(3),
@@ -452,6 +454,27 @@ export default function CustomerBookingDetail() {
           <ChatBubbleOvalLeftIcon size={cw(4.6)} color={C.primary} />
           <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.8), color: C.primary }}>Chat</Text>
         </TouchableOpacity>
+
+        {/* Figma "Active Bookings-2.png": CTA isi assessment saat booking belum selesai */}
+        {statusGroup !== "completed" ? (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push("/customer/health-assessment")}
+            style={{
+              flex: 1,
+              backgroundColor: C.primary,
+              borderRadius: cw(3),
+              paddingVertical: cw(3.6),
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text numberOfLines={1} style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.bg }}>
+              Fill Prefilled Assesment
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+        </View>
       </View>
     </View>
   );
