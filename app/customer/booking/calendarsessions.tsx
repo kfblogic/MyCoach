@@ -19,6 +19,7 @@ import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailab
 import HeaderActions from "@ui/BackChatHeader";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
+import { formatSessionDate } from "@lib/formatSessionDate";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 // === Konstanta baru ===
@@ -603,7 +604,7 @@ export default function CalendarSessionScreen() {
       <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} hideChat />
       <ScrollView
         className="flex-1 p-5"
-        contentContainerStyle={{ paddingTop: hp("11%") }}
+        contentContainerStyle={{ paddingTop: hp("11%"), paddingBottom: hp("12%") }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         <Animated.View style={{ opacity: fadeAnim }}>
@@ -786,7 +787,7 @@ export default function CalendarSessionScreen() {
                       Session {i + 1}
                     </Text>
                     <Text style={{ fontFamily: F.body, fontSize: cw(3.3), color: C.textPrimary, marginTop: cw(0.6) }}>
-                      {toISODate(sItem.date)} {normalizeHM(sItem.time)}
+                      {formatSessionDate(toISODate(sItem.date), normalizeHM(sItem.time) ?? sItem.time)}
                     </Text>
                   </View>
                   <TouchableOpacity onPress={() => editSession(i)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>

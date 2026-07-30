@@ -170,7 +170,7 @@ export default function CustomerBookingDetail() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
-          paddingTop: hp("12%"),
+          paddingTop: hp("15%"),
           paddingBottom: hp("16%"),
         }}
         showsVerticalScrollIndicator={false}
