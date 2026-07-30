@@ -1,340 +1,379 @@
-// app/customer/coach/detail.tsx
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+// app/customer/trainer/detail.tsx — Figma_Customer/Home/Coach Profile.png
+import React, { useCallback, useState } from "react";
 import {
-  View, Text, Image, TouchableOpacity, ScrollView, Dimensions,
-  StyleSheet, ActivityIndicator, RefreshControl,
+  ActivityIndicator,
+  Image,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+  Linking,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { StarIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/outline";
 import { router, useLocalSearchParams } from "expo-router";
+import { CheckBadgeIcon, StarIcon } from "react-native-heroicons/solid";
+import { ChatBubbleOvalLeftIcon, ClockIcon, DocumentTextIcon, MapPinIcon } from "react-native-heroicons/outline";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
 import HeaderActions from "@ui/BackChatHeader";
-import { supabase } from "@lib/supabase";
-import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
-import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { CategoryIcon, hasCategoryIcon } from "@lib/icons/categoryIcon";
+import { useCoachProfile } from "@hooks/useCoachProfile";
+import { getVideoPublicUrl } from "@lib/trainer/videoActions";
+import { getPhotoPublicUrl } from "@lib/trainer/photoActions";
 
-const { width } = Dimensions.get("window");
+const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
-type CoachLocation = { latitude: number; longitude: number; is_default?: boolean; };
+function rupiah(v: number | null): string {
+  if (typeof v !== "number") return "-";
+  return v.toLocaleString("id-ID");
+}
 
-type CoachDetail = {
-  id: string;
-  name: string;
-  avatar_url: string | null;
-  rating: number;
-  experience_years: number | null;
-  bio?: string | null;
-  locations: CoachLocation[];
-};
+function SectionHeader({ title, onSeeAll }: { title: string; onSeeAll?: () => void }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        marginBottom: hp("1.4%"),
+        marginTop: hp("2.5%"),
+      }}
+    >
+      <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.2), color: C.textPrimary }}>{title}</Text>
+      {onSeeAll ? (
+        <TouchableOpacity onPress={onSeeAll} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>See All</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
 
-const toRad = (deg: number) => (deg * Math.PI) / 180;
-const distanceKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-  const R = 6371.0088;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-};
+function Chip({ icon, label }: { icon?: React.ReactNode; label: string }) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: cw(1.5),
+        backgroundColor: C.surface,
+        borderRadius: cw(2),
+        paddingHorizontal: cw(3),
+        paddingVertical: cw(1.8),
+        marginRight: wp("2%"),
+        marginBottom: hp("1%"),
+      }}
+    >
+      {icon}
+      <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textPrimary }}>{label}</Text>
+    </View>
+  );
+}
 
-export default function CoachDetailScreen() {
+export default function CoachProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [coach, setCoach] = useState<CoachDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [navHeight, setNavHeight] = useState(0);
-  const { location: workoutLoc } = useWorkoutLocation();
+  const { basics, certificates, reviews, reviewCount, videos, photos, services, loading, reload } =
+    useCoachProfile(id);
 
-  // 🔴 Realtime services (trainer_specializations)
-  const { items: services, loading: loadingServices, reload: reloadServices } = useSpecializationsRealtime(id);
-
-  // ===== LOAD DETAIL COACH (profile + trainer meta) =====
-  const loadCoach = useCallback(async (silent = false) => {
-    if (!id) return;
-    try {
-      if (!silent) setLoading(true);
-      const { data: trainer } = await supabase
-        .from("trainer")
-        .select("id, rating, experience_years, locations")
-        .eq("id", id)
-        .maybeSingle();
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id, full_name, avatar_url, bio")
-        .eq("id", id)
-        .maybeSingle();
-
-      if (!trainer) { setCoach(null); return; }
-
-      const locations: CoachLocation[] = Array.isArray(trainer.locations)
-        ? trainer.locations
-          .filter((l: any) => typeof l.latitude === "number" && typeof l.longitude === "number")
-          .map((l: any) => ({ latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default }))
-        : [];
-
-      setCoach({
-        id: trainer.id,
-        name: profile?.full_name || "Unknown Coach",
-        avatar_url: profile?.avatar_url ?? null,
-        rating: Number(trainer.rating ?? 0),
-        experience_years: typeof trainer.experience_years === "number" ? trainer.experience_years : null,
-        bio: profile?.bio ?? null,
-        locations,
-      });
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    loadCoach();
-  }, [loadCoach]);
-
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadCoach(true), reloadServices()]);
+    await reload();
     setRefreshing(false);
-  }, [loadCoach, reloadServices]);
+  }, [reload]);
 
-  // ===== Derivasi dari services realtime =====
-  const categories = useMemo(() => {
-    return Array.from(
-      new Set(
-        services
-          .filter(s => s.status === "Verified" && s.category_name)
-          .map(s => s.category_name as string)
-      )
-    );
-  }, [services]);
+  const openChat = () =>
+    router.push({
+      pathname: "/customer/message",
+      params: { trainerId: String(id), otherName: basics?.fullName ?? "Coach", meRole: "customer" },
+    });
 
-  const totalApproved = useMemo(
-    () => services.filter(s => s.status === "Verified").length,
-    [services]
-  );
-
-  const cheapestVerified = useMemo(() => {
-    const verified = services.filter(s => s.status === "Verified");
-    if (verified.length === 0) return null;
-    // pilih yg punya price terkecil (null dianggap besar)
-    return verified
-      .slice()
-      .sort((a, b) => (a.price ?? Number.POSITIVE_INFINITY) - (b.price ?? Number.POSITIVE_INFINITY))[0];
-  }, [services]);
-
-  // ===== HITUNG JARAK =====
-  const distanceText = useMemo(() => {
-    if (!coach || !workoutLoc || !coach.locations.length) return null;
-    const { latitude: clat, longitude: clon } = workoutLoc;
-    const min = coach.locations.reduce((acc, loc) => {
-      const d = distanceKm(clat, clon, loc.latitude, loc.longitude);
-      return d < acc ? d : acc;
-    }, Number.POSITIVE_INFINITY);
-    return Number.isFinite(min) ? `${min.toFixed(1)} km dari lokasi gym` : null;
-  }, [coach, workoutLoc]);
-
-  // ===== UI STATE =====
-  if (loading) {
+  if (loading && !basics) {
     return (
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator color="#D6B24E" />
-        <Text className="text-neutral-400 text-xs mt-2">Memuat detail coach...</Text>
-      </LinearGradient>
-    );
-  }
-
-  if (!coach) {
-    return (
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        <HeaderActions backTo="/customer/coach" showChatDot={false} onPressChat={() => router.push("/customer/message/TrainerChatList")} />
-        <View className="flex-1 items-center justify-center px-6">
-          <Text className="text-neutral-300 text-sm text-center">Coach tidak ditemukan atau sudah tidak aktif.</Text>
-        </View>
-      </LinearGradient>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={C.primary} />
+      </View>
     );
   }
 
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-      {/* HEADER */}
-      <HeaderActions backTo="/customer/trainer" showChatDot={true} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
+    <View style={{ flex: 1 }}>
+      <HeaderActions backTo="back" title="Coach Profile" hideChat />
 
-      {/* MAIN CONTENT */}
       <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: wp("5%"),
+          paddingTop: hp("13%"),
+          paddingBottom: hp("14%"),
+        }}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: navHeight + 32, paddingHorizontal: 20, paddingTop: 150 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
+        }
       >
-        {/* COACH CARD */}
-        <View className="bg-[#121010] rounded-3xl p-5 items-center shadow-lg shadow-black/40">
-          <Image
-            source={{ uri: coach.avatar_url || "https://ui-avatars.com/api/?name=" + encodeURIComponent(coach.name) }}
-            className="w-full rounded-3xl mb-4"
-            style={{ height: width * 0.8, resizeMode: "cover" }}
-          />
-          <Text className="text-[#D6B24E] text-2xl font-bold tracking-wide text-center">{coach.name}</Text>
+        <Image
+          source={{ uri: basics?.avatarUrl || DEFAULT_AVATAR }}
+          style={{ width: wp("28%"), height: wp("28%"), borderRadius: cw(3), backgroundColor: C.surface }}
+        />
 
-          <Text className="text-white/70 text-sm mt-1 font-medium text-center">
-            {categories.length ? categories.join(" • ") : "Personal Coach"}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginTop: hp("1.5%") }}>
+          <Text style={{ fontFamily: F.heading, fontSize: cw(6.5), color: C.textPrimary, letterSpacing: 0.5 }}>
+            {basics?.fullName}
           </Text>
+          <CheckBadgeIcon size={cw(5)} color={C.primary} />
+        </View>
 
-          {/* Rating + Experience */}
-          <View className="flex-row items-center mt-2">
-            <StarIcon size={18} color="#FFD700" />
-            <Text className="text-white ml-1 font-medium">{coach.rating.toFixed(1)}</Text>
-            {typeof coach.experience_years === "number" && (
-              <Text className="text-white/60 ml-3 text-xs">{coach.experience_years} tahun pengalaman</Text>
-            )}
-          </View>
-
-          {/* Distance */}
-          {distanceText && <Text className="text-[10px] text-neutral-400 mt-1">{distanceText}</Text>}
-
-          <Text className="text-white/70 text-center mt-4 text-sm leading-5 px-2">
-            {coach.bio ?? "Coach profesional yang siap membantu kamu mencapai target kebugaran dengan program yang terstruktur dan personal."}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginTop: cw(1) }}>
+          {basics?.yearsExperience ? (
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary }}>
+              {basics.yearsExperience} Experience
+            </Text>
+          ) : null}
+          <Text style={{ color: C.textMuted }}>•</Text>
+          <StarIcon size={cw(3.4)} color={C.primary} />
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textPrimary }}>
+            {basics?.rating != null ? basics.rating.toFixed(0) : "0"} ({reviewCount})
           </Text>
         </View>
 
-        {/* SERVICES (Realtime) */}
-        <View className="mt-8">
-          <Text className="text-white text-lg font-semibold mb-4">Services</Text>
+        {basics?.bio ? (
+          <Text
+            style={{
+              fontFamily: F.body,
+              fontSize: cw(3.2),
+              color: C.textSecondary,
+              lineHeight: cw(5),
+              marginTop: hp("1.5%"),
+            }}
+          >
+            {basics.bio}
+          </Text>
+        ) : null}
 
-          {loadingServices ? (
-            <Text className="text-neutral-400 text-sm">Memuat layanan...</Text>
-          ) : services.length === 0 ? (
-            <Text className="text-neutral-500 text-sm">Coach ini belum memiliki layanan aktif.</Text>
-          ) : (
-            <View className="flex-row justify-between flex-wrap">
-              {services.map((s) => (
-                <TouchableOpacity
-                  key={s.id}
-                  activeOpacity={0.85}
-                  className="bg-[#3A3324] rounded-2xl px-4 py-4 w-[48%] mb-3 border border-[#E7CA66]/20"
-                  onPress={() =>
-                    router.push({
-                      pathname: "/customer/booking",
-                      params: {
-                        coachId: coach.id,
-                        serviceCategoryId: s.category_id,
-                        serviceCategoryName: s.category_name ?? "",
-                        serviceDuration: String(s.session_minutes ?? 60),
-                      },
-                    })
-                  }
+        <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: hp("1.5%") }}>
+          {basics?.city ? <Chip icon={<MapPinIcon size={cw(3.4)} color={C.textSecondary} />} label={basics.city} /> : null}
+          {basics?.instagram ? <Chip label={`@${basics.instagram.replace(/^@/, "")}`} /> : null}
+          {basics?.tiktok ? <Chip label={`@${basics.tiktok.replace(/^@/, "")}`} /> : null}
+        </View>
+
+        {certificates.length ? (
+          <>
+            <SectionHeader title="Certification" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {certificates.map((cert, i) => (
+                <View
+                  key={`${cert.title}-${i}`}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: cw(2),
+                    backgroundColor: C.surface,
+                    borderRadius: cw(2.5),
+                    paddingHorizontal: cw(3),
+                    paddingVertical: cw(2.4),
+                    marginRight: wp("2%"),
+                  }}
                 >
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-[#D6B24E] font-semibold text-[13px] mr-2 flex-1">
-                      {s.category_name || "Service"}
-                    </Text>
-                    {/* Badge durasi */}
-                    <View className="px-2 py-1 rounded-full bg-[#E7CA66]">
-                      <Text className="text-black text-[10px] font-semibold">
-                        ⏱ {s.session_minutes ?? 60} m
-                      </Text>
-                    </View>
-                  </View>
-
-                  {typeof s.price === "number" ? (
-                    <Text className="text-white text-xs">Rp {s.price.toLocaleString("id-ID")} / session</Text>
+                  {hasCategoryIcon(cert.category) ? (
+                    <CategoryIcon name={cert.category} size={cw(6)} />
                   ) : (
-                    <Text className="text-white/60 text-[10px]">Harga akan dikonfirmasi oleh coach</Text>
+                    <DocumentTextIcon size={cw(4.6)} color={C.primary} />
                   )}
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textPrimary }}>{cert.title}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
 
-                  <View className="mt-2">
-                    <Text
-                      className={`text-[10px] ${s.status === "Verified" ? "text-emerald-300" : s.status === "Pending Delete" ? "text-red-300" : "text-yellow-300"
-                        }`}
-                    >
-                      {s.status}
-                    </Text>
+        {/* Figma punya "See All" di sini, tapi layar daftar review khusus customer
+            belum ada — tombolnya dihilangkan daripada memasang aksi kosong. */}
+        <SectionHeader title="Review" />
+        {reviews.length === 0 ? (
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary }}>No reviews yet.</Text>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {reviews.map((r) => (
+              <View
+                key={r.id}
+                style={{
+                  width: wp("72%"),
+                  backgroundColor: C.surface,
+                  borderRadius: cw(3),
+                  padding: cw(3.5),
+                  marginRight: wp("3%"),
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2) }}>
+                  <Image
+                    source={{ uri: r.customer_avatar || DEFAULT_AVATAR }}
+                    style={{ width: cw(7), height: cw(7), borderRadius: cw(3.5) }}
+                  />
+                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(3.2), color: C.textPrimary }}>
+                    {r.customer_name}
+                  </Text>
+                  <StarIcon size={cw(3.4)} color={C.primary} />
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary }}>{r.rating}</Text>
+                </View>
+                {r.comment ? (
+                  <Text
+                    numberOfLines={4}
+                    style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginTop: cw(2), lineHeight: cw(4.6) }}
+                  >
+                    {r.comment}
+                  </Text>
+                ) : null}
+                {r.category_name ? (
+                  <View style={{ flexDirection: "row", marginTop: cw(2.5) }}>
+                    <Chip icon={<CategoryIcon name={r.category_name} size={cw(4.5)} />} label={r.category_name} />
                   </View>
+                ) : null}
+              </View>
+            ))}
+          </ScrollView>
+        )}
 
-                  <Text className="text-[10px] text-[#D6B24E] mt-2">Pilih layanan ini →</Text>
-                </TouchableOpacity>
+        <SectionHeader title={`${services.length} Services`} />
+        {services.map((s) => (
+          <View
+            key={s.id}
+            style={{
+              backgroundColor: C.surface,
+              borderRadius: cw(3),
+              padding: cw(3.5),
+              marginBottom: hp("1.2%"),
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), flex: 1 }}>
+                <CategoryIcon name={s.categoryName} size={cw(7)} />
+                <Text numberOfLines={1} style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary, flex: 1 }}>
+                  {s.categoryName}
+                </Text>
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: cw(1),
+                  backgroundColor: C.surfaceAlt,
+                  borderRadius: cw(1.5),
+                  paddingHorizontal: cw(2),
+                  paddingVertical: cw(1),
+                }}
+              >
+                <ClockIcon size={cw(3)} color={C.textSecondary} />
+                <Text style={{ fontFamily: F.body, fontSize: cw(2.7), color: C.textSecondary }}>
+                  {s.durationMinutes} m
+                </Text>
+              </View>
+            </View>
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary, marginTop: cw(2) }}>
+              Start from {rupiah(s.price)}
+            </Text>
+            {s.bookingTypes.length ? (
+              <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: C.textMuted, marginTop: cw(1) }}>
+                {s.bookingTypes.join(", ")}
+              </Text>
+            ) : null}
+          </View>
+        ))}
+
+        {videos.length ? (
+          <>
+            <SectionHeader title={`${videos.length} Videos`} onSeeAll={() => router.push("/customer/videos")} />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp("3%") }}>
+              {videos.slice(0, 4).map((v) => (
+                <View key={v.id} style={{ width: wp("43%") }}>
+                  <Image
+                    source={{ uri: getVideoPublicUrl(v.thumbnail_path ?? "") || undefined }}
+                    style={{ width: "100%", height: hp("13%"), borderRadius: cw(2.5), backgroundColor: C.surface }}
+                  />
+                  <Text numberOfLines={2} style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary, marginTop: cw(1.5) }}>
+                    {v.title}
+                  </Text>
+                </View>
               ))}
             </View>
-          )}
-        </View>
+          </>
+        ) : null}
 
-        {/* EXPERIENCE & META */}
-        <View className="mt-8 flex-row justify-between bg-[#1A1812] rounded-3xl py-5 px-2">
-          <View className="items-center flex-1">
-            <Text className="text-[#D6B24E] text-lg font-bold">{coach.experience_years ?? "0"}</Text>
-            <Text className="text-white/70 text-xs mt-1 text-center">Years Experience</Text>
-          </View>
-          <View className="items-center flex-1">
-            <Text className="text-[#D6B24E] text-lg font-bold">{totalApproved}</Text>
-            <Text className="text-white/70 text-xs mt-1 text-center">Active Services</Text>
-          </View>
-          <View className="items-center flex-1">
-            <Text className="text-[#D6B24E] text-lg font-bold">{coach.rating.toFixed(1)}</Text>
-            <Text className="text-white/70 text-xs mt-1 text-center">Avg Rating</Text>
-          </View>
-        </View>
+        {photos.length ? (
+          <>
+            <SectionHeader title="Photos" />
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp("3%") }}>
+              {photos.slice(0, 6).map((p) => (
+                <Image
+                  key={p.id}
+                  source={{ uri: getPhotoPublicUrl(p.photo_path) }}
+                  style={{ width: wp("43%"), height: hp("16%"), borderRadius: cw(2.5), backgroundColor: C.surface }}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
 
-        {/* ACTION BUTTONS */}
-        <View style={styles.buttonContainer}>
-          <LinearGradient colors={["#D6B24E", "#9A7B28"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.gradientContainer}>
-            <TouchableOpacity
-              style={[styles.button, styles.leftButton]}
-              onPress={() => {
-                // arahkan ke chat coach
-                router.push({ pathname: "/customer/message/CustomerChatList", params: { coachId: coach.id } });
-              }}
-            >
-              <View className="flex-row items-center">
-                <ChatBubbleOvalLeftEllipsisIcon size={18} color="#000" style={{ marginRight: 6 }} />
-                <Text style={styles.buttonText}>Chat</Text>
-              </View>
-            </TouchableOpacity>
-
-            {/* Book Now → pilih service terverifikasi termurah (fallback: pertama pada list) */}
-            <TouchableOpacity
-              style={[styles.button, styles.rightButton]}
-              onPress={() => {
-                const choice =
-                  cheapestVerified ??
-                  (services.length ? services[0] : null);
-                router.push({
-                  pathname: "/customer/booking",
-                  params: {
-                    coachId: coach.id,
-                    ...(choice
-                      ? {
-                        serviceCategoryId: choice.category_id,
-                        serviceCategoryName: choice.category_name ?? "",
-                        serviceDuration: String(choice.session_minutes ?? 60),
-                      }
-                      : {}),
-                  },
-                });
-              }}
-            >
-              <Text style={styles.buttonText}>Book Now</Text>
-            </TouchableOpacity>
-          </LinearGradient>
-        </View>
+        {basics?.instagram || basics?.tiktok || basics?.youtube ? (
+          <>
+            <SectionHeader title="Social Media" />
+            <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+              {basics.instagram ? (
+                <TouchableOpacity onPress={() => Linking.openURL(`https://instagram.com/${basics.instagram!.replace(/^@/, "")}`)}>
+                  <Chip label={`@${basics.instagram.replace(/^@/, "")}`} />
+                </TouchableOpacity>
+              ) : null}
+              {basics.tiktok ? (
+                <TouchableOpacity onPress={() => Linking.openURL(`https://tiktok.com/@${basics.tiktok!.replace(/^@/, "")}`)}>
+                  <Chip label={`@${basics.tiktok.replace(/^@/, "")}`} />
+                </TouchableOpacity>
+              ) : null}
+              {basics.youtube ? (
+                <TouchableOpacity onPress={() => Linking.openURL(`https://youtube.com/@${basics.youtube!.replace(/^@/, "")}`)}>
+                  <Chip label={`@${basics.youtube.replace(/^@/, "")}`} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </>
+        ) : null}
       </ScrollView>
 
-    </LinearGradient>
+      {/* Sticky CTA — Figma: "Ask Availability" outline */}
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingHorizontal: wp("5%"),
+          paddingTop: hp("1.5%"),
+          paddingBottom: hp("1.5%") + insets.bottom,
+          backgroundColor: C.bg,
+          borderTopWidth: 1,
+          borderTopColor: C.divider,
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={openChat}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: cw(2),
+            borderWidth: 1,
+            borderColor: C.primary,
+            borderRadius: cw(3),
+            paddingVertical: cw(3.6),
+          }}
+        >
+          <ChatBubbleOvalLeftIcon size={cw(4.6)} color={C.primary} />
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.8), color: C.primary }}>Ask Availability</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  buttonContainer: { marginTop: 40, width: "100%", alignItems: "center" },
-  gradientContainer: {
-    flexDirection: "row",
-    width: "100%",
-    borderRadius: 16,
-    overflow: "hidden",
-    shadowColor: "#D6B24E",
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
-  },
-  button: { flex: 1, paddingVertical: 16, alignItems: "center", justifyContent: "center" },
-  leftButton: { borderRightWidth: 1, borderRightColor: "rgba(0,0,0,0.2)" },
-  rightButton: {},
-  buttonText: { color: "#000", fontWeight: "bold", fontSize: 16, letterSpacing: 0.5 },
-});

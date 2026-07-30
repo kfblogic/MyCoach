@@ -66,6 +66,15 @@ export function getCategoryIcon(name?: string | null): React.FC<SvgProps> {
   return BY_NAME[name.trim()] ?? MoreSports;
 }
 
+/**
+ * True kalau `name` benar-benar punya badge sendiri. Dipakai pemanggil yang
+ * lebih baik menampilkan ikon lain daripada badge "Others" generik (mis. nama
+ * sertifikat yang bukan nama kategori).
+ */
+export function hasCategoryIcon(name?: string | null): boolean {
+  return !!name && !!BY_NAME[name.trim()];
+}
+
 export function CategoryIcon({
   name,
   size = 44,
