@@ -59,10 +59,11 @@ export default function AppTabBar({ tabs }: { tabs: AppTab[] }) {
           return (
             <TouchableOpacity
               key={tab.key}
-              // navigate() pops back to an existing instance of the route
-              // instead of pushing a duplicate — without this the stack grows
-              // by one screen on every single tab tap.
-              onPress={() => router.navigate(tab.route as never)}
+              // dismissTo() pops back to the tab if it is already in the stack,
+              // and otherwise REPLACES the current screen with it. Either way the
+              // stack depth never grows. push()/navigate() both append a new
+              // entry, so tabbing around used to pile up screens indefinitely.
+              onPress={() => router.dismissTo(tab.route as never)}
               activeOpacity={0.8}
               style={{ flex: 1, alignItems: "center", paddingVertical: cw(2.5), gap: cw(0.8) }}
             >

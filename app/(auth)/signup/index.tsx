@@ -72,6 +72,8 @@ export default function SignUpCustomer() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [signupMode, setSignupMode] = useState<SignupMode>("manual");
+  // null = belum selesai dicek
+  const [hasSession, setHasSession] = useState<boolean | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [loadingOAuth, setLoadingOAuth] = useState(false);
@@ -142,23 +144,25 @@ export default function SignUpCustomer() {
     return "google";
   };
 
+  // Pendaftaran customer sekarang OAuth-only: begitu ada sesi, form langsung
+  // di-prefill dari akun provider. Blok "atau lanjutkan dengan Google" hanya
+  // muncul kalau layar ini dibuka TANPA sesi (Figma tidak menggambarkannya —
+  // di alur normal user sudah OAuth duluan di layar Sign In).
   useEffect(() => {
-    if (!isOAuthProfileCompletionFlow) return;
     let cancelled = false;
     (async () => {
       clearMessages();
       try {
         setLoadingOAuth(true);
-        const { data: userData, error: userErr } = await supabase.auth.getUser();
-        if (userErr || !userData.user) {
-          if (!cancelled) setErrorText("Sesi login tidak ditemukan. Silakan login ulang.");
-          return;
-        }
+        const { data: userData } = await supabase.auth.getUser();
+        const user = userData?.user ?? null;
         if (cancelled) return;
-        await hydrateProfileFromUser(userData.user);
-        if (!cancelled) setSignupMode(inferOAuthProvider(userData.user));
+        setHasSession(!!user);
+        if (!user) return;
+        await hydrateProfileFromUser(user);
+        if (!cancelled) setSignupMode(inferOAuthProvider(user));
       } catch (e: any) {
-        if (!cancelled) setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data OAuth.");
+        if (!cancelled) setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data akun.");
       } finally {
         if (!cancelled) setLoadingOAuth(false);
       }
@@ -193,12 +197,21 @@ export default function SignUpCustomer() {
     } catch (e) { /* ignore */ }
 
     await keepOnlyActiveUserSlice();
-    try { void ensureRoleRecord(user.id, "customer"); } catch (e) { /* ignore */ }
+    // Harus di-await: update fitness_interests di bawah menyasar baris `customer`
+    // yang baru dibuat di sini. Waktu ini masih fire-and-forget, update-nya
+    // sering jalan sebelum barisnya ada -> 0 baris kena, minat user hilang diam-diam.
+    try {
+      await ensureRoleRecord(user.id, "customer");
+    } catch (e) {
+      await logErrorToServer({ error: e, tag: "signup:ensureRoleRecord" });
+    }
 
     if (interests.length > 0) {
-      try {
-        await supabase.from("customer").update({ fitness_interests: interests }).eq("id", user.id);
-      } catch (e) { /* ignore */ }
+      const { error: interestErr } = await supabase
+        .from("customer")
+        .update({ fitness_interests: interests })
+        .eq("id", user.id);
+      if (interestErr) await logErrorToServer({ error: interestErr, tag: "signup:fitnessInterests" });
     }
   };
 
@@ -548,7 +561,7 @@ export default function SignUpCustomer() {
                 <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C", letterSpacing: 0.5 }}>Next</Text>
               </TouchableOpacity>
 
-              {signupMode === "manual" && !isOAuthProfileCompletionFlow && (
+              {hasSession === false && (
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", marginVertical: hp("1.5%") }}>
                     <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />

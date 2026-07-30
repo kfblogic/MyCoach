@@ -31,7 +31,7 @@ create or replace function public.customer_set_pin(p_old_pin text, p_new_pin tex
 returns boolean
 language plpgsql
 security definer
-set search_path to 'public'
+set search_path to 'public', 'extensions'
 as $function$
 declare
   v_id  uuid := auth.uid();
@@ -70,7 +70,7 @@ create or replace function public.customer_verify_pin(p_pin text)
 returns boolean
 language plpgsql
 security definer
-set search_path to 'public'
+set search_path to 'public', 'extensions'
 as $function$
 declare
   v_id  uuid := auth.uid();
@@ -114,7 +114,7 @@ create or replace function public.customer_reset_pin(p_new_pin text)
 returns boolean
 language plpgsql
 security definer
-set search_path to 'public'
+set search_path to 'public', 'extensions'
 as $function$
 declare
   v_id uuid := auth.uid();

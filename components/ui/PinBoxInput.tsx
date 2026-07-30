@@ -1,5 +1,5 @@
 // components/ui/PinBoxInput.tsx
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { View, Text, TextInput, TouchableWithoutFeedback } from "react-native";
 
 /**
@@ -19,6 +19,15 @@ export default function PinBoxInput({
   autoFocus?: boolean;
 }) {
   const inputRef = useRef<TextInput>(null);
+
+  // Callers remount this via `key={step}` to clear the field between steps
+  // (enter PIN -> confirm PIN). The `autoFocus` prop alone does not reliably
+  // bring the keyboard back on that remount, so focus explicitly once mounted.
+  useEffect(() => {
+    if (!autoFocus) return;
+    const id = setTimeout(() => inputRef.current?.focus(), 120);
+    return () => clearTimeout(id);
+  }, [autoFocus]);
 
   return (
     <TouchableWithoutFeedback onPress={() => inputRef.current?.focus()}>
