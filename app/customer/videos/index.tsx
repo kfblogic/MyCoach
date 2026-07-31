@@ -1,33 +1,118 @@
 // app/customer/videos/index.tsx — Figma_Customer/Home/Videos.png
-// Grid-nya dibangun sesuai Figma, tapi kontennya masih "Coming Soon": backend
-// video (trainer_videos + komentar) belum dipromosikan. Supaya tetap bisa
-// dicoba, tombol "Try Preview" membuka demo lokal yang sudah ada — pilih video
-// dari galeri, tersimpan di device, bisa diputar ulang. Tidak ada upload.
-import React, { useState } from "react";
-import { Image, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { LockClosedIcon, PlayIcon } from "react-native-heroicons/solid";
+// Pratinjau yang benar-benar bisa dipakai: gerakan latihan rumahan digambar &
+// dianimasikan langsung oleh aplikasi (lib/workouts/exercises.ts), lengkap
+// dengan sorotan otot yang bekerja. Tidak ada unggah video dan tidak ada file
+// besar yang harus diunduh.
+import React, { useMemo, useState } from "react";
+import { ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
 import { MagnifyingGlassIcon } from "react-native-heroicons/outline";
-import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
-import LocalVideoDemoModal from "@components/trainer/LocalVideoDemoModal";
+import ExerciseAnimation from "@components/customer/ExerciseAnimation";
+import { EXERCISES, MUSCLE_LABEL, type Exercise } from "@lib/workouts/exercises";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
-const TEASERS = [
-  require("../../../assets/auth/onboarding-1.jpg"),
-  require("../../../assets/auth/onboarding-2.jpg"),
-  require("../../../assets/auth/onboarding-3.jpg"),
-  require("../../../assets/auth/hero-sign-in.jpg"),
-];
+const LEVELS = ["all", "beginner", "intermediate", "advanced"] as const;
+type Level = (typeof LEVELS)[number];
 
-export default function CustomerVideos() {
-  const [demoOpen, setDemoOpen] = useState(false);
+function LevelPill({
+  active,
+  label,
+  onPress,
+}: {
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={{
+        minHeight: 40,
+        justifyContent: "center",
+        paddingHorizontal: cw(4),
+        borderRadius: cw(2.4),
+        backgroundColor: active ? C.primarySurface : C.surface,
+      }}
+    >
+      <Text
+        numberOfLines={1}
+        style={{
+          fontFamily: F.bodySemiBold,
+          fontSize: cw(3.2),
+          color: active ? C.primary : C.textSecondary,
+        }}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function ExerciseCard({ ex, language }: { ex: Exercise; language: "en" | "id" }) {
+  const cardW = wp("43%");
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={ex.name[language]}
+      onPress={() =>
+        router.push({ pathname: "/customer/videos/[exerciseId]", params: { exerciseId: ex.id } })
+      }
+      style={{
+        width: cardW,
+        backgroundColor: C.surface,
+        borderRadius: cw(3.4),
+        overflow: "hidden",
+        marginBottom: cw(3.5),
+      }}
+    >
+      <View style={{ alignItems: "center", paddingTop: cw(2) }}>
+        <ExerciseAnimation exercise={ex} size={cardW * 0.78} showMuscles={false} />
+      </View>
+      <View style={{ padding: cw(3) }}>
+        <Text numberOfLines={1} style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.textPrimary }}>
+          {ex.name[language]}
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(1) }}
+        >
+          {ex.primary.map((m) => MUSCLE_LABEL[m][language]).join(" · ")}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+export default function CustomerWorkoutLibrary() {
   const headerTop = useHeaderContentTop();
+  const { t, language } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [level, setLevel] = useState<Level>("all");
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return EXERCISES.filter((e) => {
+      if (level !== "all" && e.level !== level) return false;
+      if (!q) return true;
+      const hay = [e.name.en, e.name.id, ...e.primary.map((m) => MUSCLE_LABEL[m][language])]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [query, level, language]);
 
   return (
     <View style={{ flex: 1 }}>
-      <HeaderActions backTo="back" title="Videos" hideChat />
+      <HeaderActions backTo="back" title={t("cWorkout", "title")} hideChat />
 
       <ScrollView
         contentContainerStyle={{
@@ -36,93 +121,70 @@ export default function CustomerVideos() {
           paddingBottom: TAB_BAR_SPACER_HEIGHT,
         }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
+        <Text style={{ fontFamily: F.body, fontSize: cw(3.3), color: C.textSecondary, lineHeight: cw(5) }}>
+          {t("cWorkout", "subtitle")}
+        </Text>
+
         <View
           style={{
+            flexDirection: "row",
+            alignItems: "center",
             backgroundColor: C.surface,
             borderRadius: cw(3),
             paddingHorizontal: cw(4),
-            paddingVertical: cw(3.4),
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: hp("2%"),
-            opacity: 0.6,
+            marginTop: cw(4),
           }}
         >
-          <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.placeholder }}>Search Videos</Text>
-          <MagnifyingGlassIcon size={cw(4.6)} color={C.primary} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t("cWorkout", "searchPlaceholder")}
+            placeholderTextColor={C.textMuted}
+            style={{ flex: 1, minHeight: 46, fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary }}
+          />
+          <MagnifyingGlassIcon size={cw(5)} color={C.primary} />
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => setDemoOpen(true)}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: wp("2%"),
-            borderWidth: 1,
-            borderColor: C.primary,
-            borderRadius: cw(3),
-            paddingVertical: cw(3.4),
-            marginBottom: hp("2.5%"),
-          }}
-        >
-          <PlayIcon size={cw(4.4)} color={C.primary} />
-          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.primary }}>
-            Try Preview
-          </Text>
-        </TouchableOpacity>
-
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp("3%") }}>
-          {TEASERS.map((img, i) => (
-            <View key={i} style={{ width: wp("43%") }}>
-              <View
-                style={{
-                  width: "100%",
-                  height: hp("14%"),
-                  borderRadius: cw(3),
-                  overflow: "hidden",
-                  backgroundColor: C.surface,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Image
-                  source={img}
-                  style={{ position: "absolute", width: "100%", height: "100%", opacity: 0.25 }}
-                  resizeMode="cover"
-                />
-                <LockClosedIcon size={cw(6)} color={C.primary} />
-              </View>
-              <Text
-                style={{
-                  fontFamily: F.bodySemiBold,
-                  fontSize: cw(3.3),
-                  color: C.textPrimary,
-                  marginTop: cw(2),
-                }}
-              >
-                Coming Soon
-              </Text>
-              <Text
-                style={{
-                  fontFamily: F.body,
-                  fontSize: cw(2.9),
-                  color: C.textSecondary,
-                  marginTop: cw(0.8),
-                  marginBottom: hp("2%"),
-                }}
-              >
-                Coach videos are on the way.
-              </Text>
-            </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(2.5), marginTop: cw(3.5) }}>
+          {LEVELS.map((l) => (
+            <LevelPill
+              key={l}
+              active={level === l}
+              label={t("cWorkout", l === "all" ? "levelAll" : (l as any))}
+              onPress={() => setLevel(l)}
+            />
           ))}
         </View>
-      </ScrollView>
 
-      <LocalVideoDemoModal visible={demoOpen} onClose={() => setDemoOpen(false)} />
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            marginTop: cw(4.5),
+          }}
+        >
+          {rows.map((ex) => (
+            <ExerciseCard key={ex.id} ex={ex} language={language} />
+          ))}
+        </View>
+
+        {rows.length === 0 ? (
+          <Text
+            style={{
+              fontFamily: F.body,
+              fontSize: cw(3.3),
+              color: C.textSecondary,
+              textAlign: "center",
+              marginTop: cw(10),
+            }}
+          >
+            {t("cWorkout", "empty")}
+          </Text>
+        ) : null}
+      </ScrollView>
     </View>
   );
 }

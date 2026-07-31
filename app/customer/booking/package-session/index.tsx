@@ -1,5 +1,7 @@
 // app/customer/booking/package-session/index.tsx
 import React, { useEffect, useMemo, useState } from "react";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
 import { View, Text, TouchableOpacity, ScrollView, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -510,7 +512,7 @@ export default function BuyPackageScreen() {
   };
 
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <HeaderActions backTo={"back"} showChatDot={true} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
 
       {/* HEADER PAKET */}
@@ -706,11 +708,11 @@ export default function BuyPackageScreen() {
           onPress={startPurchase}
           className={`rounded-full overflow-hidden mb-10 ${processing || !tncAccepted || !selectedPkg ? "opacity-60" : ""}`}
         >
-          <LinearGradient colors={["#E7CA66", "#C79B44", "#B8860B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+          <View style={{ backgroundColor: C.primary }}>
             <View className="py-4 items-center">
               <Text className="text-black font-semibold text-base">{processing ? "Memproses..." : "Beli Paket Sesi"}</Text>
             </View>
-          </LinearGradient>
+          </View>
         </TouchableOpacity>
       </ScrollView>
 
@@ -754,6 +756,6 @@ export default function BuyPackageScreen() {
         />
 
       )}
-    </LinearGradient>
+    </View>
   );
 }
