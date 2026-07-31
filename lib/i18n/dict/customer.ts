@@ -170,6 +170,8 @@ export const customerDict = {
     tabCancelled: { en: "Cancelled", id: "Dibatalkan" },
     empty: { en: "No bookings in this tab yet.", id: "Belum ada pesanan di tab ini." },
     loading: { en: "Loading your bookings...", id: "Memuat pesananmu..." },
+    payNow: { en: "Pay Now", id: "Bayar Sekarang" },
+    bookAgain: { en: "Book Again", id: "Booking Lagi" },
   },
 
   cChat: {
