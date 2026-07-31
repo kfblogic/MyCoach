@@ -33,7 +33,7 @@ type Detail = {
   address: { name?: string; address?: string; notes?: string } | null;
   booking_type: string | null;
   total_participants: number;
-  total_amount: number;
+  total_amount: number | null;
   training_recommendation: string | null;
   nutrition_recommendation: string | null;
 };
@@ -120,7 +120,7 @@ export default function CustomerBookingDetail() {
           booking_type: (b as any).booking_type ?? null,
           total_participants:
             1 + (Array.isArray((b as any).members?.member_ids) ? (b as any).members.member_ids.length : 0),
-          total_amount: Number(pay?.total_amount ?? 0),
+          total_amount: pay ? Number(pay.total_amount) : null,
           training_recommendation: (b as any).training_recommendation ?? null,
           nutrition_recommendation: (b as any).nutrition_recommendation ?? null,
         });
@@ -312,7 +312,7 @@ export default function CustomerBookingDetail() {
             >
               <Text style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.3), color: C.textSecondary }}>Total</Text>
               <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.textPrimary }}>
-                Rp {detail.total_amount.toLocaleString("id-ID")}
+                {detail.total_amount === null ? "-" : `Rp ${detail.total_amount.toLocaleString("id-ID")}`}
               </Text>
             </View>
           </View>
