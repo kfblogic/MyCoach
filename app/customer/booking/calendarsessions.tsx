@@ -614,7 +614,7 @@ export default function CalendarSessionScreen() {
       <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} hideChat />
       <ScrollView
         className="flex-1 p-5"
-        contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("6%") + insets.bottom + cw(14) }}
+        contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("10%") + insets.bottom + cw(16) }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         <Animated.View style={{ opacity: fadeAnim }}>

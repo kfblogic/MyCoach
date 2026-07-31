@@ -217,6 +217,14 @@ export const customerDict = {
     inProgress: { en: "Session in progress", id: "Sesi sedang berjalan" },
     cancelled: { en: "Cancelled", id: "Dibatalkan" },
     confirmDone: { en: "Confirm & Give Feedback", id: "Konfirmasi & Beri Feedback" },
+    cancelSession: { en: "Cancel Session", id: "Batalkan Sesi" },
+    cancelTitle: { en: "Cancel this session?", id: "Batalkan sesi ini?" },
+    cancelConfirm: {
+      en: "Your coach will be notified. Cancelling is only possible at least 1 hour before the session starts.",
+      id: "Coach kamu akan diberi tahu. Pembatalan hanya bisa dilakukan minimal 1 jam sebelum sesi dimulai.",
+    },
+    cancelDone: { en: "The session has been cancelled.", id: "Sesi sudah dibatalkan." },
+    cancelFailed: { en: "Cancellation failed", id: "Pembatalan gagal" },
   },
   cWorkout: {
     title: { en: "Home Workout", id: "Latihan di Rumah" },

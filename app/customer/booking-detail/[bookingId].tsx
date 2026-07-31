@@ -56,6 +56,38 @@ export default function CustomerBookingDetail() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  /** Batalkan sesi. Aturannya ditegakkan server (RPC), bukan hanya di UI. */
+  const cancelSession = useCallback(
+    async (sess: { date: string; time: string }) => {
+      const ok = await new Promise<boolean>((res) =>
+        showAppAlert({
+          type: "warning",
+          title: t("cBookingDetail", "cancelTitle"),
+          message: t("cBookingDetail", "cancelConfirm"),
+          actions: [
+            { label: t("common", "cancel"), style: "cancel", onPress: () => res(false) },
+            { label: t("cBookingDetail", "cancelSession"), style: "destructive", onPress: () => res(true) },
+          ],
+        })
+      );
+      if (!ok) return;
+
+      const { error } = await supabase.rpc("cancel_booking_session", {
+        p_booking_id: detail?.id,
+        p_date: sess.date,
+        p_time: sess.time.slice(0, 5),
+      });
+      if (error) {
+        showAppAlert({ type: "error", title: t("cBookingDetail", "cancelFailed"), message: error.message });
+        return;
+      }
+      showAppAlert({ type: "success", title: t("cBookingDetail", "cancelled"), message: t("cBookingDetail", "cancelDone") });
+      load(true);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [detail?.id, t]
+  );
+
   const load = useCallback(
     async (silent = false) => {
       if (!bookingId) return;
@@ -409,6 +441,25 @@ export default function CustomerBookingDetail() {
                       </Text>
                     );
                   })()}
+
+                  {canRescheduleSession(s) ? (
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() => cancelSession(s)}
+                      style={{
+                        marginTop: cw(3),
+                        borderRadius: cw(2.4),
+                        paddingVertical: cw(3),
+                        alignItems: "center",
+                        borderWidth: 1,
+                        borderColor: C.error,
+                      }}
+                    >
+                      <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.error }}>
+                        {t("cBookingDetail", "cancelSession")}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
 
                   {(s.status ?? "").toLowerCase() === "waiting_customer_confirm" ? (
                     <TouchableOpacity
