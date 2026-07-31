@@ -13,12 +13,13 @@ import MuscleMap from "@components/customer/MuscleMap";
 import { getExercise, MUSCLE_LABEL } from "@lib/workouts/exercises";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
-import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "@lib/i18n/useTranslation";
 
 export default function ExercisePlayer() {
   const { exerciseId } = useLocalSearchParams<{ exerciseId: string }>();
   const headerTop = useHeaderContentTop();
+  const insets = useSafeAreaInsets();
   const { t, language } = useTranslation();
   const ex = useMemo(() => getExercise(exerciseId), [exerciseId]);
 
@@ -77,7 +78,7 @@ export default function ExercisePlayer() {
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
           paddingTop: headerTop,
-          paddingBottom: TAB_BAR_SPACER_HEIGHT,
+          paddingBottom: insets.bottom + cw(8),
         }}
         showsVerticalScrollIndicator={false}
       >

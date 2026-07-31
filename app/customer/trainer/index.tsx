@@ -373,6 +373,36 @@ export default function ListCoach() {
   const window = useWindowDimensions();
   const isSmallDevice = window.width < 360;
 
+  // Ambil semua ukuran paket yang benar-benar ditawarkan coach, apa pun
+  // bentuk datanya (number / string / object).
+  const coachSessionPackageSizes = (coach: any): number[] => {
+    const keys = [
+      "session_packages",
+      "packages",
+      "package_sessions",
+      "available_packages",
+      "session_counts",
+      "packages_sessions",
+    ];
+    const out: number[] = [];
+    for (const key of keys) {
+      const arr = (coach as any)[key];
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (typeof item === "number") out.push(item);
+        else if (typeof item === "string") {
+          const n = parseInt(item.replace(/[^0-9]/g, ""), 10);
+          if (!isNaN(n)) out.push(n);
+        } else if (item && typeof item === "object") {
+          const raw = item.sessions ?? item.count ?? item.qty ?? item.session_count;
+          const n = typeof raw === "number" ? raw : parseInt(String(raw ?? "").replace(/[^0-9]/g, ""), 10);
+          if (!isNaN(n)) out.push(n);
+        }
+      }
+    }
+    return Array.from(new Set(out));
+  };
+
   // utility: safe check apakah coach menyediakan paket sesi tertentu
   const coachHasSessionPackage = (coach: any, pkg: number) => {
     // cek beberapa kemungkinan nama property dari backend tanpa mengubah backend
@@ -437,9 +467,11 @@ export default function ListCoach() {
       if (selectedSessionPackage !== null) {
         list = list.filter((coach: any) => coachHasSessionPackage(coach, selectedSessionPackage!));
       } else {
-        list = list.filter((coach: any) =>
-          SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg))
-        );
+        // Tanpa ukuran paket terpilih, tampilkan coach yang menawarkan paket
+        // APA PUN. Sebelumnya dicocokkan ke daftar tetap [5,10,15,20,30], jadi
+        // coach yang menjual paket 4/8/12 sesi hilang dari daftar meski jelas
+        // punya paket.
+        list = list.filter((coach: any) => coachSessionPackageSizes(coach).length > 0);
       }
     }
 

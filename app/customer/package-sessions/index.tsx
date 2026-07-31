@@ -512,7 +512,7 @@ export default function PackageSessionsPage(): JSX.Element {
                       transform: [{ scale: pressed ? 0.99 : 1 }],
                     })}
                   >
-                    <View style={{ paddingVertical: cw(3.4), alignItems: "center", backgroundColor: C.primary }}>
+                    <View style={{ paddingVertical: cw(3.4), alignItems: "center", backgroundColor: C.primary, borderRadius: 999 }}>
                       <Text style={{ color: "#111", fontFamily: F.bodySemiBold, fontSize: cw(3.5) }}>
                         Cari Coach & Beli Paket
                       </Text>

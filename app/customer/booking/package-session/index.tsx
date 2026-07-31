@@ -6,7 +6,7 @@ import { View, Text, TouchableOpacity, ScrollView, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
 
@@ -79,6 +79,7 @@ function pickBestValue(packs: PackageRow[]) {
 }
 
 export default function BuyPackageScreen() {
+  const headerTop = useHeaderContentTop();
   const router = useRouter();
 
   const params = useLocalSearchParams<{
@@ -516,7 +517,9 @@ export default function BuyPackageScreen() {
       <HeaderActions backTo={"back"} showChatDot={true} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
 
       {/* HEADER PAKET */}
-      <View className="pt-20 px-6">
+      {/* pakai tinggi header sebenarnya — `pt-20` tetap membuat judul tertutup
+          bar header di layar bernotch/status bar tinggi. */}
+      <View className="px-6" style={{ paddingTop: headerTop }}>
         <View className="flex-row items-center justify-center">
           <View className="px-3 py-1 rounded-full bg-[#E7CA66]/15 border border-[#E7CA66]/25 mr-2">
             <Text className="text-[#E7CA66] text-[11px] font-bold tracking-wider">PAKET</Text>

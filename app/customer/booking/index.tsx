@@ -61,7 +61,7 @@ const DEFAULT_SERVICE_FEE = 22000;
 const MIN_LEAD_HOURS = 1; // samakan dgn calendarsessions (1 jam, sesuai window notif konfirmasi trainer)
 
 const SESSION_TYPES = [
-  { key: "single" as const, label: "Single", people: "For 1 people", Icon: UserIcon },
+  { key: "single" as const, label: "Single", people: "For 1 person", Icon: UserIcon },
   { key: "couple" as const, label: "Couple", people: "For 2 people", Icon: UsersIcon },
   { key: "group" as const, label: "Group", people: "For 3-5 people", Icon: UserGroupIcon },
   { key: "corporate" as const, label: "Corporate", people: "For 6-10 people", Icon: BuildingOfficeIcon },

@@ -13,7 +13,7 @@ import ExerciseAnimation from "@components/customer/ExerciseAnimation";
 import { EXERCISES, MUSCLE_LABEL, type Exercise } from "@lib/workouts/exercises";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
-import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "@lib/i18n/useTranslation";
 
 const LEVELS = ["all", "beginner", "intermediate", "advanced"] as const;
@@ -94,6 +94,7 @@ function ExerciseCard({ ex, language }: { ex: Exercise; language: "en" | "id" })
 
 export default function CustomerWorkoutLibrary() {
   const headerTop = useHeaderContentTop();
+  const insets = useSafeAreaInsets();
   const { t, language } = useTranslation();
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<Level>("all");
@@ -118,7 +119,7 @@ export default function CustomerWorkoutLibrary() {
         contentContainerStyle={{
           paddingHorizontal: wp("5%"),
           paddingTop: headerTop,
-          paddingBottom: TAB_BAR_SPACER_HEIGHT,
+          paddingBottom: insets.bottom + cw(8),
         }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
