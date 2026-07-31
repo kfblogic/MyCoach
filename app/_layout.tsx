@@ -20,6 +20,7 @@ import * as Notifications from "expo-notifications";
 
 import { attachRefreshTokenPersistence } from "@lib/auth/persist-refresh-listener";
 import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
+import { attachPushTokenCleanupOnSignOut } from "@lib/auth/registerPushToken";
 import { useUserPresence } from "@hooks/useUserPresence";
 
 import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
@@ -102,9 +103,11 @@ export default function Layout() {
   useEffect(() => {
     const detachRefresh = attachRefreshTokenPersistence();
     const detachEnsureRole = attachEnsureRoleOnSignIn();
+    const detachPushCleanup = attachPushTokenCleanupOnSignOut();
     return () => {
       detachRefresh?.();
       detachEnsureRole?.();
+      detachPushCleanup?.();
     };
   }, []);
 

@@ -92,7 +92,11 @@ export async function registerPushToken(): Promise<void> {
 }
 
 /**
- * Hapus push token saat logout (opsional tapi recommended).
+ * Hapus push token device ini dari push_tokens, terlepas dari user mana pun
+ * yang memilikinya. Dipakai saat logout DAN saat sesi hilang sendiri (token
+ * refresh gagal/revoked) — kedua kasus butuh hapus-by-token karena di kasus
+ * kedua sesi sudah tidak ada lagi saat handler ini jalan, jadi userId tidak
+ * bisa diandalkan untuk match baris yang mau dihapus.
  */
 export async function unregisterPushToken(): Promise<void> {
   try {
@@ -102,19 +106,29 @@ export async function unregisterPushToken(): Promise<void> {
       projectId: "ff1d4c51-dd4d-4ab0-8b4b-06ae312eccaf",
     });
     const token = tokenData.data;
+    if (!token) return;
 
-    const { data: auth } = await supabase.auth.getUser();
-    const userId = auth.user?.id;
-    if (!userId || !token) return;
-
-    await supabase
-      .from("push_tokens")
-      .delete()
-      .eq("user_id", userId)
-      .eq("token", token);
+    await supabase.from("push_tokens").delete().eq("token", token);
 
     console.log("[unregisterPushToken] Token dihapus.");
   } catch (e: any) {
     console.log("[unregisterPushToken] Error:", e?.message);
   }
+}
+
+/**
+ * Pasang listener global: begitu Supabase melaporkan SIGNED_OUT (baik lewat
+ * tombol Logout maupun sesi yang invalid/expired sendiri), token push device
+ * ini langsung dilepas. Tanpa ini, sign-out yang bukan lewat handleLogout()
+ * (mis. refresh token revoked) membiarkan baris push_tokens lama nyangkut —
+ * device tetap menerima notifikasi akun lama (booking cancelled, dst) padahal
+ * app sudah menampilkan layar belum-login.
+ */
+export function attachPushTokenCleanupOnSignOut() {
+  const { data } = supabase.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") {
+      unregisterPushToken();
+    }
+  });
+  return () => data.subscription.unsubscribe();
 }
