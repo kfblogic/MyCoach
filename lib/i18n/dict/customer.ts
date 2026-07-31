@@ -211,4 +211,11 @@ export const customerDict = {
     tabVideos: { en: "Videos", id: "Video" },
     noResult: { en: "No coach matches your search.", id: "Tidak ada pelatih yang cocok." },
   },
+  cBookingDetail: {
+    waitingYourConfirm: { en: "Waiting for your confirmation", id: "Menunggu konfirmasi kamu" },
+    waitingCoach: { en: "Waiting for coach confirmation", id: "Menunggu konfirmasi coach" },
+    inProgress: { en: "Session in progress", id: "Sesi sedang berjalan" },
+    cancelled: { en: "Cancelled", id: "Dibatalkan" },
+    confirmDone: { en: "Confirm & Give Feedback", id: "Konfirmasi & Beri Feedback" },
+  },
 } as const;

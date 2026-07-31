@@ -12,6 +12,7 @@ import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { showAppAlert } from "@ui/AppAlert";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
+import { useTranslation } from "@lib/i18n/useTranslation";
 import { CategoryIcon } from "@lib/icons/categoryIcon";
 import { ProgressBar, sessionProgress } from "@ui/BookingProgress";
 import { CategoryLoader } from "@ui/CategoryLoader";
@@ -41,6 +42,7 @@ const TABS = ["Detail", "Session", "Attachments"] as const;
 type TabKey = (typeof TABS)[number];
 
 export default function CustomerBookingDetail() {
+  const { t } = useTranslation();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const insets = useSafeAreaInsets();
   const headerTop = useHeaderContentTop();
@@ -373,6 +375,68 @@ export default function CustomerBookingDetail() {
                       </TouchableOpacity>
                     ) : null}
                   </View>
+
+                  {/* Status per sesi + aksi konfirmasi. Sebelumnya baris sesi
+                      hanya menampilkan tanggal, jadi saat coach sudah menutup
+                      sesi (`waiting_customer_confirm`) customer tidak melihat
+                      apa pun dan tidak bisa menyelesaikan booking dari sini —
+                      informasinya berbeda dengan yang dilihat coach. */}
+                  {(() => {
+                    const st = (s.status ?? "").toLowerCase();
+                    const badge =
+                      st === "waiting_customer_confirm"
+                        ? { label: t("cBookingDetail", "waitingYourConfirm"), color: C.primary }
+                        : st === "in_progress"
+                          ? { label: t("cBookingDetail", "inProgress"), color: C.success }
+                          : st === "pending_confirmation"
+                            ? { label: t("cBookingDetail", "waitingCoach"), color: C.error }
+                            : st === "cancelled"
+                              ? { label: t("cBookingDetail", "cancelled"), color: C.error }
+                              : null;
+                    if (!badge) return null;
+                    return (
+                      <Text
+                        style={{
+                          fontFamily: F.bodySemiBold,
+                          fontSize: cw(2.9),
+                          color: badge.color,
+                          marginTop: cw(1.5),
+                        }}
+                      >
+                        {badge.label}
+                      </Text>
+                    );
+                  })()}
+
+                  {(s.status ?? "").toLowerCase() === "waiting_customer_confirm" ? (
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/customer/feedback",
+                          params: {
+                            bookingId: detail.id,
+                            trainerId: detail.trainer_id,
+                            coachName: detail.coach_name ?? "",
+                            category: detail.category_name ?? "",
+                            date: s.date,
+                            time: s.time,
+                          },
+                        })
+                      }
+                      style={{
+                        marginTop: cw(3),
+                        borderRadius: cw(2.4),
+                        paddingVertical: cw(3),
+                        alignItems: "center",
+                        backgroundColor: C.primary,
+                      }}
+                    >
+                      <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: "#111" }}>
+                        {t("cBookingDetail", "confirmDone")}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
 
                   {reschedDraft?.bookingId === detail.id &&
                   reschedTarget?.date === s.date &&

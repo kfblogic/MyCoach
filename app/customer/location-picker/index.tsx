@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import * as Location from "expo-location";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
 
 type Params = {
   categoryId?: string;
@@ -62,40 +63,6 @@ const INITIAL_REGION: Region = {
   longitudeDelta: 0.02,
 };
 
-const MOCK_SUGGESTIONS: Suggestion[] = [
-  {
-    id: "s1",
-    title: "Sudirman Gym Center",
-    subtitle: "Gym • Jakarta Selatan",
-    type: "venue",
-    latitude: -6.2088,
-    longitude: 106.8294,
-  },
-  {
-    id: "s2",
-    title: "Hotel Santika",
-    subtitle: "Hotel • Jakarta Pusat",
-    type: "venue",
-    latitude: -6.1832,
-    longitude: 106.8272,
-  },
-  {
-    id: "s3",
-    title: "Rumah saya",
-    subtitle: "Manual location • isi alamat detail sendiri",
-    type: "manual",
-    latitude: -6.2451,
-    longitude: 106.8652,
-  },
-  {
-    id: "s4",
-    title: "Lapangan Komplek",
-    subtitle: "Manual location • titik latihan pribadi",
-    type: "manual",
-    latitude: -6.2278,
-    longitude: 106.8428,
-  },
-];
 
 function buildFullAddress(placeName: string, detail: string) {
   return detail.trim() ? [placeName, detail].filter(Boolean).join(" • ") : placeName;
@@ -158,6 +125,39 @@ function uniqueByKey(items: SelectedLocation[]) {
     if (!prev || prev.updatedAt < item.updatedAt) map.set(key, item);
   }
   return [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, HISTORY_LIMIT);
+}
+
+/**
+ * Pencarian tempat sungguhan lewat Nominatim (OpenStreetMap) — layanan yang
+ * sama yang sudah dipakai reverse-geocode di layar ini, jadi tidak ada kunci
+ * API atau biaya baru. Sebelumnya daftar hasil di sini cuma MOCK_SUGGESTIONS
+ * statis, sehingga user tidak bisa mencari alamat apa pun.
+ */
+async function searchPlaces(query: string): Promise<Suggestion[]> {
+  const q = query.trim();
+  if (q.length < 3) return [];
+  const url =
+    "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8" +
+    "&countrycodes=id&accept-language=id&q=" + encodeURIComponent(q);
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": "MyCoachID/1.0" } });
+    if (!res.ok) return [];
+    const rows = (await res.json()) as any[];
+    return (rows ?? []).map((r, i) => {
+      const name: string = r.name || (r.display_name ?? "").split(",")[0] || "Lokasi";
+      const rest: string = (r.display_name ?? "").split(",").slice(1).join(",").trim();
+      return {
+        id: `osm-${r.osm_type ?? "x"}-${r.osm_id ?? i}`,
+        title: name,
+        subtitle: rest || (r.type ?? "Lokasi"),
+        type: "venue" as const,
+        latitude: Number(r.lat),
+        longitude: Number(r.lon),
+      };
+    }).filter((x) => Number.isFinite(x.latitude) && Number.isFinite(x.longitude));
+  } catch {
+    return [];
+  }
 }
 
 function LocationCard({ item, onPress }: { item: SelectedLocation; onPress: () => void }) {
@@ -335,10 +335,35 @@ export default function LocationPickerScreen() {
   const [resolvingLabel, setResolvingLabel] = useState(false);
   const [locatingUser, setLocatingUser] = useState(false);
 
-  const suggestions = useMemo(() => {
-    const q = normalizeText(query);
-    if (!q) return MOCK_SUGGESTIONS;
-    return MOCK_SUGGESTIONS.filter((item) => normalizeText(item.title).includes(q) || normalizeText(item.subtitle).includes(q));
+  // Alamat tersimpan customer (tabel customer.locations) — dulu hook ini ada
+  // tapi tidak dipakai layar mana pun, jadi alamat yang sudah disimpan user
+  // tidak pernah bisa dipilih sebagai lokasi latihan.
+  const { addresses: savedAddresses } = useCustomerLocations();
+
+  const [results, setResults] = useState<Suggestion[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Debounce: Nominatim membatasi 1 permintaan/detik, dan mengetik cepat tanpa
+  // jeda akan diblokir sebelum hasil pertama sempat muncul.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 3) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    let alive = true;
+    const id = setTimeout(async () => {
+      const found = await searchPlaces(q);
+      if (!alive) return;
+      setResults(found);
+      setSearching(false);
+    }, 600);
+    return () => {
+      alive = false;
+      clearTimeout(id);
+    };
   }, [query]);
 
   useEffect(() => {
@@ -478,6 +503,31 @@ export default function LocationPickerScreen() {
     }
   };
 
+  const pickSavedAddress = async (addr: { id: string; name: string; address: string; raw: any }) => {
+    const lat = Number(addr.raw?.latitude);
+    const lng = Number(addr.raw?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+      showAppAlert({
+        type: "warning",
+        title: "Alamat belum punya titik peta",
+        message: "Buka Alamat Tersimpan lalu tandai titiknya di peta dulu.",
+      });
+      return;
+    }
+    const next: SelectedLocation = {
+      id: addr.id,
+      placeName: addr.name,
+      addressDetail: addr.address,
+      fullAddress: buildFullAddress(addr.name, addr.address),
+      latitude: lat,
+      longitude: lng,
+      isManual: false,
+      updatedAt: Date.now(),
+    };
+    setSelected(next);
+    await routeToTrainer(next);
+  };
+
   const pickHistory = async (item: SelectedLocation) => {
     const next = { ...item, updatedAt: Date.now() };
     setSelected(next);
@@ -575,10 +625,58 @@ export default function LocationPickerScreen() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
         <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
           <View className="px-4 pt-4">
+            <View className="mb-4 rounded-2xl border border-white/10 bg-[#141414] p-4">
+              <View className="mb-3 flex-row items-center justify-between gap-3">
+                <View className="flex-1 pr-2">
+                  <Text className="text-[16px] font-extrabold text-white">Alamat tersimpan</Text>
+                  <Text className="mt-1 text-[11px] text-white/55">Alamat yang kamu simpan di profil.</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => router.push("/customer/address")}
+                  activeOpacity={0.9}
+                  className="rounded-2xl border border-white/10 bg-[#1E1E1E] px-3 py-2.5"
+                >
+                  <Text className="text-[12px] font-bold text-white">Kelola</Text>
+                </TouchableOpacity>
+              </View>
+
+              {savedAddresses.length ? (
+                savedAddresses.map((addr) => (
+                  <TouchableOpacity
+                    key={addr.id}
+                    activeOpacity={0.9}
+                    onPress={() => pickSavedAddress(addr as any)}
+                    className="mb-2 flex-row items-start gap-3 rounded-2xl border border-white/10 bg-[#101010] px-4 py-3"
+                  >
+                    <Ionicons name="bookmark-outline" size={16} color="#E7CA66" style={{ marginTop: 2 }} />
+                    <View className="flex-1">
+                      <View className="flex-row items-center gap-2">
+                        <Text numberOfLines={1} className="text-[13px] font-semibold text-white">{addr.name}</Text>
+                        {addr.isDefault ? (
+                          <View className="rounded-full bg-[#E7CA66]/15 px-2 py-0.5">
+                            <Text className="text-[10px] font-bold text-[#E7CA66]">Utama</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text numberOfLines={2} className="mt-1 text-[11px] leading-4 text-white/55">{addr.address}</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))
+              ) : (
+                <View className="items-center rounded-2xl border border-white/10 bg-[#101010] p-4">
+                  <Ionicons name="bookmark-outline" size={20} color="#E7CA66" />
+                  <Text className="mt-2 font-bold text-white">Belum ada alamat tersimpan</Text>
+                  <Text className="mt-1 text-center text-[11px] leading-4 text-white/55">
+                    Simpan alamat di profil supaya bisa dipilih cepat setiap kali booking.
+                  </Text>
+                </View>
+              )}
+            </View>
+
             <View className="rounded-2xl border border-white/10 bg-[#141414] p-4">
               <View className="mb-3 flex-row items-center justify-between gap-3">
                 <View className="flex-1 pr-2">
-                  <Text className="text-[16px] font-extrabold text-white">History lokasi</Text>
+                  <Text className="text-[16px] font-extrabold text-white">Terakhir dipakai</Text>
                   <Text className="mt-1 text-[11px] text-white/55">Tap salah satu lokasi untuk langsung lanjut ke trainer.</Text>
                 </View>
 
@@ -636,15 +734,38 @@ export default function LocationPickerScreen() {
               </ScrollView>
 
               <View className="mt-3 overflow-hidden rounded-2xl border border-white/10 bg-[#101010]">
-                <View className="border-b border-white/10 px-4 py-3">
-                  <Text className="font-bold text-[#E7CA66]">Hasil pencarian simulasi</Text>
+                <View className="flex-row items-center justify-between border-b border-white/10 px-4 py-3">
+                  <Text className="font-bold text-[#E7CA66]">Hasil pencarian</Text>
+                  {searching ? <ActivityIndicator size={14} color="#E7CA66" /> : null}
                 </View>
-                {suggestions.map((item) => (
-                  <TouchableOpacity key={item.id} onPress={() => chooseSuggestion(item)} className="border-t border-white/10 px-4 py-3">
-                    <Text className="text-[13px] font-semibold text-white">{item.title}</Text>
-                    <Text className="mt-1 text-[11px] text-white/55">{item.subtitle}</Text>
-                  </TouchableOpacity>
-                ))}
+
+                {query.trim().length < 3 ? (
+                  <View className="px-4 py-5">
+                    <Text className="text-center text-[11px] leading-4 text-white/50">
+                      Ketik minimal 3 huruf — nama gym, jalan, atau area.
+                    </Text>
+                  </View>
+                ) : !searching && results.length === 0 ? (
+                  <View className="px-4 py-5">
+                    <Text className="text-center text-[11px] leading-4 text-white/50">
+                      Tidak ada lokasi cocok. Coba kata lain atau pilih titik di peta.
+                    </Text>
+                  </View>
+                ) : (
+                  results.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      onPress={() => chooseSuggestion(item)}
+                      className="flex-row items-start gap-3 border-t border-white/10 px-4 py-3"
+                    >
+                      <Ionicons name="location-outline" size={16} color="#E7CA66" style={{ marginTop: 2 }} />
+                      <View className="flex-1">
+                        <Text numberOfLines={1} className="text-[13px] font-semibold text-white">{item.title}</Text>
+                        <Text numberOfLines={2} className="mt-1 text-[11px] leading-4 text-white/55">{item.subtitle}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))
+                )}
               </View>
             </View>
           </View>

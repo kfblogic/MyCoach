@@ -228,11 +228,18 @@ export async function handleLogout(opts?: LogoutOptions) {
     }
 
     // ============================
-    // 5. Clear AsyncStorage
+    // 5. Bersihkan data milik user, BUKAN preferensi perangkat
     // ============================
+    // `AsyncStorage.clear()` sebelumnya menghapus semuanya — termasuk pilihan
+    // bahasa, flag onboarding, dan riwayat lokasi latihan. Akibatnya setelah
+    // logout aplikasi kembali ke bahasa default dan mengulang onboarding,
+    // padahal itu preferensi perangkat, bukan data akun.
+    const DEVICE_PREF_KEYS = ["app_language_v1", "has_seen_onboarding_v1", "app_theme"];
     try {
-      await AsyncStorage.clear();
-      console.log("[handleLogout] AsyncStorage cleared");
+      const keys = await AsyncStorage.getAllKeys();
+      const toRemove = keys.filter((k) => !DEVICE_PREF_KEYS.includes(k));
+      if (toRemove.length) await AsyncStorage.multiRemove(toRemove);
+      console.log("[handleLogout] cleared", toRemove.length, "user keys");
     } catch (e) {
       console.log("[handleLogout] Failed to clear AsyncStorage", e);
     }

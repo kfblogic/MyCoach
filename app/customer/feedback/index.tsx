@@ -39,7 +39,6 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
   const [trainerFeedback, setTrainerFeedback] = useState("");
   const [appRating, setAppRating] = useState(0);
   const [appFeedback, setAppFeedback] = useState("");
-  const [showSuccess, setShowSuccess] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [loadingInitial, setLoadingInitial] = useState(true);
 
@@ -242,41 +241,57 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
             .eq("id", params.bookingId)
             .maybeSingle();
 
-          if (bk?.sessions) {
-            const updatedSessions = (bk.sessions as any[]).map((s: any) => {
-              const sTime = String(s.time ?? "").slice(0, 5);
-              if (s.date === params.date && sTime === sessionTimeVal && s.status === "waiting_customer_confirm") {
-                return { ...s, status: "completed", confirmed_at: new Date().toISOString() };
-              }
-              return s;
-            });
-            await supabase
-              .from("bookings")
-              .update({ sessions: updatedSessions, updated_at: new Date().toISOString() })
-              .eq("id", params.bookingId);
-          }
-
-          // Panggil RPC untuk income trainer + poin
-          await supabase.rpc("complete_booking_session", {
+          // RPC-nya yang menandai sesi `completed` SEKALIGUS mengkredit income
+          // + poin trainer. Sebelumnya sesi di-update duluan lewat query biasa,
+          // sehingga RPC menolak dengan "Sesi ini sudah completed" — errornya
+          // ditelan catch di bawah dan trainer tidak pernah dibayar.
+          const { error: completeRpcErr } = await supabase.rpc("complete_booking_session", {
             p_trainer_id: bk?.trainer_id ?? params.trainerId,
             p_booking_id: params.bookingId,
             p_session_date: params.date,
             p_session_time: sessionTimeVal,
           });
+
+          if (completeRpcErr) {
+            logErrorToServer({ error: completeRpcErr, tag: "FeedBack:complete_booking_session" });
+            // Fallback: minimal jangan biarkan customer terjebak di status
+            // "menunggu konfirmasi" kalau RPC gagal.
+            if (bk?.sessions) {
+              const updatedSessions = (bk.sessions as any[]).map((s: any) => {
+                const sTime = String(s.time ?? "").slice(0, 5);
+                if (s.date === params.date && sTime === sessionTimeVal && s.status === "waiting_customer_confirm") {
+                  return { ...s, status: "completed", confirmed_at: new Date().toISOString() };
+                }
+                return s;
+              });
+              await supabase
+                .from("bookings")
+                .update({ sessions: updatedSessions, updated_at: new Date().toISOString() })
+                .eq("id", params.bookingId);
+            }
+          }
         } catch (completeErr) {
           logErrorToServer({ error: completeErr, tag: "FeedBack:complete_booking_session" });
         }
       }
 
       await AsyncStorage.removeItem(draftKey);
-      setHasSubmitted(true);           // ⬅️ tandai sudah submit
-      setShowSuccess(true);
-
-      setTimeout(() => {
-        setShowSuccess(false);
-        onCloseModal?.();
-        router.push("/customer");
-      }, 2000);
+      setHasSubmitted(true);
+      // Konfirmasi pakai popup standar app, bukan overlay animasi sendiri.
+      showAppAlert({
+        type: "success",
+        title: "Feedback terkirim",
+        message: "Terima kasih. Sesi ini sudah ditandai selesai.",
+        actions: [
+          {
+            label: "OK",
+            onPress: () => {
+              onCloseModal?.();
+              router.push("/customer");
+            },
+          },
+        ],
+      });
     } catch (e) {
       console.error(e);
       showAppAlert({ type: "error", title: "Error", message: "Unexpected error while submitting feedback." });
@@ -424,29 +439,6 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Animasi Success */}
-      {showSuccess && (
-        <Animated.View
-          entering={FadeIn.duration(200).springify().damping(12)}
-          exiting={FadeOut.duration(600)}
-          className="absolute inset-0 bg-black/60 justify-center items-center"
-        >
-          <Animated.View
-            entering={ZoomIn.springify().damping(8)}
-            exiting={ZoomOut}
-            className="bg-[#1B1B1B]/95 rounded-3xl px-10 py-12 border border-[#E7CA66]/30 items-center shadow-lg shadow-black/40"
-          >
-            <CheckCircleIcon size={wp(20)} color="#E7CA66" />
-            <Text className="text-[#E7CA66] text-2xl font-bold mt-4">
-              Feedback Sent
-            </Text>
-            <Text className="text-gray-300 mt-2 text-center text-base w-[80%]">
-              Your responses have been submitted successfully. Redirecting you
-              to home...
-            </Text>
-          </Animated.View>
-        </Animated.View>
-      )}
     </LinearGradient>
   );
 };
