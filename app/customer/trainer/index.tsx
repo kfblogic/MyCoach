@@ -219,6 +219,7 @@ export default function ListCoach() {
     workoutLat?: string;
     workoutLon?: string;
     workoutName?: string;
+    packageMode?: string;
   }>();
   const insets = useSafeAreaInsets();
   const NAVBAR_HEIGHT = 0;
@@ -227,7 +228,12 @@ export default function ListCoach() {
   const bottomSpace = NAVBAR_HEIGHT + insets.bottom + 16;
   const [localSearch, setLocalSearch] = useState(params.search ?? "");
   const [bookingMode, setBookingMode] = useState<BookingModeKey>("single");
-  const [sessionFilterEnabled, setSessionFilterEnabled] = useState(false);
+  // `packageMode=1` dipakai layar "Package Sessions" supaya masuk ke sini
+  // langsung dalam mode beli paket — tanpa itu user harus menemukan sendiri
+  // toggle paket yang tersembunyi di balik ikon filter.
+  const [sessionFilterEnabled, setSessionFilterEnabled] = useState(
+    String(params.packageMode ?? "") === "1"
+  );
   const [selectedSessionPackage, setSelectedSessionPackage] = useState<number | null>(null);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
