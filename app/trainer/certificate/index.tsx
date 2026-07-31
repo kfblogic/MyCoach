@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import {
   View,
   Text,
@@ -767,7 +768,7 @@ export default function CertificationScreen() {
               backgroundColor: "rgba(0,0,0,0.35)",
             }}
           >
-            <ActivityIndicator size="large" color="#d6b25e" />
+            <CategoryLoader size={150} label="" />
           </View>
         )}
       </KeyboardAvoidingView>

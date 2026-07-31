@@ -24,6 +24,7 @@ import { useCustomerChatList } from "@hooks/customer/useCustomerChatList";
 import { useTheme } from "@hooks/useTheme";
 import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { showAppAlert } from "@components/ui/AppAlert";
 
 export type Role = "trainer" | "customer";
@@ -247,8 +248,8 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
     if (!target) {
       showAppAlert({
         type: "info",
-        title: "Tidak ada trainer baru",
-        message: "Semua trainer yang kamu booking sudah punya chat.",
+        title: t("cChat", "noNewCoachTitle"),
+        message: t("cChat", "noNewCoachBody"),
       });
       return;
     }
@@ -267,7 +268,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
   if (loading) {
     return (
       <SafeAreaView className="flex-1 justify-center items-center" style={{ backgroundColor: colors.bg }}>
-        <ActivityIndicator size="large" color="#E7CA66" />
+        <CategoryLoader size={160} label="" />
       </SafeAreaView>
     );
   }
@@ -282,7 +283,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
             (Figma_Customer/Chat/Chat.png sama polanya dengan sisi trainer). */}
         <View className="px-4 pt-4 pb-4">
           <Text className={`text-white font-extrabold ${isTablet ? "text-[34px]" : "text-[28px]"}`}>
-            {t("chat", "title")}
+            {isTrainer ? t("chat", "title") : t("cChat", "title")}
           </Text>
         </View>
 
@@ -305,7 +306,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
                   }}
                 >
                   <Text style={{ color: active ? "#E7CA66" : colors.subtext, fontWeight: active ? "700" : "500" }}>
-                    {t("chat", f.labelKey)}
+                    {isTrainer ? t("chat", f.labelKey) : t("cChat", f.labelKey)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -319,7 +320,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
           style={{ backgroundColor: colors.input, borderColor: colors.border }}
         >
           <TextInput
-            placeholder={t("chat", "searchChats")}
+            placeholder={isTrainer ? t("chat", "searchChats") : t("cChat", "searchPlaceholder")}
             placeholderTextColor={colors.placeholder}
             value={search}
             onChangeText={setSearch}

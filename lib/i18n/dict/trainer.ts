@@ -52,8 +52,10 @@ export const trainerDict = {
     helpSupport: { en: "Help & Support", id: "Bantuan & Dukungan" },
     privacyPolicy: { en: "Privacy Policy", id: "Kebijakan Privasi" },
     language: { en: "Language", id: "Bahasa" },
-    darkMode: { en: "Dark Mode", id: "Mode Gelap" },
-    lightMode: { en: "Light Mode", id: "Mode Terang" },
+    languageHint: {
+      en: "Choose the language used across the app. Your choice is saved on this device.",
+      id: "Pilih bahasa yang dipakai di seluruh aplikasi. Pilihanmu tersimpan di perangkat ini.",
+    },
     rateApp: { en: "Rate This App", id: "Beri Rating Aplikasi" },
     deactivateAccount: { en: "Deactivate Account", id: "Nonaktifkan Akun" },
     logout: { en: "Logout", id: "Keluar" },

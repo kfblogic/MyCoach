@@ -37,6 +37,8 @@ import { Buffer } from "buffer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { useTranslation } from "@lib/i18n/useTranslation";
+import { CategoryLoader } from "@components/ui/CategoryLoader";
 import { LocationBubble } from "@components/ui/LocationBubble";
 
 const FS_CACHE_DIR: string = Paths.cache.uri;
@@ -314,6 +316,7 @@ const MessageBubble: React.FC<{
 }) => {
     const isMe = item.role === meRole;
     const { theme, colors } = useTheme();
+    const { t: tr } = useTranslation();
     const bubbleColor = isMe ? "#C79B44" : colors.surface;
     const textColor = isMe ? "#000" : colors.text;
 
@@ -445,7 +448,7 @@ const MessageBubble: React.FC<{
                       marginRight: 4,
                     }}
                   >
-                    Read
+                    {tr("cChat", "read")}
                   </Text>
                 )}
                 <View style={{ position: "relative", width: 18, height: 14, marginRight: 6 }}>
@@ -518,6 +521,7 @@ const ChatInput: React.FC<{
   const [sending, setSending] = useState(false);
   const [sendingKind, setSendingKind] = useState<"text" | "image" | "location" | null>(null);
   const { colors } = useTheme();
+  const { t: tr } = useTranslation();
 
   const safeSend = async (payload: Partial<Message>, kind: "text" | "image" | "location") => {
     if (sending) return;
@@ -598,7 +602,7 @@ const ChatInput: React.FC<{
               setText(val);
               onTyping?.();
             }}
-            placeholder="Type a message..."
+            placeholder={tr("cChat", "typeMessage")}
             placeholderTextColor={colors.placeholder}
             style={{
               backgroundColor: colors.input,
@@ -1271,7 +1275,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-          <ActivityIndicator size="large" color="#E7CA66" />
+          <CategoryLoader size={150} label="" />
         </View>
       </SafeAreaView>
     );

@@ -40,6 +40,7 @@ import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 import { supabase } from "@lib/supabase";
 import { formatSessionDate } from "@lib/formatSessionDate";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 const HOME_HERO = require("../../assets/customer/home-hero.jpg");
 const PROMO_IMAGES = [
@@ -65,11 +66,11 @@ const HOME_CATEGORY_ORDER = [
 ];
 const HOME_CATEGORY_COUNT = 9;
 
-function greeting(): string {
+function greetingKey() {
   const h = new Date().getHours();
-  if (h < 12) return "Good Morning,";
-  if (h < 18) return "Good Afternoon,";
-  return "Good Evening,";
+  if (h < 12) return "greetMorning" as const;
+  if (h < 18) return "greetAfternoon" as const;
+  return "greetEvening" as const;
 }
 
 function rupiah(v: number | null | undefined): string {
@@ -183,6 +184,7 @@ function CoachCard({ coach }: { coach: Trainer }) {
 }
 
 export default function CustomerHome() {
+  const { t } = useTranslation();
   const { profile, refresh: refreshProfile } = useProfile();
   const { groups, loading: loadingCategories, reload: reloadCategories } = useCategoriesRealtime();
   const { location: workoutLoc } = useWorkoutLocation();
@@ -292,7 +294,7 @@ export default function CustomerHome() {
                 }}
               >
                 <View style={{ flex: 1, paddingRight: wp("3%") }}>
-                  <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary }}>{greeting()}</Text>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary }}>{t("cHome", greetingKey())}</Text>
                   <Text
                     numberOfLines={1}
                     style={{
@@ -324,9 +326,9 @@ export default function CustomerHome() {
 
               {/* Points + Package Sessions */}
               <View style={{ flexDirection: "row", gap: wp("3%"), paddingHorizontal: wp("5%"), paddingBottom: hp("2%") }}>
-                <StatCard label="Points" value={String(points)} onPress={() => router.push("/customer/point")} />
+                <StatCard label={t("cHome", "points")} value={String(points)} onPress={() => router.push("/customer/point")} />
                 <StatCard
-                  label="Package Sessions"
+                  label={t("cHome", "packageSessions")}
                   value={String(remainingSessions)}
                   onPress={() => router.push("/customer/package-sessions")}
                 />
@@ -352,7 +354,7 @@ export default function CustomerHome() {
           }}
         >
           <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.placeholder }}>
-            Search Coach, Category or Videos...
+            {t("cHome", "searchPlaceholder")}
           </Text>
           <MagnifyingGlassIcon size={cw(4.6)} color={C.primary} />
         </TouchableOpacity>
@@ -419,7 +421,7 @@ export default function CustomerHome() {
                     marginTop: cw(1.5),
                   }}
                 >
-                  Others
+                  {t("cHome", "others")}
                 </Text>
               </TouchableOpacity>
             </>
@@ -441,7 +443,7 @@ export default function CustomerHome() {
             }}
           >
             <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary, marginBottom: cw(2.5) }}>
-              Upcoming Sessions
+              {t("cHome", "upcomingSessions")}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <CategoryIcon name={nextSession.booking.category_name} size={cw(8)} />
@@ -491,11 +493,11 @@ export default function CustomerHome() {
 
         {/* BEST COACH */}
         <View style={{ paddingHorizontal: wp("5%") }}>
-          <SectionHeader title="Best Coach" actionLabel="See Nearby" onAction={() => router.push("/customer/trainer")} />
+          <SectionHeader title={t("cHome", "bestCoach")} actionLabel={t("cHome", "seeNearby")} onAction={() => router.push("/customer/trainer")} />
         </View>
         {loadingCoaches && coaches.length === 0 ? (
           <View style={{ paddingVertical: hp("2%") }}>
-            <CategoryLoader size={150} label="Mencari coach terbaik..." />
+            <CategoryLoader size={150} label={t("cHome", "loadingCoach")} />
           </View>
         ) : coaches.length === 0 ? (
           <Text
@@ -525,8 +527,8 @@ export default function CustomerHome() {
         {/* POPULAR COACH VIDEOS — Coming Soon (lihat app/customer/videos) */}
         <View style={{ paddingHorizontal: wp("5%") }}>
           <SectionHeader
-            title="Popular Coach Videos"
-            actionLabel="See All"
+            title={t("cHome", "popularVideos")}
+            actionLabel={t("cHome", "seeAll")}
             onAction={() => router.push("/customer/videos")}
           />
           <TouchableOpacity

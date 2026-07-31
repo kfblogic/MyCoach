@@ -10,6 +10,7 @@ import { View, Text, TouchableOpacity, Platform, Linking } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { MapPinIcon } from "react-native-heroicons/solid";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 export type SharedLocation = { latitude: number; longitude: number; label?: string };
 
@@ -68,15 +69,16 @@ export function LocationBubble({
   textColor: string;
   surfaceColor: string;
 }) {
+  const { t } = useTranslation();
   const onPress = () => {
     const choices = buildChoices(location);
     showAppAlert({
       type: "info",
-      title: "Buka lokasi",
-      message: location.label ?? "Lokasi dibagikan",
+      title: t("cChat", "openLocation"),
+      message: location.label ?? t("cChat", "sharedLocation"),
       actions: [
         ...choices.map((c) => ({ label: c.label, onPress: () => void openChoice(c) })),
-        { label: "Batal", onPress: () => {}, style: "cancel" as const },
+        { label: t("common", "cancel"), onPress: () => {}, style: "cancel" as const },
       ],
     });
   };
@@ -117,7 +119,7 @@ export function LocationBubble({
       <View style={{ flexDirection: "row", alignItems: "center", padding: 8, gap: 8 }}>
         <MapPinIcon size={16} color={isMe ? "#000" : "#E7CA66"} />
         <Text style={{ color: textColor, flex: 1 }} numberOfLines={1}>
-          {location.label ?? "Shared location"}
+          {location.label ?? t("cChat", "sharedLocation")}
         </Text>
       </View>
     </TouchableOpacity>
