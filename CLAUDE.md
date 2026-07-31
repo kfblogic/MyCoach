@@ -99,4 +99,6 @@ File berikut harus selalu sinkron dengan kode — update jika ada perubahan:
 
 @agents.md
 @context.md
+@context-trainer.md
+@context-customer.md
 @design.md
