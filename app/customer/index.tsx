@@ -16,6 +16,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChevronRightIcon, Squares2X2Icon } from "react-native-heroicons/outline";
 import { svgIcon } from "@lib/icons";
+import { CategoryLoader, CategoryLoaderScreen } from "@ui/CategoryLoader";
 import BellSvg from "@icons/notification.svg";
 import SearchSvg from "@icons/search.svg";
 import StarSvg from "@icons/star.svg";
@@ -191,6 +192,15 @@ export default function CustomerHome() {
   const { packages, reload: reloadPackages } = useCustomerPackageSessionsRealtime();
   const { upcoming, reload: reloadBookings } = useBookingsRealtime();
 
+  // Layar tunggu bermerek saat masuk Home — juga jadi layar pertama sesudah
+  // login karena routeByRole mendarat di sini. Ditahan minimal sebentar supaya
+  // tidak berkedip di koneksi cepat.
+  const [booting, setBooting] = useState(true);
+  React.useEffect(() => {
+    const id = setTimeout(() => setBooting(false), 1500);
+    return () => clearTimeout(id);
+  }, []);
+
   const [points, setPoints] = useState<number>(0);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -249,6 +259,14 @@ export default function CustomerHome() {
       params: { categoryId: category.id, categoryName: category.name },
     });
   };
+
+  if (booting || (loadingCategories && homeCategories.length === 0)) {
+    return (
+      <CategoryLoaderScreen
+        categories={homeCategories.length ? homeCategories.map((c) => c.name) : undefined}
+      />
+    );
+  }
 
   return (
     <View style={{ flex: 1 }}>
@@ -476,7 +494,9 @@ export default function CustomerHome() {
           <SectionHeader title="Best Coach" actionLabel="See Nearby" onAction={() => router.push("/customer/trainer")} />
         </View>
         {loadingCoaches && coaches.length === 0 ? (
-          <ActivityIndicator color={C.primary} style={{ marginBottom: hp("3%") }} />
+          <View style={{ paddingVertical: hp("2%") }}>
+            <CategoryLoader size={150} label="Mencari coach terbaik..." />
+          </View>
         ) : coaches.length === 0 ? (
           <Text
             style={{

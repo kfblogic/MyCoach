@@ -617,6 +617,27 @@ Home (badge kategori render berbeda per kategori — bukti pipeline SVG bekerja,
 - **Alur booking belum tembus ujung-ke-ujung**: akun coach uji belum punya `trainer_availability` untuk kategori yang dipakai, sehingga semua tanggal di Set Schedule nonaktif dan sesi tidak bisa dipilih. Kondisi data, bukan bug kode.
 - Teks filter di Search Result dan blok T&C di Checkout masih Bahasa Indonesia di layar yang sudah Inggris — bagian dari gap i18n customer yang lebih luas.
 
+## Loading bermerek ikon kategori, popup konsisten, chat lokasi & aksesibilitas
+
+- **`components/ui/CategoryLoader.tsx` (baru)** menggantikan loader berlogo saat sinkronisasi akun: 8 badge kategori Figma asli mengorbit, arc gold luar + cincin dalam berlawanan arah, ripple menyebar, glow radial, dan kategori aktif nge-pop bergantian di tengah. `CategoryLoaderScreen` = versi layar penuh (judul "MyCoach Indonesia" + loader).
+  - Dipakai di: splash boot `app/index.tsx` (menggantikan `AppLoader` berlogo — `AppLoader` sendiri **tidak dihapus**, hanya tidak lagi dipakai di sana), `app/(auth)/callback.tsx` (state loading OAuth, menggantikan `ActivityIndicator` polos), Home customer (`app/customer/index.tsx` — tampil saat masuk Home / tepat sesudah login, ditahan minimal 1,5 detik supaya tidak berkedip), Coach Profile, Booking Detail customer, dan tab Bookings customer.
+  - **Aksesibilitas**: ikut setelan *Reduce Motion* perangkat (`AccessibilityInfo`) — animasi berhenti, pergantian ikon tetap jalan; `accessibilityRole="progressbar"` + `accessibilityLiveRegion="polite"`.
+  - **Responsif**: ukuran default dihitung dari sisi terpendek layar (`Math.min(width, height) * 0.5`, clamp 150–230) sehingga proporsinya sama di HP kecil, HP besar, tablet, dan saat rotasi.
+- **`components/ui/AppAlert.tsx` dirombak** supaya popup konsisten di semua layar: lebar kartu `min(layar - margin, 420)`, aman terhadap safe-area, pesan panjang masuk `ScrollView` (kartu tidak melewati tinggi layar), **tombol otomatis ditumpuk vertikal** kalau jumlahnya >2 atau labelnya panjang (sebelumnya "Google Maps"/"Gojek"/"Batal" terhimpit sebaris), target sentuh minimum 48dp, `maxFontSizeMultiplier` supaya font-scaling besar tidak merusak layout, `accessibilityViewIsModal` + `accessibilityRole="alert"`, tap backdrop & tombol back Android menutup dialog **hanya** kalau ada aksi cancel (atau dialog satu tombol).
+- **Chat — pesan lokasi**: `components/ui/LocationBubble.tsx` (baru) menampilkan **preview peta** (`react-native-maps` lite mode + marker, non-interaktif) lalu membuka pilihan aplikasi peta saat ditekan: iOS → Apple Maps / Google Maps (`comgooglemaps://`, fallback web), Android → Google Maps (`geo:`, fallback web) / **Gojek** (`gojek://goride?dropoff_latitude=…`). Kalau aplikasi tujuan tidak terpasang, muncul pesan jelas alih-alih diam. Sebelumnya `onPress` lokasi hanya komentar TODO kosong.
+- **Chat — 2 bug diperbaiki**:
+  1. Lawan bicara tidak pernah muncul di daftar chat untuk booking yang baru dibuat. `hasActiveChatSessions` (disalin identik di `useCustomerChatList` & `useTrainerChatList`) hanya menghitung status `upcoming`/`ongoing`, sedangkan booking baru berstatus `pending_confirmation` — padahal CTA "Ask Availability" di Coach Profile mengarah ke chat. Kedua salinan diganti satu helper `lib/chat/activeChatSessions.ts` yang memakai **blocklist** (`cancelled`/`rejected`/`completed`/`expired`), bukan allowlist.
+  2. Pesan teks hilang sesudah dikirim: `handleSend` di `ChatScreen.tsx` hanya membuat placeholder untuk pesan bergambar lalu memakai `prev.map(...)`; untuk pesan teks tidak ada yang cocok, dan pada percakapan yang baru dibuat echo realtime tidak pernah datang (channel baru subscribe sesudah barisnya dibuat). Sekarang pesan di-append kalau placeholder tidak ada.
+- **Ceklis baca (biru)** sudah ada sebelumnya dan terverifikasi bekerja dua arah: abu-abu saat belum dibaca, biru + label "Read" begitu `unread_for_<lawan bicara>` jadi 0.
+- **`app/trainer/booking-detail/[bookingId].tsx`**: bar CTA bawah dapat `insets.bottom` — sebelumnya tombol Chat / Add Session Plan tertimpa navigation bar sistem.
+
+## Health Assessment — unduh PDF & kirim ke email
+
+- `lib/health/healthReportHtml.ts` (baru) = satu sumber tampilan laporan, dipakai PDF di aplikasi **dan** email supaya isinya tidak pernah berbeda. Bertema terang karena dokumen ini dicetak/dibaca di klien email.
+- `app/customer/health-document/index.tsx` dapat tombol **Download PDF** (`expo-print` → `expo-sharing`) dan **Kirim ke Email**. Import `expo-print`/`expo-sharing` dibuat *lazy* (`await import`) supaya binary yang belum di-rebuild tidak meledak saat layar dibuka — tombolnya memberi pesan jelas bahwa butuh rebuild native.
+- Edge Function **`send-health-assessment`** (sudah di-deploy, `verify_jwt` aktif) mengirim laporan ke email akun pemanggil lewat Resend. Penerima selalu diambil dari token pemanggil, jadi tidak bisa dipakai mengirim ke alamat orang lain. **Butuh secret `RESEND_API_KEY`** di Supabase; tanpa itu fungsi menjawab 503 dengan pesan yang jelas.
+- **Koreksi alur**: Health Assessment diisi **trainer** pada sesi gym pertama; customer hanya menerima hasilnya. Wizard versi customer yang sempat dibuat (`app/customer/health-assessment/`) **dihapus**; menu Health/Goals di Profile dan CTA di booking-detail customer diarahkan ke `/customer/health-document` (read-only, label "View Health Assesment"). Entry point **Gym Hub** ditambahkan lagi ke section Activity di Profile customer.
+
 ---
 
 ## Documentation Sync Rule

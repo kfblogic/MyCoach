@@ -9,6 +9,7 @@ import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { CategoryIcon } from "@lib/icons/categoryIcon";
 import { ProgressBar, sessionProgress } from "@ui/BookingProgress";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 import { useBookingsRealtime, type EnrichedBooking } from "@hooks/useBookingsRealtime";
 import { formatSessionDate } from "@lib/formatSessionDate";
@@ -238,7 +239,9 @@ export default function CustomerBookings() {
         }
       >
         {loading && rows.length === 0 ? (
-          <ActivityIndicator color={C.primary} style={{ marginTop: hp("6%") }} />
+          <View style={{ marginTop: hp("6%") }}>
+            <CategoryLoader size={150} label="Memuat pesananmu..." />
+          </View>
         ) : rows.length === 0 ? (
           <Text
             style={{

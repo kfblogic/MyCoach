@@ -14,6 +14,7 @@ import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { CategoryIcon } from "@lib/icons/categoryIcon";
 import { ProgressBar, sessionProgress } from "@ui/BookingProgress";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { formatSessionDate } from "@lib/formatSessionDate";
@@ -151,7 +152,7 @@ export default function CustomerBookingDetail() {
   if (loading && !detail) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={C.primary} />
+        <CategoryLoader />
       </View>
     );
   }
@@ -566,7 +567,7 @@ export default function CustomerBookingDetail() {
         {statusGroup !== "completed" ? (
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => router.push("/customer/health-assessment")}
+            onPress={() => router.push("/customer/health-document")}
             style={{
               flex: 1,
               backgroundColor: C.primary,
@@ -577,7 +578,7 @@ export default function CustomerBookingDetail() {
             }}
           >
             <Text numberOfLines={1} style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.bg }}>
-              Fill Prefilled Assesment
+              View Health Assesment
             </Text>
           </TouchableOpacity>
         ) : null}

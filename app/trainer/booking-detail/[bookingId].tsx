@@ -9,7 +9,7 @@ import {
   View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image,
   Linking, ActionSheetIOS, Platform, RefreshControl,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import {
@@ -115,6 +115,9 @@ const getInitials = (name: string) =>
 export default function BookingDetailScreen() {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  // Bar CTA di bawah absolute-positioned; tanpa inset ini tombolnya tertimpa
+  // navigation bar sistem (terbukti di device uji).
+  const insets = useSafeAreaInsets();
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const { confirmSession, rejectSession, startSession, cancelWithin1Hour } = useTrainerCalendar();
   const { reschedDraft, confirming: confirmingReschedule, confirmReschedule } = useRescheduleDraft(() => loadAll());
@@ -705,7 +708,7 @@ export default function BookingDetailScreen() {
         </ScrollView>
 
         {/* Bottom bar */}
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 10, padding: wp("5%"), paddingBottom: hp("2.5%"), backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border }}>
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 10, padding: wp("5%"), paddingBottom: hp("2.5%") + insets.bottom, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border }}>
           <TouchableOpacity
             onPress={openChat}
             style={{ flex: primaryCta ? 1 : 1, borderRadius: 12, borderWidth: 1, borderColor: "#E7CA66", paddingVertical: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}

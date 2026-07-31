@@ -231,6 +231,20 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 - **Skala responsif**: `cw()` dari `lib/responsive.ts` untuk fontSize/ukuran ikon/padding/gap (clamp lebar referensi ke 480 supaya tidak meledak di tablet), `wp()` untuk lebar kartu/kolom, `hp()` untuk ritme vertikal, px tetap untuk hairline dan radius kecil.
 - **PIN customer** memakai 4 kotak (`PinBoxInput length={4}`), trainer tetap 6. Keduanya memakai keyboard native lewat TextInput tersembunyi — tidak ada keypad custom.
 
+## Loading, Popup, dan Aksesibilitas (lintas role)
+
+- **Loading bermerek** memakai `components/ui/CategoryLoader.tsx` (badge kategori Figma mengorbit + arc gold + ripple + glow). Ini standar untuk semua momen tunggu yang terasa lama: boot/sinkronisasi akun, callback OAuth, masuk Home, muat profil coach, muat daftar booking. **Jangan** pakai loader berlogo (`AppLoader`) untuk momen sinkronisasi akun lagi, dan jangan pakai `ActivityIndicator` polos untuk layar penuh — sisakan `ActivityIndicator` hanya untuk spinner kecil di dalam tombol/baris.
+  - Ukuran default menyesuaikan sisi terpendek layar (clamp 150–230) supaya konsisten di HP, tablet, dan saat rotasi. Warna emas yang dipakai `#EFD36A` (Primary/Main), bukan `#E7CA66` legacy.
+  - Wajib hormati *Reduce Motion* perangkat: animasi berhenti, informasi tetap tersampaikan.
+- **Popup** wajib lewat `showAppAlert()` (`components/ui/AppAlert.tsx`), bukan `Alert.alert` native. Aturan tampilannya:
+  - Lebar kartu `min(lebar layar - margin, 420)`, padding ikut `cw()`, menghormati safe-area atas/bawah.
+  - Pesan panjang otomatis bisa di-scroll; kartu tidak boleh melewati tinggi layar.
+  - Tombol ditumpuk vertikal begitu jumlahnya >2 atau ada label panjang — jangan paksa sebaris karena label seperti "Google Maps" akan terpotong di layar sempit.
+  - Target sentuh minimal 48dp, teks tombol `maxFontSizeMultiplier` supaya font-scaling besar tidak merusak layout.
+  - Backdrop dan tombol back Android hanya menutup dialog kalau ada aksi `cancel` (atau dialog satu tombol) — dialog konfirmasi destruktif tidak boleh bisa ditutup diam-diam.
+- **Pesan lokasi di chat** ditampilkan sebagai kartu preview peta (non-interaktif) + baris label; seluruh kartu jadi tombol yang membuka pemilih aplikasi peta sesuai platform (Apple Maps/Google Maps di iOS, Google Maps/Gojek di Android).
+- **Bar aksi sticky di bawah layar** wajib menambahkan `useSafeAreaInsets().bottom` ke `paddingBottom`; tanpa itu tombolnya tertimpa navigation bar Android.
+
 ---
 
 ## Documentation Sync Rule

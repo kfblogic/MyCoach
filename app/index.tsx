@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { AnimatedContainer, usePopIn } from "@ui/Ani";
-import { AppLoader } from "@ui/AppLoader";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { supabase } from "@lib/supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -77,7 +77,7 @@ export default function Splash() {
       style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
     >
       <AnimatedContainer style={pop}>
-        <AppLoader label="Memuat akun kamu..." />
+        <CategoryLoader label="Memuat akun kamu..." />
       </AnimatedContainer>
     </LinearGradient>
   );

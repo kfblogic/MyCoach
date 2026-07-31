@@ -448,14 +448,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 icon={<HeartIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label="Health Assesment"
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={() => router.push("/customer/health-assessment")}
+                                onPress={() => router.push("/customer/health-document")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
                                 icon={<FlagIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label="Goals Settings"
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={() => router.push("/customer/health-assessment")}
+                                onPress={() => router.push("/customer/health-document")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+
+                            <MenuItem
+                                icon={<BuildingLibraryIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label="Gym Hub"
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/gym")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
 

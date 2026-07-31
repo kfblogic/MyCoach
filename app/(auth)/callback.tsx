@@ -7,6 +7,7 @@ import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { LogoMark } from "@ui/LogoMark";
 import { GradientButton } from "@ui/GradientButton";
 import { GradientText } from "@ui/GradientText";
@@ -325,7 +326,7 @@ export default function AuthCallback() {
 
               {status === "loading" && (
                 <View className="mt-3">
-                  <ActivityIndicator />
+                  <CategoryLoader size={150} label="" />
                 </View>
               )}
 

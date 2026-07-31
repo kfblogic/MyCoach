@@ -17,6 +17,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { CategoryIcon, hasCategoryIcon } from "@lib/icons/categoryIcon";
@@ -96,7 +97,7 @@ export default function CoachProfileScreen() {
   if (loading && !basics) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={C.primary} />
+        <CategoryLoader />
       </View>
     );
   }
