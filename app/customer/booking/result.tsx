@@ -257,7 +257,7 @@ if (!uErr && uRow) {
 
 
   const goHome = () => router.replace("/customer");
-  const goCoaches = () => router.replace("/customer/coach");
+  const goCoaches = () => router.replace("/customer/trainer");
 
   if (loading) {
     return (
@@ -274,7 +274,7 @@ if (!uErr && uRow) {
   if (!booking) {
     return (
       <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
-        <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => router.push("/customer/message/TrainerChatList")} />
+        <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
         <View className="flex-1 items-center justify-center px-6">
           <XCircleIcon color="#f87171" size={40} />
           <Text className="text-white mt-3 text-base font-semibold">Booking tidak ditemukan</Text>

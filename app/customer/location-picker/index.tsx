@@ -556,7 +556,7 @@ export default function LocationPickerScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-[#0D0D0D]">
-      <HeaderActions showChatDot backTo="back" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
+      <HeaderActions showChatDot backTo="back" onPressChat={() => router.push("/customer/message/CustomerChatList")} />
 
       <View className="px-4 pt-24">
         <View className="flex-row items-center justify-between">

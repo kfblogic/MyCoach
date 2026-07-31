@@ -472,7 +472,7 @@ export default function PackageSessionsPage(): JSX.Element {
         <HeaderActions
           backTo="/customer"
           showChatDot={true}
-          onPressChat={() => router.push("/customer/message/TrainerChatList")}
+          onPressChat={() => router.push("/customer/message/CustomerChatList")}
         />
 
         <FlatList
