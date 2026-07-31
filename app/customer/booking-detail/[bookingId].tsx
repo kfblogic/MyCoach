@@ -367,6 +367,8 @@ export default function CustomerBookingDetail() {
                               bookingId: detail.id,
                               trainerId: detail.trainer_id,
                               maxSessions: "1",
+                              targetDate: s.date,
+                              targetTime: s.time.slice(0, 5),
                             },
                           });
                         }}
@@ -439,8 +441,8 @@ export default function CustomerBookingDetail() {
                   ) : null}
 
                   {reschedDraft?.bookingId === detail.id &&
-                  reschedTarget?.date === s.date &&
-                  reschedTarget?.time === s.time.slice(0, 5) ? (
+                  (reschedDraft.targetDate ?? reschedTarget?.date) === s.date &&
+                  (reschedDraft.targetTime ?? reschedTarget?.time) === s.time.slice(0, 5) ? (
                     <View
                       style={{
                         borderWidth: 1,
@@ -486,7 +488,12 @@ export default function CustomerBookingDetail() {
                           activeOpacity={0.85}
                           disabled={confirming}
                           onPress={async () => {
-                            const res = await confirmReschedule(reschedTarget!);
+                            const res = await confirmReschedule(
+                              reschedTarget ?? {
+                                date: reschedDraft.targetDate!,
+                                time: reschedDraft.targetTime!,
+                              }
+                            );
                             setReschedTarget(null);
                             if (!res.ok) {
                               showAppAlert({ type: "error", title: "Gagal", message: res.error ?? "Coba lagi." });

@@ -602,6 +602,8 @@ const TrainerHistory: React.FC = () => {
         trainerId: (sessionModalItem.booking as any)?.coach_id,
         serviceCategoryId: (sessionModalItem.booking as any)?.category_id,
         originalCount: "1",
+        targetDate: sessionModalItem.date,
+        targetTime: selectedSessionTime ?? sessionModalItem.times[0],
       },
     });
   };

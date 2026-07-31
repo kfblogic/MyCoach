@@ -4,6 +4,7 @@ import {
   View, Text, TouchableOpacity, ScrollView, Animated, Platform,
   Modal, RefreshControl,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Calendar } from "react-native-calendars";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -39,15 +40,18 @@ type Avail = ReturnType<typeof useTrainerAvailabilityRealtime>["items"][number] 
 
 export default function CalendarSessionScreen() {
   const headerTop = useHeaderContentTop();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const {
     mode, trainerId, bookingId, originalCount: originalCountParam,
     serviceCategoryId, serviceCategoryName, serviceDuration,
-    maxSessions: maxSessionsParam
+    maxSessions: maxSessionsParam, targetDate, targetTime
   } = useLocalSearchParams<{
     mode?: string; trainerId?: string; bookingId?: string; originalCount?: string;
     serviceCategoryId?: string; serviceCategoryName?: string; serviceDuration?: string;
     maxSessions?: string;
+    targetDate?: string;
+    targetTime?: string;
   }>();
   const serviceStep = useMemo(
     () => (serviceDuration ? Math.max(1, parseInt(String(serviceDuration), 10)) : 60),
@@ -198,16 +202,15 @@ export default function CalendarSessionScreen() {
     setMarkedDates(m);
   };
 
-  // ==== Load draft session
+  // Dulu ada loader kedua di sini yang menganggap isi draft selalu array.
+  // Untuk mode reschedule draft-nya berbentuk object ({bookingId, sessions, …}),
+  // jadi `list.forEach` meledak: "list.forEach is not a function". Loader di
+  // bawah sudah menangani kedua bentuk, jadi yang ini dihapus dan menyisakan
+  // animasi fade-nya saja.
   useEffect(() => {
     Animated.timing(fadeAnim, { toValue: 1, duration: 700, useNativeDriver: true }).start();
-    (async () => {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY);
-      if (raw) { const parsed: Session[] = JSON.parse(raw); setSessions(parsed); markDatesFromSessions(parsed); }
-      else { setSessions([]); setMarkedDates({}); }
-    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [STORAGE_KEY]);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -496,10 +499,16 @@ export default function CalendarSessionScreen() {
     }
 
     if (mode === "reschedule") {
+      // Sesi asal yang mau diganti ikut disimpan di draft. Sebelumnya hanya
+      // disimpan sebagai state lokal di layar detail, dan state itu hilang
+      // begitu layarnya di-mount ulang — akibatnya kartu "Confirm Reschedule"
+      // tidak pernah muncul dan reschedule tidak bisa diselesaikan.
       const payload = {
         bookingId: bookingId ?? null,
         trainerId: trainerId ?? null,
         serviceCategoryId: serviceCategoryId ?? null,
+        targetDate: targetDate ?? null,
+        targetTime: targetTime ?? null,
         sessions,
       };
 
@@ -605,7 +614,7 @@ export default function CalendarSessionScreen() {
       <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} hideChat />
       <ScrollView
         className="flex-1 p-5"
-        contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("12%") }}
+        contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("6%") + insets.bottom + cw(14) }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         <Animated.View style={{ opacity: fadeAnim }}>

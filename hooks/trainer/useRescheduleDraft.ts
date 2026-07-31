@@ -16,6 +16,10 @@ export type RescheduleDraft = {
   bookingId: string;
   trainerId: string | null;
   serviceCategoryId: string | null;
+  /** Sesi asal yang akan diganti; ikut disimpan supaya tidak bergantung pada
+   *  state layar yang bisa hilang saat layarnya di-mount ulang. */
+  targetDate: string | null;
+  targetTime: string | null;
   sessions: { date: string; time: string }[];
 };
 
@@ -47,6 +51,8 @@ export function useRescheduleDraft(onDone?: () => void, initiatedBy: Initiator =
           bookingId: String(parsed.bookingId),
           trainerId: parsed.trainerId ?? null,
           serviceCategoryId: parsed.serviceCategoryId ?? null,
+          targetDate: parsed.targetDate ?? null,
+          targetTime: parsed.targetTime ?? null,
           sessions: parsed.sessions,
         });
       } else {

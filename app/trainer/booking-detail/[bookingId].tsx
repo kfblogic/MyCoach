@@ -332,7 +332,15 @@ export default function BookingDetailScreen() {
     if (!data) return;
     router.push({
       pathname: "/trainer/reschedule-calendar",
-      params: { mode: "reschedule", bookingId, trainerId: data.trainerId, serviceCategoryId: data.categoryId ?? undefined, originalCount: "1" },
+      params: {
+        mode: "reschedule",
+        bookingId,
+        trainerId: data.trainerId,
+        serviceCategoryId: data.categoryId ?? undefined,
+        originalCount: "1",
+        targetDate: s.date,
+        targetTime: s.time,
+      },
     });
   };
 
@@ -518,7 +526,17 @@ export default function BookingDetailScreen() {
                 const key = planKey(s.date, s.time);
                 const isFirstActive = !!firstActive && firstActive.date === s.date && normalizeHM(firstActive.time) === normalizeHM(s.time);
                 const canStart = st === "ongoing" && isFirstActive && !bookingHasInProgress;
-                const isTargetOfReschedule = !!reschedDraft && reschedDraft.bookingId === bookingId && st === "upcoming";
+                // Kalau draft menyimpan sesi asal, cocokkan persis — tanpa itu booking
+                // dengan beberapa sesi `upcoming` akan menampilkan kartu konfirmasi
+                // di baris yang salah.
+                const isTargetOfReschedule =
+                  !!reschedDraft &&
+                  reschedDraft.bookingId === bookingId &&
+                  st === "upcoming" &&
+                  (reschedDraft.targetDate
+                    ? reschedDraft.targetDate === s.date &&
+                      normalizeHM(reschedDraft.targetTime ?? "") === normalizeHM(s.time)
+                    : true);
 
                 let borderColor = colors.border;
                 if (st === "completed") borderColor = "#2AC659";
