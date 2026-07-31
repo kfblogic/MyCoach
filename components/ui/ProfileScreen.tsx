@@ -108,13 +108,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
         showAppAlert({ type: "success", title: "Disalin", message: "User ID berhasil disalin." });
     };
 
-    // Data fallback
+    // Data fallback. `loading` dijaga di sini juga (bukan cuma NameText) supaya
+    // avatar/gender tidak sempat flash ke placeholder acak/"-" sebelum profil asli
+    // termuat — sebelumnya cuma nama yang dijaga, avatar & gender tidak, jadi tetap
+    // kelihatan salah sesaat di setiap mount pertama.
     const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || " ";
     //   const email = user?.email || " ";
-    const avatarBase = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
+    const avatarBase = profile?.avatar_url || (loading ? null : "https://i.pravatar.cc/150?img=15");
     const v = (profile as any)?.__cacheUpdatedAt ?? 0;
-    const avatarUrl = `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}`;
-    const gender = profile?.gender || "-";
+    const avatarUrl = avatarBase ? `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}` : null;
+    const gender = profile?.gender || (loading ? "" : "-");
     const bio = profile?.bio || "Belum ada bio";
 
     const handleDeactivateAccount = () => {
@@ -272,7 +275,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 >
                     <View className="flex-row items-center">
                         <ExpoImage
-                            source={{ uri: avatarUrl }}
+                            source={avatarUrl ? { uri: avatarUrl } : require("@assets/avatar-placeholder.jpg")}
                             style={{
                                 width: wp(isTablet ? 7 : 16),
                                 height: wp(isTablet ? 7 : 16),
