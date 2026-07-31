@@ -20,6 +20,7 @@ import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { CategoryLoader } from "@ui/CategoryLoader";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
+import { useTranslation } from "@lib/i18n/useTranslation";
 import { CategoryIcon, hasCategoryIcon } from "@lib/icons/categoryIcon";
 import { useCoachProfile } from "@hooks/useCoachProfile";
 import { getVideoPublicUrl } from "@lib/trainer/videoActions";
@@ -75,6 +76,7 @@ function Chip({ icon, label }: { icon?: React.ReactNode; label: string }) {
 }
 
 export default function CoachProfileScreen() {
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { basics, certificates, reviews, reviewCount, videos, photos, services, loading, reload } =
     useCoachProfile(id);
@@ -164,7 +166,7 @@ export default function CoachProfileScreen() {
 
         {certificates.length ? (
           <>
-            <SectionHeader title="Certification" />
+            <SectionHeader title={t("cCoach", "certification")} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {certificates.map((cert, i) => (
                 <View
@@ -194,9 +196,9 @@ export default function CoachProfileScreen() {
 
         {/* Figma punya "See All" di sini, tapi layar daftar review khusus customer
             belum ada — tombolnya dihilangkan daripada memasang aksi kosong. */}
-        <SectionHeader title="Review" />
+        <SectionHeader title={t("cCoach", "review")} />
         {reviews.length === 0 ? (
-          <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary }}>No reviews yet.</Text>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary }}>{t("cCoach", "noReviews")}</Text>
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             {reviews.map((r) => (
@@ -321,7 +323,7 @@ export default function CoachProfileScreen() {
 
         {photos.length ? (
           <>
-            <SectionHeader title="Photos" />
+            <SectionHeader title={t("cCoach", "photos")} />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp("3%") }}>
               {photos.slice(0, 6).map((p) => (
                 <Image
@@ -336,7 +338,7 @@ export default function CoachProfileScreen() {
 
         {basics?.instagram || basics?.tiktok || basics?.youtube ? (
           <>
-            <SectionHeader title="Social Media" />
+            <SectionHeader title={t("cCoach", "socialMedia")} />
             <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
               {basics.instagram ? (
                 <TouchableOpacity onPress={() => Linking.openURL(`https://instagram.com/${basics.instagram!.replace(/^@/, "")}`)}>
@@ -388,7 +390,7 @@ export default function CoachProfileScreen() {
           }}
         >
           <ChatBubbleOvalLeftIcon size={cw(4.6)} color={C.primary} />
-          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.8), color: C.primary }}>Ask Availability</Text>
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.8), color: C.primary }}>{t("cCoach", "askAvailability")}</Text>
         </TouchableOpacity>
       </View>
     </View>

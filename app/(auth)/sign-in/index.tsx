@@ -23,10 +23,12 @@ import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { ensureRoleRecord } from "@lib/profile";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { C, F } from "@components/auth/AuthTokens";
+import { useTranslation } from "@lib/i18n/useTranslation";
 import { GoogleIcon } from "@components/auth/icons";
 import { Ionicons } from "@expo/vector-icons";
 
 export default function SignIn() {
+  const { t } = useTranslation();
   const f1 = useFadeSlide(60, 14, 400);
   const btn = useFadeSlide(180, 20, 400);
 
@@ -353,10 +355,10 @@ export default function SignIn() {
               <AnimatedContainer style={f1}>
                 <View style={{ marginBottom: hp("2.4%") }}>
                   <Text style={{ fontFamily: F.heading, fontSize: RFValue(26), color: C.textPrimary, letterSpacing: 1, marginBottom: 4 }}>
-                    WELCOME BACK!
+                    {t("cAuth", "welcomeBack")}
                   </Text>
                   <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textSecondary, lineHeight: RFValue(12) * 1.5 }}>
-                    Sign in to access your account and continue your fitness journey
+                    {t("cAuth", "signInSubtitle")}
                   </Text>
                 </View>
               </AnimatedContainer>
@@ -374,7 +376,7 @@ export default function SignIn() {
                 >
                   <GoogleIcon size={18} />
                   <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: C.textPrimary, marginLeft: 10, fontWeight: "600" }}>
-                    Sign In with Google
+                    {t("cAuth", "signInGoogle")}
                   </Text>
                 </TouchableOpacity>
 
@@ -384,7 +386,7 @@ export default function SignIn() {
                 >
                   <Ionicons name="logo-apple" size={18} color="#FFF" style={{ marginRight: 8 }} />
                   <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: "#FFFFFF", fontWeight: "600" }}>
-                    Sign In with Apple
+                    {t("cAuth", "signInApple")}
                   </Text>
                 </TouchableOpacity>
               </AnimatedContainer>
