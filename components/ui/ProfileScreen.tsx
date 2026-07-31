@@ -54,6 +54,7 @@ function CustomerSectionLabel({
         </Text>
     );
 }
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { useProfile } from "@hooks/useProfile";
 import { router, useFocusEffect } from "expo-router";
@@ -79,6 +80,7 @@ interface ProfileScreenProps {
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const { isTablet } = useScreenSize();
+    const insets = useSafeAreaInsets();
     const { loading, user, profile, refresh } = useProfile();
     const { theme, toggleTheme, colors } = useTheme();
     const { status: verifStatus } = useVerificationStatus({ withCertificate: role === "trainer" });
@@ -214,7 +216,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         fontSize: wp(7),
                         fontWeight: "800",
                         paddingHorizontal: wp(6),
-                        paddingTop: hp(7),
+                        paddingTop: insets.top + hp(1.5),
                         // ponytail: jarak ke ScrollView — tanpa ini baris pertama konten
                         // terpotong tepat di bawah judul dan terbaca seperti menimpa judul
                         paddingBottom: hp(1.5),
@@ -226,7 +228,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 <View
                     pointerEvents="box-none"
                     className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
-                    style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}
+                    style={{ paddingHorizontal: wp(6), paddingTop: insets.top + hp(1), zIndex: 10 }}
                 >
                     <TouchableOpacity
                         activeOpacity={0.8}
