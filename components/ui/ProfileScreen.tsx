@@ -34,6 +34,7 @@ import {
     FlagIcon,
 } from "react-native-heroicons/solid";
 import MenuItem from "@ui/MenuItem";
+import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 
 /** Label section menu customer (Figma Profile.png: Activity / Personal / App). */
 function CustomerSectionLabel({
@@ -253,8 +254,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 }
                 contentContainerStyle={{
                     paddingHorizontal: wp(6),
-                    paddingTop: role === "trainer" ? hp(2) : hp(16),
-                    paddingBottom: hp(role === "trainer" ? 14 : 10),
+                    // Keduanya kini tab-root dengan judul di alur normal, jadi tidak
+                    // ada lagi header absolute yang perlu di-clear. hp(16) untuk
+                    // customer adalah sisa pola lama dan menyisakan celah kosong
+                    // sebesar 16% tinggi layar antara judul dan avatar.
+                    paddingTop: hp(2),
+                    // Tab bar menutupi baris terakhir kalau ruang bawahnya kurang.
+                    paddingBottom: TAB_BAR_SPACER_HEIGHT,
                 }}
             >
                 {/* PROFILE CARD */}
