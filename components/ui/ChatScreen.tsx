@@ -37,6 +37,9 @@ import { Buffer } from "buffer";
 import * as ImageManipulator from "expo-image-manipulator";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { useTranslation } from "@lib/i18n/useTranslation";
+import { CategoryLoader } from "@components/ui/CategoryLoader";
+import { LocationBubble } from "@components/ui/LocationBubble";
 
 const FS_CACHE_DIR: string = Paths.cache.uri;
 
@@ -313,6 +316,7 @@ const MessageBubble: React.FC<{
 }) => {
     const isMe = item.role === meRole;
     const { theme, colors } = useTheme();
+    const { t: tr } = useTranslation();
     const bubbleColor = isMe ? "#C79B44" : colors.surface;
     const textColor = isMe ? "#000" : colors.text;
 
@@ -416,24 +420,12 @@ const MessageBubble: React.FC<{
 
 
           {item.location && (
-            <TouchableOpacity
-              onPress={() => {
-                // opsional: buka maps
-              }}
-              style={{
-                marginTop: 8,
-                padding: 8,
-                borderRadius: 10,
-                backgroundColor: isMe ? "#00000010" : theme === "light" ? "#F3F4F6" : "#00000022",
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <MapPinIcon size={16} color={isMe ? "#000" : "#E7CA66"} />
-                <Text style={{ color: textColor, marginLeft: 8 }}>
-                  {item.location.label ?? "Shared location"}
-                </Text>
-              </View>
-            </TouchableOpacity>
+            <LocationBubble
+              location={item.location}
+              isMe={isMe}
+              textColor={textColor}
+              surfaceColor={isMe ? "#00000010" : theme === "light" ? "#F3F4F6" : "#00000022"}
+            />
           )}
 
           {/* meta: jam + status read */}
@@ -456,7 +448,7 @@ const MessageBubble: React.FC<{
                       marginRight: 4,
                     }}
                   >
-                    Read
+                    {tr("cChat", "read")}
                   </Text>
                 )}
                 <View style={{ position: "relative", width: 18, height: 14, marginRight: 6 }}>
@@ -529,6 +521,7 @@ const ChatInput: React.FC<{
   const [sending, setSending] = useState(false);
   const [sendingKind, setSendingKind] = useState<"text" | "image" | "location" | null>(null);
   const { colors } = useTheme();
+  const { t: tr } = useTranslation();
 
   const safeSend = async (payload: Partial<Message>, kind: "text" | "image" | "location") => {
     if (sending) return;
@@ -609,7 +602,7 @@ const ChatInput: React.FC<{
               setText(val);
               onTyping?.();
             }}
-            placeholder="Type a message..."
+            placeholder={tr("cChat", "typeMessage")}
             placeholderTextColor={colors.placeholder}
             style={{
               backgroundColor: colors.input,
@@ -1249,9 +1242,17 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
       createdAt: nowIso,
     };
 
+    // Placeholder hanya dibuat untuk pesan bergambar. Pesan teks tidak punya
+    // placeholder, jadi `map` di bawah tidak akan menemukan apa pun dan
+    // pesannya hilang dari layar sampai ada echo realtime — dan pada percakapan
+    // yang baru dibuat echo itu tidak pernah datang (channel baru subscribe
+    // setelah baris conversations-nya dibuat). Karena itu: kalau placeholder
+    // tidak ada, pesannya di-append.
     setMessages((prev) =>
       uniqById(
-        prev.map((m) =>
+        !prev.some((m) => m.id === msgId)
+          ? [...prev, mapped]
+          : prev.map((m) =>
           m.id === msgId
             ? {
               ...m,
@@ -1274,7 +1275,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-          <ActivityIndicator size="large" color="#E7CA66" />
+          <CategoryLoader size={150} label="" />
         </View>
       </SafeAreaView>
     );

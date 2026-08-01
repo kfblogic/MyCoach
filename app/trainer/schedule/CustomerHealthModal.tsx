@@ -44,57 +44,14 @@ const BORDER = "#2E2A1E";
 
 const STEPS_TOTAL = 5;
 
-// ─── Option lists (Figma) ──────────────────────────────────────────────────────
-const GOAL_OPTIONS = [
-  "Weight Loss", "Muscle Gain", "Improve Strength", "Improve Endurance",
-  "Improve Flexibility", "General Fitness", "Body Recomposition", "Rehabilitation", "Other",
-];
-const MEDICAL_CONDITIONS = ["Diabetes", "Hypertension", "Asthma", "Pain Management", "Heart Disease", "Other"];
-const PREVIOUS_INJURY = ["Knee Injury", "Back Injury", "Other"];
-const FITNESS_EXPERIENCE = ["Beginner", "Intermediate", "Advanced"];
-const ACTIVITY_LEVEL = [
-  { label: "Sedentary", desc: "Little or no exercise" },
-  { label: "Lightly Active", desc: "Light activity or exercise 1-2 days per week" },
-  { label: "Moderately Active", desc: "Regular exercise 3-4 days per week" },
-  { label: "Very Active", desc: "Intense exercise or physical activity 5+ days per week" },
-];
-const EXERCISE_DURATION = ["<30 min", "30-60 min", "60-90 min", ">90 min"];
-const SLEEP_DURATION = ["<5 hrs", "5-6 hrs", "7-8 hrs", ">8 hrs"];
-const LOW_MED_HIGH = ["Low", "Moderate", "High"];
-const HABIT_FREQ = ["Never", "Occasionally", "Daily"];
-const WATER_INTAKE = ["<1 L/day", "1-2 L/day", ">3 L/day"];
-const POSTURE = [
-  "Normal", "Rounded Shoulder", "Forward Head", "Kyphosis", "Lordosis",
-  "Scoliosis", "Knee Valgus", "Knee Varus", "Flat Feet", "Others",
-];
-const LEVEL_4 = ["Poor", "Fair", "Good", "Excellent"];
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-interface GoalsData { primaryGoal: string; secondaryGoal: string; targetWeight: string }
-interface ParqData { medicalConditions: string[]; previousInjury: string[]; medication: boolean | null }
-interface LifestyleData {
-  fitnessExperience: string; activityLevel: string; exerciseDuration: string; sleepDuration: string;
-  stressLevel: string; smokingHabit: string; alcoholConsumption: string; waterIntake: string;
-  dietaryPreference: boolean | null; dietaryPreferenceDetail: string;
-}
-interface BodyMeasurementData { height: string; weight: string; bmi: string; waistCircumference: string; bodyFat: string }
-interface PhysicalData {
-  posture: string[]; mobility: string; flexibility: string; balance: string; core: string; cardiovascular: string;
-  movementLimitation: boolean | null; movementLimitationDetail: string; overallFitnessLevel: string;
-}
-
-const emptyGoals: GoalsData = { primaryGoal: "", secondaryGoal: "", targetWeight: "" };
-const emptyParq: ParqData = { medicalConditions: [], previousInjury: [], medication: null };
-const emptyLifestyle: LifestyleData = {
-  fitnessExperience: "", activityLevel: "", exerciseDuration: "", sleepDuration: "",
-  stressLevel: "", smokingHabit: "", alcoholConsumption: "", waterIntake: "",
-  dietaryPreference: null, dietaryPreferenceDetail: "",
-};
-const emptyBody: BodyMeasurementData = { height: "", weight: "", bmi: "", waistCircumference: "", bodyFat: "" };
-const emptyPhysical: PhysicalData = {
-  posture: [], mobility: "", flexibility: "", balance: "", core: "", cardiovascular: "",
-  movementLimitation: null, movementLimitationDetail: "", overallFitnessLevel: "",
-};
+// Option list + tipe dipindah ke lib/health/healthOptions.ts supaya dipakai
+// bareng wizard customer (app/customer/health-assessment).
+import {
+  GOAL_OPTIONS, MEDICAL_CONDITIONS, PREVIOUS_INJURY, FITNESS_EXPERIENCE, ACTIVITY_LEVEL,
+  EXERCISE_DURATION, SLEEP_DURATION, LOW_MED_HIGH, HABIT_FREQ, WATER_INTAKE, POSTURE, LEVEL_4,
+  emptyGoals, emptyParq, emptyLifestyle, emptyBody, emptyPhysical,
+  type GoalsData, type ParqData, type LifestyleData, type BodyMeasurementData, type PhysicalData,
+} from "@lib/health/healthOptions";
 
 interface ProfileRow {
   goals_data?: Partial<GoalsData> | null;

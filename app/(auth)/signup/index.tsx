@@ -31,6 +31,7 @@ import AuthStepShell from "@components/auth/AuthStepShell";
 import DateField from "@components/auth/DateField";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import { safeBack } from "@lib/auth/safeBack";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
@@ -57,6 +58,7 @@ Notifications.setNotificationHandler({
 export default function SignUpCustomer() {
   const { from, provider } = useLocalSearchParams<{ from?: string; provider?: string }>();
   const isOAuthProfileCompletionFlow = from === "oauth";
+  const { t } = useTranslation();
 
   const emailRedirectTo = useMemo(() => {
     if (Platform.OS === "web") {
@@ -70,6 +72,8 @@ export default function SignUpCustomer() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [signupMode, setSignupMode] = useState<SignupMode>("manual");
+  // null = belum selesai dicek
+  const [hasSession, setHasSession] = useState<boolean | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [loadingOAuth, setLoadingOAuth] = useState(false);
@@ -103,8 +107,6 @@ export default function SignUpCustomer() {
   };
 
   const validateStep1 = () => {
-    if (!email.trim()) return "Email wajib diisi.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Format email tidak valid.";
     if (!fullName.trim()) return "Nama lengkap wajib diisi.";
     return null;
   };
@@ -142,23 +144,25 @@ export default function SignUpCustomer() {
     return "google";
   };
 
+  // Pendaftaran customer sekarang OAuth-only: begitu ada sesi, form langsung
+  // di-prefill dari akun provider. Blok "atau lanjutkan dengan Google" hanya
+  // muncul kalau layar ini dibuka TANPA sesi (Figma tidak menggambarkannya —
+  // di alur normal user sudah OAuth duluan di layar Sign In).
   useEffect(() => {
-    if (!isOAuthProfileCompletionFlow) return;
     let cancelled = false;
     (async () => {
       clearMessages();
       try {
         setLoadingOAuth(true);
-        const { data: userData, error: userErr } = await supabase.auth.getUser();
-        if (userErr || !userData.user) {
-          if (!cancelled) setErrorText("Sesi login tidak ditemukan. Silakan login ulang.");
-          return;
-        }
+        const { data: userData } = await supabase.auth.getUser();
+        const user = userData?.user ?? null;
         if (cancelled) return;
-        await hydrateProfileFromUser(userData.user);
-        if (!cancelled) setSignupMode(inferOAuthProvider(userData.user));
+        setHasSession(!!user);
+        if (!user) return;
+        await hydrateProfileFromUser(user);
+        if (!cancelled) setSignupMode(inferOAuthProvider(user));
       } catch (e: any) {
-        if (!cancelled) setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data OAuth.");
+        if (!cancelled) setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data akun.");
       } finally {
         if (!cancelled) setLoadingOAuth(false);
       }
@@ -193,12 +197,21 @@ export default function SignUpCustomer() {
     } catch (e) { /* ignore */ }
 
     await keepOnlyActiveUserSlice();
-    try { void ensureRoleRecord(user.id, "customer"); } catch (e) { /* ignore */ }
+    // Harus di-await: update fitness_interests di bawah menyasar baris `customer`
+    // yang baru dibuat di sini. Waktu ini masih fire-and-forget, update-nya
+    // sering jalan sebelum barisnya ada -> 0 baris kena, minat user hilang diam-diam.
+    try {
+      await ensureRoleRecord(user.id, "customer");
+    } catch (e) {
+      await logErrorToServer({ error: e, tag: "signup:ensureRoleRecord" });
+    }
 
     if (interests.length > 0) {
-      try {
-        await supabase.from("customer").update({ fitness_interests: interests }).eq("id", user.id);
-      } catch (e) { /* ignore */ }
+      const { error: interestErr } = await supabase
+        .from("customer")
+        .update({ fitness_interests: interests })
+        .eq("id", user.id);
+      if (interestErr) await logErrorToServer({ error: interestErr, tag: "signup:fitnessInterests" });
     }
   };
 
@@ -225,17 +238,12 @@ export default function SignUpCustomer() {
 
   const goToStep3OrFinish = async () => {
     clearMessages();
-    if (signupMode === "manual") {
-      setStep(3);
-      return;
-    }
     confirmFinishOAuth();
   };
 
   const skipToPassword = () => {
     clearMessages();
     setInterests([]);
-    if (signupMode === "manual") { setStep(3); return; }
     confirmFinishOAuth();
   };
 
@@ -295,7 +303,8 @@ export default function SignUpCustomer() {
       if (userErr || !userData.user) { setErrorText("Sesi login tidak ditemukan. Silakan login ulang."); return; }
       await syncProfile(userData.user);
       await sendSuccessNotification("Pendaftaran Berhasil!", "Profil kamu berhasil diperbarui.");
-      router.replace("/customer");
+      // Figma: Complete Registration -> Create PIN -> "Your member profile is ready!"
+      router.replace("/customer/pin?mode=create&next=member-ready");
     } catch (e: any) {
       setErrorText(e?.message ?? "Terjadi kesalahan saat menyimpan profil.");
     } finally { setLoadingOAuth(false); }
@@ -464,8 +473,9 @@ export default function SignUpCustomer() {
       <StatusBar barStyle="light-content" backgroundColor={C.bg} />
       <SafeAreaView style={{ flex: 1 }}>
         <AuthStepShell
-          segments={3}
+          segments={2}
           activeIndex={step}
+          title={t("cAuth", "completeRegistration")}
           onBack={() => (step === 1 ? safeBack("/signup/role") : setStep((s) => (s - 1) as 1 | 2 | 3))}
           onSkip={step === 2 ? skipToPassword : undefined}
         />
@@ -474,14 +484,10 @@ export default function SignUpCustomer() {
         <ScrollView contentContainerStyle={{ paddingHorizontal: wp("7%"), paddingBottom: hp("5%") }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={{ marginTop: hp("1%"), marginBottom: hp("3%") }}>
             <Text style={{ fontFamily: F.heading, fontSize: RFValue(24), color: C.textPrimary, letterSpacing: 1 }}>
-              {step === 1 ? "TELL US ABOUT YOURSELF" : step === 2 ? "PERSONALIZE YOUR EXPERIENCE" : "CREATE PASSWORD"}
+              {step === 1 ? t("cAuth", "tellUsTitle") : t("cAuth", "personalizeTitle")}
             </Text>
             <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: C.textSecondary, marginTop: 4, lineHeight: RFValue(13) * 1.5 }}>
-              {step === 1
-                ? "Help us calculate your health metrics and personalize your fitness plan"
-                : step === 2
-                ? "Help us recommend activities that fit your lifestyle and health needs"
-                : "Buat password untuk mengamankan akun kamu"}
+              {step === 1 ? t("cAuth", "tellUsSubtitle") : t("cAuth", "personalizeSubtitle")}
             </Text>
           </View>
 
@@ -498,24 +504,13 @@ export default function SignUpCustomer() {
 
           {step === 1 && (
             <View style={{ gap: hp("1.5%") }}>
+              {/* Email sengaja tidak ditampilkan: pendaftaran customer sekarang
+                  OAuth-only (sama seperti trainer), jadi email datang dari
+                  provider dan tidak perlu diisi ulang — sesuai Figma. */}
               <View>
-                {label("Email")}
+                {label(t("cAuth", "qName"))}
                 <TextInput
-                  placeholder="contoh@email.com"
-                  placeholderTextColor={C.placeholder}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  editable={signupMode === "manual"}
-                  value={email}
-                  onChangeText={setEmail}
-                  style={[inputStyle(), signupMode !== "manual" ? { opacity: 0.6 } : null]}
-                />
-              </View>
-
-              <View>
-                {label("Nama Lengkap")}
-                <TextInput
-                  placeholder="Nama lengkap kamu"
+                  placeholder={t("cAuth", "phName")}
                   placeholderTextColor={C.placeholder}
                   value={fullName}
                   onChangeText={setFullName}
@@ -523,10 +518,10 @@ export default function SignUpCustomer() {
                 />
               </View>
 
-              <DateField label="What is your age?" value={birthDate} onChange={setBirthDate} />
+              <DateField label={t("cAuth", "qAge")} value={birthDate} onChange={setBirthDate} />
 
               <View>
-                {label("What is your gender?")}
+                {label(t("cAuth", "qGender"))}
                 <View style={{ flexDirection: "row", gap: 10 }}>
                   {([{ label: "Male", glyph: "♂", value: "male" as GenderValue }, { label: "Female", glyph: "♀", value: "female" as GenderValue }]).map((item) => {
                     const active = gender === item.value;
@@ -550,7 +545,7 @@ export default function SignUpCustomer() {
               </View>
 
               <View>
-                {label("What's your current body profile?")}
+                {label(t("cAuth", "qBody"))}
                 <View style={{ flexDirection: "row", gap: 10 }}>
                   <TextInput placeholder="cm" placeholderTextColor={C.placeholder} keyboardType="numeric" value={height} onChangeText={setHeight} style={[inputStyle(), { flex: 1 }]} />
                   <TextInput placeholder="kg" placeholderTextColor={C.placeholder} keyboardType="numeric" value={weight} onChangeText={setWeight} style={[inputStyle(), { flex: 1 }]} />
@@ -566,7 +561,7 @@ export default function SignUpCustomer() {
                 <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C", letterSpacing: 0.5 }}>Next</Text>
               </TouchableOpacity>
 
-              {signupMode === "manual" && !isOAuthProfileCompletionFlow && (
+              {hasSession === false && (
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", marginVertical: hp("1.5%") }}>
                     <View style={{ flex: 1, height: 1, backgroundColor: C.divider }} />
@@ -581,7 +576,7 @@ export default function SignUpCustomer() {
 
           {step === 2 && (
             <View style={{ gap: 10 }}>
-              <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted, marginBottom: 4 }}>Multiple selections allowed</Text>
+              <Text style={{ fontFamily: F.body, fontSize: RFValue(11), color: C.textMuted, marginBottom: 4 }}>{t("cAuth", "multiSelectHint")}</Text>
               {INTEREST_OPTIONS.map((item) => {
                 const active = interests.includes(item);
                 const { Icon, fg, bg } = getGroupStyle(item);
@@ -617,66 +612,17 @@ export default function SignUpCustomer() {
                   style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center", opacity: loadingOAuth ? 0.7 : 1 }}
                 >
                   {loadingOAuth ? <ActivityIndicator color="#1C1C1C" /> : (
-                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>{signupMode === "manual" ? "Next" : "Finish"}</Text>
+                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>{t("common", "finish")}</Text>
                   )}
                 </TouchableOpacity>
               </View>
             </View>
           )}
 
-          {step === 3 && (
-            <View style={{ gap: hp("1.5%") }}>
-              <View>
-                {label("Password 8 Character")}
-                <View style={{ position: "relative" }}>
-                  <TextInput
-                    placeholder="Minimal 6 karakter"
-                    placeholderTextColor={C.placeholder}
-                    secureTextEntry={!showPassword}
-                    value={password}
-                    onChangeText={setPassword}
-                    style={inputStyle()}
-                  />
-                  <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={{ position: "absolute", right: wp("4%"), top: "30%" }}>
-                    {showPassword ? <EyeIcon /> : <EyeOffIcon />}
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View>
-                {label("Password Confirmation")}
-                <View style={{ position: "relative" }}>
-                  <TextInput
-                    placeholder="Ulangi password"
-                    placeholderTextColor={C.placeholder}
-                    secureTextEntry={!showConfirm}
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                    style={inputStyle()}
-                  />
-                  <TouchableOpacity onPress={() => setShowConfirm(!showConfirm)} style={{ position: "absolute", right: wp("4%"), top: "30%" }}>
-                    {showConfirm ? <EyeIcon /> : <EyeOffIcon />}
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={handleManualSignUp}
-                disabled={loading}
-                style={{ backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center", justifyContent: "center", marginTop: hp("1%"), opacity: loading ? 0.7 : 1 }}
-              >
-                {loading ? <ActivityIndicator color="#1C1C1C" /> : (
-                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C", letterSpacing: 0.5 }}>Daftar Sekarang</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          )}
-
           <View style={{ alignItems: "center", marginTop: hp("4%") }}>
             <Text style={{ fontFamily: F.body, fontSize: RFValue(12), color: C.textSecondary }}>
-              Sudah punya akun?{" "}
-              <Text onPress={() => router.replace("/sign-in")} style={{ color: C.link, fontWeight: "600" }}>Masuk sekarang</Text>
+              Already have an account?{" "}
+              <Text onPress={() => router.replace("/sign-in")} style={{ color: C.link, fontWeight: "600" }}>Sign in</Text>
             </Text>
           </View>
         </ScrollView>

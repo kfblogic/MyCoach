@@ -130,7 +130,9 @@ export function useSessionAndProfile(): UseSessionAndProfileResult {
 export function Protected({
   requiredRole,
   children,
-  redirectOnDeny = "/login",
+  // Layar login lama (app/(auth)/login) sudah tidak dipakai sejak Sign In
+  // jadi OAuth-only; semua penolakan akses diarahkan ke /sign-in.
+  redirectOnDeny = "/sign-in",
   showDeniedScreen = false,           // <- tambahkan optional prop
 }: {
   requiredRole?: AppRole;

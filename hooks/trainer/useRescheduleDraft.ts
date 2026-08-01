@@ -10,15 +10,34 @@ import { useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
+import { logErrorToServer } from "@lib/errorLogger";
 
 export type RescheduleDraft = {
   bookingId: string;
   trainerId: string | null;
   serviceCategoryId: string | null;
+  /** Sesi asal yang akan diganti; ikut disimpan supaya tidak bergantung pada
+   *  state layar yang bisa hilang saat layarnya di-mount ulang. */
+  targetDate: string | null;
+  targetTime: string | null;
   sessions: { date: string; time: string }[];
 };
 
-export function useRescheduleDraft(onDone?: () => void) {
+type Initiator = "trainer" | "customer";
+
+/**
+ * @param initiatedBy siapa yang mengubah jadwal. Menentukan status sesi setelah
+ * perubahan dan siapa yang diberi notifikasi:
+ *  - "trainer"  -> sesi jadi `upcoming` (trainer memang pihak yang mengonfirmasi),
+ *                  customer yang diberi tahu.
+ *  - "customer" -> sesi kembali ke `pending_confirmation` supaya trainer
+ *                  mengonfirmasi ulang jam barunya, trainer yang diberi tahu.
+ * Sebelumnya hook ini selalu menulis `upcoming` dan selalu menotifikasi trainer
+ * dengan judul "Jadwal Diubah Customer" — salah untuk reschedule yang justru
+ * dilakukan trainer, dan melewati aturan konfirmasi trainer untuk yang dilakukan
+ * customer.
+ */
+export function useRescheduleDraft(onDone?: () => void, initiatedBy: Initiator = "trainer") {
   const [reschedDraft, setReschedDraft] = useState<RescheduleDraft | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -32,6 +51,8 @@ export function useRescheduleDraft(onDone?: () => void) {
           bookingId: String(parsed.bookingId),
           trainerId: parsed.trainerId ?? null,
           serviceCategoryId: parsed.serviceCategoryId ?? null,
+          targetDate: parsed.targetDate ?? null,
+          targetTime: parsed.targetTime ?? null,
           sessions: parsed.sessions,
         });
       } else {
@@ -58,49 +79,29 @@ export function useRescheduleDraft(onDone?: () => void) {
     try {
       const { bookingId, sessions: newSessions } = reschedDraft;
 
-      const { data: b, error } = await supabase
-        .from("bookings")
-        .select("sessions, customer_id, trainer_id, service_category_id")
-        .eq("id", bookingId)
-        .maybeSingle();
-
-      if (error || !b) return { ok: false, error: "Tidak bisa memuat data booking." };
-
-      const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
-      if (!oldSessions.length) return { ok: false, error: "Booking ini belum memiliki sesi." };
-
-      let merged: { date: string; time: string; status?: string }[];
-
-      if (newSessions.length === 1 && targetSession) {
-        const replacement = newSessions[0];
-        merged = oldSessions.map((s) => {
-          const sTime = s.time.slice(0, 5);
-          if (s.date === targetSession.date && sTime === targetSession.time) {
-            return { ...s, date: replacement.date, time: replacement.time, status: "upcoming" as const };
-          }
-          return s;
-        });
-      } else {
-        const preserved = oldSessions.filter((s) => {
-          const st = s.status ?? "";
-          return st === "completed" || st === "cancelled" || st === "ongoing";
-        });
-        const upcomingNew = newSessions.map((s) => ({ date: s.date, time: s.time, status: "upcoming" as const }));
-        merged = [...preserved, ...upcomingNew];
+      // Aturan (lead time, sesi belum berjalan, siapa yang berhak) ditegakkan di
+      // server lewat RPC. Sebelumnya klien meng-UPDATE bookings.sessions langsung
+      // sehingga semua aturan itu hanya ada di UI dan bisa dilewati.
+      if (!targetSession) {
+        return { ok: false, error: "Sesi yang mau diubah tidak diketahui." };
+      }
+      const replacement = newSessions[0];
+      if (!replacement) {
+        return { ok: false, error: "Jadwal baru belum dipilih." };
       }
 
-      const { error: upErr } = await supabase.from("bookings").update({ sessions: merged }).eq("id", bookingId);
-      if (upErr) return { ok: false, error: "Tidak bisa menyimpan perubahan jadwal." };
-
-      await supabase.from("notifications").insert({
-        user_id: b.trainer_id,
-        role: "trainer",
-        type: "rescheduled",
-        title: "Jadwal Diubah Customer",
-        message: "Customer mengubah jadwal sesi latihan.",
-        booking_id: bookingId,
-        data: { customer_id: b.customer_id, service_category_id: b.service_category_id, sessions: newSessions },
+      const { error: rpcErr } = await supabase.rpc("reschedule_booking_session", {
+        p_booking_id: bookingId,
+        p_old_date: targetSession.date,
+        p_old_time: targetSession.time,
+        p_new_date: replacement.date,
+        p_new_time: replacement.time,
       });
+
+      if (rpcErr) {
+        await logErrorToServer({ error: rpcErr, tag: "useRescheduleDraft:rpc" });
+        return { ok: false, error: rpcErr.message || "Tidak bisa menyimpan perubahan jadwal." };
+      }
 
       await clearDraft();
       onDone?.();
@@ -108,7 +109,7 @@ export function useRescheduleDraft(onDone?: () => void) {
     } finally {
       setConfirming(false);
     }
-  }, [reschedDraft, clearDraft, onDone]);
+  }, [reschedDraft, clearDraft, onDone, initiatedBy]);
 
   return { reschedDraft, confirming, loadReschedDraft, clearDraft, confirmReschedule };
 }

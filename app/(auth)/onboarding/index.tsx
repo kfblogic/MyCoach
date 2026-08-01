@@ -8,36 +8,26 @@ import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { C, F } from "@components/auth/AuthTokens";
 import { ImageLayer } from "@components/auth/AutoRotatingBackground";
+import { useTranslation } from "@lib/i18n/useTranslation";
 
 const HAS_SEEN_ONBOARDING_KEY = "has_seen_onboarding_v1";
 
 const SLIDES = [
-  {
-    image: require("../../../assets/auth/onboarding-1.jpg"),
-    title: "ONE APP FOR EVERY SPORT",
-    subtitle: "Discover a wide range of sports and connect with certified coaches to achieve your personal goals.",
-  },
-  {
-    image: require("../../../assets/auth/onboarding-2.jpg"),
-    title: "FIND THE RIGHT COACH",
-    subtitle: "Explore coach profiles, compare experience, ratings, availability, and pricing to find the right coach for your needs.",
-  },
-  {
-    image: require("../../../assets/auth/onboarding-3.jpg"),
-    title: "TRAIN ANYTIME, ANYWHERE",
-    subtitle: "Book sessions with ease and train at your preferred location, whether at home, at a sports facility, or outdoors.",
-  },
-];
+  { image: require("../../../assets/auth/onboarding-1.jpg"), title: "onboard1Title", body: "onboard1Body" },
+  { image: require("../../../assets/auth/onboarding-2.jpg"), title: "onboard2Title", body: "onboard2Body" },
+  { image: require("../../../assets/auth/onboarding-3.jpg"), title: "onboard3Title", body: "onboard3Body" },
+] as const;
 
 export default function Onboarding() {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const listRef = useRef<FlatList>(null);
   const isLast = index === SLIDES.length - 1;
 
   const finish = async () => {
     await AsyncStorage.setItem(HAS_SEEN_ONBOARDING_KEY, "1");
-    router.replace("/welcome");
+    router.replace("/sign-in");
   };
 
   const goNext = () => {
@@ -65,17 +55,19 @@ export default function Onboarding() {
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumScrollEnd}
         renderItem={({ item }) => (
-          <View style={{ width, height: "100%" }}>
-            {/* Rasio foto (3:4) beda-beda dari rasio band ini di tiap device
-                (HP/tablet/iPad) — ImageLayer sama yang dipakai AutoRotatingBackground:
-                blur+zoom cover isi penuh band + foto asli contain di atasnya
-                + vignette 4 arah biar nyatu, foto selalu utuh terlihat. */}
-            <View style={{ width: "100%", height: "62%", overflow: "hidden" }}>
-              <ImageLayer source={item.image} />
-            </View>
+          // Tinggi harus eksplisit: di dalam FlatList horizontal, `height:"100%"`
+          // tidak terikat ke tinggi layar sehingga foto ter-scale jauh lebih besar
+          // dari viewport dan hanya bagian atasnya yang terlihat.
+          <View style={{ width, height }}>
+            {/* Foto Figma dikirim 9:16 = memang untuk full-bleed satu layar.
+                Menaruhnya di band 62% dulu membuatnya ter-crop parah (subjek
+                terpotong). Sekarang foto mengisi penuh, lalu gradient bawah
+                yang membentuk area hitam tempat teks — sama seperti Sign In. */}
+            <ImageLayer source={item.image} />
             <LinearGradient
-              colors={["transparent", C.bg]}
-              style={{ position: "absolute", left: 0, right: 0, top: "48%", height: "18%" }}
+              colors={["transparent", "rgba(10,10,10,0.85)", C.bg]}
+              locations={[0, 0.55, 0.72]}
+              style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "70%" }}
             />
           </View>
         )}
@@ -98,7 +90,7 @@ export default function Onboarding() {
           </View>
 
           <Text style={{ fontFamily: F.heading, fontSize: RFValue(26), color: C.textPrimary, letterSpacing: 0.5 }}>
-            {SLIDES[index].title}
+            {t("cAuth", SLIDES[index].title)}
           </Text>
           <Text
             style={{
@@ -109,7 +101,7 @@ export default function Onboarding() {
               lineHeight: RFValue(13) * 1.5,
             }}
           >
-            {SLIDES[index].subtitle}
+            {t("cAuth", SLIDES[index].body)}
           </Text>
 
           <TouchableOpacity
@@ -128,7 +120,7 @@ export default function Onboarding() {
             }}
           >
             <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.primary, letterSpacing: 0.5 }}>
-              Start Now
+              {t("common", "startNow")}
             </Text>
           </TouchableOpacity>
         </View>

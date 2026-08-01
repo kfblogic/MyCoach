@@ -19,25 +19,7 @@ type LoadOptions = {
   showSpinner?: boolean; // default true untuk first load, false untuk reload silent
 };
 
-const todayStr = () => {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
-
-const hasActiveChatSessions = (sessions: any[]): boolean => {
-  if (!Array.isArray(sessions) || !sessions.length) return false;
-  const t = todayStr();
-  return sessions.some((s) => {
-    const date = s?.date as string | undefined;
-    const st = (s?.status ?? "upcoming").toLowerCase();
-    if (!date) return false;
-    if (date < t) return false;
-    return st === "ongoing" || st === "upcoming";
-  });
-};
+import { hasActiveChatSessions } from "@lib/chat/activeChatSessions";
 
 export function useTrainerChatList() {
   const [chats, setChats] = useState<TrainerChatPreview[]>([]);
@@ -77,7 +59,6 @@ export function useTrainerChatList() {
           return;
         }
 
-        const t = todayStr();
         const customerIds = Array.from(
           new Set(
             (bRows ?? [])

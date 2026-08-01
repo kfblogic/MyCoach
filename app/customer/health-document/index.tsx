@@ -8,7 +8,10 @@ import {
   HeartIcon, ClipboardDocumentListIcon, ExclamationTriangleIcon, CheckCircleIcon,
 } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { TouchableOpacity } from "react-native";
 import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@ui/AppAlert";
+import { buildHealthReportHtml } from "@lib/health/healthReportHtml";
 import { useTheme } from "@hooks/useTheme";
 import { logErrorToServer } from "@lib/errorLogger";
 import {
@@ -84,6 +87,108 @@ export default function CustomerHealthDocument() {
   const riskRows = [...pqRows, ...phRows].filter((r) => r.risk);
   const hasData = gRows.length > 0 || pqRows.length > 0 || lsRows.length > 0 || bmRows.length > 0 || phRows.length > 0;
 
+  const [busy, setBusy] = useState<null | "pdf" | "email">(null);
+
+  /** Susun laporan dari baris yang sama yang dirender di layar ini. */
+  const buildHtml = useCallback(
+    (customerName: string) =>
+      buildHealthReportHtml({
+        customerName,
+        assessedBy: health?.filled_by_trainer_name ?? null,
+        assessedAt: health?.updated_at ?? null,
+        // Berlaku 2 bulan sejak pengisian — sama dengan aturan "Valid Until"
+        // di ringkasan Health Assessment sisi trainer.
+        validUntil: health?.updated_at
+          ? new Date(new Date(health.updated_at).getTime() + 60 * 24 * 60 * 60 * 1000).toISOString()
+          : null,
+        sections: [
+          { title: "Goals", rows: gRows },
+          { title: "Health Screening (PAR-Q)", rows: pqRows },
+          { title: "Lifestyle", rows: lsRows },
+          { title: "Body Measurement", rows: bmRows },
+          { title: "Physical", rows: phRows },
+        ],
+      }),
+    [health, gRows, pqRows, lsRows, bmRows, phRows]
+  );
+
+  const handleDownloadPdf = useCallback(async () => {
+    setBusy("pdf");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", auth.user?.id ?? "")
+        .maybeSingle();
+
+      // Dimuat saat dipakai saja: expo-print/expo-sharing modul native, jadi
+      // di binary yang belum di-rebuild import statis akan meledak saat layar
+      // dibuka, bukan saat tombol ditekan.
+      const Print = await import("expo-print");
+      const Sharing = await import("expo-sharing");
+
+      const { uri } = await Print.printToFileAsync({
+        html: buildHtml(prof?.full_name ?? "Member"),
+      });
+
+      if (await Sharing.isAvailableAsync()) {
+        // Lewat share sheet supaya user bisa menyimpan ke Files/Drive sendiri;
+        // menulis langsung ke folder Download butuh izin penyimpanan tambahan.
+        await Sharing.shareAsync(uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" });
+      } else {
+        showAppAlert({ type: "success", title: "PDF dibuat", message: uri });
+      }
+    } catch (e: any) {
+      logErrorToServer({ error: e, tag: "HealthDocument:pdf" });
+      showAppAlert({
+        type: "error",
+        title: "Gagal membuat PDF",
+        message: String(e?.message ?? "").includes("ExpoPrint")
+          ? "Fitur PDF butuh aplikasi versi terbaru (rebuild native). Sementara pakai \"Kirim ke Email\"."
+          : e?.message ?? "Coba lagi.",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }, [buildHtml]);
+
+  const handleEmail = useCallback(async () => {
+    setBusy("email");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      const email = auth.user?.email;
+      if (!email) throw new Error("Email akun tidak ditemukan.");
+
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", auth.user?.id ?? "")
+        .maybeSingle();
+
+      const { error } = await supabase.functions.invoke("send-health-assessment", {
+        body: { html: buildHtml(prof?.full_name ?? "Member") },
+      });
+      if (error) throw error;
+
+      showAppAlert({
+        type: "success",
+        title: "Terkirim",
+        message: `Hasil Health Assessment dikirim ke ${email}.`,
+      });
+    } catch (e: any) {
+      logErrorToServer({ error: e, tag: "HealthDocument:email" });
+      showAppAlert({
+        type: "error",
+        title: "Gagal mengirim email",
+        message: e?.message ?? "Layanan email belum aktif.",
+      });
+    } finally {
+      setBusy(null);
+    }
+  }, [buildHtml]);
+
+
   const cardStyle = {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -120,6 +225,38 @@ export default function CustomerHealthDocument() {
               </Text>
             )}
           </View>
+
+          {hasData && (
+            <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={busy !== null}
+                onPress={handleDownloadPdf}
+                style={{
+                  flex: 1, borderRadius: 12, paddingVertical: 13, alignItems: "center",
+                  backgroundColor: "#E7CA66", opacity: busy ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ color: "#0A0A0A", fontWeight: "700", fontSize: 13 }}>
+                  {busy === "pdf" ? "Menyiapkan..." : "Download PDF"}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={busy !== null}
+                onPress={handleEmail}
+                style={{
+                  flex: 1, borderRadius: 12, paddingVertical: 13, alignItems: "center",
+                  borderWidth: 1, borderColor: "#E7CA66", opacity: busy ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13 }}>
+                  {busy === "email" ? "Mengirim..." : "Kirim ke Email"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {!hasData ? (
             <View style={{ alignItems: "center", padding: 28, borderRadius: 20, borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, backgroundColor: colors.surface }}>

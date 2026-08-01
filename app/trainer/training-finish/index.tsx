@@ -1,5 +1,6 @@
 // trainer/TrainingFinish/index.tsx
 import React, { useState } from "react";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import {
   View,
   Text,
@@ -727,7 +728,7 @@ export default function TrainingFinishScreen() {
       </SafeAreaView>
       {loading && (
         <View className="absolute inset-0 bg-black/50 justify-center items-center">
-          <ActivityIndicator size="large" color="#E7CA66" />
+          <CategoryLoader size={150} label="" />
           <Text className="text-[#E7CA66] mt-3 font-semibold">
             Mengirim laporan...
           </Text>

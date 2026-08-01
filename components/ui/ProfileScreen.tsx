@@ -15,8 +15,6 @@ import {
     ArrowLeftIcon,
     UserIcon,
     HeartIcon,
-    SunIcon,
-    MoonIcon,
     DocumentDuplicateIcon,
     ShieldCheckIcon,
     PlayIcon,
@@ -31,8 +29,31 @@ import {
     QuestionMarkCircleIcon,
     DocumentTextIcon,
     HandThumbUpIcon,
+    FlagIcon,
 } from "react-native-heroicons/solid";
 import MenuItem from "@ui/MenuItem";
+import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
+
+/** Label section menu customer (Figma Profile.png: Activity / Personal / App). */
+function CustomerSectionLabel({
+    children,
+    theme,
+    isTablet,
+}: {
+    children: React.ReactNode;
+    theme: string;
+    isTablet: boolean;
+}) {
+    return (
+        <Text
+            className={theme === "light" ? "text-gray-600" : "text-gray-400"}
+            style={{ fontSize: isTablet ? wp(1.3) : wp(3.3), marginTop: hp(2), marginBottom: hp(1) }}
+        >
+            {children}
+        </Text>
+    );
+}
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { useProfile } from "@hooks/useProfile";
 import { router, useFocusEffect } from "expo-router";
@@ -58,10 +79,11 @@ interface ProfileScreenProps {
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const { isTablet } = useScreenSize();
+    const insets = useSafeAreaInsets();
     const { loading, user, profile, refresh } = useProfile();
-    const { theme, toggleTheme, colors } = useTheme();
+    const { theme, colors } = useTheme();
     const { status: verifStatus } = useVerificationStatus({ withCertificate: role === "trainer" });
-    const { t, language, setLanguage } = useTranslation();
+    const { t, language } = useTranslation();
     const [refreshing, setRefreshing] = useState(false);
     const [videoDemoVisible, setVideoDemoVisible] = useState(false);
 
@@ -86,13 +108,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
         showAppAlert({ type: "success", title: "Disalin", message: "User ID berhasil disalin." });
     };
 
-    // Data fallback
+    // Data fallback. `loading` dijaga di sini juga (bukan cuma NameText) supaya
+    // avatar/gender tidak sempat flash ke placeholder acak/"-" sebelum profil asli
+    // termuat — sebelumnya cuma nama yang dijaga, avatar & gender tidak, jadi tetap
+    // kelihatan salah sesaat di setiap mount pertama.
     const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || " ";
     //   const email = user?.email || " ";
-    const avatarBase = profile?.avatar_url || "https://i.pravatar.cc/150?img=15";
+    const avatarBase = profile?.avatar_url || (loading ? null : "https://i.pravatar.cc/150?img=15");
     const v = (profile as any)?.__cacheUpdatedAt ?? 0;
-    const avatarUrl = `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}`;
-    const gender = profile?.gender || "-";
+    const avatarUrl = avatarBase ? `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}` : null;
+    const gender = profile?.gender || (loading ? "" : "-");
     const bio = profile?.bio || "Belum ada bio";
 
     const handleDeactivateAccount = () => {
@@ -184,26 +209,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
             style={{ flex: 1 }}
         >
             {/* HEADER — trainer: Akun sekarang tab-root (sejajar CHAT/CALENDAR/BOOKINGS), judul besar tanpa tombol back */}
-            {role === "trainer" ? (
+            {/* Customer: Profile kini juga tab-root (sejajar HOME/CHAT/BOOKINGS),
+                jadi ikut pola judul besar tanpa tombol back seperti trainer. */}
+            {role === "trainer" || role === "customer" ? (
                 <Text
                     style={{
                         color: colors.text,
                         fontSize: wp(7),
                         fontWeight: "800",
                         paddingHorizontal: wp(6),
-                        paddingTop: hp(7),
+                        paddingTop: insets.top + hp(1.5),
                         // ponytail: jarak ke ScrollView — tanpa ini baris pertama konten
                         // terpotong tepat di bawah judul dan terbaca seperti menimpa judul
                         paddingBottom: hp(1.5),
                     }}
                 >
-                    {t("akun", "title")}
+                    {role === "customer" ? t("cProfile", "title") : t("akun", "title")}
                 </Text>
             ) : (
                 <View
                     pointerEvents="box-none"
                     className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
-                    style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}
+                    style={{ paddingHorizontal: wp(6), paddingTop: insets.top + hp(1), zIndex: 10 }}
                 >
                     <TouchableOpacity
                         activeOpacity={0.8}
@@ -228,8 +255,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 }
                 contentContainerStyle={{
                     paddingHorizontal: wp(6),
-                    paddingTop: role === "trainer" ? hp(2) : hp(16),
-                    paddingBottom: hp(role === "trainer" ? 14 : 10),
+                    // Keduanya kini tab-root dengan judul di alur normal, jadi tidak
+                    // ada lagi header absolute yang perlu di-clear. hp(16) untuk
+                    // customer adalah sisa pola lama dan menyisakan celah kosong
+                    // sebesar 16% tinggi layar antara judul dan avatar.
+                    paddingTop: hp(2),
+                    // Tab bar menutupi baris terakhir kalau ruang bawahnya kurang.
+                    paddingBottom: TAB_BAR_SPACER_HEIGHT,
                 }}
             >
                 {/* PROFILE CARD */}
@@ -243,7 +275,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 >
                     <View className="flex-row items-center">
                         <ExpoImage
-                            source={{ uri: avatarUrl }}
+                            source={avatarUrl ? { uri: avatarUrl } : require("@assets/avatar-placeholder.jpg")}
                             style={{
                                 width: wp(isTablet ? 7 : 16),
                                 height: wp(isTablet ? 7 : 16),
@@ -408,58 +440,96 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                 )}
 
                 {/* MENU */}
-                {role === "customer" && (
-                    <Text
-                        className={theme === "light" ? "text-gray-600" : "text-gray-400"}
-                        style={{
-                            fontSize: isTablet ? wp(1.3) : wp(3.3),
-                            marginBottom: hp(1),
-                        }}
-                    >
-                        Akun
-                    </Text>
-                )}
-
                 <View>
                     {role === "customer" && (
                         <>
+                            {/* Figma Profile.png: Activity / Personal / App */}
+                            <CustomerSectionLabel theme={theme} isTablet={isTablet}>{t("cProfile", "sectionActivity")}</CustomerSectionLabel>
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                                label="Privacy Policy"
+                                icon={<HeartIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "healthAssessment")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={() => router.push("/customer/profile/privacy")}
+                                onPress={() => router.push("/customer/health-document")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={
-                                    theme === "light" ? (
-                                        <SunIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />
-                                    ) : (
-                                        <MoonIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />
-                                    )
-                                }
-                                label={`Mode: ${theme === "light" ? "Terang" : "Gelap"}`}
+                                icon={<FlagIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "goalsSettings")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={toggleTheme}
+                                onPress={() => router.push("/customer/health-document")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+
+                            <MenuItem
+                                icon={<BuildingLibraryIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "gymHub")}
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/gym")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+
+                            <CustomerSectionLabel theme={theme} isTablet={isTablet}>{t("cProfile", "sectionPersonal")}</CustomerSectionLabel>
+                            <MenuItem
+                                icon={<LockClosedIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "changePin")}
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/pin?mode=change")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                                label="Verification Data"
+                                icon={<Cog6ToothIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "profileSetting")}
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/profile/edit")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+                            <MenuItem
+                                icon={<MapPinIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "savedAddress")}
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/address")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+                            <MenuItem
+                                icon={<BanknotesIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "transactionHistory")}
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/transactions")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+                            <MenuItem
+                                icon={<ShieldCheckIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "verificationData")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/profile/verify")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
+
+                            <CustomerSectionLabel theme={theme} isTablet={isTablet}>{t("cProfile", "sectionApp")}</CustomerSectionLabel>
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                                label="FAQ"
+                                icon={<QuestionMarkCircleIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "helpSupport")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/FAQ")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ChevronRightIcon color="#d6b25e" size={0} />}
-                                label="Rate This App"
+                                icon={<DocumentTextIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "privacyPolicy")}
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/privacy-policy")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+                            <MenuItem
+                                icon={<GlobeAltIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={`${t("akun", "language")}: ${language === "en" ? "English" : "Bahasa Indonesia"}`}
+                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={() => router.push("/customer/language")}
+                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+                            <MenuItem
+                                icon={<HandThumbUpIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={t("cProfile", "rateApp")}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/rate-this-app")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
@@ -546,22 +616,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             />
                             <MenuItem
                                 icon={<GlobeAltIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />}
-                                label={`${t("akun", "language")}: ${language === "en" ? "English" : "Indonesia"}`}
+                                label={`${t("akun", "language")}: ${language === "en" ? "English" : "Bahasa Indonesia"}`}
                                 textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={() => setLanguage(language === "en" ? "id" : "en")}
-                                chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
-                            />
-                            <MenuItem
-                                icon={
-                                    theme === "light" ? (
-                                        <SunIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />
-                                    ) : (
-                                        <MoonIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4.5)} />
-                                    )
-                                }
-                                label={`${theme === "light" ? t("akun", "lightMode") : t("akun", "darkMode")}`}
-                                textColor={theme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={toggleTheme}
+                                onPress={() => router.push("/trainer/language")}
                                 chevron={<ChevronRightIcon color="#d6b25e" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem

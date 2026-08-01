@@ -489,7 +489,7 @@ export default function HistoryPoint() {
         <HeaderActions
           backTo="/customer"
           showChatDot={true}
-          onPressChat={() => router.push("/customer/message/TrainerChatList")}
+          onPressChat={() => router.push("/customer/message/CustomerChatList")}
         />
 
         <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-2 mb-12">

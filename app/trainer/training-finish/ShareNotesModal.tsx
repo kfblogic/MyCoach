@@ -10,6 +10,7 @@ import {
 import { XMarkIcon, ClipboardDocumentCheckIcon, ChevronDownIcon, ChevronUpIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { shareSessionNotes } from "@lib/trainer/sessionNotesActions";
 import { showAppAlert } from "@components/ui/AppAlert";
 
@@ -38,6 +39,8 @@ export default function ShareNotesModal({
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(participants[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
+  // Tanpa inset ini tombol Submit tertimpa navigation bar Android.
+  const insets = useSafeAreaInsets();
   const isGroup = participants.length > 1;
 
   const handleSubmit = async () => {
@@ -132,7 +135,7 @@ export default function ShareNotesModal({
             )}
           </ScrollView>
 
-          <View style={{ padding: wp("5%"), paddingTop: 8, borderTopWidth: 1, borderTopColor: BORDER }}>
+          <View style={{ padding: wp("5%"), paddingTop: 8, paddingBottom: wp("5%") + insets.bottom, borderTopWidth: 1, borderTopColor: BORDER }}>
             <TouchableOpacity onPress={handleSubmit} disabled={submitting}>
               <LinearGradient
                 colors={submitting ? ["#3A3324", "#2E2820"] : ["#E7CA66", "#C79B44", "#B8860B"]}

@@ -1,9 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Image, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, Image, ScrollView, Modal } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChevronUpIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, TrashIcon, PlusIcon } from "react-native-heroicons/outline";
+import { UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
+import { formatSessionDate } from "@lib/formatSessionDate";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import HeaderActions from "@ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
@@ -52,6 +59,13 @@ const pricePerSessionFallback = 175000;
 const DEFAULT_TAX_RATE = 3.7;
 const DEFAULT_SERVICE_FEE = 22000;
 const MIN_LEAD_HOURS = 1; // samakan dgn calendarsessions (1 jam, sesuai window notif konfirmasi trainer)
+
+const SESSION_TYPES = [
+  { key: "single" as const, label: "Single", people: "For 1 person", Icon: UserIcon },
+  { key: "couple" as const, label: "Couple", people: "For 2 people", Icon: UsersIcon },
+  { key: "group" as const, label: "Group", people: "For 3-5 people", Icon: UserGroupIcon },
+  { key: "corporate" as const, label: "Corporate", people: "For 6-10 people", Icon: BuildingOfficeIcon },
+];
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -107,6 +121,10 @@ const BookingTrainer: React.FC = () => {
   const { location: workoutLoc } = useWorkoutLocation();
   
 
+  const insets = useSafeAreaInsets();
+  const headerTop = useHeaderContentTop();
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [payPickerOpen, setPayPickerOpen] = useState(false);
   const [showDistanceModal, setShowDistanceModal] = useState(false);
 
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -552,6 +570,36 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     }
   };
 
+  // Ganti tipe sesi dari checkout (Figma). Beralih ke Single membuang anggota
+  // supaya participantCount & harga tidak ikut menghitung orang yang sudah dibuang.
+  const handleChangeBookingMode = async (mode: BookingModeKey) => {
+    setBookingMode(mode);
+    if (mode === "single") {
+      setMemberIds([]);
+      setMemberDetails([]);
+      await AsyncStorage.setItem("booking_members", JSON.stringify({ mode, memberIds: [] }));
+      return;
+    }
+    await AsyncStorage.setItem("booking_members", JSON.stringify({ mode, memberIds }));
+  };
+
+  const handleEditMembers = () => {
+    if (!coachId) {
+      showAppAlert({ type: "warning", title: "Coach belum dipilih" });
+      return;
+    }
+    // Pencarian anggota memakai layar invite-members yang sudah ada, bukan
+    // dibangun ulang inline seperti Figma.
+    router.push({ pathname: "/customer/booking/invite-members", params: { mode: bookingMode } });
+  };
+
+  const handleRemoveSession = async (index: number) => {
+    const next = sessions.filter((_, i) => i !== index);
+    setSessions(next);
+    if (next.length) await AsyncStorage.setItem("booking_sessions", JSON.stringify(next));
+    else await AsyncStorage.removeItem("booking_sessions");
+  };
+
   const handleClearSessions = async () => {
     await AsyncStorage.removeItem("booking_sessions");
     setSessions([]);
@@ -856,13 +904,16 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
       <HeaderActions
         backTo={"back"}
+        title="Checkout"
         showChatDot={true}
-        onPressChat={() => router.push("/customer/message/TrainerChatList")}
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
 
-      <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-20 mb-4">Checkout</Text>
-
-      <ScrollView showsVerticalScrollIndicator={false} className="px-6 mb-10 pt-3">
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        className="px-6"
+        contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("26%") }}
+      >
         <AddressCard
           name={addressName}
           phone={addressPhone}
@@ -878,138 +929,337 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           priceFallback={pricePerSessionFallback}
         />
 
-        <View className="bg-[#1B1B1B] rounded-2xl p-4 mb-4 border border-[#2C2C2C]">
-          <View className="flex-row justify-between items-center mb-2">
-            <Text className="text-[#E7CA66] font-semibold">Informasi Detail</Text>
-            {sessions.length > 0 && (
-              <TouchableOpacity onPress={handleClearSessions}>
-                <Text className="text-red-400 text-xs">Hapus Semua</Text>
+        {/* Reguler | Package Sessions (Figma Checkout.png / Checkout-1.png) */}
+        <View
+          style={{
+            flexDirection: "row",
+            backgroundColor: C.surface,
+            borderRadius: cw(3),
+            padding: cw(1.2),
+            marginBottom: hp("1.6%"),
+          }}
+        >
+          {([
+            { key: "online", label: "Reguler" },
+            { key: "package", label: "Package Sessions" },
+          ] as const).map((opt) => {
+            const active = opt.key === "package" ? payMode === "package" : payMode !== "package";
+            const disabled = opt.key === "package" ? !canUsePackage : fromPackagePage;
+            return (
+              <TouchableOpacity
+                key={opt.key}
+                activeOpacity={0.85}
+                disabled={disabled}
+                onPress={() => setPayMode(opt.key === "package" ? "package" : "online")}
+                style={{
+                  flex: 1,
+                  alignItems: "center",
+                  paddingVertical: cw(2.6),
+                  borderRadius: cw(2.4),
+                  backgroundColor: active ? C.primary : "transparent",
+                  opacity: disabled ? 0.4 : 1,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: F.bodySemiBold,
+                    fontSize: cw(3.4),
+                    color: active ? C.bg : C.textSecondary,
+                  }}
+                >
+                  {opt.label}
+                </Text>
               </TouchableOpacity>
-            )}
-          </View>
+            );
+          })}
+        </View>
 
-          <Text className="text-gray-300 text-sm mb-1">Pesanan: Jasa Coach</Text>
-          <Text className="text-gray-300 text-sm mb-2">
-            Tipe Booking: {labelMode(bookingMode)} ({participantCount} orang)
+        {/* Session Type */}
+        <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.5), marginBottom: hp("1.6%") }}>
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary, marginBottom: cw(2.5) }}>
+            Session Type
           </Text>
 
-          {bookingMode !== "single" && (
-            <View className="bg-[#151515] rounded-xl p-3 mb-3 border border-[#E7CA66]/20">
-              <View className="flex-row justify-between items-center mb-2">
-                <View>
-                  <Text className="text-gray-200 text-xs font-semibold">Peserta Booking</Text>
-                  <Text className="text-gray-400 text-[11px]">Termasuk kamu sebagai owner</Text>
-                </View>
-                <View className="px-2 py-1 rounded-full bg-[#2A2A2A] border border-[#444]">
-                  <Text className="text-gray-200 text-[10px]">{participantCount} orang</Text>
-                </View>
-              </View>
+          {SESSION_TYPES.map((t) => {
+            const active = bookingMode === t.key;
+            const disabled = payMode === "package" && t.key !== "single" && t.key !== "couple";
+            return (
+              <TouchableOpacity
+                key={t.key}
+                activeOpacity={0.85}
+                disabled={disabled}
+                onPress={() => handleChangeBookingMode(t.key)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: cw(2.5),
+                  borderWidth: 1,
+                  borderColor: active ? C.primary : "transparent",
+                  backgroundColor: active ? "transparent" : C.surfaceAlt,
+                  borderRadius: cw(2.4),
+                  paddingHorizontal: cw(3),
+                  paddingVertical: cw(2.8),
+                  marginBottom: cw(2),
+                  opacity: disabled ? 0.4 : 1,
+                }}
+              >
+                <t.Icon size={cw(4.4)} color={active ? C.primary : C.textSecondary} />
+                <Text
+                  style={{
+                    flex: 1,
+                    fontFamily: F.body,
+                    fontSize: cw(3.4),
+                    color: active ? C.primary : C.textPrimary,
+                  }}
+                >
+                  {t.label}
+                </Text>
+                <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary }}>{t.people}</Text>
+              </TouchableOpacity>
+            );
+          })}
 
-              <View className="flex-row items-center py-2 px-2 rounded-lg bg-[#1F1F1F] mb-2 border border-[#2A2A2A]">
-                <View className="w-8 h-8 rounded-full bg-[#E7CA66]/20 items-center justify-center mr-3">
-                  <Ionicons name="person" size={16} color="#E7CA66" />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-white text-xs font-semibold">Kamu (Owner)</Text>
-                  <Text className="text-gray-400 text-[11px]">
-                    {loadingOwnerCode ? "ID Customer: ..." : `ID Customer: ${ownerCustomerCode ?? "-"}`}
-                  </Text>
-                </View>
+          {bookingMode !== "single" && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleEditMembers}
+              style={{
+                marginTop: cw(1),
+                borderTopWidth: 1,
+                borderTopColor: C.divider,
+                paddingTop: cw(3),
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>
+                  Add Session Members
+                </Text>
+                <ChevronRightIcon size={cw(4)} color={C.textSecondary} />
               </View>
 
               {loadingMembers ? (
-                <Text className="text-gray-400 text-[11px] mt-1">Memuat data peserta...</Text>
-              ) : memberDetails.length > 0 ? (
+                <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(2) }}>
+                  Loading members...
+                </Text>
+              ) : memberDetails.length ? (
                 memberDetails.map((m) => (
                   <View
                     key={m.customerCode}
-                    className="flex-row items-center py-2 px-2 rounded-lg bg-[#1F1F1F] mb-2 border border-[#2A2A2A]"
+                    style={{ flexDirection: "row", alignItems: "center", gap: cw(2.5), marginTop: cw(2.5) }}
                   >
-                    <Image source={{ uri: m.avatar }} className="w-8 h-8 rounded-full mr-3 bg-[#333]" />
-                    <View className="flex-1">
-                      <Text className="text-white text-xs font-semibold">{m.name}</Text>
-                      <Text className="text-[#E7CA66] text-[11px]">ID Customer: {m.customerCode}</Text>
-                    </View>
+                    <Image
+                      source={{ uri: m.avatar }}
+                      style={{ width: cw(7), height: cw(7), borderRadius: cw(3.5), backgroundColor: C.surfaceAlt }}
+                    />
+                    <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary }}>
+                      {m.name}
+                    </Text>
                   </View>
                 ))
               ) : (
-                <Text className="text-gray-400 text-[11px] mt-1">Belum ada anggota tambahan.</Text>
+                <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(2) }}>
+                  No members added yet.
+                </Text>
               )}
-            </View>
-          )}
-
-          {sessions.length > 0 ? (
-            <>
-              <Text className="text-gray-300 text-sm mb-2">Sesi: {sessions.length} kali</Text>
-              {sessions.map((s, i) => (
-                <TouchableOpacity
-                  key={i}
-                  onPress={handleEditSessions}
-                  className="flex-row justify-between items-center bg-[#1B1B1B]/60 p-2 rounded-lg mb-1 border border-[#E7CA66]/20"
-                >
-                  <Text className="text-gray-400 text-xs">
-                    {s.date} — {s.time}
-                  </Text>
-                  <Ionicons name="create-outline" size={14} color="#E7CA66" />
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity onPress={handleEditSessions} className="mt-2">
-                <Text className="text-[#E7CA66] text-sm">✚ Tambah atau Edit Sesi</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <TouchableOpacity onPress={handleEditSessions}>
-              <Text className="text-[#E7CA66] text-sm mt-1">Tambahkan sesi & jadwal →</Text>
             </TouchableOpacity>
           )}
         </View>
 
-        <PaymentSummaryCard
-          sessionsCount={sessions.length}
-          isPackagePay={isPackagePay}
-          isLoyaltyPay={isLoyaltyPay}
-          serviceCategoryName={serviceCategoryName}
-          packageAvailable={packageAvailable}
-          subtotal={subtotal}
-          taxRate={taxRate}
-          tax={tax}
-          serviceFeeApplied={serviceFeeApplied}
-          total={total}
-          pointsNeeded={pointsNeeded}
-        />
+        {/* Session */}
+        <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.5), marginBottom: hp("1.6%") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary }}>Session</Text>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleEditSessions}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: cw(1.2),
+                backgroundColor: C.primary,
+                borderRadius: cw(2),
+                paddingHorizontal: cw(3),
+                paddingVertical: cw(1.8),
+              }}
+            >
+              <PlusIcon size={cw(3.4)} color={C.bg} />
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3), color: C.bg }}>Add Session</Text>
+            </TouchableOpacity>
+          </View>
 
-        <PaymentMethodSelector
-          payMode={payMode}
-          onChange={setPayMode}
-          canUsePackage={canUsePackage}
-          canUseLoyalty={canUseLoyalty}
-          packageAvailable={packageAvailable}
-          sessionsCount={sessions.length}
-          loyaltyPoints={loyaltyPoints}
-          pointsNeeded={pointsNeeded}
-          forcePackage={fromPackagePage}
-          disableOnline={fromPackagePage}
-        />
+          {sessions.length === 0 ? (
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(3) }}>
+              No sessions selected yet.
+            </Text>
+          ) : (
+            sessions.map((sItem, i) => (
+              <View
+                key={`${sItem.date}-${sItem.time}-${i}`}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: C.surfaceAlt,
+                  borderRadius: cw(2.4),
+                  paddingHorizontal: cw(3),
+                  paddingVertical: cw(2.8),
+                  marginTop: cw(2.5),
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: C.textSecondary }}>
+                    Session {i + 1}
+                  </Text>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.3), color: C.textPrimary, marginTop: cw(0.6) }}>
+                    {formatSessionDate(sItem.date, sItem.time)}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={handleEditSessions} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <PencilIcon size={cw(4.2)} color={C.primary} />
+                </TouchableOpacity>
+                <View style={{ width: cw(4) }} />
+                <TouchableOpacity
+                  onPress={() => handleRemoveSession(i)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <TrashIcon size={cw(4.2)} color={C.error} />
+                </TouchableOpacity>
+              </View>
+            ))
+          )}
+        </View>
 
         {params.skipTnc !== "true" && <TncAgreementCard accepted={tncAccepted} onPress={openTnc} />}
 
         <BookingTncModal visible={tncVisible} onClose={closeTnc} onAccept={handleTncAccept} onDecline={handleTncDecline} />
+      </ScrollView>
+
+      {/* Bar sticky (Figma Checkout.png): Total -> Payment Details, metode bayar, Book Now */}
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: C.bg,
+          borderTopWidth: 1,
+          borderTopColor: C.divider,
+          paddingHorizontal: wp("5%"),
+          paddingTop: hp("1.4%"),
+          paddingBottom: hp("1.4%") + insets.bottom,
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setSummaryOpen(true)}
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+        >
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary }}>Total</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary }}>
+              Rp {total.toLocaleString("id-ID")}
+            </Text>
+            <ChevronUpIcon size={cw(4)} color={C.textSecondary} />
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setPayPickerOpen(true)}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: cw(3),
+            marginTop: hp("1.2%"),
+            marginBottom: hp("1.2%"),
+          }}
+        >
+          <CreditCardIcon size={cw(6)} color={C.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>
+              {payMode === "package" ? "Package Sessions" : payMode === "loyalty" ? "Points" : "Online Payment"}
+            </Text>
+            <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: C.textSecondary }}>
+              QRIS / others payment method. Tax & Service Fee Included
+            </Text>
+          </View>
+          <ChevronRightIcon size={cw(4)} color={C.textSecondary} />
+        </TouchableOpacity>
 
         <TouchableOpacity
           activeOpacity={0.9}
           disabled={processing || !tncAccepted}
           onPress={handleConfirmPayment}
-          className={`flex-1 rounded-full overflow-hidden mb-8 ${processing || !tncAccepted ? "opacity-60" : ""}`}
+          style={{
+            backgroundColor: C.primary,
+            borderRadius: cw(3),
+            paddingVertical: cw(4),
+            alignItems: "center",
+            opacity: processing || !tncAccepted ? 0.5 : 1,
+          }}
         >
-          <LinearGradient colors={["#E7CA66", "#C79B44", "#B8860B"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-            <View className="py-4 items-center">
-              <Text className="text-black font-semibold text-base">
-                {processing ? "Memproses..." : "Konfirmasi Pembayaran"}
-              </Text>
-            </View>
-          </LinearGradient>
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>
+            {processing ? "Processing..." : "Book Now"}
+          </Text>
         </TouchableOpacity>
-      </ScrollView>
+      </View>
+
+      {/* Payment Details (Figma Payment Details.png) */}
+      <Modal visible={summaryOpen} transparent animationType="slide" onRequestClose={() => setSummaryOpen(false)}>
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setSummaryOpen(false)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}
+        >
+          <View style={{ backgroundColor: C.bg, borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6), padding: wp("5%") }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary, marginBottom: hp("2%") }}>
+              Payment Details
+            </Text>
+            <PaymentSummaryCard
+              sessionsCount={sessions.length}
+              isPackagePay={isPackagePay}
+              isLoyaltyPay={isLoyaltyPay}
+              serviceCategoryName={serviceCategoryName}
+              packageAvailable={packageAvailable}
+              subtotal={subtotal}
+              taxRate={taxRate}
+              tax={tax}
+              serviceFeeApplied={serviceFeeApplied}
+              total={total}
+              pointsNeeded={pointsNeeded}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Choose Payment Method (Figma Choose Payment Method.png) */}
+      <Modal visible={payPickerOpen} transparent animationType="slide" onRequestClose={() => setPayPickerOpen(false)}>
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setPayPickerOpen(false)}
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}
+        >
+          <View style={{ backgroundColor: C.bg, borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6), padding: wp("5%") }}>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary, marginBottom: hp("2%") }}>
+              Choose Payment Method
+            </Text>
+            <PaymentMethodSelector
+              payMode={payMode}
+              onChange={(m) => {
+                setPayMode(m);
+                setPayPickerOpen(false);
+              }}
+              canUsePackage={canUsePackage}
+              canUseLoyalty={canUseLoyalty}
+              packageAvailable={packageAvailable}
+              sessionsCount={sessions.length}
+              loyaltyPoints={loyaltyPoints}
+              pointsNeeded={pointsNeeded}
+              forcePackage={fromPackagePage}
+              disableOnline={fromPackagePage}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <RemoteLocationModal visible={showDistanceModal} onClose={() => setShowDistanceModal(false)} />
 

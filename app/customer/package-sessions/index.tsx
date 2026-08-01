@@ -14,6 +14,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { ChevronRightIcon } from "react-native-heroicons/solid";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
 import HeaderActions from "@ui/BackChatHeader";
 
 import { ActivityIndicator } from "react-native";
@@ -21,9 +23,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCustomerPackageSessionsRealtime, type PackageSessionVM } from "@hooks/customer/useCustomerPackageSessionsRealtime";
 
 // palette
-const ACCENT_1 = "#E7CA66";
-const ACCENT_2 = "#C79B44";
-const ACCENT_3 = "#B8860B";
+const ACCENT_1 = C.primary;
+const ACCENT_2 = "#C7B058";
+const ACCENT_3 = "#C7B058";
 
 type PackageSession = {
   id: string;
@@ -144,7 +146,7 @@ export default function PackageSessionsPage(): JSX.Element {
             borderRadius: 18,
             backgroundColor: "#222",
             borderWidth: 1,
-            borderColor: "rgba(255,255,255,0.08)",
+            borderColor: C.border,
           }}
         />
       );
@@ -158,7 +160,7 @@ export default function PackageSessionsPage(): JSX.Element {
           borderRadius: 18,
           backgroundColor: "rgba(255,255,255,0.06)",
           borderWidth: 1,
-          borderColor: "rgba(255,255,255,0.08)",
+          borderColor: C.border,
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -242,7 +244,7 @@ export default function PackageSessionsPage(): JSX.Element {
                 overflow: "hidden",
                 backgroundColor: Platform.OS === "android" ? "#101010" : "rgba(255,255,255,0.03)",
                 borderWidth: 1,
-                borderColor: "rgba(255,255,255,0.08)",
+                borderColor: C.border,
                 ...(Platform.OS === "ios"
                   ? {
                     shadowColor: "#000",
@@ -295,7 +297,7 @@ export default function PackageSessionsPage(): JSX.Element {
                   <Text style={{ color: "rgba(255,255,255,0.70)", fontSize: 11, fontWeight: "800" }}>
                     sisa
                   </Text>
-                  <Text style={{ color: "rgba(255,255,255,0.45)", fontSize: 10, marginTop: 4, fontWeight: "700" }}>
+                  <Text style={{ color: C.textMuted, fontSize: 10, marginTop: 4, fontWeight: "700" }}>
                     dari {item.sessions}
                   </Text>
 
@@ -344,7 +346,7 @@ export default function PackageSessionsPage(): JSX.Element {
                           <Text
                             style={{
                               marginLeft: 10,
-                              color: "rgba(255,255,255,0.45)",
+                              color: C.textMuted,
                               fontSize: 11,
                               fontWeight: "600",
                             }}
@@ -377,9 +379,9 @@ export default function PackageSessionsPage(): JSX.Element {
         style={{
           borderRadius: 22,
           padding: 18,
-          backgroundColor: "rgba(255,255,255,0.04)",
+          backgroundColor: C.surface,
           borderWidth: 1,
-          borderColor: "rgba(255,255,255,0.08)",
+          borderColor: C.border,
           alignItems: "center",
         }}
       >
@@ -387,7 +389,7 @@ export default function PackageSessionsPage(): JSX.Element {
         <Text style={{ color: "rgba(255,255,255,0.85)", fontWeight: "800", marginTop: 10 }}>
           Memuat paket sesi...
         </Text>
-        <Text style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 12, textAlign: "center" }}>
+        <Text style={{ color: C.textSecondary, marginTop: 6, fontSize: 12, textAlign: "center" }}>
           Mohon tunggu sebentar.
         </Text>
       </View>
@@ -399,15 +401,15 @@ export default function PackageSessionsPage(): JSX.Element {
     <View style={{ paddingHorizontal: pagePad, paddingBottom: 10 }}>
       {/* Title block */}
       <View style={{ marginTop: 6, marginBottom: 14 }}>
-        <Text style={{ color: ACCENT_1, fontSize: 22, fontWeight: "900", letterSpacing: 0.2 }}>
-          Paket Sesi Kamu
+        <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: cw(6.4), letterSpacing: 0.5 }}>
+          PACKAGE SESSIONS
         </Text>
-        <Text style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 12, lineHeight: 16 }}>
+        <Text style={{ color: C.textSecondary, fontFamily: F.body, marginTop: cw(1.5), fontSize: cw(3.2), lineHeight: cw(4.8) }}>
           Pilih paket untuk mulai booking. Paket hanya tersedia untuk Single / Couple.
         </Text>
 
         {loadingPackages && (
-          <Text style={{ color: "rgba(255,255,255,0.45)", marginTop: 6, fontSize: 11 }}>
+          <Text style={{ color: C.textMuted, marginTop: 6, fontSize: 11 }}>
             Sinkronisasi paket sesi...
           </Text>
         )}
@@ -419,12 +421,12 @@ export default function PackageSessionsPage(): JSX.Element {
               flex: 1,
               padding: 12,
               borderRadius: 16,
-              backgroundColor: "rgba(255,255,255,0.04)",
+              backgroundColor: C.surface,
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.08)",
+              borderColor: C.border,
             }}
           >
-            <Text style={{ color: "rgba(255,255,255,0.55)", fontSize: 11, fontWeight: "700" }}>
+            <Text style={{ color: C.textSecondary, fontSize: 11, fontWeight: "700" }}>
               Total Paket
             </Text>
             <Text style={{ color: "white", fontSize: 18, fontWeight: "900", marginTop: 4 }}>
@@ -442,7 +444,7 @@ export default function PackageSessionsPage(): JSX.Element {
               borderColor: "rgba(231,202,102,0.15)",
             }}
           >
-            <Text style={{ color: "rgba(255,255,255,0.55)", fontSize: 11, fontWeight: "700" }}>
+            <Text style={{ color: C.textSecondary, fontSize: 11, fontWeight: "700" }}>
               Filter Aktif
             </Text>
             <Text style={{ color: "white", fontSize: 14, fontWeight: "900", marginTop: 6 }}>
@@ -462,17 +464,12 @@ export default function PackageSessionsPage(): JSX.Element {
   );
 
   return (
-    <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ flex: 1 }}
-    >
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: Math.max(16, insets.bottom) }}>
         <HeaderActions
           backTo="/customer"
           showChatDot={true}
-          onPressChat={() => router.push("/customer/message/TrainerChatList")}
+          onPressChat={() => router.push("/customer/message/CustomerChatList")}
         />
 
         <FlatList
@@ -494,20 +491,20 @@ export default function PackageSessionsPage(): JSX.Element {
                   style={{
                     borderRadius: 22,
                     padding: 18,
-                    backgroundColor: "rgba(255,255,255,0.04)",
+                    backgroundColor: C.surface,
                     borderWidth: 1,
-                    borderColor: "rgba(255,255,255,0.08)",
+                    borderColor: C.border,
                   }}
                 >
                   <Text style={{ color: "white", fontWeight: "900", fontSize: 15 }}>
                     Belum ada paket sesi
                   </Text>
-                  <Text style={{ color: "rgba(255,255,255,0.55)", marginTop: 6, fontSize: 12, lineHeight: 16 }}>
+                  <Text style={{ color: C.textSecondary, marginTop: 6, fontSize: 12, lineHeight: 16 }}>
                     Kamu belum punya paket sesi yang aktif. Silakan beli paket sesi terlebih dahulu.
                   </Text>
 
                   <Pressable
-                    onPress={() => router.push("/customer/trainer")}
+                    onPress={() => router.push({ pathname: "/customer/trainer", params: { packageMode: "1" } })}
                     style={({ pressed }) => ({
                       marginTop: 14,
                       borderRadius: 999,
@@ -515,21 +512,17 @@ export default function PackageSessionsPage(): JSX.Element {
                       transform: [{ scale: pressed ? 0.99 : 1 }],
                     })}
                   >
-                    <LinearGradient
-                      colors={[ACCENT_1, ACCENT_2, ACCENT_3]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                    >
-                      <View style={{ paddingVertical: 12, alignItems: "center" }}>
-                        <Text style={{ color: "black", fontWeight: "900" }}>Cari Coach & Beli Paket</Text>
-                      </View>
-                    </LinearGradient>
+                    <View style={{ paddingVertical: cw(3.4), alignItems: "center", backgroundColor: C.primary, borderRadius: 999 }}>
+                      <Text style={{ color: "#111", fontFamily: F.bodySemiBold, fontSize: cw(3.5) }}>
+                        Cari Coach & Beli Paket
+                      </Text>
+                    </View>
                   </Pressable>
                 </View>
               </View>
             )}
         />
       </View>
-    </LinearGradient>
+    </View>
   );
 }

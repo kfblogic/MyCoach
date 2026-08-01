@@ -154,12 +154,18 @@ export default function RoleSelect() {
     }
   };
 
+  // Figma: memilih kartu hanya menandai pilihan; perpindahan layar terjadi
+  // lewat tombol "Next" di bawah, bukan langsung saat kartu ditap.
   const onPickRole = (role: AppRole) => {
     setSelectedRole(role);
+  };
+
+  const onNext = () => {
+    if (!selectedRole || submittingRole) return;
     if (isExistingUserFlow) {
-      void handleExistingUserRole(role);
+      void handleExistingUserRole(selectedRole);
     } else {
-      goSignupFlow(role);
+      goSignupFlow(selectedRole);
     }
   };
 
@@ -247,6 +253,32 @@ export default function RoleSelect() {
               </TouchableOpacity>
             );
           })}
+        </View>
+
+        <View style={{ flex: 1 }} />
+
+        <View style={{ paddingHorizontal: wp("7%"), paddingBottom: hp("3%") }}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={onNext}
+            disabled={!selectedRole || !!submittingRole}
+            style={{
+              backgroundColor: C.primary,
+              borderRadius: 12,
+              paddingVertical: hp("1.8%"),
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: !selectedRole || submittingRole ? 0.4 : 1,
+            }}
+          >
+            {submittingRole ? (
+              <ActivityIndicator color={C.bg} />
+            ) : (
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.bg }}>
+                Next
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
     </View>

@@ -223,6 +223,28 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 - Tombol simpan di `AddressForm` = gradient gold full-width tanpa ikon, dengan aksi "Batal" sebagai teks subtle di bawahnya.
 - Modal pemilih wilayah (provinsi/kab/kec/desa) memiliki input pencarian dengan filter real-time + indikator jumlah hasil.
 
+## Customer Area (Figma_Customer rebuild)
+
+- **Bottom tab bar**: `components/ui/AppTabBar.tsx` (shared trainer+customer). Customer memakai **ikon outline** (`react-native-heroicons/outline`) sesuai Figma customer, trainer tetap solid. Tab aktif memakai gold Figma `#EFD36A` (bukan `#E7CA66` legacy), tab non-aktif `colors.subtext`. Surface `colors.surface` + garis atas `colors.border`, inset bawah lewat `SafeAreaView edges={["bottom"]}` — layar tab root **tidak boleh** memasang inset bawah lagi, cukup `TAB_BAR_SPACER_HEIGHT` sebagai padding konten.
+- **Ikon kategori**: dipakai apa adanya dari `assets/icons/*.svg` lewat `lib/icons/categoryIcon.tsx`. Badge-nya sudah termasuk lingkaran + warna grup dari Figma, jadi **jangan** dibungkus lagi dengan lingkaran berwarna sendiri atau di-tint. Glyph UI di folder yang sama sudah diubah ke `currentColor` sehingga bisa diberi prop `color`.
+- **Foto full-bleed**: aset Figma dikirim rasio 9:16 (setinggi layar). Pakai `ImageLayer` (`components/auth/AutoRotatingBackground.tsx`) yang memasang ukuran eksplisit dari `useWindowDimensions()` + `resizeMode="cover"`, lalu `LinearGradient` transparan ke `C.bg` di bagian bawah sebagai area teks — pola ini dipakai Onboarding & Sign In. **Jangan** memasang `StyleSheet.absoluteFill` pada `<Image>`: di RN Fabric itu tidak mengikat ukuran ke layar dan foto ter-render jauh lebih besar dari viewport.
+- **Skala responsif**: `cw()` dari `lib/responsive.ts` untuk fontSize/ukuran ikon/padding/gap (clamp lebar referensi ke 480 supaya tidak meledak di tablet), `wp()` untuk lebar kartu/kolom, `hp()` untuk ritme vertikal, px tetap untuk hairline dan radius kecil.
+- **PIN customer** memakai 4 kotak (`PinBoxInput length={4}`), trainer tetap 6. Keduanya memakai keyboard native lewat TextInput tersembunyi — tidak ada keypad custom.
+
+## Loading, Popup, dan Aksesibilitas (lintas role)
+
+- **Loading bermerek** memakai `components/ui/CategoryLoader.tsx` (badge kategori Figma mengorbit + arc gold + ripple + glow). Ini standar untuk semua momen tunggu yang terasa lama: boot/sinkronisasi akun, callback OAuth, masuk Home, muat profil coach, muat daftar booking. **Jangan** pakai loader berlogo (`AppLoader`) untuk momen sinkronisasi akun lagi, dan jangan pakai `ActivityIndicator` polos untuk layar penuh — sisakan `ActivityIndicator` hanya untuk spinner kecil di dalam tombol/baris.
+  - Ukuran default menyesuaikan sisi terpendek layar (clamp 150–230) supaya konsisten di HP, tablet, dan saat rotasi. Warna emas yang dipakai `#EFD36A` (Primary/Main), bukan `#E7CA66` legacy.
+  - Wajib hormati *Reduce Motion* perangkat: animasi berhenti, informasi tetap tersampaikan.
+- **Popup** wajib lewat `showAppAlert()` (`components/ui/AppAlert.tsx`), bukan `Alert.alert` native. Aturan tampilannya:
+  - Lebar kartu `min(lebar layar - margin, 420)`, padding ikut `cw()`, menghormati safe-area atas/bawah.
+  - Pesan panjang otomatis bisa di-scroll; kartu tidak boleh melewati tinggi layar.
+  - Tombol ditumpuk vertikal begitu jumlahnya >2 atau ada label panjang — jangan paksa sebaris karena label seperti "Google Maps" akan terpotong di layar sempit.
+  - Target sentuh minimal 48dp, teks tombol `maxFontSizeMultiplier` supaya font-scaling besar tidak merusak layout.
+  - Backdrop dan tombol back Android hanya menutup dialog kalau ada aksi `cancel` (atau dialog satu tombol) — dialog konfirmasi destruktif tidak boleh bisa ditutup diam-diam.
+- **Pesan lokasi di chat** ditampilkan sebagai kartu preview peta (non-interaktif) + baris label; seluruh kartu jadi tombol yang membuka pemilih aplikasi peta sesuai platform (Apple Maps/Google Maps di iOS, Google Maps/Gojek di Android).
+- **Bar aksi sticky di bawah layar** wajib menambahkan `useSafeAreaInsets().bottom` ke `paddingBottom`; tanpa itu tombolnya tertimpa navigation bar Android.
+
 ---
 
 ## Documentation Sync Rule

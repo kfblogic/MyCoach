@@ -16,7 +16,7 @@ import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
 import { useTheme } from "@hooks/useTheme";
-import PinBoxInput from "@components/trainer/PinBoxInput";
+import PinBoxInput from "@ui/PinBoxInput";
 import { showAppAlert } from "@components/ui/AppAlert";
 
 /* ============================================================

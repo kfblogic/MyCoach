@@ -11,9 +11,11 @@
       "@utils/*": ["./utils/*"],
       "@ui/*": ["./components/ui/*"],
       "@forms/*": ["./components/forms/*"],
-      "@assets/*": ["./assets/*"]
+      "@assets/*": ["./assets/*"],
+      "@icons/*": ["./assets/icons/*"]
     }
   },
+  "include": ["**/*.ts", "**/*.tsx", "types/svg.d.ts", "nativewind-env.d.ts"],
   "exclude": [
     "node_modules",
     "supabase"

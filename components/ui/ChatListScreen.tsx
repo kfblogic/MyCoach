@@ -22,7 +22,9 @@ import {
 import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
 import { useCustomerChatList } from "@hooks/customer/useCustomerChatList";
 import { useTheme } from "@hooks/useTheme";
+import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { showAppAlert } from "@components/ui/AppAlert";
 
 export type Role = "trainer" | "customer";
@@ -246,8 +248,8 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
     if (!target) {
       showAppAlert({
         type: "info",
-        title: "Tidak ada trainer baru",
-        message: "Semua trainer yang kamu booking sudah punya chat.",
+        title: t("cChat", "noNewCoachTitle"),
+        message: t("cChat", "noNewCoachBody"),
       });
       return;
     }
@@ -266,7 +268,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
   if (loading) {
     return (
       <SafeAreaView className="flex-1 justify-center items-center" style={{ backgroundColor: colors.bg }}>
-        <ActivityIndicator size="large" color="#E7CA66" />
+        <CategoryLoader size={160} label="" />
       </SafeAreaView>
     );
   }
@@ -277,46 +279,15 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
         colors={colors.gradient}
         style={{ flex: 1 }}
       >
-        {/* Header */}
-        {isTrainer ? (
-          <View className="px-4 pt-4 pb-4">
-            <Text className={`text-white font-extrabold ${isTablet ? "text-[34px]" : "text-[28px]"}`}>
-              {t("chat", "title")}
-            </Text>
-          </View>
-        ) : (
-          <View className="flex-row justify-between items-center mb-3 pt-4 pb-4">
-            <View className="flex-row items-center ml-3">
-              <TouchableOpacity
-                onPress={() =>
-                  router.back()
-                }
-                className="p-2 rounded-full border mr-2"
-                style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
-              >
-                <ArrowLeftIcon size={20} color="#E7CA66" />
-              </TouchableOpacity>
-              <Text
-                className={`text-[#E7CA66] font-bold pl-4 ${isTablet ? "text-[26px]" : "text-[22px]"
-                  }`}
-              >
-                My Trainers
-              </Text>
-            </View>
+        {/* Header — kedua role kini tab-root, jadi judul besar tanpa tombol back
+            (Figma_Customer/Chat/Chat.png sama polanya dengan sisi trainer). */}
+        <View className="px-4 pt-4 pb-4">
+          <Text className={`text-white font-extrabold ${isTablet ? "text-[34px]" : "text-[28px]"}`}>
+            {isTrainer ? t("chat", "title") : t("cChat", "title")}
+          </Text>
+        </View>
 
-            <TouchableOpacity
-              onPress={() =>
-                showAppAlert({ type: "info", title: "Coming Soon!", message: "Chat settings will be here." })
-              }
-              className="p-2 rounded-full border"
-              style={{ backgroundColor: colors.iconSurface, borderColor: colors.border }}
-            >
-              <ChatBubbleLeftEllipsisIcon size={20} color="#E7CA66" />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {isTrainer && (
+        {(
           <View className="flex-row px-4 gap-2 mb-4">
             {([
               { key: "all", labelKey: "filterAll" },
@@ -335,7 +306,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
                   }}
                 >
                   <Text style={{ color: active ? "#E7CA66" : colors.subtext, fontWeight: active ? "700" : "500" }}>
-                    {t("chat", f.labelKey)}
+                    {isTrainer ? t("chat", f.labelKey) : t("cChat", f.labelKey)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -349,7 +320,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
           style={{ backgroundColor: colors.input, borderColor: colors.border }}
         >
           <TextInput
-            placeholder={t("chat", "searchChats")}
+            placeholder={isTrainer ? t("chat", "searchChats") : t("cChat", "searchPlaceholder")}
             placeholderTextColor={colors.placeholder}
             value={search}
             onChangeText={setSearch}
@@ -383,7 +354,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
               />
             )}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 130, paddingHorizontal: 16 }}
+            contentContainerStyle={{ paddingBottom: TAB_BAR_SPACER_HEIGHT, paddingHorizontal: 16 }}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />
             }
@@ -400,7 +371,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
           onPress={handleAddChat}
           className="absolute right-6 bg-[#E7CA66] p-4 rounded-full"
           style={{
-            bottom: isTrainer ? 92 : 24,
+            bottom: 92,
             shadowColor: "#E7CA66",
             shadowOffset: { width: 0, height: 3 },
             shadowOpacity: 0.4,

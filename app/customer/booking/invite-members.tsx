@@ -242,7 +242,7 @@ export default function InviteMembers() {
       style={{ flex: 1 }}
     >
       <View style={{ flex: 1, paddingHorizontal: wp(4), paddingTop: hp(12) }}>
-        <HeaderActions backTo="back" onPressChat={() => router.push("/customer/message/TrainerChatList")} />
+        <HeaderActions backTo="back" onPressChat={() => router.push("/customer/message/CustomerChatList")} />
 
         <Text
           style={{

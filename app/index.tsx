@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { AnimatedContainer, usePopIn } from "@ui/Ani";
-import { AppLoader } from "@ui/AppLoader";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { supabase } from "@lib/supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -17,7 +17,7 @@ async function resolveBootPath(): Promise<string> {
 
   if (!session?.user?.id) {
     const hasSeenOnboarding = await AsyncStorage.getItem("has_seen_onboarding_v1");
-    return hasSeenOnboarding ? "/welcome" : "/onboarding";
+    return hasSeenOnboarding ? "/sign-in" : "/onboarding";
   }
 
   const uid = session.user.id;
@@ -31,7 +31,7 @@ async function resolveBootPath(): Promise<string> {
 
   if (error) {
     // kalau gagal query profiles, fallback aman:
-    return "/welcome";
+    return "/sign-in";
   }
 
   const role = prof?.role as Role | null;
@@ -61,7 +61,7 @@ export default function Splash() {
         // kalau ada error tak terduga, tetap arahkan aman
         await minSplash;
         if (!alive) return;
-        router.replace("/welcome");
+        router.replace("/sign-in");
       }
     })();
 
@@ -77,7 +77,7 @@ export default function Splash() {
       style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
     >
       <AnimatedContainer style={pop}>
-        <AppLoader label="Memuat akun kamu..." />
+        <CategoryLoader label="Memuat akun kamu..." />
       </AnimatedContainer>
     </LinearGradient>
   );

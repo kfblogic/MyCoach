@@ -36,6 +36,7 @@ import ScheduleBlockModal from "@components/trainer/ScheduleBlockModal";
 import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { CategoryLoaderScreen } from "@ui/CategoryLoader";
 
 function isSessionActive(s: any) {
   const st = (s?.status ?? "upcoming").toString();
@@ -153,11 +154,7 @@ export default function HomeScreen() {
   const firstName = (profile?.full_name || user?.user_metadata?.full_name || "Coach").trim().split(" ")[0];
 
   if (loading) {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg }}>
-        <Text style={{ color: colors.accent }}>Loading...</Text>
-      </View>
-    );
+    return <CategoryLoaderScreen />;
   }
 
   const memberCountLabel = (b: TrainerHistoryBooking) => {
