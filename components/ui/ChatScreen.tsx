@@ -41,9 +41,6 @@ import { useTranslation } from "@lib/i18n/useTranslation";
 import { CategoryLoader } from "@components/ui/CategoryLoader";
 import { LocationBubble } from "@components/ui/LocationBubble";
 
-const FS_CACHE_DIR: string = Paths.cache.uri;
-
-
 // ---------------------- Config ----------------------
 const CHAT_BUCKET = "chat-images"; // <-- ganti sesuai nama bucket kamu
 const SIGNED_URL_TTL_SEC = 60 * 60 * 24 * 7;

@@ -99,6 +99,6 @@ File berikut harus selalu sinkron dengan kode — update jika ada perubahan:
 
 @agents.md
 @context.md
-@context-trainer.md
-@context-customer.md
 @design.md
+
+Riwayat detail per role (Figma rebuild, QA, bug fix log) ada di `context-trainer.md` dan `context-customer.md` — dimuat otomatis lewat `.claude/rules/` saat mengerjakan file trainer/customer, dibaca manual di luar itu.

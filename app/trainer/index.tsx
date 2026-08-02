@@ -171,34 +171,42 @@ export default function HomeScreen() {
         contentContainerStyle={{ paddingBottom: TAB_BAR_SPACER_HEIGHT }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
-        {/* HEADER (hero photo band, sesuai Figma) */}
-        <ImageBackground
-          source={require("../../assets/auth/hero-sign-in.jpg")}
-          style={{ paddingTop: hp(6), paddingBottom: hp(3), marginBottom: hp(3), overflow: "hidden" }}
-        >
+        {/* HEADER (hero photo band): contain di atas bg gelap = foto utuh, tak terpotong.
+            Width/height di-set eksplisit (bukan inset top/left/right/bottom:0) karena di RN
+            Fabric, Image absolute pakai inset tidak terikat ke kotak parent - resizeMode jadi
+            salah, foto ter-render kebesaran & kepotong persis kayak `cover` (lihat catatan sama
+            di AutoRotatingBackground.tsx). */}
+        <View style={{ height: hp(20), marginBottom: hp(3), paddingRight:hp(0), overflow: "hidden", backgroundColor: "#0A0A0A" }}>
+          <Image
+            source={require("../../assets/auth/hero-sign-in2.jpg")}
+            style={{ position: "absolute",bottom:10, top: 0, left: 0, width: SCREEN_W, height: 350 }}
+            resizeMode="contain"
+          />
           <LinearGradient
             colors={["rgba(10,10,10,0.25)", "rgba(10,10,10,0.85)"]}
             style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
           />
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: wp(6) }}>
-            <View>
-              <Text style={{ color: "#E5E5E5", fontSize: cw(3.3) }}>{t("home", greetingKey())}</Text>
-              <Text style={{ color: "#fff", fontSize: cw(5.5), fontWeight: "800" }} numberOfLines={1}>{firstName.toUpperCase()}</Text>
+          <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: hp(6), paddingBottom: hp(3), paddingHorizontal: wp(6) }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <View>
+                <Text style={{ color: "#E5E5E5", fontSize: cw(3.3) }}>{t("home", greetingKey())}</Text>
+                <Text style={{ color: "#fff", fontSize: cw(5.5), fontWeight: "800" }} numberOfLines={1}>{firstName.toUpperCase()}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => router.push("/trainer/notification")}
+                style={{ width: wp(11), height: wp(11), borderRadius: wp(5.5), alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.4)", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }}
+              >
+                <BellIcon color="#E7CA66" size={wp(5.5)} />
+                {unreadCount > 0 && (
+                  <View style={{ position: "absolute", top: wp(2), right: wp(2), width: wp(2.2), height: wp(2.2), borderRadius: wp(1.1), backgroundColor: "red" }} />
+                )}
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              onPress={() => router.push("/trainer/notification")}
-              style={{ width: wp(11), height: wp(11), borderRadius: wp(5.5), alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.4)", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }}
-            >
-              <BellIcon color="#E7CA66" size={wp(5.5)} />
-              {unreadCount > 0 && (
-                <View style={{ position: "absolute", top: wp(2), right: wp(2), width: wp(2.2), height: wp(2.2), borderRadius: wp(1.1), backgroundColor: "red" }} />
-              )}
-            </TouchableOpacity>
           </View>
-        </ImageBackground>
+        </View>
 
         {/* VERIFICATION STATUS — selalu tampil, isi & warna beda tergantung status */}
-        {verifStatus === "approved" ? (
+        {/* {verifStatus === "approved" ? (
           <TouchableOpacity
             onPress={() => router.push("/trainer/profile/verify")}
             style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#1D2D22", borderWidth: 1, borderColor: "#2AC65950", borderRadius: wp(4), padding: wp(4), marginHorizontal: wp(6), marginBottom: hp(2.5), gap: wp(2.5) }}
@@ -228,7 +236,7 @@ export default function HomeScreen() {
             </View>
             <ChevronRightIcon size={wp(4)} color="#1C1C1C" />
           </TouchableOpacity>
-        )}
+        )} */}
 
         {/* STATS: Balance + Total Members */}
         <View style={{ flexDirection: "row", gap: wp(3), paddingHorizontal: wp(6), marginBottom: hp(2.5) }}>
