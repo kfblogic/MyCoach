@@ -463,7 +463,11 @@ export default function CalendarSessionScreen() {
     setEditingIndex(null);
     setSessions(updated);
     markDatesFromSessions(updated);
-    setSelectedDate("");
+    // Tanggal SENGAJA tidak direset - slot ke-recompute otomatis (efek di baris
+    // ~315 punya dependency `sessions`) karena jam yang baru ditambah harus
+    // langsung kelihatan busy, dan user bisa langsung tambah sesi lain di
+    // tanggal yang sama tanpa klik ulang kalendernya (ditemukan saat QA live
+    // testing - sebelumnya di-reset ke "" jadi chip slot ikut hilang).
     showAppAlert({ type: "success", title: "Sesi Disimpan", message: "Sesi latihan telah disimpan!" });
   };
 
