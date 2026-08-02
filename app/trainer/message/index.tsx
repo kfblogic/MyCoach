@@ -8,6 +8,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { supabase } from "@lib/supabase";
+import { formatLastSeenAt } from "@lib/formatLastSeenAt";
 import { useTheme } from "@hooks/useTheme";
 
 type Props = { title?: string; backTo?: string };
@@ -106,7 +107,7 @@ const TrainerChat: React.FC<Props> = ({ backTo }) => {
       } else {
         setIsOnline(false);
         if (row.last_seen_at) {
-          setStatusText(`Last seen ${new Date(row.last_seen_at).toLocaleString()}`);
+          setStatusText(`Last seen ${formatLastSeenAt(row.last_seen_at)}`);
         } else {
           setStatusText("Offline");
         }
