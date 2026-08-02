@@ -1,9 +1,11 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
 import { MegaphoneIcon } from "react-native-heroicons/solid";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { useNotifications, type AppNotification } from "@hooks/useNotifications";
+import { supabase } from "@lib/supabase";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -18,14 +20,16 @@ function formatWhen(iso: string): string {
 
 function NotificationRow({ item }: { item: AppNotification }) {
   const openBooking = () => {
+    if (!item.is_read) {
+      supabase.from("notifications").update({ is_read: true }).eq("id", item.id).then();
+    }
     if (!item.booking_id) return;
     router.push(`/customer/booking-detail/${item.booking_id}` as never);
   };
 
   return (
     <TouchableOpacity
-      activeOpacity={item.booking_id ? 0.85 : 1}
-      disabled={!item.booking_id}
+      activeOpacity={0.85}
       onPress={openBooking}
       style={{
         flexDirection: "row",
@@ -34,6 +38,7 @@ function NotificationRow({ item }: { item: AppNotification }) {
         borderRadius: cw(3.5),
         padding: cw(4),
         marginBottom: hp("1.4%"),
+        opacity: item.is_read ? 0.6 : 1,
       }}
     >
       <MegaphoneIcon size={cw(5)} color={C.primary} />
@@ -64,7 +69,7 @@ function NotificationRow({ item }: { item: AppNotification }) {
 }
 
 export default function CustomerNotifications() {
-  const { notifications, loading, reload } = useNotifications({ role: "customer" });
+  const { notifications, loading, reload, removeLocal } = useNotifications({ role: "customer" });
   const headerTop = useHeaderContentTop();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -73,6 +78,35 @@ export default function CustomerNotifications() {
     await reload();
     setRefreshing(false);
   }, [reload]);
+
+  const readIds = useMemo(
+    () => notifications.filter((n) => n.is_read).map((n) => n.id),
+    [notifications]
+  );
+
+  const handleDeleteAllRead = () => {
+    if (!readIds.length) return;
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Notifikasi Terbaca",
+      message: "Hapus semua notifikasi yang sudah kamu baca?",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus",
+          style: "destructive",
+          onPress: async () => {
+            const ids = readIds;
+            ids.forEach(removeLocal);
+            const { error } = await supabase.from("notifications").delete().in("id", ids);
+            if (error) {
+              showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa menghapus notifikasi." });
+            }
+          },
+        },
+      ],
+    });
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -88,6 +122,13 @@ export default function CustomerNotifications() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
         }
       >
+        {readIds.length > 0 && (
+          <TouchableOpacity onPress={handleDeleteAllRead} activeOpacity={0.8} style={{ marginBottom: hp("1.4%") }}>
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textMuted, textAlign: "right" }}>
+              Hapus semua yang sudah dibaca ({readIds.length})
+            </Text>
+          </TouchableOpacity>
+        )}
         {loading && notifications.length === 0 ? (
           <ActivityIndicator color={C.primary} style={{ marginTop: hp("6%") }} />
         ) : notifications.length === 0 ? (

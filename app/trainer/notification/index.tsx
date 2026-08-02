@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { LinearGradient } from "expo-linear-gradient";
-import HeaderActions from "my-coach/components/ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "my-coach/components/ui/BackChatHeader";
 import {
   ClockIcon,
   CheckCircleIcon,
@@ -58,6 +58,7 @@ function getIcon(type: NotificationType) {
     case "upcoming":
     case "booking_confirmed":
     case "pending_confirm_reminder":
+    case "new_booking_request":
       return <ClockIcon size={wp(6)} color="#E7CA66" />;
     case "ongoing":
     case "training_done":
@@ -95,6 +96,8 @@ function statusLabel(t: ReturnType<typeof useTranslation>["t"], type: Notificati
       return t("notification", "statusTrainingDone");
     case "pending_confirm_reminder":
       return t("notification", "statusPendingConfirmReminder");
+    case "new_booking_request":
+      return t("notification", "statusNewBookingRequest");
     default:
       return String(type).toUpperCase();
   }
@@ -137,6 +140,7 @@ function buildDateLabel(n: AppNotification): string {
 export default function TrainerNotificationScreen() {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const headerTop = useHeaderContentTop();
   const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
 
   const { notifications, loading, error, removeLocal, reload } = useNotifications({
@@ -195,6 +199,36 @@ export default function TrainerNotificationScreen() {
     }
   };
 
+  const readIds = useMemo(
+    () => displayNotifications.filter((n) => n.is_read).map((n) => n.id),
+    [displayNotifications]
+  );
+
+  const handleDeleteAllRead = () => {
+    if (!readIds.length) return;
+    showAppAlert({
+      type: "warning",
+      title: t("notification", "deleteAllReadTitle"),
+      message: t("notification", "deleteAllReadConfirm"),
+      actions: [
+        { label: t("notification", "cancel"), style: "cancel" },
+        {
+          label: t("notification", "delete"),
+          style: "destructive",
+          onPress: async () => {
+            const ids = readIds;
+            ids.forEach(removeLocal);
+            const { error } = await supabase.from("notifications").delete().in("id", ids);
+            if (error) {
+              console.error(error);
+              showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa menghapus notifikasi." });
+            }
+          },
+        },
+      ],
+    });
+  };
+
   // actions di kanan, lebar setengah card
   const renderRightActions = (id: string) => (
     <View
@@ -237,20 +271,18 @@ export default function TrainerNotificationScreen() {
     >
       <StatusBar style="light" />
 
-      {/* HEADER */}
-      <View className="pt-[18%] pb-4">
-        <HeaderActions
-          backTo="/trainer/"
-          title={t("notification", "title")}
-          showChatDot={true}
-          onPressChat={() =>
-            router.push("/trainer/message/TrainerChatList")
-          }
-        />
-      </View>
+      {/* HEADER (absolute - lihat BackChatHeader.tsx) */}
+      <HeaderActions
+        backTo="/trainer/"
+        title={t("notification", "title")}
+        showChatDot={true}
+        onPressChat={() =>
+          router.push("/trainer/message/TrainerChatList")
+        }
+      />
 
       {/* FILTER */}
-      <View className="mt-4">
+      <View style={{ paddingTop: headerTop }}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -294,6 +326,18 @@ export default function TrainerNotificationScreen() {
           })}
         </ScrollView>
       </View>
+
+      {readIds.length > 0 && (
+        <TouchableOpacity
+          onPress={handleDeleteAllRead}
+          activeOpacity={0.8}
+          style={{ paddingHorizontal: wp(4), marginTop: hp(1) }}
+        >
+          <Text style={{ fontSize: wp(3.2) }} className="text-neutral-400 self-end">
+            {t("notification", "deleteAllRead")} ({readIds.length})
+          </Text>
+        </TouchableOpacity>
+      )}
 
       {/* LIST */}
       <ScrollView
@@ -431,7 +475,7 @@ export default function TrainerNotificationScreen() {
                           paddingHorizontal: wp(2.8),
                         }}
                         className={
-                          displayType === "upcoming" || displayType === "pending_confirm_reminder"
+                          displayType === "upcoming" || displayType === "pending_confirm_reminder" || displayType === "new_booking_request"
                             ? "border-[#E7CA66] bg-[#1B1A17]"
                             : displayType === "ongoing" || displayType === "booking_confirmed" || displayType === "training_done"
                             ? "border-[#4AAFFF] bg-[#1B1A17]"
@@ -443,7 +487,7 @@ export default function TrainerNotificationScreen() {
                         <Text
                           style={{ fontSize: wp(2.7) }}
                           className={
-                            displayType === "upcoming" || displayType === "pending_confirm_reminder"
+                            displayType === "upcoming" || displayType === "pending_confirm_reminder" || displayType === "new_booking_request"
                               ? "text-[#E7CA66] font-bold"
                               : displayType === "ongoing" || displayType === "booking_confirmed" || displayType === "training_done"
                               ? "text-[#4AAFFF] font-bold"
