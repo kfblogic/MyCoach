@@ -24,19 +24,34 @@ export const CoachCard: React.FC<Props> = ({
   durationMinutes,
   priceFallback,
 }) => {
+  if (!coach) {
+    // Skeleton kosong selama data coach belum ke-load - sebelumnya nampilin
+    // placeholder teks "Coach"/"Personal Coach"/"-" yang keliatan kayak data
+    // asli sesaat sebelum hydrate, bikin bingung (ditemukan saat QA live testing).
+    return (
+      <View className="bg-[#1B1B1B] rounded-2xl p-4 mb-4 border border-[#2C2C2C] flex-row items-center">
+        <View className="w-16 h-16 rounded-full bg-[#222]" />
+        <View className="ml-4 flex-1 gap-2">
+          <View className="w-2/3 h-4 rounded bg-[#222]" />
+          <View className="w-1/3 h-3 rounded bg-[#222]" />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View className="bg-[#1B1B1B] rounded-2xl p-4 mb-4 border border-[#2C2C2C] flex-row items-center">
       <Image
         source={{
           uri:
-            coach?.avatar_url ||
-            "https://ui-avatars.com/api/?name=" + encodeURIComponent(coach?.name || "Coach"),
+            coach.avatar_url ||
+            "https://ui-avatars.com/api/?name=" + encodeURIComponent(coach.name),
         }}
         className="w-16 h-16 rounded-full bg-[#222]"
       />
       <View className="ml-4 flex-1">
-        <Text className="text-white font-semibold text-base">{coach?.name || "Coach"}</Text>
-        <Text className="text-gray-400 text-sm">{coach?.category_label || "Personal Coach"}</Text>
+        <Text className="text-white font-semibold text-base">{coach.name}</Text>
+        <Text className="text-gray-400 text-sm">{coach.category_label || "Personal Coach"}</Text>
 
         {(serviceCategoryName || durationMinutes) && (
           <View className="flex-row gap-2 mt-1">
@@ -55,12 +70,12 @@ export const CoachCard: React.FC<Props> = ({
 
         <View className="flex-row items-center mt-1">
           <Ionicons name="star" size={14} color="#E7CA66" />
-          <Text className="text-[#E7CA66] text-sm ml-1">{coach ? coach.rating.toFixed(1) : "-"}</Text>
+          <Text className="text-[#E7CA66] text-sm ml-1">{coach.rating.toFixed(1)}</Text>
         </View>
       </View>
 
       <Text className="text-[#E7CA66] font-semibold text-lg">
-        Rp {(coach?.base_price || priceFallback).toLocaleString("id-ID")}
+        Rp {(coach.base_price || priceFallback).toLocaleString("id-ID")}
       </Text>
     </View>
   );
