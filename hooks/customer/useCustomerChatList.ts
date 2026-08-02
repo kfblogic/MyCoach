@@ -59,15 +59,31 @@ export function useCustomerChatList() {
           return;
         }
 
+        // Trainer dengan percakapan yang SUDAH ADA tetap harus muncul biarpun semua
+        // booking-nya sudah completed - lihat catatan di useTrainerChatList.ts untuk
+        // sisi trainer (bug yang sama, helper `hasActiveChatSessions` dipakai bareng).
+        const { data: existingConvs, error: convIdsErr } = await supabase
+          .from("conversations")
+          .select("trainer_id")
+          .eq("customer_id", customerId);
+
+        if (convIdsErr) {
+          logErrorToServer({
+            error: convIdsErr,
+            tag: "useCustomerChatList:loadExistingConversationIds",
+          });
+        }
+
         const trainerIds = Array.from(
-          new Set(
-            (bRows ?? [])
+          new Set([
+            ...(bRows ?? [])
               .filter((b: any) =>
                 hasActiveChatSessions(Array.isArray(b.sessions) ? b.sessions : [])
               )
               .map((b: any) => b.trainer_id)
-              .filter(Boolean)
-          )
+              .filter(Boolean),
+            ...(existingConvs ?? []).map((c: any) => c.trainer_id).filter(Boolean),
+          ])
         ) as string[];
 
         if (!trainerIds.length) {
