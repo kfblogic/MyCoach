@@ -140,7 +140,9 @@ export default function CoachProfileScreen() {
           <Text style={{ color: C.textMuted }}>•</Text>
           <StarIcon size={cw(3.4)} color={C.primary} />
           <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textPrimary }}>
-            {basics?.rating != null ? basics.rating.toFixed(0) : "0"} ({reviewCount})
+            {loading
+              ? "…"
+              : `${basics?.rating != null ? basics.rating.toFixed(0) : "0"} (${reviewCount})`}
           </Text>
         </View>
 

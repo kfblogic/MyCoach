@@ -10,15 +10,29 @@ const config = getDefaultConfig(__dirname)
 config.transformer.babelTransformerPath = require.resolve("react-native-svg-transformer");
 config.resolver.assetExts = config.resolver.assetExts.filter((ext) => ext !== "svg");
 config.resolver.sourceExts = [...config.resolver.sourceExts, "svg"];
+config.resolver.unstable_conditionNames = [
+ 'browser',
+ 'require',
+ 'react-native',
+];
 
 // react-native-maps has no web renderer; alias it to a stub so `expo start --web`
 // can bundle screens that import it (map itself is native-only, unaffected).
+// react-native-image-colors' web build pulls node-vibrant's ESM bundle, which contains a
+// raw `import.meta` — a parse error in Metro's classic (non-module) web bundle that crashes
+// the whole app before any code runs. Alias to a stub; the one call site already treats a
+// failed getColors() as "unavailable" and skips its (non-essential) check.
+const WEB_STUBS = {
+  "react-native-maps": "components/stubs/react-native-maps.web.tsx",
+  "react-native-image-colors": "components/stubs/react-native-image-colors.web.ts",
+};
+
 const defaultResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
-  if (platform === "web" && moduleName === "react-native-maps") {
+  if (platform === "web" && WEB_STUBS[moduleName]) {
     return {
       type: "sourceFile",
-      filePath: path.resolve(__dirname, "components/stubs/react-native-maps.web.tsx"),
+      filePath: path.resolve(__dirname, WEB_STUBS[moduleName]),
     };
   }
   return defaultResolveRequest

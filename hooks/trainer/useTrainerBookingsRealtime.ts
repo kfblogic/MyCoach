@@ -87,11 +87,10 @@ const groupFromSessions = (
   );
   if (allCancelled) return "cancelled";
 
-  const anyCancelled = norm.some(
-    (s) => s.status === "cancelled" || s.status === "cancel_pending"
-  );
-  if (anyCancelled) return "cancelled";
-
+  // Sesi campuran (mis. sebagian cancelled, sebagian completed/pending_confirmation
+  // yang tanggalnya sudah lewat) TIDAK boleh membuat seluruh booking dicap "cancelled"
+  // selama masih ada sesi hidup - itu bikin status_group booking ini beda dari status
+  // badge per-sesi yang dibaca di layar lain (Calendar list, Home), lihat context.md.
   return "completed";
 };
 

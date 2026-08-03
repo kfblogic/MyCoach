@@ -11,7 +11,8 @@ export type NotificationType =
   | "booking_rejected"
   | "booking_cancelled"
   | "training_done"
-  | "pending_confirm_reminder";
+  | "pending_confirm_reminder"
+  | "new_booking_request";
 
 export type NotificationRole = "trainer" | "customer";
 

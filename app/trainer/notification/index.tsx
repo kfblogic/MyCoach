@@ -136,6 +136,36 @@ export default function TrainerNotificationScreen() {
     }
   };
 
+  const readIds = useMemo(
+    () => displayNotifications.filter((n) => n.is_read).map((n) => n.id),
+    [displayNotifications]
+  );
+
+  const handleDeleteAllRead = () => {
+    if (!readIds.length) return;
+    showAppAlert({
+      type: "warning",
+      title: t("notification", "deleteAllReadTitle"),
+      message: t("notification", "deleteAllReadConfirm"),
+      actions: [
+        { label: t("notification", "cancel"), style: "cancel" },
+        {
+          label: t("notification", "delete"),
+          style: "destructive",
+          onPress: async () => {
+            const ids = readIds;
+            ids.forEach(removeLocal);
+            const { error } = await supabase.from("notifications").delete().in("id", ids);
+            if (error) {
+              console.error(error);
+              showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa menghapus notifikasi." });
+            }
+          },
+        },
+      ],
+    });
+  };
+
   // actions di kanan, lebar setengah card
   const renderRightActions = (id: string) => (
     <View
@@ -182,6 +212,18 @@ export default function TrainerNotificationScreen() {
           forceDark
         />
       </View>
+
+      {readIds.length > 0 && (
+        <TouchableOpacity
+          onPress={handleDeleteAllRead}
+          activeOpacity={0.8}
+          style={{ paddingHorizontal: wp(4), marginBottom: hp(1) }}
+        >
+          <Text style={{ fontSize: wp(3.2), color: C.textMuted, textAlign: "right" }}>
+            {t("notification", "deleteAllRead")} ({readIds.length})
+          </Text>
+        </TouchableOpacity>
+      )}
 
       {/* LIST — flat, 1 ikon generik untuk semua tipe, sesuai Figma (tanpa filter/badge) */}
       <ScrollView

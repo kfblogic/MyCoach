@@ -869,20 +869,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         return;
       }
 
-      // Notifikasi ke trainer untuk konfirmasi booking baru
-      supabase.from("notifications").insert({
-        user_id: coach.id,
-        role: "trainer",
-        type: "upcoming",
-        title: "Booking Baru — Konfirmasi Diperlukan",
-        message: `${bookingAddress?.name || "Customer"} membuat booking baru. Silakan konfirmasi.`,
-        data: {
-          booking_id: booking.id,
-          customer_id: user.id,
-          service_category_name: serviceCategoryName || "Personal Coaching",
-        },
-        is_read: false,
-      }).then(undefined, () => {});
+      // Notifikasi trainer (in-app + push) sekarang ditangani trigger DB
+      // trg_notify_trainer_new_booking (lihat notify_trainer_new_booking.sql) -
+      // insert manual di sini dihapus krn dobel & buggy (pakai bookingAddress.name
+      // yaitu nama LOKASI gym, bukan nama customer).
 
       setCurrentBookingId(booking.id);
       setPaymentUrl(String(fnRes.redirect_url));

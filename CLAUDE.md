@@ -95,6 +95,8 @@ Aturan inti yang harus dijaga saat mengubah kode (detail di [context.md](context
 
 - **Figma_Trainer Rebuild — Home folder pixel-match ulang total + Exercise Library baru**: Home/Balance-Withdraw/Members/Notification/Block Time/Pause New Bookings/Vacation Mode di-rebuild ulang mengikuti `Figma_Trainer/Home/` presisi (icon Figma asli lewat `svgIcon()` adapter, `BackChatHeader` dapat prop `forceDark`). **Ke-6 layar ini + Exercise Library sekarang dark-only paksa** (tidak ikut toggle tema app — pengecualian baru dari aturan "Trainer Area Theming Standards" di design.md). Home: Verification Banner & kartu Active Schedule Blocks dihapus (tidak ada di Figma). Withdraw: filter History dipangkas total ke 1 chip dropdown bulan. Notification: filter chip & badge warna per-tipe dihapus, jadi daftar flat 1 icon generik. Member Detail dapat kartu "Customer Detail" (phone/gender/join date) + stats baru, kartu booking jadi tappable. **Fitur baru total: Exercise Library** (tabel `exercises`, migration `supabase/migrations/exercise_library.sql` — **belum ter-apply, user perlu jalankan manual**, tidak ada akses Supabase MCP/CLI di sesi ini), shared read-only, seed 4 contoh. Detail di [context-trainer.md](context-trainer.md#figma_trainer-rebuild--home-folder-pixel-match-ulang-total-dark-only-exercise-library-baru).
 
+- **QA Live Testing — Notifikasi trainer booking baru + fix status booking/chat**: ditemukan & diperbaiki lewat live testing Android(customer)+MuMu(trainer): (1) status booking beda-beda antar layar (Home/Calendar/Detail) krn `groupFromSessions` salah nge-cap booking campuran jadi "cancelled" + Home gak ngecek `status_group` — fixed. (2) chat lama hilang dari Chat list begitu semua booking selesai (`hasActiveChatSessions` exclude booking completed total) — fixed, conversation existing sekarang selalu tampil. (3) filter pill layar Notification gak responsif khusus iOS — root cause: layar itu gak pakai pola standar `useHeaderContentTop()`, header absolute-nya ketiban filter row (parah di device notch/island) — fixed. (4) Notifikasi realtime trainer saat customer booking baru ditambahkan via trigger DB `trg_notify_trainer_new_booking`, gantiin insert notifikasi lama yang buggy di `booking/index.tsx` (pakai nama lokasi gym bukan nama customer, tanpa push) — lihat detail di [context.md](context.md#booking--session-status-flow). Tombol "Hapus semua yang sudah dibaca" juga ditambahkan di layar Notification trainer & customer.
+
 > Catatan: bila perubahan menyentuh alur program di atas, **perbarui juga CLAUDE.md** agar tetap selaras.
 
 ## Dokumentasi Project
@@ -103,6 +105,6 @@ File berikut harus selalu sinkron dengan kode — update jika ada perubahan:
 
 @agents.md
 @context.md
-@context-trainer.md
-@context-customer.md
 @design.md
+
+Riwayat detail per role (Figma rebuild, QA, bug fix log) ada di `context-trainer.md` dan `context-customer.md` — dimuat otomatis lewat `.claude/rules/` saat mengerjakan file trainer/customer, dibaca manual di luar itu.

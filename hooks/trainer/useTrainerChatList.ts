@@ -59,15 +59,32 @@ export function useTrainerChatList() {
           return;
         }
 
+        // Customer dengan percakapan yang SUDAH ADA (pernah kirim/terima pesan) tetap
+        // harus muncul di list biarpun semua booking-nya sudah completed - kalau tidak,
+        // histori chat jadi tidak bisa diakses lagi begitu booking selesai (ditemukan
+        // saat QA live testing: pesan customer tersimpan tapi hilang dari Chat list trainer).
+        const { data: existingConvs, error: convIdsErr } = await supabase
+          .from("conversations")
+          .select("customer_id")
+          .eq("trainer_id", trainerId);
+
+        if (convIdsErr) {
+          logErrorToServer({
+            error: convIdsErr,
+            tag: "useTrainerChatList:loadExistingConversationIds",
+          });
+        }
+
         const customerIds = Array.from(
-          new Set(
-            (bRows ?? [])
+          new Set([
+            ...(bRows ?? [])
               .filter((b: any) =>
                 hasActiveChatSessions(Array.isArray(b.sessions) ? b.sessions : [])
               )
               .map((b: any) => b.customer_id)
-              .filter(Boolean)
-          )
+              .filter(Boolean),
+            ...(existingConvs ?? []).map((c: any) => c.customer_id).filter(Boolean),
+          ])
         ) as string[];
 
         if (!customerIds.length) {

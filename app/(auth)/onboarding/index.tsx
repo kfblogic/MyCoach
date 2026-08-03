@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { View, Text, TouchableOpacity, StatusBar, FlatList, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
+import { View, Text, TouchableOpacity, StatusBar, ScrollView, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { RFValue } from "react-native-responsive-fontsize";
@@ -22,7 +22,7 @@ export default function Onboarding() {
   const { width, height } = useWindowDimensions();
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
-  const listRef = useRef<FlatList>(null);
+  const scrollRef = useRef<ScrollView>(null);
   const isLast = index === SLIDES.length - 1;
 
   const finish = async () => {
@@ -35,7 +35,9 @@ export default function Onboarding() {
       finish();
       return;
     }
-    listRef.current?.scrollToIndex({ index: index + 1, animated: true });
+    const next = index + 1;
+    scrollRef.current?.scrollTo({ x: next * width, animated: true });
+    setIndex(next);
   };
 
   const onMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -46,19 +48,18 @@ export default function Onboarding() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <StatusBar barStyle="light-content" backgroundColor={C.bg} />
-      <FlatList
-        ref={listRef}
-        data={SLIDES}
-        keyExtractor={(_, i) => String(i)}
+      <ScrollView
+        ref={scrollRef}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumScrollEnd}
-        renderItem={({ item }) => (
-          // Tinggi harus eksplisit: di dalam FlatList horizontal, `height:"100%"`
+      >
+        {SLIDES.map((item, i) => (
+          // Tinggi harus eksplisit: `height:"100%"` di dalam ScrollView horizontal
           // tidak terikat ke tinggi layar sehingga foto ter-scale jauh lebih besar
           // dari viewport dan hanya bagian atasnya yang terlihat.
-          <View style={{ width, height }}>
+          <View key={i} style={{ width, height }}>
             {/* Foto Figma dikirim 9:16 = memang untuk full-bleed satu layar.
                 Menaruhnya di band 62% dulu membuatnya ter-crop parah (subjek
                 terpotong). Sekarang foto mengisi penuh, lalu gradient bawah
@@ -70,8 +71,8 @@ export default function Onboarding() {
               style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "70%" }}
             />
           </View>
-        )}
-      />
+        ))}
+      </ScrollView>
 
       <SafeAreaView style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="box-none">
         <View style={{ paddingHorizontal: wp("7%") }}>

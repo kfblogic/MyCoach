@@ -48,7 +48,13 @@ ditampilkan "Rp 500.000"). Permintaan pencairan yang diterima admin karena itu t
 layanan, dan RPC menolak penarikan yang lebih kecil dari biaya layanan.
 Migration: `supabase/migrations/trainer_submit_withdraw_fix_amount.sql`.
 
-Temuan #5–#7 (copy Privacy Policy, kartu tertimpa header, FAQ password) **belum diperbaiki**.
+Temuan #5–#7 (copy Privacy Policy, kartu tertimpa header, FAQ password) **sudah diperbaiki** — ternyata
+di-fix di commit terpisah `7172592` (28 Jul, sesi yang sama harinya) yang tidak sempat mengupdate laporan
+ini. **Diverifikasi ulang live 30 Jul 2026**: Privacy Policy sekarang "Terms that apply to every session
+you deliver"/"By accepting bookings on MyCoach" (tanpa "Accept button"/"coach booking", read-only tanpa
+tombol Accept — sesuai desain), Saved Bank Account judul tidak lagi tertumpuk kartu, FAQ tidak lagi
+memuat "What if I forget my password?" (diganti "What if I forget my transaction PIN?" di tabel `faqs`,
+tanpa duplikat "How do I edit my personal information?").
 
 ## Temuan
 
@@ -82,21 +88,31 @@ Payment Details memotong Rp 10.000 (Total Rp 490.000), tapi yang dicatat justru 
 saldo dipotong 500.000 dan `trainer_points_history`/`trainer_withdraw_requests` mencatat 500.000.
 Angka yang dilihat trainer di layar tidak sama dengan yang tercatat.
 
-### #5 — RENDAH: Privacy Policy trainer memakai copy milik customer
+### #5 — RENDAH (SUDAH DIPERBAIKI): Privacy Policy trainer memakai copy milik customer
 
 Isi layar: "Please read to the bottom to enable the Accept button", "By proceeding with a coach booking,
 you agree to the following terms", "By clicking Accept, you confirm…". Layar ini read-only untuk trainer
 dan **tidak punya tombol Accept**, serta trainer bukan pihak yang melakukan booking coach.
+**Fix** (`app/trainer/privacy-policy/index.tsx`): copy diganti "Terms that apply to every session you
+deliver" / "By accepting bookings on MyCoach, you agree to the following terms" — perspektif trainer,
+tanpa referensi tombol Accept. Diverifikasi live 30 Jul 2026.
 
-### #6 — RENDAH: kartu status tertimpa header di Saved Bank Account
+### #6 — RENDAH (SUDAH DIPERBAIKI): kartu status tertimpa header di Saved Bank Account
 
 Kartu "No saved bank yet." / "Saved Bank" naik ke belakang baris judul; teks judul dan kartu bertumpuk.
+**Fix** (`app/trainer/bankconfig/index.tsx`): clearance/margin-top terhadap header absolute ditambah.
+Diverifikasi live 30 Jul 2026 — kartu "Saved Bank" tampil rapi di bawah judul, tidak tumpang tindih.
 
-### #7 — RENDAH: FAQ masih memuat pertanyaan password
+### #7 — RENDAH (SUDAH DIPERBAIKI): FAQ masih memuat pertanyaan password
 
 "What if I forget my password?" dan jawabannya ("On the login page, tap Forgot Password…") sudah tidak
 berlaku sejak Sign In menjadi OAuth-only. Pertanyaan "How do I edit my personal information?" juga muncul
 dua kali (kartu Trending dan daftar accordion).
+**Fix**: konten `faqList` hardcode di `FAQScreen.tsx` ternyata dead code (tidak pernah dipakai render) —
+data FAQ nyata datang dari tabel `faqs` (`useFaqRealtime`), yang sudah di-update: pertanyaan password
+diganti "What if I forget my transaction PIN?" (role `trainer`), dan tidak ada duplikat "How do I edit my
+personal information?" (1 baris saja, role `both`). Diverifikasi live 30 Jul 2026 via query DB + tampilan
+Trending FAQs di device.
 
 ## Tidak bisa dites
 

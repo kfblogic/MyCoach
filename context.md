@@ -76,6 +76,7 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
 - **Sesi status campuran**: 1 booking bisa punya banyak sesi dengan status berbeda (mis. 2 `upcoming` + 1 `pending_confirmation`). Tetap ditampilkan sebagai 1 kartu booking, tapi `BookingCard` punya bagian **detail sesi expandable** yang menampilkan status per-sesi; kartu ditandai "status campuran".
 - **Tambah sesi dari Gym Hub (TrainingDetailModal)**: tombol **Tambah Sesi** hanya muncul saat `statusGroup === "upcoming"`. Pilih tanggal+jam → navigate `/customer/booking` dengan param `skipTnc=true` → langsung ke pembayaran (lewati FAQ/TNC). Booking page auto-accept TNC dan menyembunyikan `TncAgreementCard` saat `skipTnc=true`.
 - **Ajukan Kendala (TrainingDetailModal)**: tombol **Ajukan Kendala** muncul kecuali sesi `cancelled`/`completed`. Form: nama customer (auto dari `profile.full_name`), trainer+sesi (auto dari item), teks kendala (wajib), bukti foto (maks 3, `expo-image-picker` → upload ke storage bucket `training-session-photos/complaints/`). Insert ke tabel `booking_complaints` + notifikasi ke trainer. Tombol **Pesan Ulang** dihapus dari modal.
+- **Notifikasi trainer saat ada booking baru**: trigger DB `trg_notify_trainer_new_booking` (`AFTER INSERT ON bookings`, migration `notify_trainer_new_booking.sql`) — insert row `notifications` (type `new_booking_request`) + push device via `send_expo_push()` (reuse dari `push_notifications_from_sql.sql`). Trigger-level supaya jalan di SEMUA jalur pembuatan booking (insert langsung maupun RPC paket), bukan cuma satu client call. Menggantikan insert notifikasi lama di `booking/index.tsx` yang buggy (pakai `bookingAddress.name` = nama lokasi gym, bukan nama customer, dan tanpa push) — kode lama itu sudah dihapus. `notifications.type` punya CHECK constraint whitelist — value baru wajib ditambahkan ke constraint juga (lihat migration), kalau lupa INSERT trigger gagal dan bikin **seluruh transaksi booking ikut rollback** (silent, error generik "Gagal membuat booking" di app — ditemukan pas live testing).
 
 ## Trainer Verification Gating
 - Status verifikasi trainer dibaca via `useVerificationStatus()` (tabel `verifications`, nilai: `empty|pending|approved|rejected`).
@@ -97,7 +98,6 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
 ## Riwayat Pengembangan Lanjutan (Detail per Role)
 
 File ini di-split agar tidak melebihi batas ukuran. Arsitektur inti & aturan alur bisnis inti ada di atas. Riwayat detail per fase pengembangan (Figma rebuild, QA live testing, bug fix log) dipecah per role:
-
 - [context-trainer.md](context-trainer.md) — Trainer Bookings Fase 1-5, Figma_Trainer Rebuild (Auth/Home/Chat/Calendar/Bookings/Profile/dst), semua QA Live Testing Trainer (S1-S31, G1-G7), bug fix log sisi trainer.
 - [context-customer.md](context-customer.md) — Figma_Customer Rebuild Fase 1-2 (Sign In/Sign Up, Home), Loading bermerek & popup konsisten, Health Assessment PDF/email, i18n & penghapusan light/dark mode, Push Notification & device token.
 

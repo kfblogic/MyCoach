@@ -74,6 +74,10 @@ export const trainerDict = {
     loading: { en: "Loading notifications...", id: "Memuat notifikasi..." },
     empty: { en: "No notifications yet.", id: "Belum ada notifikasi." },
     delete: { en: "Delete", id: "Hapus" },
+    cancel: { en: "Cancel", id: "Batal" },
+    deleteAllRead: { en: "Delete all read", id: "Hapus semua yang sudah dibaca" },
+    deleteAllReadTitle: { en: "Delete Read Notifications", id: "Hapus Notifikasi Terbaca" },
+    deleteAllReadConfirm: { en: "Delete all notifications you've already read?", id: "Hapus semua notifikasi yang sudah kamu baca?" },
   },
   bookings: {
     title: { en: "Bookings", id: "Booking" },

@@ -110,11 +110,13 @@ export default function HomeScreen() {
     const now = new Date();
     type Entry = { booking: TrainerHistoryBooking; date: string; time: string };
     const entries: Entry[] = [];
-    bookings.forEach((b) => {
-      b.sessions.filter((s) => isSessionActive(s) && s.date >= today).forEach((s) => {
-        entries.push({ booking: b, date: s.date, time: s.time });
+    bookings
+      .filter((b) => b.status_group !== "cancelled" && b.status_group !== "pending_payment")
+      .forEach((b) => {
+        b.sessions.filter((s) => isSessionActive(s) && s.date >= today).forEach((s) => {
+          entries.push({ booking: b, date: s.date, time: s.time });
+        });
       });
-    });
     if (!entries.length) return null;
     entries.sort((a, b) => new Date(`${a.date}T${a.time}`).getTime() - new Date(`${b.date}T${b.time}`).getTime());
     return entries.find((e) => new Date(`${e.date}T${e.time}`) >= now) || entries[0];
