@@ -10,15 +10,9 @@ import {
   RefreshControl,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { LinearGradient } from "expo-linear-gradient";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
-import {
-  ClockIcon,
-  CheckCircleIcon,
-  ExclamationCircleIcon,
-  ArrowPathRoundedSquareIcon,
-  TrashIcon,
-} from "react-native-heroicons/solid";
+import { MegaphoneIcon } from "react-native-heroicons/outline";
+import { TrashIcon } from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
@@ -33,14 +27,13 @@ import {
 } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
-import { useTheme } from "@hooks/useTheme";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
+import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { C, F } from "@components/auth/AuthTokens";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const ACTION_WIDTH = SCREEN_WIDTH * 0.5; // setengah baris
-
-type FilterType = "all" | NotificationType;
 
 type DisplayNotification = {
   id: string;
@@ -52,53 +45,6 @@ type DisplayNotification = {
   booking_id?: string;
   is_read: boolean;
 };
-
-function getIcon(type: NotificationType) {
-  switch (type) {
-    case "upcoming":
-    case "booking_confirmed":
-    case "pending_confirm_reminder":
-      return <ClockIcon size={wp(6)} color="#E7CA66" />;
-    case "ongoing":
-    case "training_done":
-      return <CheckCircleIcon size={wp(6)} color="#C79B44" />;
-    case "canceled":
-    case "booking_rejected":
-    case "booking_cancelled":
-      return <ExclamationCircleIcon size={wp(6)} color="#B8860B" />;
-    case "rescheduled":
-      return <ArrowPathRoundedSquareIcon size={wp(6)} color="#E7CA66" />;
-    default:
-      return <ClockIcon size={wp(6)} color="#E7CA66" />;
-  }
-}
-
-// Label badge terjemahan — sebelumnya menampilkan nilai enum mentah dari DB
-// (mis. "PENDING_CONFIRM_REMINDER") apa adanya, tidak terbaca & tidak ikut bahasa.
-function statusLabel(t: ReturnType<typeof useTranslation>["t"], type: NotificationType): string {
-  switch (type) {
-    case "upcoming":
-      return t("notification", "statusUpcoming");
-    case "ongoing":
-      return t("notification", "statusOngoing");
-    case "canceled":
-      return t("notification", "statusCanceled");
-    case "rescheduled":
-      return t("notification", "statusRescheduled");
-    case "booking_confirmed":
-      return t("notification", "statusBookingConfirmed");
-    case "booking_rejected":
-      return t("notification", "statusBookingRejected");
-    case "booking_cancelled":
-      return t("notification", "statusBookingCancelled");
-    case "training_done":
-      return t("notification", "statusTrainingDone");
-    case "pending_confirm_reminder":
-      return t("notification", "statusPendingConfirmReminder");
-    default:
-      return String(type).toUpperCase();
-  }
-}
 
 // helper label tanggal tetap sama
 function buildDateLabel(n: AppNotification): string {
@@ -135,13 +81,13 @@ function buildDateLabel(n: AppNotification): string {
 }
 
 export default function TrainerNotificationScreen() {
-  const { colors } = useTheme();
   const { t } = useTranslation();
-  const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
 
   const { notifications, loading, error, removeLocal, reload } = useNotifications({
     role: "trainer",
   });
+  const { chats } = useTrainerChatList();
+  const hasUnreadChat = chats.some((c) => c.unread > 0);
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
     setRefreshing(true);
@@ -167,11 +113,6 @@ export default function TrainerNotificationScreen() {
       }),
     [notifications]
   );
-
-  const filteredNotifications =
-    activeFilter === "all"
-      ? displayNotifications
-      : displayNotifications.filter((n) => n.type === activeFilter);
 
   const handleDelete = async (id: string) => {
     // Optimistic: langsung hilangkan dulu
@@ -220,10 +161,7 @@ export default function TrainerNotificationScreen() {
         }}
       >
         <TrashIcon size={wp(5)} color="#fff" />
-        <Text
-          style={{ fontSize: wp(3.2), marginLeft: 6 }}
-          className="text-white font-semibold"
-        >
+        <Text style={{ fontSize: wp(3.2), marginLeft: 6, color: "#fff", fontWeight: "600" }}>
           {t("notification", "delete")}
         </Text>
       </TouchableOpacity>
@@ -231,257 +169,116 @@ export default function TrainerNotificationScreen() {
   );
 
   return (
-    <LinearGradient
-      colors={colors.gradient}
-      style={{ flex: 1, paddingBottom: hp(1) }}
-    >
+    <View style={{ flex: 1, backgroundColor: C.bg, paddingBottom: hp(1) }}>
       <StatusBar style="light" />
 
       {/* HEADER */}
-      <View className="pt-[18%] pb-4">
+      <View style={{ paddingTop: hp(9), paddingBottom: hp(2) }}>
         <HeaderActions
           backTo="/trainer/"
           title={t("notification", "title")}
-          showChatDot={true}
-          onPressChat={() =>
-            router.push("/trainer/message/TrainerChatList")
-          }
+          showChatDot={hasUnreadChat}
+          onPressChat={() => router.push("/trainer/message/TrainerChatList")}
+          forceDark
         />
       </View>
 
-      {/* FILTER */}
-      <View className="mt-4">
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: wp(4) }}
-        >
-          {[
-            { key: "all", label: t("notification", "filterAll") },
-            { key: "upcoming", label: t("notification", "filterUpcoming") },
-            { key: "ongoing", label: t("notification", "filterOngoing") },
-            { key: "canceled", label: t("notification", "filterCanceled") },
-            { key: "rescheduled", label: t("notification", "filterRescheduled") },
-          ].map((f) => {
-            const isActive = activeFilter === (f.key as FilterType);
-            return (
-              <TouchableOpacity
-                key={f.key}
-                onPress={() => setActiveFilter(f.key as FilterType)}
-                className={`rounded-full mr-3 border ${
-                  isActive
-                    ? "border-[#E7CA66] bg-[#1C1B1B]"
-                    : "border-neutral-700 bg-[#0D0D0D]"
-                }`}
-                style={{
-                  paddingVertical: hp(1.2),
-                  paddingHorizontal: wp(4),
-                }}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={{ fontSize: wp(3.6) }}
-                  className={`${
-                    isActive
-                      ? "text-[#E7CA66] font-semibold"
-                      : "text-neutral-300"
-                  }`}
-                >
-                  {f.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* LIST */}
+      {/* LIST — flat, 1 ikon generik untuk semua tipe, sesuai Figma (tanpa filter/badge) */}
       <ScrollView
-        style={{ marginTop: hp(1.5), paddingHorizontal: wp(4) }}
+        style={{ marginTop: hp(0.5), paddingHorizontal: wp(4) }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
       >
         {loading && (
-          <Text
-            style={{ fontSize: wp(3.2) }}
-            className="text-neutral-400 text-center mt-4"
-          >
+          <Text style={{ fontSize: wp(3.2), color: C.textSecondary, textAlign: "center", marginTop: hp(2), fontFamily: F.body }}>
             {t("notification", "loading")}
           </Text>
         )}
 
         {error && !loading && (
-          <Text
-            style={{ fontSize: wp(3.2) }}
-            className="text-red-400 text-center mt-4"
-          >
+          <Text style={{ fontSize: wp(3.2), color: C.error, textAlign: "center", marginTop: hp(2) }}>
             {error}
           </Text>
         )}
 
-        {!loading && filteredNotifications.length === 0 && !error && (
-          <Text
-            style={{ fontSize: wp(3.2) }}
-            className="text-neutral-500 text-center mt-4"
-          >
+        {!loading && displayNotifications.length === 0 && !error && (
+          <Text style={{ fontSize: wp(3.2), color: C.textMuted, textAlign: "center", marginTop: hp(2), fontFamily: F.body }}>
             {t("notification", "empty")}
           </Text>
         )}
 
-        {filteredNotifications.map((item) => {
-          const isRescheduled = item.type === "rescheduled";
-          const displayType: NotificationType = isRescheduled
-            ? "upcoming"
-            : item.type;
+        {displayNotifications.map((item) => (
+          <ReanimatedSwipeable
+            key={item.id}
+            // hanya aksi di kanan (geser ke kiri)
+            overshootRight={false}
+            overshootLeft={false}
+            friction={2}
+            leftThreshold={0}
+            rightThreshold={ACTION_WIDTH / 2}
+            renderRightActions={() => renderRightActions(item.id)}
+          >
+            <TouchableWithoutFeedback onPress={() => {
+              // Set status menjadi sudah dibaca di database
+              if (!item.is_read) {
+                supabase.from("notifications")
+                  .update({ is_read: true })
+                  .eq("id", item.id)
+                  .then(); // kita jalankan asinkron tanpa menahan navigasi
+              }
 
-          return (
-            <ReanimatedSwipeable
-              key={item.id}
-              // hanya aksi di kanan (geser ke kiri)
-              overshootRight={false}
-              overshootLeft={false}
-              friction={2}
-              leftThreshold={0}
-              rightThreshold={ACTION_WIDTH / 2}
-              renderRightActions={() => renderRightActions(item.id)}
-            >
-              <TouchableWithoutFeedback onPress={() => {
-                // Set status menjadi sudah dibaca di database
-                if (!item.is_read) {
-                  supabase.from("notifications")
-                    .update({ is_read: true })
-                    .eq("id", item.id)
-                    .then(); // kita jalankan asinkron tanpa menahan navigasi
-                }
-
-                if (item.booking_id) {
-                  const cancelled =
-                    item.type === "canceled" || item.type === "booking_cancelled";
-                  goToBookingDetail(item.booking_id, cancelled ? "cancelled" : "active");
-                } else {
-                  router.push("/trainer/history");
-                }
-              }}>
-                <View
-                  style={{
-                    paddingVertical: hp(1.6),
-                    paddingHorizontal: wp(3.2),
-                    borderRadius: wp(2.5),
-                    marginBottom: hp(1.1),
-                    // Notifikasi yang sudah dibaca sedikit diredam opacity-nya
-                    opacity: item.is_read ? 0.6 : 1,
-                  }}
-                  className="bg-[#0F0F0F] border border-neutral-800"
-                >
-                  {/* ROW TOP */}
-                  <View className="flex-row items-start gap-3">
-                    <View
-                      style={{
-                        width: wp(10),
-                        height: wp(10),
-                        borderRadius: wp(2.5),
-                      }}
-                      className="bg-[#1C1B1B] items-center justify-center"
-                    >
-                      {getIcon(displayType)}
-                    </View>
-
-                    {/* TEXT */}
-                    <View className="flex-1">
-                      <Text
-                        style={{ fontSize: wp(4) }}
-                        className="text-[#E7CA66] font-semibold"
-                        numberOfLines={1}
-                      >
-                        {item.subject}
-                      </Text>
-
-                      <Text
-                        style={{ fontSize: wp(3.45) }}
-                        className="text-neutral-200 mt-[2px]"
-                        numberOfLines={1}
-                      >
-                        {item.customer}
-                      </Text>
-                      <Text
-                        style={{ fontSize: wp(3.2) }}
-                        className="text-neutral-400"
-                        numberOfLines={1}
-                      >
-                        {item.category}
-                      </Text>
-                    </View>
+              if (item.booking_id) {
+                const cancelled =
+                  item.type === "canceled" || item.type === "booking_cancelled";
+                goToBookingDetail(item.booking_id, cancelled ? "cancelled" : "active");
+              } else {
+                router.push("/trainer/history");
+              }
+            }}>
+              <View
+                style={{
+                  paddingVertical: hp(1.6),
+                  paddingHorizontal: wp(3.2),
+                  borderRadius: wp(2.5),
+                  marginBottom: hp(1.1),
+                  backgroundColor: C.surface,
+                  // Notifikasi yang sudah dibaca sedikit diredam opacity-nya
+                  opacity: item.is_read ? 0.6 : 1,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+                  <View
+                    style={{
+                      width: wp(10),
+                      height: wp(10),
+                      borderRadius: wp(2.5),
+                      backgroundColor: C.surfaceAlt,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <MegaphoneIcon size={wp(5)} color={C.textSecondary} />
                   </View>
 
-                  {/* DATE + BADGES */}
-                  <View className="flex-row items-center justify-between mt-2.5">
-                    <Text
-                      style={{ fontSize: wp(3) }}
-                      className="text-neutral-500"
-                    >
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: wp(4), color: C.textPrimary, fontWeight: "700" }} numberOfLines={1}>
+                      {item.subject}
+                    </Text>
+                    <Text style={{ fontSize: wp(3.4), color: C.textSecondary, marginTop: 2, fontFamily: F.body }} numberOfLines={2}>
+                      {item.customer} • {item.category}
+                    </Text>
+                    <Text style={{ fontSize: wp(3), color: C.textMuted, marginTop: 6 }}>
                       {item.dateLabel}
                     </Text>
-
-                    <View className="flex-row items-center gap-2">
-                      <View
-                        style={{
-                          borderWidth: 1,
-                          borderRadius: wp(1.8),
-                          paddingVertical: hp(0.25),
-                          paddingHorizontal: wp(2.8),
-                        }}
-                        className={
-                          displayType === "upcoming" || displayType === "pending_confirm_reminder"
-                            ? "border-[#E7CA66] bg-[#1B1A17]"
-                            : displayType === "ongoing" || displayType === "booking_confirmed" || displayType === "training_done"
-                            ? "border-[#4AAFFF] bg-[#1B1A17]"
-                            : displayType === "canceled" || displayType === "booking_rejected" || displayType === "booking_cancelled"
-                            ? "border-[#D9534F] bg-[#1B1A17]"
-                            : "border-[#D9534F] bg-[#1B1A17]"
-                        }
-                      >
-                        <Text
-                          style={{ fontSize: wp(2.7) }}
-                          className={
-                            displayType === "upcoming" || displayType === "pending_confirm_reminder"
-                              ? "text-[#E7CA66] font-bold"
-                              : displayType === "ongoing" || displayType === "booking_confirmed" || displayType === "training_done"
-                              ? "text-[#4AAFFF] font-bold"
-                              : "text-[#D9534F] font-bold"
-                          }
-                        >
-                          {statusLabel(t, displayType)}
-                        </Text>
-                      </View>
-
-                      {isRescheduled && (
-                        <View
-                          style={{
-                            borderWidth: 1,
-                            borderRadius: wp(1.8),
-                            paddingVertical: hp(0.25),
-                            paddingHorizontal: wp(2.8),
-                          }}
-                          className="border-[#C79B44] bg-[#1C1B1B]"
-                        >
-                          <Text
-                            style={{ fontSize: wp(2.65) }}
-                            className="text-[#C79B44] font-bold"
-                          >
-                            {t("notification", "statusRescheduled")}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
                   </View>
                 </View>
-              </TouchableWithoutFeedback>
-            </ReanimatedSwipeable>
-          );
-        })}
+              </View>
+            </TouchableWithoutFeedback>
+          </ReanimatedSwipeable>
+        ))}
 
         <View style={{ height: hp(7) }} />
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 }

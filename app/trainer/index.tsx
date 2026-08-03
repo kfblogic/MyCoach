@@ -10,18 +10,7 @@ import {
   RefreshControl,
   Dimensions,
 } from "react-native";
-import {
-  BellIcon,
-  ClockIcon,
-  ShieldExclamationIcon,
-  ShieldCheckIcon,
-  PauseCircleIcon,
-  SunIcon,
-  ChevronRightIcon,
-  BanknotesIcon,
-  UsersIcon,
-  CheckBadgeIcon,
-} from "react-native-heroicons/solid";
+import { BellIcon, ChevronRightIcon, CheckBadgeIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useRouter } from "expo-router";
@@ -29,18 +18,27 @@ import { useProfile } from "@hooks/useProfile";
 import { supabase } from "@lib/supabase";
 import { useTrainerBookingsRealtime, type TrainerHistoryBooking } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { useNotifications } from "@hooks/useNotifications";
-import { useVerificationStatus } from "@hooks/useVerificationStatus";
-import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
 import ScheduleBlockModal from "@components/trainer/ScheduleBlockModal";
 import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import { CategoryLoaderScreen } from "@ui/CategoryLoader";
+import { C, F } from "@components/auth/AuthTokens";
+import { PointsIcon, MembersIcon, BlockTimeIcon, PauseBookIcon, VacationIcon, TrainingIcon } from "@lib/icons";
+import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
 
 function isSessionActive(s: any) {
   const st = (s?.status ?? "upcoming").toString();
   return st !== "completed" && st !== "cancelled" && st !== "cancel_pending";
+}
+
+function addMinutesToTime(time: string, minutes: number): string {
+  const [h, m] = time.split(":").map(Number);
+  const total = (h * 60 + (m || 0) + minutes + 1440) % 1440;
+  const hh = Math.floor(total / 60);
+  const mm = total % 60;
+  return `${String(hh).padStart(2, "0")}.${String(mm).padStart(2, "0")}`;
 }
 
 function todayStr() {
@@ -60,53 +58,25 @@ const { width: SCREEN_W } = Dimensions.get("window");
 const CAP_W = Math.min(SCREEN_W, 480);
 const cw = (percent: number) => (percent / 100) * CAP_W;
 
-const QUICK_ACTIONS: { kind: ScheduleBlockKind; labelKey: "blockTime" | "pauseBookings" | "vacationMode"; subKey: "blockTimeSub" | "pauseBookingsSub" | "vacationModeSub"; Icon: typeof ClockIcon }[] = [
-  { kind: "block_time", labelKey: "blockTime", subKey: "blockTimeSub", Icon: ClockIcon },
-  { kind: "pause_bookings", labelKey: "pauseBookings", subKey: "pauseBookingsSub", Icon: PauseCircleIcon },
-  { kind: "vacation", labelKey: "vacationMode", subKey: "vacationModeSub", Icon: SunIcon },
+const QUICK_ACTIONS: { kind: ScheduleBlockKind | "exercise_library"; labelKey: "blockTime" | "pauseBookings" | "vacationMode" | "exerciseLibrary"; subKey: "blockTimeSub" | "pauseBookingsSub" | "vacationModeSub" | "exerciseLibrarySub"; Icon: typeof BlockTimeIcon }[] = [
+  { kind: "block_time", labelKey: "blockTime", subKey: "blockTimeSub", Icon: BlockTimeIcon },
+  { kind: "pause_bookings", labelKey: "pauseBookings", subKey: "pauseBookingsSub", Icon: PauseBookIcon },
+  { kind: "vacation", labelKey: "vacationMode", subKey: "vacationModeSub", Icon: VacationIcon },
+  { kind: "exercise_library", labelKey: "exerciseLibrary", subKey: "exerciseLibrarySub", Icon: TrainingIcon },
 ];
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
   const { t } = useTranslation();
   const { user, profile, loading } = useProfile();
   const { unreadCount } = useNotifications({ role: "trainer" });
-  const { status: verifStatus } = useVerificationStatus({ withCertificate: true });
   const { bookings, loading: bookingsLoading, reload: reloadBookings } = useTrainerBookingsRealtime();
 
   const [trainerPoints, setTrainerPoints] = useState<number | null>(null);
   const [pointsLoading, setPointsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeModal, setActiveModal] = useState<ScheduleBlockKind | null>(null);
-
-  const [activeBlocks, setActiveBlocks] = useState<
-    { id: string; kind: ScheduleBlockKind; end_at: string }[]
-  >([]);
-
-  // Block/pause/vacation yang sedang berjalan — tanpa ini trainer tidak punya cara
-  // melihat maupun membatalkan pengaturan yang sudah disimpan.
-  const loadActiveBlocks = useCallback(async () => {
-    if (!user?.id) return;
-    const { data, error } = await supabase
-      .from("trainer_schedule_blocks")
-      .select("id, kind, end_at")
-      .eq("trainer_id", user.id)
-      .gt("end_at", new Date().toISOString())
-      .order("end_at", { ascending: true });
-    if (error) { logErrorToServer({ error, tag: "TrainerHome:loadActiveBlocks" }); return; }
-    setActiveBlocks((data ?? []) as { id: string; kind: ScheduleBlockKind; end_at: string }[]);
-  }, [user?.id]);
-
-  const endBlock = useCallback(async (id: string) => {
-    const { error } = await supabase.from("trainer_schedule_blocks").delete().eq("id", id);
-    if (error) {
-      logErrorToServer({ error, tag: "TrainerHome:endBlock" });
-      showAppAlert({ type: "error", title: "Error", message: "Gagal mengakhiri pengaturan jadwal." });
-      return;
-    }
-    setActiveBlocks((prev) => prev.filter((b) => b.id !== id));
-  }, []);
+  const [upcomingDurationMin, setUpcomingDurationMin] = useState(60);
 
   const loadTrainerPoints = useCallback(async () => {
     if (!user?.id) return;
@@ -120,13 +90,12 @@ export default function HomeScreen() {
   }, [user?.id]);
 
   React.useEffect(() => { loadTrainerPoints(); }, [loadTrainerPoints]);
-  React.useEffect(() => { loadActiveBlocks(); }, [loadActiveBlocks]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadTrainerPoints(), reloadBookings(), loadActiveBlocks()]);
+    await Promise.all([loadTrainerPoints(), reloadBookings()]);
     setRefreshing(false);
-  }, [loadTrainerPoints, reloadBookings, loadActiveBlocks]);
+  }, [loadTrainerPoints, reloadBookings]);
 
   const totalMembers = useMemo(() => {
     const set = new Set<string>();
@@ -151,6 +120,18 @@ export default function HomeScreen() {
     return entries.find((e) => new Date(`${e.date}T${e.time}`) >= now) || entries[0];
   }, [bookings]);
 
+  const upcomingCategoryId = upcomingSession?.booking.category_id ?? null;
+  React.useEffect(() => {
+    if (!upcomingCategoryId || !user?.id) return;
+    supabase
+      .from("trainer_availability")
+      .select("session_duration_minutes")
+      .eq("trainer_id", user.id)
+      .eq("service_category_id", upcomingCategoryId)
+      .maybeSingle()
+      .then(({ data }) => setUpcomingDurationMin(data?.session_duration_minutes ?? 60));
+  }, [upcomingCategoryId, user?.id]);
+
   const firstName = (profile?.full_name || user?.user_metadata?.full_name || "Coach").trim().split(" ")[0];
 
   if (loading) {
@@ -165,15 +146,15 @@ export default function HomeScreen() {
   };
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: hp(6) }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: TAB_BAR_SPACER_HEIGHT }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
       >
         {/* HEADER (hero photo band, sesuai Figma) */}
         <ImageBackground
-          source={require("../../assets/auth/hero-sign-in.jpg")}
+          source={require("../../assets/auth/Home.png")}
           style={{ paddingTop: hp(6), paddingBottom: hp(3), marginBottom: hp(3), overflow: "hidden" }}
         >
           <LinearGradient
@@ -182,14 +163,14 @@ export default function HomeScreen() {
           />
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: wp(6) }}>
             <View>
-              <Text style={{ color: "#E5E5E5", fontSize: cw(3.3) }}>{t("home", greetingKey())}</Text>
-              <Text style={{ color: "#fff", fontSize: cw(5.5), fontWeight: "800" }} numberOfLines={1}>{firstName.toUpperCase()}</Text>
+              <Text style={{ color: C.textSecondary, fontSize: cw(3.3), fontFamily: F.body }}>{t("home", greetingKey())}</Text>
+              <Text style={{ color: C.textPrimary, fontSize: cw(6.5), fontFamily: F.heading }} numberOfLines={1}>{firstName.toUpperCase()}</Text>
             </View>
             <TouchableOpacity
               onPress={() => router.push("/trainer/notification")}
               style={{ width: wp(11), height: wp(11), borderRadius: wp(5.5), alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.4)", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }}
             >
-              <BellIcon color="#E7CA66" size={wp(5.5)} />
+              <BellIcon color={C.primary} size={wp(5.5)} />
               {unreadCount > 0 && (
                 <View style={{ position: "absolute", top: wp(2), right: wp(2), width: wp(2.2), height: wp(2.2), borderRadius: wp(1.1), backgroundColor: "red" }} />
               )}
@@ -197,64 +178,31 @@ export default function HomeScreen() {
           </View>
         </ImageBackground>
 
-        {/* VERIFICATION STATUS — selalu tampil, isi & warna beda tergantung status */}
-        {verifStatus === "approved" ? (
-          <TouchableOpacity
-            onPress={() => router.push("/trainer/profile/verify")}
-            style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#1D2D22", borderWidth: 1, borderColor: "#2AC65950", borderRadius: wp(4), padding: wp(4), marginHorizontal: wp(6), marginBottom: hp(2.5), gap: wp(2.5) }}
-          >
-            <ShieldCheckIcon size={wp(5.5)} color="#2AC659" />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: "#2AC659", fontWeight: "700", fontSize: cw(3.6) }}>{t("home", "verifiedTitle")}</Text>
-              <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }}>{t("home", "verifiedDesc")}</Text>
-            </View>
-            <ChevronRightIcon size={wp(4)} color="#2AC659" />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            onPress={() => router.push("/trainer/profile/verify")}
-            style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#EFD36A", borderRadius: wp(4), padding: wp(4), marginHorizontal: wp(6), marginBottom: hp(2.5), gap: wp(2.5) }}
-          >
-            <ShieldExclamationIcon size={wp(5.5)} color="#1C1C1C" />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: cw(3.6) }}>{t("home", "verifyTitle")}</Text>
-              <Text style={{ color: "#1C1C1C", fontSize: cw(3), marginTop: 2 }}>
-                {verifStatus === "pending"
-                  ? t("home", "verifyPending")
-                  : verifStatus === "rejected"
-                  ? t("home", "verifyRejected")
-                  : t("home", "verifyDefault")}
-              </Text>
-            </View>
-            <ChevronRightIcon size={wp(4)} color="#1C1C1C" />
-          </TouchableOpacity>
-        )}
-
         {/* STATS: Balance + Total Members */}
         <View style={{ flexDirection: "row", gap: wp(3), paddingHorizontal: wp(6), marginBottom: hp(2.5) }}>
-          <TouchableOpacity onPress={() => router.push("/trainer/withdraw")} style={{ flex: 1, backgroundColor: colors.surface, borderRadius: wp(4), padding: wp(3.5), borderWidth: 1, borderColor: colors.border }}>
+          <TouchableOpacity onPress={() => router.push("/trainer/withdraw")} style={{ flex: 1, backgroundColor: C.surface, borderRadius: wp(4), padding: wp(3.5) }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <BanknotesIcon size={wp(3.6)} color="#E7CA66" />
-              <Text style={{ color: colors.subtext, fontSize: cw(2.8) }}>{t("home", "balance")}</Text>
+              <PointsIcon size={wp(3.6)} color={C.primary} />
+              <Text style={{ color: C.textSecondary, fontSize: cw(2.8), fontFamily: F.body }}>{t("home", "balance")}</Text>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
-              <Text style={{ color: colors.text, fontSize: cw(3.8), fontWeight: "700" }} numberOfLines={1}>
+              <Text style={{ color: C.textPrimary, fontSize: cw(3.8), fontWeight: "700" }} numberOfLines={1}>
                 {pointsLoading ? "..." : `Rp ${(trainerPoints ?? 0).toLocaleString("id-ID")}`}
               </Text>
-              <ChevronRightIcon size={wp(4)} color={colors.subtext} />
+              <ChevronRightIcon size={wp(4)} color={C.textSecondary} />
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => router.push("/trainer/members")} style={{ flex: 1, backgroundColor: colors.surface, borderRadius: wp(4), padding: wp(3.5), borderWidth: 1, borderColor: colors.border }}>
+          <TouchableOpacity onPress={() => router.push("/trainer/members")} style={{ flex: 1, backgroundColor: C.surface, borderRadius: wp(4), padding: wp(3.5) }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <UsersIcon size={wp(3.6)} color="#E7CA66" />
-              <Text style={{ color: colors.subtext, fontSize: cw(2.8) }}>{t("home", "totalMembers")}</Text>
+              <MembersIcon size={wp(3.6)} color={C.primary} />
+              <Text style={{ color: C.textSecondary, fontSize: cw(2.8), fontFamily: F.body }}>{t("home", "totalMembers")}</Text>
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
-              <Text style={{ color: colors.text, fontSize: cw(3.8), fontWeight: "700" }} numberOfLines={1}>
+              <Text style={{ color: C.textPrimary, fontSize: cw(3.8), fontWeight: "700" }} numberOfLines={1}>
                 {bookingsLoading ? "..." : totalMembers}
               </Text>
-              <ChevronRightIcon size={wp(4)} color={colors.subtext} />
+              <ChevronRightIcon size={wp(4)} color={C.textSecondary} />
             </View>
           </TouchableOpacity>
         </View>
@@ -264,71 +212,53 @@ export default function HomeScreen() {
           {QUICK_ACTIONS.map((a) => (
             <TouchableOpacity
               key={a.kind}
-              onPress={() => setActiveModal(a.kind)}
-              style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: wp(4), padding: wp(4), borderWidth: 1, borderColor: colors.border, gap: wp(3) }}
+              onPress={() => (a.kind === "exercise_library" ? router.push("/trainer/exercise-library") : setActiveModal(a.kind))}
+              style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderRadius: wp(4), padding: wp(4), gap: wp(3) }}
             >
-              <a.Icon size={wp(5.5)} color="#E7CA66" />
+              <a.Icon size={wp(5.5)} color={C.primary} />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6) }} numberOfLines={1}>{t("home", a.labelKey)}</Text>
-                <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }} numberOfLines={2}>{t("home", a.subKey)}</Text>
+                <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: cw(3.6) }} numberOfLines={1}>{t("home", a.labelKey)}</Text>
+                <Text style={{ color: C.textSecondary, fontSize: cw(3), marginTop: 2, fontFamily: F.body }} numberOfLines={2}>{t("home", a.subKey)}</Text>
               </View>
-              <ChevronRightIcon size={wp(4)} color={colors.subtext} />
+              <ChevronRightIcon size={wp(4)} color={C.textSecondary} />
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* BLOKIR JADWAL AKTIF (block time / pause / vacation yang sedang berjalan) */}
-        {activeBlocks.length > 0 && (
-          <View style={{ marginHorizontal: wp(6), marginBottom: hp(2.5), borderRadius: wp(4), borderWidth: 1, borderColor: "#E7CA6650", backgroundColor: "#312E24", padding: wp(4), gap: hp(1) }}>
-            <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: cw(3.4) }}>{t("home", "activeBlocks")}</Text>
-            {activeBlocks.map((b) => {
-              const meta = QUICK_ACTIONS.find((a) => a.kind === b.kind);
-              const until = new Date(b.end_at);
-              return (
-                <View key={b.id} style={{ flexDirection: "row", alignItems: "center", gap: wp(2.5) }}>
-                  {meta && <meta.Icon size={wp(4.5)} color="#E7CA66" />}
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.text, fontSize: cw(3.3), fontWeight: "600" }} numberOfLines={1}>
-                      {meta ? t("home", meta.labelKey) : b.kind}
-                    </Text>
-                    <Text style={{ color: colors.subtext, fontSize: cw(2.9) }} numberOfLines={1}>
-                      {t("home", "activeUntil")} {until.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} {until.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => endBlock(b.id)}
-                    style={{ paddingHorizontal: wp(3), paddingVertical: hp(0.6), borderRadius: wp(5), borderWidth: 1, borderColor: "#E56D61" }}
-                  >
-                    <Text style={{ color: "#E56D61", fontSize: cw(2.9), fontWeight: "700" }}>{t("home", "endBlock")}</Text>
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
-          </View>
-        )}
-
         {/* UPCOMING SESSIONS */}
         <View style={{ marginHorizontal: wp(6), marginBottom: hp(2.5), borderRadius: wp(4), borderWidth: 1, borderColor: "#8D6AFF", padding: wp(4) }}>
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: cw(3.6), marginBottom: hp(1.2) }}>{t("home", "upcomingSessions")}</Text>
-          {upcomingSession ? (
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-              <View style={{ flexDirection: "row", gap: wp(2.5), flex: 1, paddingRight: wp(2) }}>
-                <Image
-                  source={{ uri: upcomingSession.booking.customer_avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(upcomingSession.booking.customer_name)}&background=2b2b2b&color=facc15` }}
-                  style={{ width: wp(10), height: wp(10), borderRadius: wp(5) }}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: "#8D6AFF", fontWeight: "700", fontSize: cw(3.4) }} numberOfLines={1}>{upcomingSession.booking.category_name ?? "Training"}</Text>
-                  <Text style={{ color: colors.subtext, fontSize: cw(3), marginTop: 2 }} numberOfLines={1}>{upcomingSession.booking.customer_name}</Text>
-                  <Text style={{ color: colors.text, fontSize: cw(3.3), fontWeight: "600", marginTop: 4 }} numberOfLines={1}>
-                    {new Date(upcomingSession.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} {upcomingSession.time}
-                  </Text>
+          <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: cw(3.6), marginBottom: hp(1.2) }}>{t("home", "upcomingSessions")}</Text>
+          {upcomingSession ? (() => {
+            const catStyle = getGroupStyleByHash(upcomingSession.booking.category_id || upcomingSession.booking.category_name || upcomingSession.booking.id);
+            const startLabel = upcomingSession.time.slice(0, 5).replace(":", ".");
+            const endLabel = addMinutesToTime(upcomingSession.time, upcomingDurationMin);
+            const d = new Date(upcomingSession.date);
+            const dateLabel = `${d.getDate()} ${d.toLocaleDateString("en-US", { month: "short" })} ${d.getFullYear()}`;
+            return (
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                <View style={{ flexDirection: "row", gap: wp(2.5), flex: 1, paddingRight: wp(2) }}>
+                  <View style={{ width: wp(10), height: wp(10), borderRadius: wp(5), backgroundColor: catStyle.bg, alignItems: "center", justifyContent: "center" }}>
+                    <catStyle.Icon size={wp(5)} color={catStyle.fg} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: catStyle.fg, fontWeight: "700", fontSize: cw(3.4) }} numberOfLines={1}>{upcomingSession.booking.category_name ?? "Training"}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
+                      <Image
+                        source={{ uri: upcomingSession.booking.customer_avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(upcomingSession.booking.customer_name)}&background=2b2b2b&color=facc15` }}
+                        style={{ width: wp(4), height: wp(4), borderRadius: wp(2) }}
+                      />
+                      <Text style={{ color: C.textSecondary, fontSize: cw(3), fontFamily: F.body }} numberOfLines={1}>{upcomingSession.booking.customer_name}</Text>
+                    </View>
+                    <Text style={{ color: C.textPrimary, fontSize: cw(3.3), fontWeight: "600", marginTop: 4 }} numberOfLines={1}>
+                      {dateLabel} {startLabel} - {endLabel}
+                    </Text>
+                  </View>
                 </View>
+                <Text style={{ color: C.textSecondary, fontSize: cw(3), fontFamily: F.body }}>{memberCountLabel(upcomingSession.booking)}</Text>
               </View>
-              <Text style={{ color: colors.subtext, fontSize: cw(3) }}>{memberCountLabel(upcomingSession.booking)}</Text>
-            </View>
-          ) : (
-            <Text style={{ color: colors.subtext, fontSize: cw(3.3), fontStyle: "italic" }}>{t("home", "noUpcomingSessions")}</Text>
+            );
+          })() : (
+            <Text style={{ color: C.textSecondary, fontSize: cw(3.3), fontStyle: "italic", fontFamily: F.body }}>{t("home", "noUpcomingSessions")}</Text>
           )}
         </View>
 
@@ -348,21 +278,21 @@ export default function HomeScreen() {
                 colors={["rgba(10,10,10,0.35)", "rgba(10,10,10,0.9)"]}
                 style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: wp(4) }}
               />
-              <Text style={{ color: "#E7CA66", fontSize: cw(2.6), fontWeight: "700" }}>{banner.eyebrow}</Text>
-              <Text style={{ color: "#fff", fontSize: cw(4.3), fontWeight: "800", marginTop: 4 }}>{banner.title}</Text>
+              <Text style={{ color: C.primary, fontSize: cw(2.6), fontWeight: "700" }}>{banner.eyebrow}</Text>
+              <Text style={{ color: C.textPrimary, fontSize: cw(4.3), fontFamily: F.heading, marginTop: 4 }}>{banner.title}</Text>
 
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp(2), marginTop: hp(1.2) }}>
                 {["Certified Coaches", "Personalized Programs", "Track Your Progress"].map((f) => (
                   <View key={f} style={{ flexDirection: "row", alignItems: "center", gap: 4, width: "47%" }}>
-                    <CheckBadgeIcon size={wp(3)} color="#E7CA66" />
-                    <Text style={{ color: "#E5E5E5", fontSize: cw(2.3) }} numberOfLines={1}>{f}</Text>
+                    <CheckBadgeIcon size={wp(3)} color={C.primary} />
+                    <Text style={{ color: "#E5E5E5", fontSize: cw(2.3), fontFamily: F.body }} numberOfLines={1}>{f}</Text>
                   </View>
                 ))}
               </View>
 
               <TouchableOpacity
                 onPress={() => router.push("/trainer/specializations")}
-                style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#E7CA66", borderRadius: 999, paddingVertical: hp(1), marginTop: hp(1.5) }}
+                style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: C.primary, borderRadius: 999, paddingVertical: hp(1), marginTop: hp(1.5) }}
               >
                 <Text style={{ color: "#1C1C1C", fontSize: cw(2.6), fontWeight: "800" }}>BOOK YOUR COACH TODAY</Text>
                 <ChevronRightIcon size={wp(3)} color="#1C1C1C" />
@@ -378,9 +308,9 @@ export default function HomeScreen() {
           kind={activeModal}
           trainerId={user?.id ?? ""}
           onClose={() => setActiveModal(null)}
-          onSaved={() => { loadActiveBlocks(); showAppAlert({ type: "success", title: "Berhasil", message: "Pengaturan jadwal disimpan." }); }}
+          onSaved={() => showAppAlert({ type: "success", title: "Berhasil", message: "Pengaturan jadwal disimpan." })}
         />
       )}
-    </LinearGradient>
+    </View>
   );
 }

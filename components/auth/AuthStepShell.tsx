@@ -19,30 +19,17 @@ export default function AuthStepShell({ segments, activeIndex, title, onBack, on
     <View style={{ paddingHorizontal: wp("5%"), paddingTop: hp("1%"), paddingBottom: hp("1.5%") }}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         {showBack ? (
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={onBack}
-            style={{
-              width: wp("10%"),
-              height: wp("10%"),
-              borderRadius: wp("5%"),
-              backgroundColor: C.surface,
-              borderWidth: 1,
-              borderColor: C.border,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <BackIcon size={18} color={C.primary} />
+          <TouchableOpacity activeOpacity={0.7} onPress={onBack} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <BackIcon size={20} color={C.textPrimary} />
           </TouchableOpacity>
         ) : (
-          <View style={{ width: wp("10%") }} />
+          <View style={{ width: 20 }} />
         )}
 
         {!!title && (
           <Text
             numberOfLines={1}
-            style={{ fontFamily: F.heading, fontSize: RFValue(18), color: C.textPrimary, letterSpacing: 0.5, marginLeft: wp("3%"), flex: 1 }}
+            style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(15), color: C.textPrimary, marginLeft: wp("3%"), flex: 1 }}
           >
             {title}
           </Text>

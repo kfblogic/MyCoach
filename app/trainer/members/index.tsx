@@ -1,16 +1,18 @@
 // app/trainer/members/index.tsx
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { MagnifyingGlassIcon, ChatBubbleOvalLeftIcon } from "react-native-heroicons/outline";
+import { MagnifyingGlassIcon } from "react-native-heroicons/outline";
 import { router } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
-import { useTheme } from "@hooks/useTheme";
 import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";
+import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
+import { C, F } from "@components/auth/AuthTokens";
+import { ChatIcon, AddIcon } from "@lib/icons";
 
 export default function MembersScreen() {
-  const { colors } = useTheme();
   const { bookings, loading, reload } = useTrainerBookingsRealtime();
+  const { chats } = useTrainerChatList();
+  const chatByCustomer = useMemo(() => new Map(chats.map((c) => [c.customerId, c])), [chats]);
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
@@ -41,57 +43,61 @@ export default function MembersScreen() {
   }, [bookings, search]);
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
-      <HeaderActions backTo="/trainer" title="Members" hideChat />
+    <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 50, paddingHorizontal: 16 }}>
+      <HeaderActions backTo="/trainer" title="Members" hideChat forceDark />
       <View style={{ height: 56 }} />
 
-      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, marginBottom: 16 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderRadius: 12, paddingHorizontal: 14, marginBottom: 16 }}>
         <TextInput
           placeholder="Search Members"
-          placeholderTextColor={colors.placeholder}
+          placeholderTextColor={C.placeholder}
           value={search}
           onChangeText={setSearch}
-          style={{ flex: 1, color: colors.text, paddingVertical: 12 }}
+          style={{ flex: 1, color: C.textPrimary, paddingVertical: 12, fontFamily: F.body }}
         />
-        <MagnifyingGlassIcon size={18} color="#E7CA66" />
+        <MagnifyingGlassIcon size={18} color={C.primary} />
       </View>
 
       {loading ? (
-        <ActivityIndicator color="#E7CA66" style={{ marginTop: 20 }} />
+        <ActivityIndicator color={C.primary} style={{ marginTop: 20 }} />
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
         >
           {members.length === 0 ? (
-            <Text style={{ color: colors.subtext, textAlign: "center", marginTop: 20 }}>No members yet.</Text>
+            <Text style={{ color: C.textSecondary, textAlign: "center", marginTop: 20 }}>No members yet.</Text>
           ) : (
-            members.map((m) => (
-              <TouchableOpacity
-                key={m.id}
-                onPress={() => router.push(`/trainer/members/${m.id}?name=${encodeURIComponent(m.name)}&avatar=${encodeURIComponent(m.avatar ?? "")}`)}
-                style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: 14, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: colors.border }}
-              >
-                <Image
-                  source={{ uri: m.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2b2b2b&color=facc15` }}
-                  style={{ width: 44, height: 44, borderRadius: 22, marginRight: 12 }}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.text, fontWeight: "700" }}>{m.name}</Text>
-                  {m.isActive ? (
-                    <Text style={{ color: "#2AC659", fontSize: 12, marginTop: 2 }}>Active</Text>
-                  ) : (
-                    <Text style={{ color: colors.subtext, fontSize: 12, marginTop: 2 }}>
-                      {m.lastSession ? `Last Session ${new Date(m.lastSession).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" })}` : "-"}
-                    </Text>
-                  )}
-                </View>
-                <ChatBubbleOvalLeftIcon size={20} color="#E7CA66" />
-              </TouchableOpacity>
-            ))
+            members.map((m) => {
+              // Beda ikon: sudah ada percakapan (chat.svg, gold) vs belum pernah chat (add.svg, abu-abu, "mulai chat").
+              const hasChat = !!chatByCustomer.get(m.id) && !chatByCustomer.get(m.id)!.isNew;
+              return (
+                <TouchableOpacity
+                  key={m.id}
+                  onPress={() => router.push(`/trainer/members/${m.id}?name=${encodeURIComponent(m.name)}&avatar=${encodeURIComponent(m.avatar ?? "")}`)}
+                  style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderRadius: 14, padding: 12, marginBottom: 10 }}
+                >
+                  <Image
+                    source={{ uri: m.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=2b2b2b&color=facc15` }}
+                    style={{ width: 44, height: 44, borderRadius: 22, marginRight: 12 }}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: C.textPrimary, fontWeight: "700" }}>{m.name}</Text>
+                    {m.isActive ? (
+                      <Text style={{ color: C.success, fontSize: 12, marginTop: 2 }}>Active</Text>
+                    ) : (
+                      <Text style={{ color: C.textSecondary, fontSize: 12, marginTop: 2 }}>
+                        {m.lastSession ? `Last Session ${new Date(m.lastSession).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" })}` : "-"}
+                      </Text>
+                    )}
+                  </View>
+                  {hasChat ? <ChatIcon size={20} color={C.primary} /> : <AddIcon size={18} color={C.textMuted} />}
+                </TouchableOpacity>
+              );
+            })
           )}
         </ScrollView>
       )}
-    </LinearGradient>
+    </View>
   );
 }

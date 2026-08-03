@@ -1,64 +1,133 @@
 /**
  * Figma UI glyphs that `react-native-heroicons` has no equivalent for.
  *
- * These are the tintable ones — `assets/icons/*` is a processed copy of
- * `assets_Figma/…` where the hardcoded `#0A0A0A` was swapped for
- * `currentColor`, so pass `color="…"` to recolour them.
+ * `assets/icons/*` is a processed copy of `assets_Figma/…` where the
+ * hardcoded `#0A0A0A` was swapped for `currentColor`. Every export below is
+ * wrapped with `svgIcon()` so it takes the same `{size, color}` contract as
+ * heroicons — drop-in wherever a heroicon would otherwise go.
  *
- * Anything heroicons already covers (home, chat, search, user, calendar,
- * check, chevrons, trash, pencil, bell, lock, envelope, …) is NOT re-exported
- * here — keep using heroicons for those, same as the trainer side.
+ * Anything heroicons already covers (home, search, user, calendar, check,
+ * chevrons, trash, pencil, bell, lock, envelope, …) is NOT re-exported here —
+ * keep using heroicons for those, same as the trainer side. Exception: `ChatIcon`
+ * (paired with `AddIcon`) is exported to visually tell apart a member who
+ * already has a conversation vs one who doesn't yet — a single heroicon can't
+ * represent both states.
  *
  * Category icons are not here either; they are self-contained badges resolved
  * by name in `lib/icons/categoryIcon.tsx`.
  */
+import React from "react";
+import type { SvgProps } from "react-native-svg";
 
-export { default as VerifiedIcon } from "@icons/verified.svg";
-export { default as VerifiedOutlineIcon } from "@icons/verified-outline.svg";
-export { default as InstagramIcon } from "@icons/instagram.svg";
-export { default as TiktokIcon } from "@icons/tiktok.svg";
-export { default as YoutubeIcon } from "@icons/youtube.svg";
-export { default as WhatsappIcon } from "@icons/whatsapp.svg";
+import ChatSvg from "@icons/chat.svg";
+import AddSvg from "@icons/add.svg";
+import EyeglassSvg from "@icons/eyeglass.svg";
+import MaskSvg from "@icons/mask.svg";
+import SurgeryMaskSvg from "@icons/surgery-mask.svg";
+import LightingSvg from "@icons/lighting.svg";
+import CertificationSvg from "@icons/certification.svg";
+import VerifiedSvg from "@icons/verified.svg";
+import VerifiedOutlineSvg from "@icons/verified-outline.svg";
+import InstagramSvg from "@icons/instagram.svg";
+import TiktokSvg from "@icons/tiktok.svg";
+import YoutubeSvg from "@icons/youtube.svg";
+import WhatsappSvg from "@icons/whatsapp.svg";
 
-export { default as PointsIcon } from "@icons/wallet.svg";
-export { default as BookingIcon } from "@icons/booking.svg";
-export { default as BookingsIcon } from "@icons/bookings.svg";
-export { default as BookingsCompleteIcon } from "@icons/bookings-complete.svg";
+import WalletSvg from "@icons/wallet.svg";
+import WalletCheckSvg from "@icons/wallet-check.svg";
+import BankSvg from "@icons/bank.svg";
+import MembersSvg from "@icons/members-icon.svg";
+import BlockTimeSvg from "@icons/block-time.svg";
+import PauseBookSvg from "@icons/pause-book.svg";
+import VacationSvg from "@icons/vacation.svg";
+import MoneyInSvg from "@icons/money-in.svg";
+import MoneyOutSvg from "@icons/money-out.svg";
+import BookingSvg from "@icons/booking.svg";
+import BookingsSvg from "@icons/bookings.svg";
+import BookingsCompleteSvg from "@icons/bookings-complete.svg";
 
-export { default as SingleIcon } from "@icons/single.svg";
-export { default as DoubleIcon } from "@icons/double.svg";
-export { default as GroupIcon } from "@icons/group.svg";
-export { default as CorporateIcon } from "@icons/corporate.svg";
-export { default as SessionMembersIcon } from "@icons/session-members.svg";
+import SingleSvg from "@icons/single.svg";
+import DoubleSvg from "@icons/double.svg";
+import GroupSvg from "@icons/group.svg";
+import CorporateSvg from "@icons/corporate.svg";
+import SessionMembersSvg from "@icons/session-members.svg";
 
-export { default as AssessmentIcon } from "@icons/assesment.svg";
-export { default as HealthAssessmentsIcon } from "@icons/health-assesments.svg";
-export { default as GoalsIcon } from "@icons/goals.svg";
-export { default as BodyScaleIcon } from "@icons/body-scale.svg";
-export { default as NutritionIcon } from "@icons/nutrition.svg";
-export { default as TrainingIcon } from "@icons/training.svg";
-export { default as NotesIcon } from "@icons/notes.svg";
-export { default as AttachmentIcon } from "@icons/attachment.svg";
+import AssessmentSvg from "@icons/assesment.svg";
+import HealthAssessmentsSvg from "@icons/health-assesments.svg";
+import GoalsSvg from "@icons/goals.svg";
+import BodyScaleSvg from "@icons/body-scale.svg";
+import NutritionSvg from "@icons/nutrition.svg";
+import TrainingSvg from "@icons/training.svg";
+import NotesSvg from "@icons/notes.svg";
+import AttachmentSvg from "@icons/attachment.svg";
 
-export { default as DirectionIcon } from "@icons/direction.svg";
-export { default as FlagIcon } from "@icons/flag.svg";
-export { default as PinIcon } from "@icons/pin.svg";
-export { default as SendIcon } from "@icons/send.svg";
-export { default as StarIcon } from "@icons/star.svg";
-export { default as StarOutlineIcon } from "@icons/star-outline.svg";
-export { default as DoubleCheckIcon } from "@icons/double-check.svg";
-export { default as MoreIcon } from "@icons/more.svg";
+import DirectionSvg from "@icons/direction.svg";
+import FlagSvg from "@icons/flag.svg";
+import PinSvg from "@icons/pin.svg";
+import SendSvg from "@icons/send.svg";
+import StarSvg from "@icons/star.svg";
+import StarOutlineSvg from "@icons/star-outline.svg";
+import DoubleCheckSvg from "@icons/double-check.svg";
+import MoreSvg from "@icons/more.svg";
 
 // ── Adapter ───────────────────────────────────────────────────────────────────
 // Komponen hasil react-native-svg-transformer menerima width/height, sedangkan
 // tab bar & sebagian besar pemakaian di app memakai kontrak {size, color} ala
 // heroicons. Adapter ini menyatukan keduanya supaya ikon Figma bisa dipasang di
 // tempat yang sebelumnya memakai heroicons tanpa mengubah pemanggilnya.
-import React from "react";
-import type { SvgProps } from "react-native-svg";
-
 export function svgIcon(Comp: React.FC<SvgProps>) {
   return function Icon({ size = 24, color }: { size?: number; color?: string }) {
     return <Comp width={size} height={size} color={color} />;
   };
 }
+
+export const ChatIcon = svgIcon(ChatSvg);
+export const AddIcon = svgIcon(AddSvg);
+export const EyeglassIcon = svgIcon(EyeglassSvg);
+export const MaskIcon = svgIcon(MaskSvg);
+export const SurgeryMaskIcon = svgIcon(SurgeryMaskSvg);
+export const LightingIcon = svgIcon(LightingSvg);
+export const CertificationIcon = svgIcon(CertificationSvg);
+export const VerifiedIcon = svgIcon(VerifiedSvg);
+export const VerifiedOutlineIcon = svgIcon(VerifiedOutlineSvg);
+export const InstagramIcon = svgIcon(InstagramSvg);
+export const TiktokIcon = svgIcon(TiktokSvg);
+export const YoutubeIcon = svgIcon(YoutubeSvg);
+export const WhatsappIcon = svgIcon(WhatsappSvg);
+
+export const PointsIcon = svgIcon(WalletSvg);
+export const WalletCheckIcon = svgIcon(WalletCheckSvg);
+export const BankIcon = svgIcon(BankSvg);
+export const MembersIcon = svgIcon(MembersSvg);
+export const BlockTimeIcon = svgIcon(BlockTimeSvg);
+export const PauseBookIcon = svgIcon(PauseBookSvg);
+export const VacationIcon = svgIcon(VacationSvg);
+export const MoneyInIcon = svgIcon(MoneyInSvg);
+export const MoneyOutIcon = svgIcon(MoneyOutSvg);
+export const BookingIcon = svgIcon(BookingSvg);
+export const BookingsIcon = svgIcon(BookingsSvg);
+export const BookingsCompleteIcon = svgIcon(BookingsCompleteSvg);
+
+export const SingleIcon = svgIcon(SingleSvg);
+export const DoubleIcon = svgIcon(DoubleSvg);
+export const GroupIcon = svgIcon(GroupSvg);
+export const CorporateIcon = svgIcon(CorporateSvg);
+export const SessionMembersIcon = svgIcon(SessionMembersSvg);
+
+export const AssessmentIcon = svgIcon(AssessmentSvg);
+export const HealthAssessmentsIcon = svgIcon(HealthAssessmentsSvg);
+export const GoalsIcon = svgIcon(GoalsSvg);
+export const BodyScaleIcon = svgIcon(BodyScaleSvg);
+export const NutritionIcon = svgIcon(NutritionSvg);
+export const TrainingIcon = svgIcon(TrainingSvg);
+export const NotesIcon = svgIcon(NotesSvg);
+export const AttachmentIcon = svgIcon(AttachmentSvg);
+
+export const DirectionIcon = svgIcon(DirectionSvg);
+export const FlagIcon = svgIcon(FlagSvg);
+export const PinIcon = svgIcon(PinSvg);
+export const SendIcon = svgIcon(SendSvg);
+export const StarIcon = svgIcon(StarSvg);
+export const StarOutlineIcon = svgIcon(StarOutlineSvg);
+export const DoubleCheckIcon = svgIcon(DoubleCheckSvg);
+export const MoreIcon = svgIcon(MoreSvg);

@@ -30,9 +30,17 @@ type Props = {
   colors: any;
   isReschedulePending?: boolean;
   categoryColor?: string;
+  // Member Detail sudah punya header nama+avatar sendiri di atas kartu — baris nama
+  // di sini jadi redundan dan tidak ada di Figma "Members Details" (beda dari tab
+  // Bookings yang menampilkan banyak customer sekaligus, jadi nama tetap perlu di sana).
+  hideMemberNames?: boolean;
+  // Figma "Members Details" & Bookings tab menampilkan tombol "Confirm Reschedule"
+  // langsung di kartu saat isReschedulePending — sebelumnya cuma badge pasif tanpa aksi.
+  onConfirmReschedule?: () => void;
+  confirmingReschedule?: boolean;
 };
 
-export default function BookingProgressCard({ booking, colors, isReschedulePending, categoryColor }: Props) {
+export default function BookingProgressCard({ booking, colors, isReschedulePending, categoryColor, hideMemberNames, onConfirmReschedule, confirmingReschedule }: Props) {
   const { t } = useTranslation();
   const { done, total } = sessionProgress(booking);
   const nextSession = booking.sessions.find(
@@ -53,15 +61,17 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
       onPress={() => goToBookingDetail(booking.id, booking.status_group)}
       style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.border, marginBottom: 10 }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
-        <Image
-          source={{ uri: booking.customer_avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(booking.customer_name)}&background=2b2b2b&color=facc15` }}
-          style={{ width: 24, height: 24, borderRadius: 12 }}
-        />
-        <Text style={{ color: colors.text, fontSize: 12, flex: 1 }} numberOfLines={1}>
-          {memberNamesLabel(booking, t)}
-        </Text>
-      </View>
+      {!hideMemberNames && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 }}>
+          <Image
+            source={{ uri: booking.customer_avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(booking.customer_name)}&background=2b2b2b&color=facc15` }}
+            style={{ width: 24, height: 24, borderRadius: 12 }}
+          />
+          <Text style={{ color: colors.text, fontSize: 12, flex: 1 }} numberOfLines={1}>
+            {memberNamesLabel(booking, t)}
+          </Text>
+        </View>
+      )}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <CatIcon size={14} color={catColor} />
@@ -69,12 +79,14 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
         </View>
         <Text style={{ color: colors.subtext, fontSize: 12 }}>{memberCountLabel(booking, t)}</Text>
       </View>
-      <Text style={{ color: colors.subtext, fontSize: 12 }}>
-        {booking.status_group === "completed" ? t("common", "completedIn") : t("common", "nextSession")}
-      </Text>
-      <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
-        {nextSession ? `${nextSession.date} ${nextSession.time}` : booking.first_date ?? "-"}
-      </Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <Text style={{ color: colors.subtext, fontSize: 12 }}>
+          {booking.status_group === "completed" ? t("common", "completedIn") : t("common", "nextSession")}
+        </Text>
+        <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
+          {nextSession ? `${nextSession.date} ${nextSession.time}` : booking.first_date ?? "-"}
+        </Text>
+      </View>
 
       {isPendingConfirm && (
         <View style={{ alignSelf: "flex-start", marginTop: 8, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: isAllPending ? "#302423" : "#2F2821" }}>
@@ -94,6 +106,20 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
         <Text style={{ color: colors.text, fontSize: 12, fontWeight: "700" }}>{done} / {total}</Text>
       </View>
       <ProgressBar done={done} total={total} color={catColor} />
+
+      {isReschedulePending && onConfirmReschedule && (
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
+          <TouchableOpacity
+            onPress={onConfirmReschedule}
+            disabled={confirmingReschedule}
+            style={{ backgroundColor: "#3D3417", borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8, opacity: confirmingReschedule ? 0.6 : 1 }}
+          >
+            <Text style={{ color: "#EFD36A", fontWeight: "700", fontSize: 12 }}>
+              {confirmingReschedule ? "..." : t("common", "confirmReschedule")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </TouchableOpacity>
   );
 }

@@ -16,6 +16,7 @@ export const sharedDict = {
     bookingConfirmation: { en: "Booking Confirmation", id: "Konfirmasi Booking" },
     pendingConfirmation: { en: "Pending Confirmation", id: "Menunggu Konfirmasi" },
     reschedulingConfirmation: { en: "Rescheduling Confirmation", id: "Konfirmasi Jadwal Ulang" },
+    confirmReschedule: { en: "Confirm Reschedule", id: "Konfirmasi Jadwal Ulang" },
     forPersonSingular: { en: "For 1 Person", id: "Untuk 1 Orang" },
     forPeoplePlural: { en: "For {n} People", id: "Untuk {n} Orang" },
     // Aksi umum lintas layar

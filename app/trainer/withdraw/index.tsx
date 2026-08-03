@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -10,26 +10,27 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   EyeIcon,
   EyeSlashIcon,
-  FunnelIcon,
-  CheckCircleIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   ArrowLeftIcon as ArrowLeftIconOutline,
   BackspaceIcon,
 } from "react-native-heroicons/outline";
-import { CreditCardIcon, ArrowDownIcon, ArrowUpIcon } from "react-native-heroicons/solid";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import { router, useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
-import { useTheme } from "@hooks/useTheme";
+import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
 import PinBoxInput from "@ui/PinBoxInput";
 import { useTranslation } from "@lib/i18n/useTranslation";
-
+import { C, F } from "@components/auth/AuthTokens";
+import { PointsIcon, WalletCheckIcon, MoneyInIcon, MoneyOutIcon } from "@lib/icons";
 
 // ========================================================
 // GENERAL UTILITIES
@@ -46,6 +47,8 @@ const formatTanggal = (d: string | Date) => {
   });
 };
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 type HistoryRow = {
   id: string;
   type: string;
@@ -57,173 +60,26 @@ type HistoryRow = {
 };
 
 // ========================================================
-// WHEEL DATE PICKER - Compact Version
-// ========================================================
-const WheelPicker = ({
-  visible,
-  onClose,
-  onConfirm,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  onConfirm: (iso: string) => void;
-}) => {
-  const { t } = useTranslation();
-  const days = Array.from({ length: 31 }, (_, i) => i + 1);
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "Mei",
-    "Jun",
-    "Jul",
-    "Agu",
-    "Sep",
-    "Okt",
-    "Nov",
-    "Des",
-  ];
-  const years = Array.from({ length: 60 }, (_, i) => 1980 + i);
-
-  const height = 36;
-
-  const [day, setDay] = useState(1);
-  const [month, setMonth] = useState(0);
-  const [year, setYear] = useState(2024);
-
-  const scrollDay = new Animated.Value(0);
-  const scrollMonth = new Animated.Value(0);
-  const scrollYear = new Animated.Value(0);
-
-  const sync = (
-    value: Animated.Value,
-    arr: any[],
-    setter: (v: any) => void
-  ) => {
-    value.addListener(({ value }) => {
-      const idx = Math.round(value / height);
-      if (idx >= 0 && idx < arr.length) setter(arr[idx]);
-    });
-  };
-
-  useEffect(() => {
-    sync(scrollDay, days, setDay);
-    sync(scrollMonth, months, (v) => setMonth(months.indexOf(v)));
-    sync(scrollYear, years, setYear);
-  }, []);
-
-  const confirm = () => {
-    const d = new Date(year, month, day).toISOString();
-    onConfirm(d);
-  };
-
-  return (
-    <Modal visible={visible} transparent>
-      <View className="flex-1 justify-end bg-black/60">
-        <View className="bg-[#1B1B1B] rounded-t-2xl p-5 border border-[#E7CA66]/20">
-          <Text className="text-center text-[#E7CA66] text-lg font-bold mb-4">
-            {t("withdraw", "pickDate")}
-          </Text>
-
-          <View className="flex-row justify-center gap-4">
-            {/* DAY */}
-            <ScrollView
-              snapToInterval={height}
-              onScroll={Animated.event(
-                [{ nativeEvent: { contentOffset: { y: scrollDay } } }],
-                { useNativeDriver: false }
-              )}
-              showsVerticalScrollIndicator={false}
-              style={{ height: height * 5 }}
-            >
-              {days.map((d) => (
-                <View key={d} className="h-9 justify-center items-center">
-                  <Text className="text-gray-200 text-lg">{d}</Text>
-                </View>
-              ))}
-            </ScrollView>
-
-            {/* MONTH */}
-            <ScrollView
-              snapToInterval={height}
-              onScroll={Animated.event(
-                [{ nativeEvent: { contentOffset: { y: scrollMonth } } }],
-                { useNativeDriver: false }
-              )}
-              showsVerticalScrollIndicator={false}
-              style={{ height: height * 5 }}
-            >
-              {months.map((m) => (
-                <View key={m} className="h-9 justify-center items-center">
-                  <Text className="text-gray-200 text-lg">{m}</Text>
-                </View>
-              ))}
-            </ScrollView>
-
-            {/* YEAR */}
-            <ScrollView
-              snapToInterval={height}
-              onScroll={Animated.event(
-                [{ nativeEvent: { contentOffset: { y: scrollYear } } }],
-                { useNativeDriver: false }
-              )}
-              showsVerticalScrollIndicator={false}
-              style={{ height: height * 5 }}
-            >
-              {years.map((y) => (
-                <View key={y} className="h-9 justify-center items-center">
-                  <Text className="text-gray-200 text-lg">{y}</Text>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-
-          <View className="flex-row mt-5 gap-3">
-            <TouchableOpacity
-              onPress={onClose}
-              className="flex-1 p-3 bg-black rounded-xl border border-[#E7CA66]/40"
-            >
-              <Text className="text-center text-[#E7CA66]">{t("withdraw", "cancel")}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={confirm}
-              className="flex-1 p-3 rounded-xl bg-[#E7CA66]"
-            >
-              <Text className="text-center font-bold text-black">{t("withdraw", "select")}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-};
-
-// ========================================================
 // MAIN SCREEN
 // ========================================================
 export default function WithdrawScreen() {
-  const { colors } = useTheme();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   // balance = total_points trainer
   const [balance, setBalance] = useState(0);
   const [showBalance, setShowBalance] = useState(true);
 
   const [history, setHistory] = useState<HistoryRow[]>([]);
-  const [filter, setFilter] = useState<"all" | "in" | "out">("all");
-  const [openFilter, setOpenFilter] = useState(false);
-
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-
-  const [dateSelect, setDateSelect] = useState<null | "start" | "end">(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date());
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const { config: bankConfig, loading: bankLoading } = useTrainerBankConfigRealtime();
   const { hasPin, loading: pinStatusLoading } = useTrainerPinStatus();
+  const { chats } = useTrainerChatList();
+  const hasUnreadChat = chats.some((c) => c.unread > 0);
 
   // ================== Load from Supabase ==================
   const load = async () => {
@@ -330,15 +186,14 @@ export default function WithdrawScreen() {
     };
   }, []);
 
-  const filtered = history.filter((h) => {
-    if (filter !== "all" && h.status !== filter) return false;
-
-    if (startDate && endDate) {
-      const t = new Date(h.created_at);
-      if (t < new Date(startDate) || t > new Date(endDate)) return false;
-    }
-    return true;
-  });
+  const filtered = useMemo(
+    () =>
+      history.filter((h) => {
+        const d = new Date(h.created_at);
+        return d.getFullYear() === selectedMonth.getFullYear() && d.getMonth() === selectedMonth.getMonth();
+      }),
+    [history, selectedMonth]
+  );
 
   // ================== Withdraw ==================
   const SERVICE_FEE = 10000; // ponytail: flat fee placeholder, Figma tidak jelaskan rumusnya
@@ -506,122 +361,75 @@ export default function WithdrawScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={colors.gradient}
-      style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}
-    >
+    <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 50, paddingHorizontal: 16 }}>
       {/* TITLE */}
       <HeaderActions
         backTo="/trainer"
         title={t("withdraw", "title")}
-        showChatDot={true}
+        showChatDot={hasUnreadChat}
         onPressChat={() => router.push("/trainer/message/TrainerChatList")}
+        forceDark
       />
       <View style={{ height: 96 }} />
 
       {/* SALDO / TOTAL POINTS */}
-      <View className="bg-[#1B1B1B] rounded-2xl p-5 border border-[#E7CA66]/20 mb-4">
-        <Text className="text-gray-400">{t("withdraw", "balance")}</Text>
+      <View style={{ backgroundColor: C.surface, borderRadius: 16, padding: 20, marginBottom: 16 }}>
+        <Text style={{ color: C.textSecondary, fontFamily: F.body }}>{t("withdraw", "balance")}</Text>
 
-        <View className="flex-row justify-between items-center mt-2">
-          <View className="flex-row items-center" style={{ gap: 8, flex: 1 }}>
-            <CreditCardIcon color="#E7CA66" size={22} />
-            <Text className="text-[#E7CA66] text-2xl font-bold" numberOfLines={1}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+            <PointsIcon color={C.primary} size={22} />
+            <Text style={{ color: C.textPrimary, fontSize: 22, fontWeight: "700" }} numberOfLines={1}>
               {showBalance ? `Rp ${balance.toLocaleString("id-ID")}` : "•••••••"}
             </Text>
           </View>
 
           <TouchableOpacity onPress={() => setShowBalance(!showBalance)}>
             {showBalance ? (
-              <EyeSlashIcon color="#E7CA66" size={22} />
+              <EyeSlashIcon color={C.primary} size={22} />
             ) : (
-              <EyeIcon color="#E7CA66" size={22} />
+              <EyeIcon color={C.primary} size={22} />
             )}
           </TouchableOpacity>
         </View>
 
-        <View className="flex-row justify-end mt-4">
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 16 }}>
           <TouchableOpacity
             onPress={openWithdraw}
-            className="bg-[#E7CA66] px-6 py-2.5 rounded-xl items-center"
+            style={{ backgroundColor: C.primary, paddingHorizontal: 24, paddingVertical: 10, borderRadius: 12, alignItems: "center" }}
             disabled={loading}
           >
-            <Text className="text-black font-bold">
+            <Text style={{ color: "#1C1C1C", fontWeight: "700" }}>
               {t("withdraw", "withdraw")}
             </Text>
           </TouchableOpacity>
         </View>
 
         {loading && (
-          <Text className="text-xs text-gray-400 mt-2 text-right">
+          <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 8, textAlign: "right" }}>
             Memuat / mengirim data...
           </Text>
         )}
       </View>
 
-      {/* FILTER */}
-      <TouchableOpacity
-        className="flex-row items-center mb-4"
-        onPress={() => setOpenFilter(!openFilter)}
-      >
-        <FunnelIcon color="#E7CA66" size={20} />
-        <Text className="text-[#E7CA66] ml-2">{t("withdraw", "filterHistory")}</Text>
-      </TouchableOpacity>
-
-      {openFilter && (
-        <View className="bg-[#1B1B1B] p-4 rounded-xl border border-[#E7CA66]/20 mb-4">
-          <View className="flex-row mb-4">
-            {(["all", "in", "out"] as const).map((x) => (
-              <TouchableOpacity
-                key={x}
-                onPress={() => setFilter(x)}
-                className={`px-4 py-2 rounded-xl mr-2 ${filter === x ? "bg-[#E7CA66]" : "bg-[#2b2b2b]"
-                  }`}
-              >
-                <Text
-                  className={`${filter === x ? "text-black" : "text-gray-300"
-                    } font-semibold`}
-                >
-                  {x === "all"
-                    ? t("withdraw", "filterAll")
-                    : x === "in"
-                      ? t("withdraw", "filterIn")
-                      : t("withdraw", "filterOut")}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* DATE RANGE */}
-          <TouchableOpacity
-            onPress={() => setDateSelect("start")}
-            className="bg-black/40 p-3 rounded-xl border border-[#E7CA66]/30 mb-3"
-          >
-            <Text className="text-gray-200">
-              {startDate ? formatTanggal(startDate) : t("withdraw", "startDate")}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setDateSelect("end")}
-            className="bg-black/40 p-3 rounded-xl border border-[#E7CA66]/30"
-          >
-            <Text className="text-gray-200">
-              {endDate ? formatTanggal(endDate) : t("withdraw", "endDate")}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* HISTORY */}
-      <Text className="text-[#E7CA66] mb-2 font-semibold">{t("withdraw", "pointHistory")}</Text>
+      {/* HISTORY + MONTH CHIP */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+        <Text style={{ color: C.textPrimary, fontWeight: "600" }}>{t("withdraw", "history")}</Text>
+        <TouchableOpacity
+          onPress={() => setMonthPickerOpen(true)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.surfaceAlt, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}
+        >
+          <Text style={{ color: C.textPrimary, fontSize: 13 }}>{MONTH_NAMES[selectedMonth.getMonth()]} {selectedMonth.getFullYear()}</Text>
+          <ChevronDownIcon size={14} color={C.textSecondary} />
+        </TouchableOpacity>
+      </View>
 
       <ScrollView
-        className="flex-1"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        style={{ flex: 1 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
       >
         {filtered.length === 0 && !loading && (
-          <Text className="text-gray-500 text-center mt-5">
+          <Text style={{ color: C.textMuted, textAlign: "center", marginTop: 20 }}>
             {t("withdraw", "noHistory")}
           </Text>
         )}
@@ -642,33 +450,29 @@ export default function WithdrawScreen() {
           return (
             <View
               key={h.id}
-              className="bg-[#1B1B1B] p-4 rounded-xl border border-[#E7CA66]/20 mb-3 flex-row items-center"
-              style={{ gap: 12 }}
+              style={{ backgroundColor: C.surface, padding: 16, borderRadius: 14, marginBottom: 12, flexDirection: "row", alignItems: "center", gap: 12 }}
             >
               <View
                 style={{
                   width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center",
-                  backgroundColor: isIn ? "rgba(42,198,89,0.15)" : "rgba(229,109,97,0.15)",
+                  backgroundColor: isIn ? C.successSurface : C.errorSurface,
                 }}
               >
-                {isIn ? <ArrowDownIcon color="#2AC659" size={16} /> : <ArrowUpIcon color="#E56D61" size={16} />}
+                {isIn ? <MoneyInIcon color={C.success} size={18} /> : <MoneyOutIcon color={C.error} size={18} />}
               </View>
-              <View className="flex-1">
-                <View className="flex-row justify-between">
-                  <Text className="text-gray-300">{label}</Text>
-                  <Text
-                    className={`font-bold ${isIn ? "text-green-400" : "text-red-400"
-                      }`}
-                  >
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                  <Text style={{ color: C.textPrimary, fontWeight: "600" }}>{label}</Text>
+                  <Text style={{ fontWeight: "700", color: isIn ? C.success : C.error }}>
                     {isIn ? "+" : "-"} {pts.toLocaleString("id-ID")} {t("withdraw", "points")}
                   </Text>
                 </View>
                 {h.note ? (
-                  <Text className="text-gray-400 text-xs mt-1">
+                  <Text style={{ color: C.textSecondary, fontSize: 11, marginTop: 4 }}>
                     {h.note}
                   </Text>
                 ) : null}
-                <Text className="text-gray-500 text-xs mt-1">
+                <Text style={{ color: C.textMuted, fontSize: 11, marginTop: 4 }}>
                   {formatTanggal(h.created_at)}
                 </Text>
               </View>
@@ -678,10 +482,34 @@ export default function WithdrawScreen() {
       </ScrollView>
 
       {/* ===================================================== */}
+      {/* MONTH PICKER — pola stepper sama dengan Calendar (changeMonth) */}
+      {/* ===================================================== */}
+      <Modal visible={monthPickerOpen} transparent animationType="fade" onRequestClose={() => setMonthPickerOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", paddingHorizontal: 32 }}>
+          <View style={{ backgroundColor: C.surface, borderRadius: 20, padding: 20 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+              <TouchableOpacity onPress={() => setSelectedMonth((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))}>
+                <ChevronLeftIcon size={22} color={C.primary} />
+              </TouchableOpacity>
+              <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: 16 }}>
+                {MONTH_NAMES[selectedMonth.getMonth()]} {selectedMonth.getFullYear()}
+              </Text>
+              <TouchableOpacity onPress={() => setSelectedMonth((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))}>
+                <ChevronRightIcon size={22} color={C.primary} />
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity onPress={() => setMonthPickerOpen(false)} style={{ backgroundColor: C.primary, borderRadius: 12, paddingVertical: 12, alignItems: "center" }}>
+              <Text style={{ color: "#1C1C1C", fontWeight: "700" }}>{t("withdraw", "apply")}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===================================================== */}
       {/* WITHDRAW FLOW — full-screen step-by-step (Figma "Withdraw Balance") */}
       {/* ===================================================== */}
       <Modal visible={step !== "closed"} animationType="slide" onRequestClose={() => setStep("closed")}>
-        <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
+        <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: 50, paddingHorizontal: 16, paddingBottom: insets.bottom }}>
           {step !== "success" && (
             <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 24 }}>
               <TouchableOpacity
@@ -690,11 +518,10 @@ export default function WithdrawScreen() {
                   else if (step === "payment") setStep("amount");
                   else if (step === "pin") setStep("payment");
                 }}
-                style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
               >
-                <ArrowLeftIconOutline color="#E7CA66" size={18} />
+                <ArrowLeftIconOutline color={C.textPrimary} size={20} />
               </TouchableOpacity>
-              <Text style={{ color: colors.text, fontSize: 17, fontWeight: "700", marginLeft: 12 }}>
+              <Text style={{ color: C.textPrimary, fontSize: 17, fontWeight: "700", marginLeft: 16 }}>
                 {step === "pin" ? t("withdraw", "enterPin") : t("withdraw", "withdrawBalance")}
               </Text>
             </View>
@@ -703,9 +530,9 @@ export default function WithdrawScreen() {
           <Animated.View style={{ flex: 1, opacity: stepFade }}>
             {step === "amount" && (
               <View style={{ flex: 1 }}>
-                <Text className="text-gray-400 mb-2">{t("withdraw", "inputAmount")}</Text>
-                <View className="flex-row items-center justify-between bg-black/30 border border-[#E7CA66]/20 rounded-xl p-4">
-                  <Text className="text-gray-200 text-xl font-bold">
+                <Text style={{ color: C.textSecondary, marginBottom: 8, fontFamily: F.body }}>{t("withdraw", "inputAmount")}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.surface, borderRadius: 12, padding: 16 }}>
+                  <Text style={{ color: C.textPrimary, fontSize: 20, fontWeight: "700" }}>
                     Rp {amount ? Number(amount).toLocaleString("id-ID") : "0"}
                   </Text>
                   <TouchableOpacity
@@ -714,17 +541,17 @@ export default function WithdrawScreen() {
                       setAll(next);
                       setAmount(next ? balance.toString() : "");
                     }}
-                    className="bg-[#E7CA66] px-4 py-2 rounded-lg"
+                    style={{ backgroundColor: C.primary, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 }}
                   >
-                    <Text className="text-black font-bold text-xs">{t("withdraw", "withdrawAll")}</Text>
+                    <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: 12 }}>{t("withdraw", "withdrawAll")}</Text>
                   </TouchableOpacity>
                 </View>
 
-                <View className="flex-row justify-between items-center bg-black/30 border border-[#E7CA66]/20 rounded-xl p-3 mt-4">
-                  <Text className="text-gray-400">{t("withdraw", "availableBalance")}</Text>
-                  <View className="flex-row items-center" style={{ gap: 6 }}>
-                    <CreditCardIcon color="#E7CA66" size={16} />
-                    <Text className="text-[#E7CA66] font-bold">Rp {balance.toLocaleString("id-ID")}</Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: C.surface, borderRadius: 12, padding: 12, marginTop: 16 }}>
+                  <Text style={{ color: C.textSecondary, fontFamily: F.body }}>{t("withdraw", "availableBalance")}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <PointsIcon color={C.primary} size={16} />
+                    <Text style={{ color: C.primary, fontWeight: "700" }}>Rp {balance.toLocaleString("id-ID")}</Text>
                   </View>
                 </View>
 
@@ -741,7 +568,7 @@ export default function WithdrawScreen() {
                               onPress={() => { setAll(false); setAmount((a) => a.slice(0, -1)); }}
                               style={{ width: 72, height: 56, alignItems: "center", justifyContent: "center" }}
                             >
-                              <BackspaceIcon color="#E7CA66" size={26} />
+                              <BackspaceIcon color={C.primary} size={26} />
                             </TouchableOpacity>
                           );
                         }
@@ -751,7 +578,7 @@ export default function WithdrawScreen() {
                             onPress={() => { setAll(false); setAmount((a) => (a === "0" ? key : a + key)); }}
                             style={{ width: 72, height: 56, alignItems: "center", justifyContent: "center" }}
                           >
-                            <Text style={{ color: colors.text, fontSize: 26, fontWeight: "600" }}>{key}</Text>
+                            <Text style={{ color: C.textPrimary, fontSize: 26, fontWeight: "600" }}>{key}</Text>
                           </TouchableOpacity>
                         );
                       })}
@@ -759,8 +586,8 @@ export default function WithdrawScreen() {
                   ))}
                 </View>
 
-                <TouchableOpacity onPress={proceed} className="bg-[#E7CA66] p-4 rounded-xl items-center mb-4">
-                  <Text className="text-black font-bold">{t("withdraw", "withdraw")}</Text>
+                <TouchableOpacity onPress={proceed} style={{ backgroundColor: C.primary, padding: 16, borderRadius: 12, alignItems: "center", marginBottom: 16 }}>
+                  <Text style={{ color: "#1C1C1C", fontWeight: "700" }}>{t("withdraw", "withdraw")}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -770,32 +597,32 @@ export default function WithdrawScreen() {
               const total = Math.max(nominal - SERVICE_FEE, 0);
               return (
                 <View style={{ flex: 1 }}>
-                  <Text className="text-gray-400 font-semibold mb-3">{t("withdraw", "paymentDetails")}</Text>
-                  <View className="flex-row justify-between mb-3">
-                    <Text className="text-gray-400">{t("withdraw", "totalWithdraw")}</Text>
-                    <Text className="text-gray-200">Rp {nominal.toLocaleString("id-ID")}</Text>
+                  <Text style={{ color: C.textSecondary, fontWeight: "600", marginBottom: 12, fontFamily: F.body }}>{t("withdraw", "paymentDetails")}</Text>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
+                    <Text style={{ color: C.textSecondary, fontFamily: F.body }}>{t("withdraw", "totalWithdraw")}</Text>
+                    <Text style={{ color: C.textPrimary }}>Rp {nominal.toLocaleString("id-ID")}</Text>
                   </View>
-                  <View className="flex-row justify-between mb-3">
-                    <Text className="text-gray-400">{t("withdraw", "serviceFee")}</Text>
-                    <Text className="text-gray-200">Rp {SERVICE_FEE.toLocaleString("id-ID")}</Text>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 12 }}>
+                    <Text style={{ color: C.textSecondary, fontFamily: F.body }}>{t("withdraw", "serviceFee")}</Text>
+                    <Text style={{ color: C.textPrimary }}>Rp {SERVICE_FEE.toLocaleString("id-ID")}</Text>
                   </View>
-                  <View className="border-t border-[#E7CA66]/20 pt-3 mb-4 flex-row justify-between">
-                    <Text className="text-gray-300 font-semibold">{t("withdraw", "total")}</Text>
-                    <Text className="text-[#E7CA66] font-bold">Rp {total.toLocaleString("id-ID")}</Text>
+                  <View style={{ borderTopWidth: 1, borderTopColor: C.divider, paddingTop: 12, marginBottom: 16, flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={{ color: C.textPrimary, fontWeight: "600" }}>{t("withdraw", "total")}</Text>
+                    <Text style={{ color: C.primary, fontWeight: "700" }}>Rp {total.toLocaleString("id-ID")}</Text>
                   </View>
 
-                  <Text className="text-gray-400 mb-2">{t("withdraw", "paymentMethod")}</Text>
-                  <TouchableOpacity className="bg-black/30 border border-[#E7CA66]/20 rounded-xl p-4 mb-6" onPress={() => router.push("/trainer/bankconfig")}>
-                    <Text className="text-gray-200 font-bold">{bankConfig?.bank_name ?? "-"}</Text>
-                    <Text className="text-gray-400 text-xs mt-1">
+                  <Text style={{ color: C.textSecondary, marginBottom: 8, fontFamily: F.body }}>{t("withdraw", "paymentMethod")}</Text>
+                  <TouchableOpacity style={{ backgroundColor: C.surface, borderRadius: 12, padding: 16, marginBottom: 24 }} onPress={() => router.push("/trainer/bankconfig")}>
+                    <Text style={{ color: C.textPrimary, fontWeight: "700" }}>{bankConfig?.bank_name ?? "-"}</Text>
+                    <Text style={{ color: C.textSecondary, fontSize: 11, marginTop: 4 }}>
                       {bankConfig?.account_holder ?? "-"}  {bankConfig?.account_number ?? "-"}
                     </Text>
                   </TouchableOpacity>
 
                   <View style={{ flex: 1 }} />
 
-                  <TouchableOpacity onPress={confirmPaymentDetails} className="bg-[#E7CA66] p-4 rounded-xl items-center mb-4">
-                    <Text className="text-black font-bold">{t("withdraw", "withdraw")}</Text>
+                  <TouchableOpacity onPress={confirmPaymentDetails} style={{ backgroundColor: C.primary, padding: 16, borderRadius: 12, alignItems: "center", marginBottom: 16 }}>
+                    <Text style={{ color: "#1C1C1C", fontWeight: "700" }}>{t("withdraw", "withdraw")}</Text>
                   </TouchableOpacity>
                 </View>
               );
@@ -803,46 +630,34 @@ export default function WithdrawScreen() {
 
             {step === "pin" && (
               <View style={{ flex: 1, alignItems: "center", paddingTop: 40 }}>
-                <Text className="text-center text-[#E7CA66] text-xl font-bold mb-8">
+                <Text style={{ textAlign: "center", color: C.primary, fontSize: 20, fontWeight: "700", marginBottom: 32 }}>
                   {t("withdraw", "enterPinConfirm")}
                 </Text>
                 <PinBoxInput key={step} value={pin} onChangeText={setPin} length={6} autoFocus />
-                {pinSubmitting && <ActivityIndicator color="#E7CA66" style={{ marginTop: 16 }} />}
+                {pinSubmitting && <ActivityIndicator color={C.primary} style={{ marginTop: 16 }} />}
               </View>
             )}
 
             {step === "success" && (
-              <View className="flex-1 items-center justify-center px-8">
-                <CreditCardIcon color="#E7CA66" size={72} />
-                <Text className="text-white text-xl font-extrabold text-center mt-6 tracking-wide">
+              <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>
+                <WalletCheckIcon color={C.primary} size={80} />
+                <Text style={{ color: C.textPrimary, fontSize: 20, fontFamily: F.heading, textAlign: "center", marginTop: 24 }}>
                   {t("withdraw", "successTitle")}
                 </Text>
-                <Text className="text-gray-400 text-center mt-2">
+                <Text style={{ color: C.textSecondary, textAlign: "center", marginTop: 8, fontFamily: F.body }}>
                   {t("withdraw", "successDesc")}
                 </Text>
                 <TouchableOpacity
                   onPress={() => setStep("closed")}
-                  className="bg-[#E7CA66] w-full p-4 rounded-xl items-center mt-8"
+                  style={{ backgroundColor: C.primary, width: "100%", padding: 16, borderRadius: 12, alignItems: "center", marginTop: 32 }}
                 >
-                  <Text className="text-black font-bold">{t("withdraw", "backToHome")}</Text>
+                  <Text style={{ color: "#1C1C1C", fontWeight: "700" }}>{t("withdraw", "backToHome")}</Text>
                 </TouchableOpacity>
               </View>
             )}
           </Animated.View>
-        </LinearGradient>
+        </View>
       </Modal>
-
-      {/* ===================================================== */}
-      {/* DATE PICKER */}
-      {/* ===================================================== */}
-      <WheelPicker
-        visible={dateSelect !== null}
-        onClose={() => setDateSelect(null)}
-        onConfirm={(iso) => {
-          dateSelect === "start" ? setStartDate(iso) : setEndDate(iso);
-          setDateSelect(null);
-        }}
-      />
-    </LinearGradient>
+    </View>
   );
 }

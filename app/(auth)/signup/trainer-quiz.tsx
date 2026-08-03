@@ -24,7 +24,8 @@ import * as Notifications from "expo-notifications";
 import { Image } from "expo-image";
 import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { ChevronDownIcon, XMarkIcon, PencilSquareIcon, TrashIcon, SunIcon, LockClosedIcon } from "react-native-heroicons/outline";
+import { ChevronDownIcon, XMarkIcon, PencilSquareIcon, TrashIcon, LockClosedIcon } from "react-native-heroicons/outline";
+import { EyeglassIcon, MaskIcon, SurgeryMaskIcon, LightingIcon, CertificationIcon } from "@lib/icons";
 import { Ionicons } from "@expo/vector-icons";
 
 import { supabase } from "@lib/supabase";
@@ -37,7 +38,7 @@ import { toLocalDateString } from "@lib/toLocalDateString";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { uploadLocalToBucket, saveCertificates, guessMime, type CertItem } from "@lib/trainer/certificateActions";
 import { C, F } from "@components/auth/AuthTokens";
-import { GoogleIcon, CameraFillIcon, NoSignIcon, BackIcon } from "@components/auth/icons";
+import { GoogleIcon, CameraFillIcon, BackIcon } from "@components/auth/icons";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import { safeBack } from "@lib/auth/safeBack";
 import AuthStepShell from "@components/auth/AuthStepShell";
@@ -403,10 +404,27 @@ export default function TrainerQuiz() {
     }
   };
 
+  // Semua field di step 1-3 wajib diisi — hanya sertifikasi (step 4) yang opsional.
   const goNextFrom1 = () => {
     clearError();
     if (!fullName.trim()) { setErrorText("Nama lengkap wajib diisi."); return; }
+    if (!birthDate) { setErrorText("Tanggal lahir wajib diisi."); return; }
+    if (!gender) { setErrorText("Jenis kelamin wajib dipilih."); return; }
+    if (!address.provinceId) { setErrorText("Lokasi wajib dipilih."); return; }
     setStep(2);
+  };
+
+  const goNextFrom2 = () => {
+    clearError();
+    if (!avatarUri) { setErrorText("Foto profil wajib diisi."); return; }
+    setStep(3);
+  };
+
+  const goNextFrom3 = () => {
+    clearError();
+    if (!bio.trim()) { setErrorText("Bio wajib diisi."); return; }
+    if (!experience) { setErrorText("Pengalaman coaching wajib dipilih."); return; }
+    setStep(4);
   };
 
   const goFinishForm = () => {
@@ -503,11 +521,8 @@ export default function TrainerQuiz() {
         <StatusBar barStyle="light-content" backgroundColor={C.bg} />
         <SafeAreaView style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: wp("5%"), paddingTop: hp("1%"), paddingBottom: hp("1.5%") }}>
-            <TouchableOpacity
-              activeOpacity={0.8} onPress={() => safeBack("/signup/role")}
-              style={{ width: wp("10%"), height: wp("10%"), borderRadius: wp("5%"), backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" }}
-            >
-              <BackIcon size={18} color={C.primary} />
+            <TouchableOpacity activeOpacity={0.7} onPress={() => safeBack("/signup/role")} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <BackIcon size={20} color={C.textPrimary} />
             </TouchableOpacity>
           </View>
 
@@ -559,13 +574,13 @@ export default function TrainerQuiz() {
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: wp("5%"), paddingTop: hp("1%"), paddingBottom: hp("1.5%") }}>
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.7}
                 onPress={() => (phase === "pin-confirm" ? setPhase("pin-new") : setPhase("form"))}
-                style={{ width: wp("10%"), height: wp("10%"), borderRadius: wp("5%"), backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center", marginRight: wp("3%") }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <BackIcon size={18} color={C.primary} />
+                <BackIcon size={20} color={C.textPrimary} />
               </TouchableOpacity>
-              <Text style={{ fontFamily: F.heading, fontSize: RFValue(18), color: C.textPrimary, letterSpacing: 0.5 }}>Create PIN</Text>
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(15), color: C.textPrimary, marginLeft: wp("3%") }}>Create PIN</Text>
             </View>
 
             <View style={{ alignItems: "center", marginTop: hp("4%") }}>
@@ -607,7 +622,7 @@ export default function TrainerQuiz() {
           activeIndex={step}
           title="Complete Registration"
           onBack={() => (step === 1 ? safeBack("/signup/role") : setStep((s) => (s - 1) as any))}
-          onSkip={step === 3 ? () => setStep(4) : step === 4 ? goFinishForm : undefined}
+          onSkip={step === 4 ? goFinishForm : undefined}
         />
 
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
@@ -687,10 +702,10 @@ export default function TrainerQuiz() {
 
               <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-around", rowGap: hp("1.5%"), marginTop: hp("1%") }}>
                 {[
-                  { label: "No Glasses", Icon: NoSignIcon },
-                  { label: "No Mask", Icon: NoSignIcon },
-                  { label: "No Face Mask", Icon: NoSignIcon },
-                  { label: "Good Lighting", Icon: SunIcon },
+                  { label: "No Glasses", Icon: EyeglassIcon },
+                  { label: "No Mask", Icon: MaskIcon },
+                  { label: "No Face Mask", Icon: SurgeryMaskIcon },
+                  { label: "Good Lighting", Icon: LightingIcon },
                 ].map((hint) => (
                   <View key={hint.label} style={{ alignItems: "center", gap: 6, width: "45%" }}>
                     <hint.Icon size={20} color={C.textSecondary} />
@@ -703,7 +718,7 @@ export default function TrainerQuiz() {
                 <TouchableOpacity onPress={() => setStep(1)} style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
                   <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textSecondary }}>Previous</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => setStep(3)} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
+                <TouchableOpacity onPress={goNextFrom2} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
                   <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>Next</Text>
                 </TouchableOpacity>
               </View>
@@ -746,7 +761,7 @@ export default function TrainerQuiz() {
                 <TouchableOpacity onPress={() => setStep(2)} style={{ flex: 1, borderWidth: 1, borderColor: C.border, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
                   <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: C.textSecondary }}>Previous</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => setStep(4)} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
+                <TouchableOpacity onPress={goNextFrom3} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: hp("1.8%"), alignItems: "center" }}>
                   <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(14), color: "#1C1C1C" }}>Next</Text>
                 </TouchableOpacity>
               </View>
@@ -791,7 +806,7 @@ export default function TrainerQuiz() {
                         <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(13), color: C.textPrimary }}>{d.title}</Text>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                           <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: C.primarySurface, alignItems: "center", justifyContent: "center" }}>
-                            <Text style={{ fontSize: RFValue(12) }}>🎓</Text>
+                            <CertificationIcon size={16} color={C.primary} />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={{ fontFamily: F.bodyMedium, fontSize: RFValue(12), color: C.textPrimary }} numberOfLines={1}>{d.name}</Text>
@@ -836,7 +851,7 @@ export default function TrainerQuiz() {
           <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
             <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: wp("6%"), maxHeight: "85%" }}>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp("2%") }}>
-                <Text style={{ fontFamily: F.heading, fontSize: RFValue(18), color: C.textPrimary, letterSpacing: 0.5 }}>Add Certifications</Text>
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: RFValue(16), color: C.textPrimary }}>Add Certifications</Text>
                 <TouchableOpacity onPress={() => setCertModalVisible(false)}>
                   <XMarkIcon size={22} color={C.textSecondary} />
                 </TouchableOpacity>
@@ -884,7 +899,7 @@ export default function TrainerQuiz() {
                   {certModalFile ? (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                       <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: C.primarySurface, alignItems: "center", justifyContent: "center" }}>
-                        <Text style={{ fontSize: RFValue(14) }}>🎓</Text>
+                        <CertificationIcon size={18} color={C.primary} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontFamily: F.bodyMedium, fontSize: RFValue(12), color: C.textPrimary }} numberOfLines={1}>{certModalFile.name}</Text>

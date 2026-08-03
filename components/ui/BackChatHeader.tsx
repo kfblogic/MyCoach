@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@hooks/useTheme";
 import { cw } from "@lib/responsive";
+import { C } from "@components/auth/AuthTokens";
 
 /**
  * Tinggi baris header (tanpa inset atas). Dipakai layar untuk menghitung
@@ -25,6 +26,7 @@ interface HeaderActionsProps {
   onPressChat?: () => void;
   title?: string;         // opsional: label judul di sebelah tombol back (mis. Figma "Input PIN")
   hideChat?: boolean;     // opsional: sembunyikan tombol chat (layar minimal ala Figma PIN/OTP)
+  forceDark?: boolean;    // opsional: kunci ke token dark Figma (Home folder dkk), lepas dari useTheme() global
 }
 
 export default function HeaderActions({
@@ -33,14 +35,17 @@ export default function HeaderActions({
   onPressChat,
   title,
   hideChat = false,
+  forceDark = false,
 }: HeaderActionsProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const buttonStyle = {
-    backgroundColor: colors.iconSurface,
-    borderColor: colors.border,
-  };
+  const bg = forceDark ? C.bg : colors.bg;
+  const textColor = forceDark ? C.textPrimary : colors.text;
+  const iconColor = forceDark ? C.primary : "#D6B24E";
+  const chatButtonStyle = forceDark
+    ? { backgroundColor: C.surfaceAlt, borderColor: C.surfaceAlt, borderRadius: 16 }
+    : { backgroundColor: colors.iconSurface, borderColor: colors.border, borderRadius: 999 };
 
   return (
     // Dulu memakai `top-2 pt-16` (72px tetap) sehingga tombol back terdorong
@@ -58,7 +63,7 @@ export default function HeaderActions({
         height: insets.top + HEADER_ROW_HEIGHT,
         // Header absolute -> konten yang di-scroll lewat di belakangnya dan
         // terlihat menembus tombol/judul. Backdrop opaque menutupinya.
-        backgroundColor: colors.bg,
+        backgroundColor: bg,
       }}
     >
       <View
@@ -75,12 +80,11 @@ export default function HeaderActions({
           <TouchableOpacity
             activeOpacity={0.8}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={{
-              padding: cw(2.5),
-              borderRadius: 999,
-              borderWidth: 1,
-              ...buttonStyle,
-            }}
+            style={
+              forceDark
+                ? { padding: cw(2.5) }
+                : { padding: cw(2.5), borderRadius: 999, borderWidth: 1, backgroundColor: colors.iconSurface, borderColor: colors.border }
+            }
             onPress={() => {
               if (backTo === "back") {
                 router.back();
@@ -89,14 +93,14 @@ export default function HeaderActions({
               }
             }}
           >
-            <ArrowLeftIcon size={cw(5.5)} color="#D6B24E" />
+            <ArrowLeftIcon size={cw(5.5)} color={forceDark ? C.textPrimary : "#D6B24E"} />
           </TouchableOpacity>
 
           {!!title && (
             <Text
               numberOfLines={1}
               style={{
-                color: colors.text,
+                color: textColor,
                 fontWeight: "600",
                 fontSize: cw(4),
                 marginLeft: cw(3),
@@ -116,12 +120,11 @@ export default function HeaderActions({
             style={{
               position: "relative",
               padding: cw(2.5),
-              borderRadius: 999,
-              borderWidth: 1,
-              ...buttonStyle,
+              borderWidth: forceDark ? 0 : 1,
+              ...chatButtonStyle,
             }}
           >
-            <ChatBubbleOvalLeftEllipsisIcon size={cw(5.5)} color="#D6B24E" />
+            <ChatBubbleOvalLeftEllipsisIcon size={cw(5.5)} color={iconColor} />
             {showChatDot && (
               <View
                 style={{
