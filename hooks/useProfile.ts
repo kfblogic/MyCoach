@@ -34,7 +34,7 @@ export function useProfile(): State {
 
     if (!u?.id) {
       setProfile(null);
-      return;
+      return u;
     }
 
     // 1) show cache dulu
@@ -76,19 +76,36 @@ export function useProfile(): State {
         updatedAt: Date.now(),
       });
     }
+
+    return u;
   }, []);
 
   useEffect(() => {
     let alive = true;
-    (async () => {
+    // ponytail: supabase.auth.getUser() sesekali balik user:null (bukan throw)
+    // di cold-mount pertama — sesi auth belum "settle" dari storage, bukan
+    // benar-benar logout. Bikin nama/avatar nyangkut blank sampai user
+    // pull-refresh manual. Retry sekali cukup, jangan retry loop tak terbatas.
+    const run = async (isRetry = false) => {
       try {
-        await refresh();
+        const u = await refresh();
+        if (!u?.id && !isRetry) {
+          await new Promise((r) => setTimeout(r, 400));
+          if (alive) await run(true);
+          return;
+        }
       } catch (e: any) {
+        if (!isRetry) {
+          await new Promise((r) => setTimeout(r, 400));
+          if (alive) await run(true);
+          return;
+        }
         if (alive) setError(e?.message ?? "Gagal memuat profil");
       } finally {
         if (alive) setLoading(false);
       }
-    })();
+    };
+    run();
     return () => {
       alive = false;
     };

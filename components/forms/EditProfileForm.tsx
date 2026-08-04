@@ -27,7 +27,7 @@ import { uploadAvatar, updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
 import { validateFaceCapture } from "@lib/verify/faceScanValidation";
 import { showAppAlert } from "@components/ui/AppAlert";
-import HeaderActions from "../ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "../ui/BackChatHeader";
 import AddressHierarchyPicker, {
   AddressParts,
 } from "@components/address-hierarchy-picker";
@@ -100,6 +100,7 @@ const InputField = ({ label, value, onChangeText, placeholder, locked = false, k
 
 export const EditProfileForm: React.FC<Props> = ({ role }) => {
   const { loading, user, profile } = useProfile();
+  const headerTop = useHeaderContentTop();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -359,21 +360,20 @@ export const EditProfileForm: React.FC<Props> = ({ role }) => {
           }}
         />
 
-        <Text
-          className="text-[#d6b25e] font-extrabold text-center mt-20 mb-2 tracking-widest"
-          style={{ fontSize: wp(6) }}
-        >
-          {role === "trainer" ? "Trainer Profile" : "Customer Profile"}
-        </Text>
-
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingHorizontal: wp(7),
-            paddingTop: hp(4),
+            paddingTop: headerTop,
             paddingBottom: hp(10),
           }}
         >
+          <Text
+            className="text-[#d6b25e] font-extrabold text-center mb-6 tracking-widest"
+            style={{ fontSize: wp(6) }}
+          >
+            {role === "trainer" ? "Trainer Profile" : "Customer Profile"}
+          </Text>
           <View className="items-center mb-12">
             <View className="relative">
               <Image

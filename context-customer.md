@@ -112,6 +112,15 @@ Home (badge kategori render berbeda per kategori — bukti pipeline SVG bekerja,
   - **Nama kategori tetap apa adanya** (Fitness/Yoga/…) karena datang dari tabel `service_categories`, bukan teks UI — menerjemahkannya berarti menerjemahkan data, di luar cakupan kamus.
 - **Loader konsisten di kedua peran**: `CategoryLoader` sekarang juga dipakai di Home trainer (dulu teks "Loading..." polos), daftar Chat & ruang Chat (shared), Certificate trainer, dan Finish Session trainer — melengkapi splash boot, callback OAuth, dan layar-layar customer yang sudah lebih dulu memakainya.
 
+## QA Live Testing — Home & Profile Setting customer (Android), fix header ketiban
+
+Live testing agile scrum di device Android nyata (SM_A217F, role customer). Home (greeting, notif, search, kategori, promo, Best Coach, Video Populer, bottom tab) semua PASS. Ditemukan & diperbaiki:
+
+- **Judul "Customer Profile"/"Trainer Profile" ketiban header** (`components/forms/EditProfileForm.tsx`) — title pakai margin `mt-20` tetap, sedangkan `HeaderActions` (`BackChatHeader.tsx`) posisinya `position:absolute`, butuh `paddingTop` dari helper `useHeaderContentTop()` (pola yang sama sudah dipakai layar lain, lihat root-cause serupa di [context.md](context.md#booking--session-status-flow) soal filter chip Notification). Fix: title dipindah jadi anak pertama `ScrollView` dengan `contentContainerStyle.paddingTop: useHeaderContentTop()`, bukan lagi elemen terpisah di atas `ScrollView` dengan margin tebakan.
+- **Nama/avatar/gender blank sesaat di tab Profil** (`hooks/useProfile.ts`) — `supabase.auth.getUser()` kadang balik `{user:null}` (bukan throw error) pas cold-mount pertama sesudah app dibuka/reload, karena sesi auth belum sempat "settle" dari storage. `refresh()` lama langsung nge-set `profile:null` + `loading:false` begitu `u?.id` kosong, jadi UI nyangkut placeholder sampai user pull-refresh manual. Fix: `refresh()` sekarang return `user` yang didapat, efek mount retry sekali (jeda 400ms) kalau `user` kosong di percobaan pertama — bukan cuma retry pas exception seperti percobaan fix pertama (ternyata gak nutup kasus ini krn gak ada error yang di-throw).
+
+Temuan lain (belum ditindak, level info): form Pengaturan Profil customer masih render block alamat lengkap (Provinsi/Kota/Kecamatan/Desa/Kode Pos, `AddressHierarchyPicker`) yang nulis ke kolom `profiles.country/province/city/district/village/postal_code/address_detail/address` — bukan `customer.locations` (jadi tidak melanggar aturan lokasi customer di CLAUDE.md), tapi tidak terpakai flow manapun karena booking/checkout/search customer sekarang murni pakai koordinat AsyncStorage. Kandidat dihapus di kesempatan berikutnya, belum dieksekusi sesi ini.
+
 ---
 
 ## Documentation Sync Rule
