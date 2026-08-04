@@ -1,6 +1,6 @@
 // components/verify/CaptureScreen.tsx
 import React, { useState } from "react";
-import { View, Text, TouchableOpacity, Dimensions, Image, Platform } from "react-native";
+import { View, Text, TouchableOpacity, Dimensions, Image, Platform, ActivityIndicator } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown, FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
@@ -8,8 +8,9 @@ import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import * as ImagePicker from "expo-image-picker";
 import { useTheme } from "@hooks/useTheme";
-import { validateFaceCapture } from "@lib/verify/faceScanValidation";
+import { validateFaceCapture, validateDocumentCapture } from "@lib/verify/faceScanValidation";
 import { showAppAlert } from "@components/ui/AppAlert";
+import VerifyProgressBar from "@components/verify/VerifyProgressBar";
 
 type Props = {
   title: string;
@@ -19,49 +20,79 @@ type Props = {
   onAccepted: (uri: string) => void;        // simpan ke store sesuai peran
   compress: (uri: string) => Promise<string>; // fungsi kompres (dibalik agar reusable)
   router: any;
+  nextTo?: string;                          // opsional: navigasi wizard 3-step baru (trainer) setelah "Use this"
+  onAcceptedAsync?: (uri: string) => Promise<void>; // opsional: aksi async (mis. submit) sebelum navigate ke nextTo
+  progress?: 1 | 2 | 3;                     // opsional: tampilkan progress bar wizard
 };
 
 const { width } = Dimensions.get("window");
 
-export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepted, compress, router }: Props) {
+export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepted, compress, router, nextTo, onAcceptedAsync, progress }: Props) {
   const { theme, colors } = useTheme();
   const isLight = theme === "light";
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  async function handleCapture() {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
+  async function captureFrom(source: "camera" | "library") {
+    const perm = source === "camera"
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      showAppAlert({ type: "warning", title: "Permission", message: "Camera permission is required." });
+      showAppAlert({ type: "warning", title: "Permission", message: source === "camera" ? "Izin kamera diperlukan." : "Izin akses galeri diperlukan." });
       return;
     }
-    const res = await ImagePicker.launchCameraAsync({ quality: 0.7, base64: false });
+    const res = source === "camera"
+      ? await ImagePicker.launchCameraAsync({ quality: 0.7, base64: false })
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
     if (res.canceled || !res.assets?.[0]?.uri) return;
 
     const c = await compress(res.assets[0].uri);
 
-    if (mode === "face") {
-      setChecking(true);
-      const result = await validateFaceCapture(c);
-      setChecking(false);
-      if (!result.ok) {
-        showAppAlert({
-          type: "warning",
-          title: "Foto Belum Sesuai",
-          message: result.reasons.map((r) => `•  ${r}`).join("\n\n"),
-          actions: [{ label: "Coba Lagi" }],
-        });
-        return;
-      }
+    setChecking(true);
+    const result = mode === "face" ? await validateFaceCapture(c) : await validateDocumentCapture(c);
+    setChecking(false);
+    if (!result.ok) {
+      showAppAlert({
+        type: "warning",
+        title: "Foto Belum Sesuai",
+        message: result.reasons.map((r) => `•  ${r}`).join("\n\n"),
+        actions: [{ label: "Coba Lagi" }],
+      });
+      return;
     }
 
     setPreviewUri(c);
   }
 
-  function handleUse() {
+  function handleCapture() {
+    showAppAlert({
+      type: "info",
+      title: mode === "face" ? "Ambil Selfie" : "Ambil Foto e-KTP",
+      actions: [
+        { label: "Buka Kamera", onPress: () => captureFrom("camera") },
+        { label: "Pilih dari Galeri", onPress: () => captureFrom("library") },
+        { label: "Batal", style: "cancel" },
+      ],
+    });
+  }
+
+  async function handleUse() {
     if (!previewUri) return;
     onAccepted(previewUri);
-    router.replace(backTo); // pastikan kembali ke halaman verifyData (role-specific)
+    if (onAcceptedAsync) {
+      setSubmitting(true);
+      try {
+        await onAcceptedAsync(previewUri);
+      } catch (e) {
+        logErrorToServer({ error: e, tag: "CaptureScreen:onAcceptedAsync" });
+        showAppAlert({ type: "error", title: "Gagal", message: e instanceof Error ? e.message : "Terjadi kesalahan." });
+        setSubmitting(false);
+        return;
+      }
+      setSubmitting(false);
+    }
+    router.replace(nextTo ?? backTo);
   }
 
   const frame =
@@ -114,16 +145,14 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
 
   return (
     <LinearGradient colors={colors.gradient} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-      {/* Header */}
-      <View className="absolute top-2 left-0 right-0 flex-row justify-between items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          className="rounded-full border"
-          style={{ padding: wp(2.5), backgroundColor: colors.iconSurface, borderColor: colors.border }}
-          onPress={() => router.replace(backTo)}
-        >
-          <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
-        </TouchableOpacity>
+      {/* Header — panah polos tanpa lingkaran (pola header standar) */}
+      <View className="absolute top-2 left-0 right-0" style={{ zIndex: 10 }}>
+        <View className="flex-row items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(7) }}>
+          <TouchableOpacity activeOpacity={0.8} onPress={() => router.replace(backTo)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <ArrowLeftIcon size={wp(5)} color={colors.text} />
+          </TouchableOpacity>
+        </View>
+        {!!progress && <VerifyProgressBar step={progress} />}
       </View>
 
       {/* Title */}
@@ -144,13 +173,14 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
             <TouchableOpacity
               onPress={() => setPreviewUri(null)}
               activeOpacity={0.8}
-              style={{ flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
+              disabled={submitting}
+              style={{ flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: submitting ? 0.6 : 1 }}
               className="py-4 rounded-full"
             >
               <Text className={`${isLight ? "text-[#0a0a0a]" : "text-white"} text-center font-semibold`}>Retake</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={handleUse} activeOpacity={0.8} style={{ flex: 1 }} className="py-4 bg-[#D6B24E] rounded-full">
-              <Text className="text-center text-black font-semibold">Use this</Text>
+            <TouchableOpacity onPress={handleUse} activeOpacity={0.8} disabled={submitting} style={{ flex: 1, opacity: submitting ? 0.7 : 1 }} className="py-4 bg-[#D6B24E] rounded-full">
+              {submitting ? <ActivityIndicator color="#1C1C1C" /> : <Text className="text-center text-black font-semibold">{nextTo ? "Send" : "Use this"}</Text>}
             </TouchableOpacity>
           </View>
         ) : (

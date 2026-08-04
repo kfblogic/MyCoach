@@ -1,30 +1,24 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, ScrollView, Platform, TextInput, TouchableOpacity, RefreshControl } from "react-native";
-import { MagnifyingGlassIcon, PlusIcon } from "react-native-heroicons/solid";
-import { router } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
+import { View, Text, ScrollView, TextInput, TouchableOpacity, RefreshControl } from "react-native";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
-import GradientPage from "@ui/GradientPage";
-import BackHeader from "@ui/BackHeader";
+import { C, F } from "@components/auth/AuthTokens";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { logErrorToServer } from "@lib/errorLogger";
+import { SearchIcon, AddIcon } from "@lib/icons";
 
 import { useCategoriesRealtime, type CategoryGroup } from "@hooks/useCategoriesRealtime";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
-import { useCertificatePreview } from "@hooks/useCertificatePreview";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useTrainerCertificates } from "@hooks/trainer/useTrainerCertificates";
 
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
 
-import { getSignedUrl } from "@lib/getBucketUrl";
-
 import TrainerServiceCard from "@components/trainer/specialist/TrainerServiceCard";
 import TrainerServiceEmptyState from "@components/trainer/specialist/TrainerServiceEmptyState";
-import AddServiceModal from "@components/trainer/specialist/AddServiceModal";
-import CertificatePreviewModal from "@components/trainer/specialist/CertificatePreviewModal";
-import { useTheme } from "@hooks/useTheme";
+import AddEditServiceModal from "@components/trainer/specialist/AddEditServiceModal";
 import { insertTrainerSpecialization } from "@lib/trainer/specializationActions";
 import { useTranslation } from "@lib/i18n/useTranslation";
 
@@ -69,17 +63,17 @@ const buildServices = (
 };
 
 const SpecializationScreen: React.FC = () => {
-  const { colors } = useTheme();
+  const headerTop = useHeaderContentTop();
   const { t } = useTranslation();
-  const certPreview = useCertificatePreview(getSignedUrl, "certificate");
 
   const { userId: trainerId, loading: loadingAuth } = useAuthUserId();
   const { groups, loading: loadingCategories } = useCategoriesRealtime();
   const { certificates, loading: loadingCert, reload: reloadCerts } = useTrainerCertificates(trainerId);
 
   const { items: specItems, loading: loadingSpecs, reload: reloadSpecs, setActive } = useSpecializationsRealtime(trainerId || undefined);
-  const { items: availabilityItems, reload: reloadAvailability } = useTrainerAvailabilityRealtime(trainerId || undefined);
+  const { items: availabilityItems, reload: reloadAvailability, upsert: upsertAvailability } = useTrainerAvailabilityRealtime(trainerId || undefined);
 
+  const [editingService, setEditingService] = useState<TrainerServiceView | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
@@ -160,90 +154,135 @@ const SpecializationScreen: React.FC = () => {
     }
   };
 
-  const saveService = async (payload: {
-    groupId: string;
+  const closeServiceModal = () => {
+    setModalVisible(false);
+    setEditingService(null);
+  };
+
+  const submitAdd = async (payload: {
     categoryId: string;
-    categoryName: string;
     certificate: any;
     price: number;
+    bookingTypes: string[];
+    durationMinutes: number;
+    sessionPackages: any[];
   }) => {
     if (!trainerId) {
       showAppAlert({ type: "error", title: "Error", message: "Akun trainer tidak ditemukan." });
       return;
     }
-
     try {
       setSaving(true);
-
-      try {
-        await insertTrainerSpecialization({
-          trainerId,
-          categoryId: payload.categoryId,
-          certificate: payload.certificate,
-          price: payload.price,
-        });
-      } catch (error) {
-        logErrorToServer({ error, tag: "spesialist:saveService(error save jasa)" });
-        showAppAlert({ type: "error", title: "Gagal", message: "Gagal menyimpan jasa. Coba lagi." });
-        return;
-      }
-
-      setModalVisible(false);
+      await insertTrainerSpecialization({
+        trainerId,
+        categoryId: payload.categoryId,
+        certificate: payload.certificate,
+        price: payload.price,
+      });
+      await upsertAvailability({
+        trainer_id: trainerId,
+        service_category_id: payload.categoryId,
+        days: [1, 2, 3, 4, 5, 6, 7],
+        start_time: "06:00",
+        end_time: "21:00",
+        booking_types: payload.bookingTypes,
+        session_packages: payload.sessionPackages,
+        session_duration_minutes: payload.durationMinutes,
+      } as any);
+      closeServiceModal();
       reloadSpecs();
       reloadCerts();
+      reloadAvailability();
     } catch (err) {
-      logErrorToServer({ error: err, tag: "spesialist:saveService(error save)" });
-      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat menyimpan." });
+      logErrorToServer({ error: err, tag: "spesialist:submitAdd" });
+      showAppAlert({ type: "error", title: "Gagal", message: "Gagal menyimpan jasa. Coba lagi." });
     } finally {
       setSaving(false);
     }
   };
 
-  // AddServiceModal dirender sekali di root (Fragment stabil), BUKAN di dalam cabang `loading`
-  // vs cabang normal — kalau modal ikut jadi bagian dari salah satu cabang, React meng-unmount
-  // & membuat instance baru tiap kali root element berpindah antar cabang (mis. `loadingCert`
-  // berkedip true sebentar setelah upload sertifikat baru memanggil reloadCerts), yang mereset
-  // seluruh state wizard-nya (step, kategori terpilih, dst) ke awal.
+  const submitEdit = async (payload: {
+    specializationId: string;
+    availabilityId: string | null;
+    categoryId: string;
+    price: number;
+    bookingTypes: string[];
+    durationMinutes: number;
+    sessionPackages: any[];
+  }) => {
+    if (!trainerId) return;
+    try {
+      setSaving(true);
+      const { error } = await supabase.from("trainer_specializations").update({ price: payload.price }).eq("id", payload.specializationId);
+      if (error) throw error;
+
+      const existingRow = availabilityItems.find((r) => r.id === payload.availabilityId);
+      await upsertAvailability({
+        id: payload.availabilityId ?? undefined,
+        trainer_id: trainerId,
+        service_category_id: payload.categoryId,
+        days: existingRow?.days ?? [1, 2, 3, 4, 5, 6, 7],
+        start_time: existingRow?.start_time ?? "06:00",
+        end_time: existingRow?.end_time ?? "21:00",
+        booking_types: payload.bookingTypes,
+        session_packages: payload.sessionPackages,
+        session_duration_minutes: payload.durationMinutes,
+      } as any);
+
+      closeServiceModal();
+      reloadSpecs();
+      reloadAvailability();
+      showAppAlert({ type: "success", title: "Berhasil", message: "Layanan diperbarui." });
+    } catch (err) {
+      logErrorToServer({ error: err, tag: "spesialist:submitEdit" });
+      showAppAlert({ type: "error", title: "Gagal", message: "Gagal menyimpan perubahan. Coba lagi." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // AddEditServiceModal dirender sekali di root (Fragment stabil), BUKAN di dalam cabang
+  // `loading` vs cabang normal — kalau modal ikut jadi bagian dari salah satu cabang, React
+  // meng-unmount & membuat instance baru tiap kali root element berpindah antar cabang (mis.
+  // `loadingCert` berkedip true sebentar setelah reload sertifikat), yang mereset state modal.
+  const editingAvailabilityRow = editingService
+    ? availabilityItems.find((r) => String(r.service_category_id) === String(editingService.categoryId)) ?? null
+    : null;
+
   return (
     <>
       {loading ? (
-        <LinearGradient
-          colors={colors.gradient}
-          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-        >
-          <Text className="text-[#E7CA66] text-sm">Memuat kategori, spesialisasi & sertifikat...</Text>
-        </LinearGradient>
+        <View style={{ flex: 1, backgroundColor: C.bg, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color: C.primary, fontSize: wp(3.5) }}>Memuat kategori, spesialisasi & sertifikat...</Text>
+        </View>
       ) : (
-        <GradientPage>
-          <BackHeader
-            title={t("serviceSetting", "title")}
-            backTo="/trainer/profile"
-            rightElement={
-              <TouchableOpacity
-                onPress={() => setModalVisible(true)}
-                activeOpacity={0.85}
-                style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#E7CA66", borderRadius: 999, paddingHorizontal: wp(3.2), paddingVertical: hp(0.9) }}
-              >
-                <PlusIcon size={14} color="#1C1C1C" />
-                <Text style={{ color: "#1C1C1C", fontWeight: "700", fontSize: wp(3.2) }}>{t("serviceSetting", "addService")}</Text>
-              </TouchableOpacity>
-            }
-          />
+        <View style={{ flex: 1, backgroundColor: C.bg }}>
+          <HeaderActions backTo="/trainer/profile" hideChat forceDark />
 
-          <View className="px-5" style={{ flex: 1, paddingTop: Platform.OS === "ios" ? hp(1) : hp(3) }}>
+          <View style={{ flex: 1, paddingHorizontal: wp(5), paddingTop: headerTop }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp(2) }}>
+              <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: wp(5.5) }}>{t("serviceSetting", "title").toUpperCase()}</Text>
+              <TouchableOpacity
+                onPress={() => { setEditingService(null); setModalVisible(true); }}
+                activeOpacity={0.85}
+                style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.primary, borderRadius: 999, paddingHorizontal: wp(3.2), paddingVertical: hp(0.9) }}
+              >
+                <AddIcon size={14} color={C.bg} />
+                <Text style={{ color: C.bg, fontWeight: "700", fontSize: wp(3.2) }}>{t("serviceSetting", "addService")}</Text>
+              </TouchableOpacity>
+            </View>
+
             <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                marginHorizontal: wp(2),
-                marginTop: hp(1),
                 marginBottom: hp(2),
                 paddingHorizontal: wp(4),
                 paddingVertical: hp(1.2),
                 borderRadius: 16,
-                backgroundColor: colors.surfaceMuted,
+                backgroundColor: C.surface,
                 borderWidth: 1,
-                borderColor: colors.border,
+                borderColor: C.border,
               }}
             >
               {/* Figma: ikon kaca pembesar di kanan input, bukan kiri */}
@@ -251,16 +290,16 @@ const SpecializationScreen: React.FC = () => {
                 value={search}
                 onChangeText={setSearch}
                 placeholder={t("serviceSetting", "searchService")}
-                placeholderTextColor={colors.placeholder}
-                style={{ flex: 1, marginRight: wp(2), color: colors.text, fontSize: wp(3.5) }}
+                placeholderTextColor={C.placeholder}
+                style={{ flex: 1, marginRight: wp(2), color: C.textPrimary, fontSize: wp(3.5) }}
               />
-              <MagnifyingGlassIcon size={18} color={colors.subtext} />
+              <SearchIcon size={18} color={C.textSecondary} />
             </View>
 
             <ScrollView
               showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: hp(12), paddingHorizontal: wp(2) }}
-              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+              contentContainerStyle={{ paddingBottom: hp(12) }}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={C.primary} colors={[C.primary]} />}
             >
               {filteredServices.length === 0 ? (
                 <TrainerServiceEmptyState />
@@ -270,29 +309,30 @@ const SpecializationScreen: React.FC = () => {
                     key={s.id}
                     item={s}
                     index={idx}
-                    onPressPreview={(cert) => certPreview.open(cert)}
                     onPressDelete={(id) => requestDeleteService(id)}
-                    onPressEdit={(categoryId) => router.push(`/trainer/availability?categoryId=${categoryId}` as any)}
+                    onPressEdit={() => { setEditingService(s); setModalVisible(true); }}
                     onToggleActive={(id, next) => toggleActive(id, next)}
                   />
                 ))
               )}
             </ScrollView>
           </View>
-
-          <CertificatePreviewModal {...certPreview.modalProps} />
-        </GradientPage>
+        </View>
       )}
 
-      <AddServiceModal
+      <AddEditServiceModal
         visible={modalVisible}
-        onClose={() => setModalVisible(false)}
+        onClose={closeServiceModal}
         groups={groups}
-        certificates={certificates}
+        certificates={certificates as any}
         trainerId={trainerId}
-        onCertificatesChanged={reloadCerts}
+        editing={editingService}
+        existingAvailability={editingAvailabilityRow}
         saving={saving}
-        onSubmit={saveService}
+        onSubmitAdd={submitAdd}
+        onSubmitEdit={submitEdit}
+        onDelete={(id) => { closeServiceModal(); requestDeleteService(id); }}
+        onToggleActive={(id, next) => toggleActive(id, next)}
       />
     </>
   );

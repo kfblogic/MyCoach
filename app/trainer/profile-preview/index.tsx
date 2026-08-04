@@ -1,30 +1,36 @@
 // app/trainer/profile-preview/index.tsx
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, ScrollView, Image, RefreshControl } from "react-native";
+import { router } from "expo-router";
+import { View, Text, ScrollView, Image, RefreshControl, TouchableOpacity, Modal } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { ClockIcon } from "react-native-heroicons/solid";
 import {
+  CrossIcon as XMarkIcon,
   StarIcon,
-  CheckBadgeIcon,
-  MapPinIcon,
-  ClockIcon,
-} from "react-native-heroicons/solid";
-import { CameraIcon } from "react-native-heroicons/outline";
+  VerifiedIcon as CheckBadgeIcon,
+  LocationIcon as MapPinIcon,
+  CameraIconFigma as CameraIcon,
+} from "@lib/icons";
+import * as WebBrowser from "expo-web-browser";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 
-import BackHeader from "@ui/BackHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { C, F } from "@components/auth/AuthTokens";
 import { useProfile } from "@hooks/useProfile";
-import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
+import { getSignedUrl } from "@lib/getBucketUrl";
 import { formatRupiah } from "@utils/formatRupiah";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
-import { loadTrainerCertificates, type CertItem } from "@lib/trainer/certificateActions";
+import { loadTrainerCertificates, CERT_BUCKET, type CertItem } from "@lib/trainer/certificateActions";
 import { loadTrainerVideos, getVideoPublicUrl, type TrainerVideo } from "@lib/trainer/videoActions";
 import { loadTrainerPhotos, getPhotoPublicUrl, type TrainerPhoto } from "@lib/trainer/photoActions";
+import { getGroupStyle, getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
+import { logErrorToServer } from "@lib/errorLogger";
 
 const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
@@ -48,15 +54,14 @@ type ServiceRow = {
 
 const SectionHeader = ({ title, onSeeAll }: { title: string; onSeeAll?: () => void }) => (
   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: hp(1.4) }}>
-    <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(4.2) }}>{title}</Text>
+    <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: wp(4.6) }}>{title.toUpperCase()}</Text>
     {onSeeAll && (
-      <Text onPress={onSeeAll} style={{ color: "#E7CA66", fontSize: wp(3.2), fontWeight: "600" }}>See All</Text>
+      <Text onPress={onSeeAll} style={{ color: C.primary, fontSize: wp(3.2), fontWeight: "600" }}>See All</Text>
     )}
   </View>
 );
 
 export default function TrainerPreview() {
-  const { colors } = useTheme();
   const { loading: profileLoading, user, profile, refresh: refreshProfile } = useProfile();
   const { groups, reload: reloadGroups } = useCategoriesRealtime();
   const { items: specItems, reload: reloadSpecItems } = useSpecializationsRealtime(user?.id ?? undefined);
@@ -72,6 +77,20 @@ export default function TrainerPreview() {
   const [reviewCount, setReviewCount] = useState(0);
   const [videos, setVideos] = useState<TrainerVideo[]>([]);
   const [photos, setPhotos] = useState<TrainerPhoto[]>([]);
+
+  const [certPreview, setCertPreview] = useState<{ item: CertItem; signedUrl: string } | null>(null);
+  const openCertPreview = async (item: CertItem) => {
+    try {
+      const signedUrl = await getSignedUrl(item.url, CERT_BUCKET);
+      if (item.type === "pdf") {
+        await WebBrowser.openBrowserAsync(signedUrl);
+        return;
+      }
+      setCertPreview({ item, signedUrl });
+    } catch (e) {
+      logErrorToServer({ error: e, tag: "TrainerPreview:openCertPreview" });
+    }
+  };
 
   const loadExtras = useCallback(async () => {
     if (!user?.id) return;
@@ -194,14 +213,16 @@ export default function TrainerPreview() {
   const avatarUrl = `${avatarBase}${avatarBase.includes("?") ? "&" : "?"}v=${v}`;
   const ratingDisplay = rating != null ? rating.toFixed(1) : "0.0";
 
+  const headerTop = useHeaderContentTop();
+
   return (
-    <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
-      <BackHeader title="Coach Profile" backTo="/trainer/profile" />
+    <LinearGradient colors={[C.bg, C.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
+      <HeaderActions backTo="/trainer/profile" title="Coach Profile" hideChat forceDark />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: wp(6), paddingBottom: hp(6), paddingTop: hp(2) }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        contentContainerStyle={{ paddingHorizontal: wp(6), paddingBottom: hp(6), paddingTop: headerTop }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
       >
         {/* AVATAR + NAME */}
         {profileLoading ? null : (
@@ -209,34 +230,34 @@ export default function TrainerPreview() {
         )}
 
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: hp(2), gap: 6 }}>
-          <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(5.5) }}>{fullName}</Text>
-          <CheckBadgeIcon size={20} color="#E7CA66" />
+          <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: wp(6) }}>{fullName}</Text>
+          <CheckBadgeIcon size={20} color={C.primary} />
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, gap: 8 }}>
-          {!!yearsExperience && <Text style={{ color: "#999", fontSize: wp(3.2) }}>{yearsExperience} Experience</Text>}
-          {!!yearsExperience && <Text style={{ color: "#555" }}>•</Text>}
-          <StarIcon size={14} color="#E7CA66" />
-          <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>{ratingDisplay} ({reviewCount})</Text>
+          {!!yearsExperience && <Text style={{ color: C.textSecondary, fontSize: wp(3.2) }}>{yearsExperience} Experience</Text>}
+          {!!yearsExperience && <Text style={{ color: C.textMuted }}>•</Text>}
+          <StarIcon size={14} color={C.primary} />
+          <Text style={{ color: C.textSecondary, fontSize: wp(3.2) }}>{ratingDisplay} ({reviewCount})</Text>
         </View>
 
-        <Text style={{ color: "#ccc", fontSize: wp(3.4), marginTop: hp(1.5), lineHeight: wp(4.8) }}>{bio}</Text>
+        <Text style={{ color: C.textSecondary, fontSize: wp(3.4), marginTop: hp(1.5), lineHeight: wp(4.8), fontFamily: F.body }}>{bio}</Text>
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: hp(1.5) }}>
           {!!city && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#161616", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
-              <MapPinIcon size={13} color="#E7CA66" />
-              <Text style={{ color: "#ccc", fontSize: wp(2.9) }}>{city}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <MapPinIcon size={13} color={C.primary} />
+              <Text style={{ color: C.textSecondary, fontSize: wp(2.9) }}>{city}</Text>
             </View>
           )}
           {!!socials.instagram && (
-            <View style={{ backgroundColor: "#161616", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
-              <Text style={{ color: "#ccc", fontSize: wp(2.9) }}>@{socials.instagram.replace(/^@/, "")}</Text>
+            <View style={{ backgroundColor: C.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <Text style={{ color: C.textSecondary, fontSize: wp(2.9) }}>@{socials.instagram.replace(/^@/, "")}</Text>
             </View>
           )}
           {!!socials.tiktok && (
-            <View style={{ backgroundColor: "#161616", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
-              <Text style={{ color: "#ccc", fontSize: wp(2.9) }}>@{socials.tiktok.replace(/^@/, "")}</Text>
+            <View style={{ backgroundColor: C.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 }}>
+              <Text style={{ color: C.textSecondary, fontSize: wp(2.9) }}>@{socials.tiktok.replace(/^@/, "")}</Text>
             </View>
           )}
         </View>
@@ -245,40 +266,49 @@ export default function TrainerPreview() {
         <View style={{ marginTop: hp(3) }}>
           <SectionHeader title="Certification" />
           {certificates.length === 0 ? (
-            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada sertifikat.</Text>
+            <Text style={{ color: C.textMuted, fontSize: wp(3.2) }}>Belum ada sertifikat.</Text>
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-              {certificates.map((c, idx) => (
-                <View key={idx} style={{ backgroundColor: "#161616", borderWidth: 1, borderColor: "#2a2a2a", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, maxWidth: wp(70) }}>
-                  <Text style={{ color: "#E7CA66", fontSize: wp(3.3), fontWeight: "600" }} numberOfLines={2}>{c.title}</Text>
-                </View>
-              ))}
+              {certificates.map((c, idx) => {
+                const gs = c.category ? getGroupStyle(c.category) : getGroupStyleByHash(c.title);
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    activeOpacity={0.8}
+                    onPress={() => openCertPreview(c)}
+                    style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, maxWidth: wp(70), flexDirection: "row", alignItems: "center", gap: 8 }}
+                  >
+                    <gs.Icon size={16} color={gs.fg} />
+                    <Text style={{ color: C.primary, fontSize: wp(3.3), fontWeight: "600" }} numberOfLines={2}>{c.title}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
           )}
         </View>
 
         {/* REVIEW */}
         <View style={{ marginTop: hp(3) }}>
-          <SectionHeader title="Review" />
+          <SectionHeader title="Review" onSeeAll={() => router.push("/trainer/ratings")} />
           {reviews.length === 0 ? (
-            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada ulasan.</Text>
+            <Text style={{ color: C.textMuted, fontSize: wp(3.2) }}>Belum ada ulasan.</Text>
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
               {reviews.map((r) => (
-                <View key={r.id} style={{ width: wp(78), backgroundColor: "#161616", borderRadius: 16, padding: 14 }}>
+                <View key={r.id} style={{ width: wp(78), backgroundColor: C.surface, borderRadius: 16, padding: 14 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <Image source={{ uri: r.customer_avatar || DEFAULT_AVATAR }} style={{ width: 30, height: 30, borderRadius: 15 }} />
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: "#fff", fontSize: wp(3.2), fontWeight: "700" }} numberOfLines={1}>{r.customer_name}</Text>
-                      <Text style={{ color: "#777", fontSize: wp(2.6) }}>{new Date(r.created_at).toLocaleDateString("en-GB")}</Text>
+                      <Text style={{ color: C.textPrimary, fontSize: wp(3.2), fontWeight: "700" }} numberOfLines={1}>{r.customer_name}</Text>
+                      <Text style={{ color: C.textMuted, fontSize: wp(2.6) }}>{new Date(r.created_at).toLocaleDateString("en-GB")}</Text>
                     </View>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-                      <StarIcon size={13} color="#E7CA66" />
-                      <Text style={{ color: "#E7CA66", fontSize: wp(3.2), fontWeight: "700" }}>{r.rating}</Text>
+                      <StarIcon size={13} color={C.primary} />
+                      <Text style={{ color: C.primary, fontSize: wp(3.2), fontWeight: "700" }}>{r.rating}</Text>
                     </View>
                   </View>
                   {!!r.comment && (
-                    <Text style={{ color: "#ccc", fontSize: wp(3.1), marginTop: 8, lineHeight: wp(4.2) }} numberOfLines={3}>{r.comment}</Text>
+                    <Text style={{ color: C.textSecondary, fontSize: wp(3.1), marginTop: 8, lineHeight: wp(4.2) }} numberOfLines={3}>{r.comment}</Text>
                   )}
                   {!!r.category_name && (
                     <View style={{ alignSelf: "flex-start", backgroundColor: "rgba(141,106,255,0.15)", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginTop: 8 }}>
@@ -293,21 +323,21 @@ export default function TrainerPreview() {
 
         {/* SERVICES */}
         <View style={{ marginTop: hp(3) }}>
-          <SectionHeader title={`${services.length} Services`} />
+          <SectionHeader title={`${services.length} Services`} onSeeAll={() => router.push("/trainer/specializations")} />
           {services.length === 0 ? (
-            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada jasa aktif.</Text>
+            <Text style={{ color: C.textMuted, fontSize: wp(3.2) }}>Belum ada jasa aktif.</Text>
           ) : (
             <View style={{ gap: 10 }}>
               {services.map((s) => (
-                <View key={s.id} style={{ backgroundColor: "#161616", borderRadius: 14, padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                <View key={s.id} style={{ backgroundColor: C.surface, borderRadius: 14, padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
                   <View style={{ flex: 1, paddingRight: 8 }}>
                     <Text style={{ color: categoryColor(s.categoryName), fontWeight: "700", fontSize: wp(3.6) }}>{s.categoryName}</Text>
-                    {s.price != null && <Text style={{ color: "#fff", fontSize: wp(3.2), marginTop: 2 }}>Start from {formatRupiah(s.price)}</Text>}
-                    {!!s.bookingTypes.length && <Text style={{ color: "#888", fontSize: wp(2.9), marginTop: 2 }}>{s.bookingTypes.join(", ")}</Text>}
+                    {s.price != null && <Text style={{ color: C.textPrimary, fontSize: wp(3.2), marginTop: 2 }}>Start from {formatRupiah(s.price)}</Text>}
+                    {!!s.bookingTypes.length && <Text style={{ color: C.textSecondary, fontSize: wp(2.9), marginTop: 2 }}>{s.bookingTypes.join(", ")}</Text>}
                   </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#0d0d0d", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 }}>
-                    <ClockIcon size={12} color="#999" />
-                    <Text style={{ color: "#999", fontSize: wp(2.7) }}>{s.durationMinutes} m</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.surfaceAlt, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 }}>
+                    <ClockIcon size={12} color={C.textSecondary} />
+                    <Text style={{ color: C.textSecondary, fontSize: wp(2.7) }}>{s.durationMinutes} m</Text>
                   </View>
                 </View>
               ))}
@@ -317,9 +347,9 @@ export default function TrainerPreview() {
 
         {/* VIDEOS */}
         <View style={{ marginTop: hp(3) }}>
-          <SectionHeader title={`${videos.length} Videos`} />
+          <SectionHeader title={`${videos.length} Videos`} onSeeAll={() => router.push("/trainer/videos")} />
           {videos.length === 0 ? (
-            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada video.</Text>
+            <Text style={{ color: C.textMuted, fontSize: wp(3.2) }}>Belum ada video.</Text>
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
               {videos.map((vid) => (
@@ -327,12 +357,12 @@ export default function TrainerPreview() {
                   {vid.thumbnail_path ? (
                     <Image source={{ uri: getVideoPublicUrl(vid.thumbnail_path) }} style={{ width: "100%", height: wp(28), borderRadius: 12 }} resizeMode="cover" />
                   ) : (
-                    <View style={{ width: "100%", height: wp(28), borderRadius: 12, backgroundColor: "#161616", alignItems: "center", justifyContent: "center" }}>
-                      <CameraIcon size={22} color="#666" />
+                    <View style={{ width: "100%", height: wp(28), borderRadius: 12, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" }}>
+                      <CameraIcon size={22} color={C.textMuted} />
                     </View>
                   )}
-                  {!!vid.category_name && <Text style={{ color: "#E7CA66", fontSize: wp(2.7), marginTop: 6 }}>{vid.category_name}</Text>}
-                  <Text style={{ color: "#ccc", fontSize: wp(3), marginTop: 2 }} numberOfLines={2}>{vid.description || vid.title}</Text>
+                  {!!vid.category_name && <Text style={{ color: C.primary, fontSize: wp(2.7), marginTop: 6 }}>{vid.category_name}</Text>}
+                  <Text style={{ color: C.textSecondary, fontSize: wp(3), marginTop: 2 }} numberOfLines={2}>{vid.description || vid.title}</Text>
                 </View>
               ))}
             </ScrollView>
@@ -343,7 +373,7 @@ export default function TrainerPreview() {
         <View style={{ marginTop: hp(3) }}>
           <SectionHeader title="Photos" />
           {photos.length === 0 ? (
-            <Text style={{ color: "#666", fontSize: wp(3.2) }}>Belum ada foto.</Text>
+            <Text style={{ color: C.textMuted, fontSize: wp(3.2) }}>Belum ada foto.</Text>
           ) : (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
               {photos.map((p) => (
@@ -356,27 +386,61 @@ export default function TrainerPreview() {
         {/* SOCIAL MEDIA */}
         {(socials.instagram || socials.tiktok || socials.youtube) && (
           <View style={{ marginTop: hp(3) }}>
-            <Text style={{ color: "#fff", fontWeight: "800", fontSize: wp(4.2), marginBottom: hp(1.4) }}>Social Media</Text>
+            <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: wp(4.6), marginBottom: hp(1.4) }}>SOCIAL MEDIA</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
               {!!socials.instagram && (
-                <View style={{ backgroundColor: "#161616", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
-                  <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>Instagram · @{socials.instagram.replace(/^@/, "")}</Text>
+                <View style={{ backgroundColor: C.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+                  <Text style={{ color: C.textSecondary, fontSize: wp(3.2) }}>Instagram · @{socials.instagram.replace(/^@/, "")}</Text>
                 </View>
               )}
               {!!socials.tiktok && (
-                <View style={{ backgroundColor: "#161616", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
-                  <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>TikTok · @{socials.tiktok.replace(/^@/, "")}</Text>
+                <View style={{ backgroundColor: C.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+                  <Text style={{ color: C.textSecondary, fontSize: wp(3.2) }}>TikTok · @{socials.tiktok.replace(/^@/, "")}</Text>
                 </View>
               )}
               {!!socials.youtube && (
-                <View style={{ backgroundColor: "#161616", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
-                  <Text style={{ color: "#ccc", fontSize: wp(3.2) }}>YouTube · @{socials.youtube.replace(/^@/, "")}</Text>
+                <View style={{ backgroundColor: C.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+                  <Text style={{ color: C.textSecondary, fontSize: wp(3.2) }}>YouTube · @{socials.youtube.replace(/^@/, "")}</Text>
                 </View>
               )}
             </View>
           </View>
         )}
       </ScrollView>
+
+      {/* CERTIFICATE DETAIL MODAL */}
+      <Modal visible={!!certPreview} transparent animationType="fade" onRequestClose={() => setCertPreview(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", padding: wp(6) }}>
+          {certPreview && (
+            <View style={{ backgroundColor: C.surface, borderRadius: 20, padding: wp(5), maxHeight: hp(75) }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: hp(1.5) }}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: wp(5) }} numberOfLines={2}>
+                    {certPreview.item.title}
+                  </Text>
+                  {!!certPreview.item.category && (() => {
+                    const gs = getGroupStyle(certPreview.item.category);
+                    return (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: gs.bg, alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginTop: 8 }}>
+                        <gs.Icon size={13} color={gs.fg} />
+                        <Text style={{ color: gs.fg, fontSize: wp(3) }}>{certPreview.item.category}</Text>
+                      </View>
+                    );
+                  })()}
+                </View>
+                <TouchableOpacity onPress={() => setCertPreview(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <XMarkIcon size={22} color={C.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              <Image
+                source={{ uri: certPreview.signedUrl }}
+                style={{ width: "100%", height: hp(50), borderRadius: 12, backgroundColor: C.surfaceAlt }}
+                resizeMode="contain"
+              />
+            </View>
+          )}
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }

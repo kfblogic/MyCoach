@@ -2,8 +2,9 @@
 import React from "react";
 import { View, Text, ScrollView } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import HeaderActions from "@ui/BackChatHeader";
-import { useTheme } from "@hooks/useTheme";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { C } from "@components/auth/AuthTokens";
 
 const SECTIONS = [
   {
@@ -34,37 +35,34 @@ const SECTIONS = [
 ];
 
 export default function PrivacyPolicyScreen() {
-  const { colors } = useTheme();
+  const headerTop = useHeaderContentTop();
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
-      <HeaderActions backTo="/trainer/profile" />
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 40, marginBottom: 20 }}>
-        Privacy Policy
-      </Text>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingHorizontal: wp(5) }}>
+      <HeaderActions backTo="/trainer/profile" title="Privacy Policy" hideChat forceDark />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp(4) }}>
         {/* Layar ini read-only untuk trainer — tidak ada tombol Accept, dan trainer
             bukan pihak yang melakukan booking coach. */}
-        <Text style={{ color: colors.text, fontWeight: "700", marginBottom: 6 }}>
+        <Text style={{ color: C.textPrimary, fontWeight: "700", marginBottom: 6 }}>
           Terms that apply to every session you deliver
         </Text>
-        <Text style={{ color: colors.subtext, marginBottom: 20, lineHeight: 20 }}>
+        <Text style={{ color: C.textSecondary, marginBottom: 20, lineHeight: 20 }}>
           By accepting bookings on MyCoach, you agree to the following terms:
         </Text>
 
         {SECTIONS.map((section) => (
           <View key={section.title} style={{ marginBottom: 20 }}>
-            <Text style={{ color: "#E7CA66", fontWeight: "700", marginBottom: 8 }}>{section.title}</Text>
+            <Text style={{ color: C.primary, fontWeight: "700", marginBottom: 8 }}>{section.title}</Text>
             {section.points.map((p, i) => (
-              <Text key={i} style={{ color: colors.subtext, fontSize: 13, lineHeight: 19, marginBottom: 6 }}>
+              <Text key={i} style={{ color: C.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 6 }}>
                 {"•"} {p}
               </Text>
             ))}
           </View>
         ))}
 
-        <Text style={{ color: "#E7CA66", fontWeight: "700", marginBottom: 8 }}>4) Agreement</Text>
-        <Text style={{ color: colors.subtext, fontSize: 13, lineHeight: 19, marginBottom: 40 }}>
+        <Text style={{ color: C.primary, fontWeight: "700", marginBottom: 8 }}>4) Agreement</Text>
+        <Text style={{ color: C.textSecondary, fontSize: 13, lineHeight: 19, marginBottom: 40 }}>
           Continuing to accept bookings on MyCoach means you have read, understood, and agreed to all the terms above.
         </Text>
       </ScrollView>

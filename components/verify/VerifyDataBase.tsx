@@ -32,6 +32,7 @@ import { useServerDraft, DraftShape } from "@lib/verify/useServerDraft";
 import { useVerifyStore } from "@lib/verify/verify-store";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { calcAge, sanitizeNik, toYMD, validateField, validateAll, type VerifyErrors } from "@lib/verify/verifyValidation";
 
 type Draft = DraftShape;
 
@@ -89,101 +90,7 @@ const INITIAL: Draft = {
   postalCode: "",
 };
 
-type Errors = {
-  nik?: string;
-  name?: string;
-  age?: string;
-  birthDate?: string;
-  address?: string;
-  placeOfBirth?: string;
-  gender?: string;
-  rt?: string;
-  rw?: string;
-  village?: string;
-  city?: string;
-  province?: string;
-  postalCode?: string;
-};
-
-function calcAge(birthDate: string): string {
-  const d = new Date(birthDate);
-  if (isNaN(d.getTime())) return "";
-  const now = new Date();
-  let age = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
-  return String(Math.max(age, 0));
-}
-
-function pad2(n: number) {
-  return n < 10 ? `0${n}` : `${n}`;
-}
-function toYMD(d: Date) {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
-function sanitizeNik(value: string) {
-  const digitsOnly = value.replace(/\D/g, "");
-  return digitsOnly.slice(0, 16);
-}
-function validateField(
-  field: keyof Draft,
-  value: string,
-  all: Draft,
-  purpose: "customer" | "trainer" = "customer"
-) {
-  switch (field) {
-    case "nik":
-      if (!value) return "NIK wajib diisi.";
-      if (!/^\d{16}$/.test(value)) return "NIK harus 16 digit angka.";
-      return;
-    case "name":
-      if (!value.trim()) return "Nama lengkap wajib diisi.";
-      return;
-    case "birthDate":
-      if (!value.trim()) return "Tanggal lahir wajib diisi.";
-      return;
-    case "address":
-      if (!value.trim()) return "Alamat wajib diisi.";
-      return;
-    case "placeOfBirth":
-      if (purpose === "trainer" && !value.trim()) return "Tempat lahir wajib diisi.";
-      return;
-    case "gender":
-      if (purpose === "trainer" && !value.trim()) return "Jenis kelamin wajib dipilih.";
-      return;
-    case "village":
-      if (purpose === "trainer" && !value.trim()) return "Kelurahan/Desa wajib diisi.";
-      return;
-    case "city":
-      if (purpose === "trainer" && !value.trim()) return "Kota/Kabupaten wajib diisi.";
-      return;
-    case "province":
-      if (purpose === "trainer" && !value.trim()) return "Provinsi wajib diisi.";
-      return;
-    case "postalCode":
-      if (purpose === "trainer" && !value.trim()) return "Kode pos wajib diisi.";
-      return;
-    default:
-      return;
-  }
-}
-function validateAll(draft: Draft, purpose: "customer" | "trainer" = "customer"): Errors {
-  const base: Errors = {
-    nik: validateField("nik", draft.nik, draft, purpose),
-    name: validateField("name", draft.name, draft, purpose),
-    birthDate: validateField("birthDate", draft.birthDate, draft, purpose),
-    address: validateField("address", draft.address, draft, purpose),
-  };
-  if (purpose === "trainer") {
-    base.placeOfBirth = validateField("placeOfBirth", draft.placeOfBirth, draft, purpose);
-    base.gender = validateField("gender", draft.gender, draft, purpose);
-    base.village = validateField("village", draft.village, draft, purpose);
-    base.city = validateField("city", draft.city, draft, purpose);
-    base.province = validateField("province", draft.province, draft, purpose);
-    base.postalCode = validateField("postalCode", draft.postalCode, draft, purpose);
-  }
-  return base;
-}
+type Errors = VerifyErrors;
 
 export default function VerifyDataBase({
   backTo,
@@ -403,13 +310,8 @@ export default function VerifyDataBase({
           zIndex: 10,
         }}
       >
-        <TouchableOpacity
-          activeOpacity={0.8}
-          className="rounded-full border"
-          style={{ padding: wp(2.5), backgroundColor: colors.iconSurface, borderColor: colors.border }}
-          onPress={handleBack}
-        >
-          <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
+        <TouchableOpacity activeOpacity={0.8} onPress={handleBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <ArrowLeftIcon size={wp(5)} color={colors.text} />
         </TouchableOpacity>
       </View>
 

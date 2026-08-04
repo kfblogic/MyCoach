@@ -3,10 +3,13 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, Image, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { StarIcon } from "react-native-heroicons/solid";
-import HeaderActions from "@ui/BackChatHeader";
-import { useTheme } from "@hooks/useTheme";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { C, F } from "@components/auth/AuthTokens";
+import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
 
 type ReviewRow = {
   id: string;
@@ -19,7 +22,7 @@ type ReviewRow = {
 };
 
 export default function MyRatingsScreen() {
-  const { colors } = useTheme();
+  const headerTop = useHeaderContentTop();
   const { userId } = useAuthUserId();
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,60 +92,62 @@ export default function MyRatingsScreen() {
   }, [reviews]);
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
-      <HeaderActions backTo="/trainer/profile" />
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 40, marginBottom: 24 }}>
-        My Ratings
-      </Text>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingHorizontal: wp(5) }}>
+      <HeaderActions backTo="/trainer/profile" title="My Ratings" hideChat forceDark />
 
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: headerTop, marginBottom: hp(2.5) }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <StarIcon size={26} color="#E7CA66" />
-          <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800" }}>{avgRating.toFixed(1)}</Text>
+          <StarIcon size={28} color={C.primary} />
+          <Text style={{ color: C.textPrimary, fontSize: 26, fontWeight: "800" }}>{Math.round(avgRating)}</Text>
         </View>
-        <Text style={{ color: colors.subtext }}>{reviews.length} Ratings</Text>
+        <Text style={{ color: C.textSecondary }}>{reviews.length} Ratings</Text>
       </View>
 
       {loading ? (
-        <ActivityIndicator color="#E7CA66" />
+        <ActivityIndicator color={C.primary} />
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+          contentContainerStyle={{ paddingBottom: hp(4) }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
         >
           {reviews.length === 0 ? (
-            <Text style={{ color: colors.subtext, fontStyle: "italic", textAlign: "center", marginTop: 20 }}>
+            <Text style={{ color: C.textMuted, textAlign: "center", marginTop: hp(4) }}>
               Belum ada rating dari customer.
             </Text>
           ) : (
-            reviews.map((r) => (
-              <View key={r.id} style={{ backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: colors.border }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <Image
-                      source={{ uri: r.customer_avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(r.customer_name)}&background=2b2b2b&color=facc15` }}
-                      style={{ width: 32, height: 32, borderRadius: 16 }}
-                    />
-                    <View>
-                      <Text style={{ color: colors.text, fontWeight: "600" }}>{r.customer_name}</Text>
-                      <Text style={{ color: colors.subtext, fontSize: 11 }}>
-                        {new Date(r.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "2-digit" })}
-                      </Text>
+            reviews.map((r) => {
+              const gs = r.category_name ? getGroupStyleByHash(r.category_name) : null;
+              return (
+                <View key={r.id} style={{ backgroundColor: C.surface, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Image
+                        source={{ uri: r.customer_avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(r.customer_name)}&background=2b2b2b&color=facc15` }}
+                        style={{ width: 32, height: 32, borderRadius: 16 }}
+                      />
+                      <View>
+                        <Text style={{ color: C.textPrimary, fontWeight: "600" }}>{r.customer_name}</Text>
+                        <Text style={{ color: C.textMuted, fontSize: 11 }}>
+                          {new Date(r.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "2-digit" })}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <StarIcon size={14} color={C.primary} />
+                      <Text style={{ color: C.textPrimary, fontWeight: "700" }}>{r.rating}</Text>
                     </View>
                   </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <StarIcon size={14} color="#E7CA66" />
-                    <Text style={{ color: colors.text, fontWeight: "700" }}>{r.rating}</Text>
-                  </View>
+                  {!!r.comment && <Text style={{ color: C.textSecondary, fontSize: 13, lineHeight: 18, marginBottom: 8 }}>{r.comment}</Text>}
+                  {!!r.category_name && gs && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: gs.bg, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                      <gs.Icon size={12} color={gs.fg} />
+                      <Text style={{ color: gs.fg, fontSize: 11 }}>{r.category_name}</Text>
+                    </View>
+                  )}
                 </View>
-                {!!r.comment && <Text style={{ color: colors.subtext, fontSize: 13, lineHeight: 18, marginBottom: 8 }}>{r.comment}</Text>}
-                {!!r.category_name && (
-                  <View style={{ alignSelf: "flex-start", backgroundColor: colors.iconSurface, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
-                    <Text style={{ color: "#E7CA66", fontSize: 11 }}>{r.category_name}</Text>
-                  </View>
-                )}
-              </View>
-            ))
+              );
+            })
           )}
         </ScrollView>
       )}

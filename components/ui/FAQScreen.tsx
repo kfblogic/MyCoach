@@ -21,21 +21,20 @@ import {
   ChevronUpIcon,
   ChevronRightIcon,
   ChatBubbleLeftRightIcon,
-  ArrowLeftIcon,
   MagnifyingGlassIcon,
   PaperAirplaneIcon,
   FireIcon,
   SparklesIcon,
-  EnvelopeIcon,
-  PhoneIcon,
-  CameraIcon,
 } from "react-native-heroicons/solid";
+import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { useFaqRealtime } from "@hooks/useFaqRealtime";
 import { useTheme } from "@hooks/useTheme";
+import { C, F } from "@components/auth/AuthTokens";
+import { MailIcon, WhatsappIcon, InstagramIcon } from "@lib/icons";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -73,9 +72,9 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
   };
 
   const CONTACT_ROWS = [
-    { key: "email", label: "Email", value: "support@mycoachid.com", Icon: EnvelopeIcon, onPress: () => Linking.openURL("mailto:support@mycoachid.com") },
-    { key: "whatsapp", label: "WhatsApp", value: "+62 21 8129 7213", Icon: PhoneIcon, onPress: () => Linking.openURL("https://wa.me/622181297213") },
-    { key: "instagram", label: "Instagram", value: "@mycoachid", Icon: CameraIcon, onPress: () => Linking.openURL("https://instagram.com/mycoachid") },
+    { key: "email", label: "Email", value: "support@mycoachid.com", Icon: MailIcon, onPress: () => Linking.openURL("mailto:support@mycoachid.com") },
+    { key: "whatsapp", label: "WhatsApp", value: "+62 21 8129 7213", Icon: WhatsappIcon, onPress: () => Linking.openURL("https://wa.me/622181297213") },
+    { key: "instagram", label: "Instagram", value: "@mycoachid", Icon: InstagramIcon, onPress: () => Linking.openURL("https://instagram.com/mycoachid") },
   ];
 
   // Animations
@@ -214,30 +213,19 @@ const FAQReusable: React.FC<FAQReusableProps> = ({ role }) => {
               }}
             >
               <View className="px-6 mt-5 mb-3 flex-row items-center">
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => router.back()}
-                  className="mr-4 bg-[#E7CA66]/20 rounded-full p-2"
-                >
-                  <ArrowLeftIcon size={wp("5%")} color="#E7CA66" />
+                <TouchableOpacity activeOpacity={0.8} onPress={() => router.back()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <ArrowLeftIcon size={wp("5%")} color={role === "trainer" ? C.textPrimary : "#E7CA66"} />
                 </TouchableOpacity>
 
-                <View className="ml-4">
-                  <Text
-                    className="font-extrabold"
-                    style={{
-                      color: "#E7CA66",
-                      fontSize: wp("7.3%"),
-                      letterSpacing: 0.5,
-                    }}
-                  >
-                    Help Center
-                  </Text>
-
-                  <Text className={`${subtextClass} mt-1`} style={{ fontSize: wp("3.8%") }}>
-                    Support for {role === "customer" ? "Customer" : "Trainer"}
-                  </Text>
-                </View>
+                <Text
+                  style={{
+                    color: role === "trainer" ? C.textPrimary : "#E7CA66",
+                    fontSize: wp("4.6%"),
+                    marginLeft: wp("3%"),
+                  }}
+                >
+                  Help & Support
+                </Text>
               </View>
 
               <View className="mx-6 mt-4">

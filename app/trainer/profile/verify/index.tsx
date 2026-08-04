@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -29,6 +29,16 @@ export default function VerifyIdentityTrainer() {
   const showIdCheck =
     hasIdCard && hasFace && status !== "rejected" && status !== "empty";
 
+  // Figma "Verify Your ID" tidak punya layar hub — trainer yang belum (atau ditolak lalu mau
+  // ulang) verifikasi langsung masuk wizard 3-step begitu tap menu "Verify Account". Hub ini
+  // cuma tetap ada untuk status pending/approved (Figma tidak sediakan desain untuk kondisi
+  // itu; centang "Verified" sudah cukup terwakili di baris menu Akun & badge di Coach Profile).
+  useEffect(() => {
+    if (!loading && (status === "empty" || status === "rejected")) {
+      router.replace("/trainer/profile/verify/data/upload-id");
+    }
+  }, [loading, status]);
+
   const goBack = () => router.push("/trainer/profile");
 
   const goIdCard = () => {
@@ -40,7 +50,7 @@ export default function VerifyIdentityTrainer() {
       showAppAlert({ type: "warning", title: "Tidak dapat mengubah data", message: msg });
       return;
     }
-    router.push("/trainer/profile/verify/data");
+    router.push("/trainer/profile/verify/data/upload-id");
   };
 
   return (
@@ -50,19 +60,18 @@ export default function VerifyIdentityTrainer() {
       end={{ x: 1, y: 1 }}
       style={{ flex: 1 }}
     >
-      {/* Header */}
+      {/* Header — panah polos tanpa lingkaran + judul inline (pola header standar), bukan
+          tombol back bulat berbingkai. Progress bar 3-segmen Figma sengaja belum dibangun. */}
       <View
-        className="absolute top-2 left-0 right-0 flex-row justify-between items-center"
+        className="absolute top-2 left-0 right-0 flex-row items-center"
         style={{ paddingHorizontal: wp(6), paddingTop: hp(7), zIndex: 10 }}
       >
-        <TouchableOpacity
-          activeOpacity={0.8}
-          className="rounded-full border"
-          style={{ padding: wp(2.5), backgroundColor: colors.iconSurface, borderColor: colors.border }}
-          onPress={goBack}
-        >
-          <ArrowLeftIcon size={wp(5)} color="#D6B24E" />
+        <TouchableOpacity activeOpacity={0.8} onPress={goBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <ArrowLeftIcon size={wp(5)} color={colors.text} />
         </TouchableOpacity>
+        <Text className={`${textClass} font-semibold`} style={{ fontSize: wp(4.6), marginLeft: wp(3) }}>
+          Verify Your ID
+        </Text>
       </View>
 
       {/* Title + Status */}

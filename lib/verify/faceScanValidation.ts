@@ -44,21 +44,50 @@ function getImageSize(uri: string): Promise<{ width: number; height: number }> {
   });
 }
 
-export async function validateFaceCapture(uri: string): Promise<FaceScanResult> {
-  const reasons: string[] = [];
-
-  // 1. Kecerahan
+// Cek kecerahan generik (dipakai juga oleh capture e-KTP, yang tidak butuh deteksi wajah tapi
+// tetap harus ditolak kalau fotonya gelap/silau — lihat validateDocumentCapture di bawah).
+export async function checkBrightness(uri: string): Promise<string | null> {
   try {
-    if (!ImageColors) throw new Error("ImageColors unavailable");
+    if (!ImageColors) return null;
     const colors = await ImageColors.getColors(uri, { fallback: "#888888", cache: false });
     const hex =
       colors.platform === "android" ? colors.average : colors.platform === "ios" ? colors.background : colors.dominant;
     if (hexToLuminance(hex) < MIN_BRIGHTNESS) {
-      reasons.push("Foto terlalu gelap — pastikan wajah terkena cahaya cukup.");
+      return "Foto terlalu gelap — pastikan pencahayaan cukup terang.";
+    }
+    return null;
+  } catch {
+    return null; // gagal baca warna (jarang terjadi) — jangan blokir submit karena masalah teknis di luar kendali user
+  }
+}
+
+// Validasi foto dokumen (e-KTP): kecerahan + resolusi minimum (supaya teks tidak blur/terlalu
+// kecil untuk terbaca). Tidak ada deteksi wajah di sini — beda dari validateFaceCapture.
+export async function validateDocumentCapture(uri: string): Promise<FaceScanResult> {
+  const reasons: string[] = [];
+
+  const brightnessIssue = await checkBrightness(uri);
+  if (brightnessIssue) reasons.push(brightnessIssue);
+
+  try {
+    const { width, height } = await getImageSize(uri);
+    const shortSide = Math.min(width, height);
+    if (shortSide < 600) {
+      reasons.push("Resolusi foto terlalu rendah — pastikan seluruh e-KTP terlihat jelas dan tidak buram.");
     }
   } catch {
-    // gagal baca warna (jarang terjadi) — jangan blokir submit karena masalah teknis di luar kendali user
+    // gagal baca dimensi — skip, bukan alasan untuk block
   }
+
+  return { ok: reasons.length === 0, reasons };
+}
+
+export async function validateFaceCapture(uri: string): Promise<FaceScanResult> {
+  const reasons: string[] = [];
+
+  // 1. Kecerahan
+  const brightnessIssue = await checkBrightness(uri);
+  if (brightnessIssue) reasons.push(brightnessIssue);
 
   // 2. Deteksi wajah
   let faces: Awaited<ReturnType<typeof FaceDetection.detect>>;

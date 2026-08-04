@@ -12,19 +12,23 @@ import {
   Platform,
   ActivityIndicator,
   RefreshControl,
+  Modal,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { Feather } from "@expo/vector-icons";
-import { PhotoIcon, TrashIcon } from "react-native-heroicons/solid";
+import { PhotoIcon } from "react-native-heroicons/solid";
+import { EditIcon, InstagramIcon, TiktokIcon, YoutubeIcon, TrashIconFigma as TrashIcon, UploadIcon, NotesIcon } from "@lib/icons";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
+import * as DocumentPicker from "expo-document-picker";
+import * as WebBrowser from "expo-web-browser";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
-import HeaderActions from "@components/ui/BackChatHeader";
-import { useTheme } from "@hooks/useTheme";
+import { cw } from "@lib/responsive";
+import HeaderActions, { useHeaderContentTop } from "@components/ui/BackChatHeader";
 import { useProfile } from "@hooks/useProfile";
 import { updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
@@ -37,8 +41,21 @@ import {
   type TrainerPhoto,
 } from "@lib/trainer/photoActions";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
+import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { validateFaceCapture } from "@lib/verify/faceScanValidation";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { C, F } from "@components/auth/AuthTokens";
+import { getGroupStyle } from "@components/auth/categoryGroupStyle";
+import { getSignedUrl } from "@lib/getBucketUrl";
+import {
+  loadTrainerCertificates,
+  saveCertificates,
+  uploadLocalToBucket,
+  guessMime,
+  fallbackTitle,
+  CERT_BUCKET,
+  type CertItem,
+} from "@lib/trainer/certificateActions";
 
 const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
@@ -48,8 +65,8 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "general", label: "General" },
   { key: "id", label: "Profile ID" },
   { key: "coaching", label: "Coaching" },
-  { key: "social", label: "Social Media" },
   { key: "certification", label: "Certification" },
+  { key: "social", label: "Social Media" },
 ];
 
 type VerificationView = {
@@ -67,18 +84,33 @@ type VerificationView = {
   postal_code?: string | null;
 };
 
-const FieldRow = ({ label, value }: { label: string; value?: string | null }) => (
-  <View style={{ marginBottom: hp(1.8) }}>
-    <Text style={{ color: "#c6a15b", fontSize: wp(3.2), marginBottom: 4 }}>{label}</Text>
-    <View style={{ backgroundColor: "#161616", borderWidth: 1, borderColor: "#2a2a2a", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 }}>
-      <Text style={{ color: value ? "#fff" : "#666", fontSize: wp(3.6) }}>{value || "-"}</Text>
+// Figma "Profile Setting": baris flat label/value + pencil di kanan (BUKAN kotak
+// input bordered) — tap pencil membuka EditFieldModal (bottom-sheet 1 field + Cancel/Save).
+const DisplayFieldRow = ({
+  label,
+  value,
+  onEdit,
+}: {
+  label: string;
+  value?: string | null;
+  onEdit?: () => void;
+}) => (
+  <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: hp(2.4) }}>
+    <View style={{ flex: 1, paddingRight: 12 }}>
+      <Text style={{ color: C.textSecondary, fontSize: cw(3.2), marginBottom: 4 }}>{label}</Text>
+      <Text style={{ color: C.textPrimary, fontSize: cw(4), fontWeight: "600" }}>{value || "-"}</Text>
     </View>
+    {onEdit && (
+      <TouchableOpacity onPress={onEdit} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={{ paddingTop: 4 }}>
+        <EditIcon size={16} color={C.primary} />
+      </TouchableOpacity>
+    )}
   </View>
 );
 
 export default function TrainerProfileSetting() {
+  const headerTop = useHeaderContentTop(8);
   const { user, profile, loading, refresh } = useProfile();
-  const { colors } = useTheme();
 
   const [activeTab, setActiveTab] = useState<TabKey>("general");
   const [saving, setSaving] = useState(false);
@@ -105,6 +137,13 @@ export default function TrainerProfileSetting() {
   // PROFILE ID (read-only, dari verifications)
   const [verification, setVerification] = useState<VerificationView | null>(null);
   const [verificationLoading, setVerificationLoading] = useState(true);
+
+  // CERTIFICATION (Figma: inline di tab ini, BUKAN layar terpisah)
+  const [certificates, setCertificates] = useState<CertItem[]>([]);
+  const [certLoading, setCertLoading] = useState(true);
+  const [certUploading, setCertUploading] = useState(false);
+  const [certCategoryPicker, setCertCategoryPicker] = useState(false);
+  const { groups: categoryGroups } = useCategoriesRealtime();
 
   useEffect(() => {
     if (loading) return;
@@ -150,6 +189,91 @@ export default function TrainerProfileSetting() {
     }
   }, [user?.id]);
 
+  const loadCertificates = useCallback(async () => {
+    if (!user?.id) return;
+    setCertLoading(true);
+    try {
+      const r = await loadTrainerCertificates(user.id);
+      setCertificates(r.saved);
+    } catch (e) {
+      logErrorToServer({ error: e, tag: "TrainerProfileSetting:loadCertificates" });
+    } finally {
+      setCertLoading(false);
+    }
+  }, [user?.id]);
+
+  const addCertificationWithCategory = async (categoryGroupName: string) => {
+    if (!user?.id) return;
+    setCertCategoryPicker(false);
+    try {
+      const pick = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "image/*"] });
+      if (pick.canceled || !pick.assets?.[0]) return;
+      const asset = pick.assets[0];
+      setCertUploading(true);
+      const name = asset.name ?? asset.uri.split("/").pop() ?? "file";
+      const mime = asset.mimeType ?? guessMime(name);
+      const meta = await uploadLocalToBucket(user.id, asset.uri, name, mime);
+      const next = [...certificates, { ...meta, category: categoryGroupName }];
+      await saveCertificates(user.id, next);
+      setCertificates(next);
+    } catch (e: any) {
+      logErrorToServer({ error: e, tag: "TrainerProfileSetting:addCertification" });
+      showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak dapat mengunggah sertifikat." });
+    } finally {
+      setCertUploading(false);
+    }
+  };
+
+  const removeCertification = (index: number) => {
+    showAppAlert({
+      type: "warning",
+      title: "Hapus Sertifikat",
+      message: "Yakin ingin menghapus sertifikat ini?",
+      actions: [
+        { label: "Batal", style: "cancel" },
+        {
+          label: "Hapus",
+          style: "destructive",
+          onPress: async () => {
+            if (!user?.id) return;
+            const next = certificates.filter((_, i) => i !== index);
+            try {
+              await saveCertificates(user.id, next);
+              setCertificates(next);
+            } catch (e) {
+              logErrorToServer({ error: e, tag: "TrainerProfileSetting:removeCertification" });
+              showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat menghapus sertifikat." });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  const [certRenameIndex, setCertRenameIndex] = useState<number | null>(null);
+  const renameCertification = (index: number) => setCertRenameIndex(index);
+  const submitCertRename = async (value: string) => {
+    if (certRenameIndex == null || !user?.id) return;
+    const next = certificates.map((c, i) => (i === certRenameIndex ? { ...c, title: value } : c));
+    try {
+      await saveCertificates(user.id, next);
+      setCertificates(next);
+    } catch (e) {
+      logErrorToServer({ error: e, tag: "TrainerProfileSetting:renameCertification" });
+      showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat mengubah nama sertifikat." });
+    }
+    setCertRenameIndex(null);
+  };
+
+  const openCertificatePreview = async (item: CertItem) => {
+    try {
+      const signed = await getSignedUrl(item.url, CERT_BUCKET);
+      await WebBrowser.openBrowserAsync(signed);
+    } catch (e) {
+      logErrorToServer({ error: e, tag: "TrainerProfileSetting:openCertificatePreview" });
+    }
+  };
+
   const loadPhotos = useCallback(async () => {
     if (!user?.id) return;
     setPhotosLoading(true);
@@ -167,7 +291,8 @@ export default function TrainerProfileSetting() {
     loadTrainerRow();
     loadVerification();
     loadPhotos();
-  }, [loadTrainerRow, loadVerification, loadPhotos]);
+    loadCertificates();
+  }, [loadTrainerRow, loadVerification, loadPhotos, loadCertificates]);
 
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
@@ -242,22 +367,6 @@ export default function TrainerProfileSetting() {
     });
   };
 
-  const selectAvatar = (photo: TrainerPhoto) => {
-    setAvatarUrl(getPhotoPublicUrl(photo.photo_path));
-  };
-
-  const removeAvatar = () => {
-    showAppAlert({
-      type: "warning",
-      title: "Hapus Foto Profil",
-      message: "Foto profil akan dikembalikan ke default. Tap Save untuk menyimpan.",
-      actions: [
-        { label: "Batal", style: "cancel" },
-        { label: "Hapus", style: "destructive", onPress: () => setAvatarUrl(DEFAULT_AVATAR) },
-      ],
-    });
-  };
-
   const doPickPhoto = async (source: "camera" | "library") => {
     if (!user?.id) return;
     const uri = await pickImageFrom(source, { quality: 0.8 });
@@ -317,12 +426,16 @@ export default function TrainerProfileSetting() {
     });
   };
 
-  const saveGeneral = async () => {
+  const saveGeneral = async (overrides?: { name?: string; phone?: string }) => {
     if (!user?.id) return;
+    const nextName = overrides?.name ?? name;
+    const nextPhone = overrides?.phone ?? phone;
     try {
       setSaving(true);
-      await updateProfile(user.id, { full_name: name || null, phone: phone || null, avatar_url: avatarUrl || null } as any);
-      await setCachedProfile({ id: user.id, full_name: name || null, phone: phone || null, avatar_url: avatarUrl || null, updatedAt: Date.now() } as any);
+      await updateProfile(user.id, { full_name: nextName || null, phone: nextPhone || null, avatar_url: avatarUrl || null } as any);
+      await setCachedProfile({ id: user.id, full_name: nextName || null, phone: nextPhone || null, avatar_url: avatarUrl || null, updatedAt: Date.now() } as any);
+      setName(nextName);
+      setPhone(nextPhone);
       await refresh();
       showAppAlert({ type: "success", title: "Berhasil", message: "Profil berhasil diperbarui." });
     } catch (e: any) {
@@ -333,13 +446,17 @@ export default function TrainerProfileSetting() {
     }
   };
 
-  const saveCoaching = async () => {
+  const saveCoaching = async (overrides?: { bio?: string; yearsExperience?: string }) => {
     if (!user?.id) return;
+    const nextBio = overrides?.bio ?? bio;
+    const nextYears = overrides?.yearsExperience ?? yearsExperience;
     try {
       setSaving(true);
-      await updateProfile(user.id, { bio: bio || null } as any);
-      const { error } = await supabase.from("trainer").upsert({ id: user.id, years_experience: yearsExperience || null }, { onConflict: "id" });
+      await updateProfile(user.id, { bio: nextBio || null } as any);
+      const { error } = await supabase.from("trainer").upsert({ id: user.id, years_experience: nextYears || null }, { onConflict: "id" });
       if (error) throw error;
+      setBio(nextBio);
+      setYearsExperience(nextYears);
       await refresh();
       showAppAlert({ type: "success", title: "Berhasil", message: "Coaching profile berhasil diperbarui." });
     } catch (e: any) {
@@ -350,20 +467,26 @@ export default function TrainerProfileSetting() {
     }
   };
 
-  const saveSocial = async () => {
+  const saveSocial = async (overrides?: { instagram?: string; tiktok?: string; youtube?: string }) => {
     if (!user?.id) return;
+    const nextInstagram = overrides?.instagram ?? instagram;
+    const nextTiktok = overrides?.tiktok ?? tiktok;
+    const nextYoutube = overrides?.youtube ?? youtube;
     try {
       setSaving(true);
       const { error } = await supabase.from("trainer").upsert(
         {
           id: user.id,
-          instagram_handle: instagram || null,
-          tiktok_handle: tiktok || null,
-          youtube_handle: youtube || null,
+          instagram_handle: nextInstagram || null,
+          tiktok_handle: nextTiktok || null,
+          youtube_handle: nextYoutube || null,
         },
         { onConflict: "id" }
       );
       if (error) throw error;
+      setInstagram(nextInstagram);
+      setTiktok(nextTiktok);
+      setYoutube(nextYoutube);
       showAppAlert({ type: "success", title: "Berhasil", message: "Social media berhasil diperbarui." });
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "TrainerProfileSetting:saveSocial" });
@@ -371,6 +494,24 @@ export default function TrainerProfileSetting() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Bottom-sheet edit-per-field ala Figma ("Full Name" sheet: label + input + Cancel/Save) —
+  // dipakai di semua tab (General/Coaching/Social Media), bukan cuma General.
+  type EditableField = "name" | "phone" | "bio" | "experience" | "instagram" | "tiktok" | "youtube";
+  const [editModal, setEditModal] = useState<{ field: EditableField; label: string; value: string; multiline?: boolean } | null>(null);
+  const submitEditModal = async (value: string) => {
+    if (!editModal) return;
+    switch (editModal.field) {
+      case "name": await saveGeneral({ name: value }); break;
+      case "phone": await saveGeneral({ phone: value }); break;
+      case "bio": await saveCoaching({ bio: value }); break;
+      case "experience": await saveCoaching({ yearsExperience: value }); break;
+      case "instagram": await saveSocial({ instagram: value }); break;
+      case "tiktok": await saveSocial({ tiktok: value }); break;
+      case "youtube": await saveSocial({ youtube: value }); break;
+    }
+    setEditModal(null);
   };
 
   const previewAvatarUri = avatarUrl || DEFAULT_AVATAR;
@@ -386,210 +527,157 @@ export default function TrainerProfileSetting() {
 
   if (loading) {
     return (
-      <LinearGradient colors={colors.gradient} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ color: "#E7CA66" }}>Loading profile…</Text>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <Text style={{ color: C.primary }}>Loading profile…</Text>
       </LinearGradient>
     );
   }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-      <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         {/* Figma: back + judul kecil rata kiri, tanpa ikon chat */}
-        <HeaderActions backTo="/trainer/profile" title="Profile Setting" hideChat />
+        <HeaderActions backTo="/trainer/profile" title="Profile Setting" hideChat forceDark />
 
-        <View
-          // ponytail: row wrap, BUKAN ScrollView horizontal — scroll horizontal itulah pemicu
-          // bug render Fabric yang bikin label pill terpotong jadi sliver bawah glyph.
-          // 5 pill muat dalam 2 baris, jadi scroll memang tidak dibutuhkan.
-          style={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: wp(6), paddingTop: hp(12), paddingBottom: hp(1), gap: 10 }}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={{ flexDirection: "row", paddingHorizontal: wp(6), paddingTop: headerTop, paddingBottom: 12, gap: 10 }}
         >
           {TABS.map((t) => {
             const active = activeTab === t.key;
-            // ponytail: TANPA borderWidth secara sengaja (mitigasi, bukan fix terbukti 100%) —
-            // ada bug rendering nyata di pill tab ini: teks jadi cuma sliver bawah glyph yg
-            // kepaint begitu row horizontal discroll (dikonfirmasi lewat uiautomator bounds +
-            // tes device fisik berkali-kali, BUKAN cuma motion-blur kamera). Dicoba: matikan
-            // animasi scrollTo, lineHeight eksplisit, TouchableOpacity->Pressable, key-remount
-            // paksa, collapsable={false}, hapus numberOfLines, hapus borderWidth — kombinasi
-            // "hapus borderWidth" paling konsisten mengurangi kemunculan bug tapi TIDAK
-            // terbukti hilang 100% di semua percobaan. Kemungkinan bug RN New Architecture/
-            // Fabric (newArchEnabled=true di android/gradle.properties) terkait text+scroll.
-            // Pill inactive dibedakan dari background lewat warna solid, bukan outline,
-            // sebagai konsekuensi tidak bisa pakai borderWidth.
-            if (t.key === "certification") {
-              return (
-                <Pressable
-                  key={t.key}
-
-                  onPress={() => router.push("/trainer/certificate")}
-                  style={{ paddingHorizontal: wp(4), paddingVertical: hp(1), borderRadius: 999, backgroundColor: "#1f1f1f" }}
-                >
-                  <View collapsable={false}>
-                    <Text style={{ color: "#c6a15b", fontSize: wp(3.4), fontWeight: "600" }}>{t.label}</Text>
-                  </View>
-                </Pressable>
-              );
-            }
+            // Figma: pill rounded-rect (bukan full capsule), aktif = bg olive gelap + border+teks
+            // gold, inaktif = bg gelap datar + border abu tipis + teks abu. Row scroll horizontal
+            // sesuai Figma (bukan wrap 2 baris).
+            // paddingVertical pakai px tetap (BUKAN hp()) — hp() dihitung dari Dimensions().height,
+            // yang di iOS bisa mengecil sesaat saat ada system banner transient (mis. "Code Scanner"),
+            // bikin pill ikut mengecil. px tetap kebal terhadap itu.
             return (
               <Pressable
                 key={t.key}
-
                 onPress={() => setActiveTab(t.key)}
                 style={{
-                  paddingHorizontal: wp(4),
-                  paddingVertical: hp(1),
-                  borderRadius: 999,
-                  backgroundColor: active ? "#E7CA66" : "#1f1f1f",
+                  paddingHorizontal: cw(4),
+                  paddingVertical: 8,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  backgroundColor: active ? C.primarySurface : C.surface,
+                  borderColor: active ? C.primary : C.border,
                 }}
               >
-                <View collapsable={false}>
-                  <Text style={{ color: active ? "#111" : "#c6a15b", fontSize: wp(3.4), fontWeight: "700" }}>{t.label}</Text>
-                </View>
+                <Text style={{ color: active ? C.primary : C.textSecondary, fontSize: cw(3.4), fontWeight: active ? "700" : "600" }}>{t.label}</Text>
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: wp(7), paddingBottom: hp(10) }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
         >
           {activeTab === "general" && (
             <View>
-              <View style={{ alignItems: "center", marginBottom: hp(4) }}>
-                <View style={{ position: "relative" }}>
-                  <Image key={previewAvatarUri} source={{ uri: previewAvatarUri }} style={{ width: wp(28), height: wp(28), borderRadius: wp(14), borderWidth: 2, borderColor: "#c6a15b" }} />
-                  <TouchableOpacity
-                    activeOpacity={0.9}
-                    onPress={pickAvatar}
-                    disabled={avatarBusy}
-                    style={{ position: "absolute", bottom: 2, right: 2, backgroundColor: "#c6a15b", width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" }}
-                  >
-                    {avatarBusy ? (
-                      <ActivityIndicator size="small" color="#0f0f0f" />
-                    ) : (
-                      <Feather name="camera" size={15} color="#0f0f0f" />
-                    )}
-                  </TouchableOpacity>
-                  {previewAvatarUri !== DEFAULT_AVATAR && (
-                    <TouchableOpacity
-                      activeOpacity={0.9}
-                      onPress={removeAvatar}
-                      disabled={avatarBusy}
-                      style={{ position: "absolute", bottom: 2, left: 2, backgroundColor: "#2a2a2a", width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#E56D61" }}
-                    >
-                      <TrashIcon size={14} color="#E56D61" />
-                    </TouchableOpacity>
+              {/* Figma: avatar rata kiri + pencil di kanan (satu baris), bukan avatar besar
+                  di tengah dengan badge kamera/trash overlay. */}
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp(2.5) }}>
+                <TouchableOpacity activeOpacity={0.85} onPress={pickAvatar} disabled={avatarBusy}>
+                  {avatarBusy ? (
+                    <View style={{ width: cw(22), height: cw(22), borderRadius: cw(11), backgroundColor: C.surface, alignItems: "center", justifyContent: "center" }}>
+                      <ActivityIndicator size="small" color={C.primary} />
+                    </View>
+                  ) : (
+                    <Image key={previewAvatarUri} source={{ uri: previewAvatarUri }} style={{ width: cw(22), height: cw(22), borderRadius: cw(11) }} />
                   )}
-                </View>
-
-                {photos.length > 0 && (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingTop: hp(2), alignItems: "flex-start" }}>
-                    {photos.map((p) => {
-                      const uri = getPhotoPublicUrl(p.photo_path);
-                      const selected = uri === avatarUrl;
-                      return (
-                        <View key={p.id} style={{ width: wp(13), height: wp(13) }}>
-                          <TouchableOpacity onPress={() => selectAvatar(p)} activeOpacity={0.85}>
-                            <Image
-                              source={{ uri }}
-                              style={{
-                                width: wp(13), height: wp(13), borderRadius: wp(6.5),
-                                borderWidth: selected ? 2 : 1,
-                                borderColor: selected ? "#E7CA66" : "#3a3a3a",
-                                opacity: selected ? 1 : 0.7,
-                              }}
-                            />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => removePhoto(p)}
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                            style={{ position: "absolute", top: -4, right: -4, backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 10, width: 20, height: 20, alignItems: "center", justifyContent: "center" }}
-                          >
-                            <Text style={{ color: "#fff", fontSize: 12, lineHeight: 14 }}>×</Text>
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
-                    <TouchableOpacity
-                      onPress={pickPhoto}
-                      style={{ width: wp(13), height: wp(13), borderRadius: wp(6.5), borderWidth: 1, borderColor: "#3a3a3a", backgroundColor: "#161616", alignItems: "center", justifyContent: "center" }}
-                    >
-                      <PhotoIcon size={16} color="#c6a15b" />
-                    </TouchableOpacity>
-                  </ScrollView>
-                )}
-                {photos.length === 0 && !photosLoading && (
-                  <Text style={{ color: "#666", fontSize: wp(3), marginTop: hp(1.2), textAlign: "center" }}>
-                    Belum ada foto tersimpan. Tap ikon kamera untuk menambah.
-                  </Text>
-                )}
+                </TouchableOpacity>
+                <TouchableOpacity onPress={pickAvatar} disabled={avatarBusy} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <EditIcon size={18} color={C.primary} />
+                </TouchableOpacity>
               </View>
 
-              <FieldRowInput label="Username" value={name} onChangeText={setName} placeholder="Nama lengkap" />
-              <FieldRow label="Email Address" value={user?.email ?? "-"} />
-              <FieldRowInput label="Phone Number" value={phone} onChangeText={setPhone} placeholder="Nomor telepon" keyboardType="phone-pad" />
-              <FieldRow label="Location" value={verificationLoading ? "Memuat…" : verification?.city ?? "Lengkapi di Verifikasi Akun"} />
-
-              <TouchableOpacity onPress={saveGeneral} disabled={saving} activeOpacity={0.9} style={{ marginTop: hp(3), backgroundColor: "#E7CA66", borderRadius: 999, paddingVertical: hp(1.8), alignItems: "center" }}>
-                <Text style={{ color: "#111", fontWeight: "800" }}>{saving ? "Menyimpan..." : "Save"}</Text>
-              </TouchableOpacity>
+              <DisplayFieldRow
+                label="Username"
+                value={name}
+                onEdit={() => setEditModal({ field: "name", label: "Full Name", value: name })}
+              />
+              <DisplayFieldRow
+                label="Email Address"
+                value={user?.email ?? "-"}
+                onEdit={() => showAppAlert({ type: "info", title: "Email Address", message: "Email login tidak dapat diubah langsung di sini. Hubungi support untuk mengganti email akun." })}
+              />
+              <DisplayFieldRow
+                label="Phone Number"
+                value={phone}
+                onEdit={() => setEditModal({ field: "phone", label: "Phone Number", value: phone })}
+              />
+              <DisplayFieldRow
+                label="Location"
+                value={verificationLoading ? "Memuat…" : verification?.city ?? "Lengkapi di Verifikasi Akun"}
+                onEdit={() => router.push("/trainer/profile/verify")}
+              />
             </View>
           )}
 
           {activeTab === "id" && (
             <View>
-              <Text style={{ color: "#888", fontSize: wp(3.2), marginBottom: hp(2), lineHeight: wp(5.6) }}>
+              <Text style={{ color: C.textSecondary, fontSize: cw(3.2), marginBottom: hp(0), lineHeight: cw(5.6) }}>
                 Data ini berasal dari Verifikasi Akun (e-KTP) dan tidak bisa diedit langsung di sini.
               </Text>
-              <FieldRow label="Full Name" value={verification?.full_name} />
-              <FieldRow label="NIK" value={verification?.nik} />
+              <DisplayFieldRow label="Full Name" value={verification?.full_name} />
+              <DisplayFieldRow label="NIK" value={verification?.nik} />
               <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ flex: 1 }}><FieldRow label="Gender" value={verification?.gender} /></View>
-                <View style={{ flex: 1 }}><FieldRow label="Place of Birth" value={verification?.place_of_birth} /></View>
+                <View style={{ flex: 1 }}><DisplayFieldRow label="Gender" value={verification?.gender} /></View>
+                <View style={{ flex: 1 }}><DisplayFieldRow label="Place of Birth" value={verification?.place_of_birth} /></View>
               </View>
-              <FieldRow label="Date of Birth" value={birthDateDisplay} />
-              <FieldRow label="Street Address" value={verification?.address} />
+              <DisplayFieldRow label="Date of Birth" value={birthDateDisplay} />
+              <DisplayFieldRow label="Street Address" value={verification?.address} />
               <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ flex: 1 }}><FieldRow label="RT" value={verification?.rt} /></View>
-                <View style={{ flex: 1 }}><FieldRow label="RW" value={verification?.rw} /></View>
+                <View style={{ flex: 1 }}><DisplayFieldRow label="RT" value={verification?.rt} /></View>
+                <View style={{ flex: 1 }}><DisplayFieldRow label="RW" value={verification?.rw} /></View>
               </View>
-              <FieldRow label="Village" value={verification?.village} />
+              <DisplayFieldRow label="Village" value={verification?.village} />
               <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ flex: 1 }}><FieldRow label="City" value={verification?.city} /></View>
-                <View style={{ flex: 1 }}><FieldRow label="Province" value={verification?.province} /></View>
+                <View style={{ flex: 1 }}><DisplayFieldRow label="City" value={verification?.city} /></View>
+                <View style={{ flex: 1 }}><DisplayFieldRow label="Province" value={verification?.province} /></View>
               </View>
-              <FieldRow label="Postal Code" value={verification?.postal_code} />
+              <DisplayFieldRow label="Postal Code" value={verification?.postal_code} />
 
-              <TouchableOpacity onPress={() => router.push("/trainer/profile/verify")} activeOpacity={0.9} style={{ marginTop: hp(1), backgroundColor: "#161616", borderWidth: 1, borderColor: "#E7CA66", borderRadius: 999, paddingVertical: hp(1.6), alignItems: "center" }}>
-                <Text style={{ color: "#E7CA66", fontWeight: "700" }}>Ubah lewat Verifikasi Akun</Text>
+              <TouchableOpacity onPress={() => router.push("/trainer/profile/verify")} activeOpacity={0.9} style={{ marginTop: hp(1), backgroundColor: C.surface, borderWidth: 1, borderColor: C.primary, borderRadius: 999, paddingVertical: hp(1.6), alignItems: "center" }}>
+                <Text style={{ color: C.primary, fontWeight: "700" }}>Ubah lewat Verifikasi Akun</Text>
               </TouchableOpacity>
             </View>
           )}
 
           {activeTab === "coaching" && (
             <View>
-              <Text style={{ color: "#888", fontSize: wp(3.2), marginBottom: hp(2), lineHeight: wp(5.6) }}>
+              <Text style={{ color: C.textSecondary, fontSize: cw(3.2), marginBottom: hp(2), lineHeight: cw(5.6) }}>
                 Ceritakan pengalaman & keahlianmu di sini — bio dan foto ini yang dilihat customer sebelum booking.
               </Text>
-              <FieldRowInput label="Bio" value={bio} onChangeText={setBio} placeholder="Ceritakan tentang dirimu..." multiline />
-              <FieldRowInput label="Experience" value={yearsExperience} onChangeText={setYearsExperience} placeholder="Contoh: 4-7 Years" />
+              <DisplayFieldRow
+                label="Bio"
+                value={bio}
+                onEdit={() => setEditModal({ field: "bio", label: "Bio", value: bio, multiline: true })}
+              />
+              <DisplayFieldRow
+                label="Experience"
+                value={yearsExperience}
+                onEdit={() => setEditModal({ field: "experience", label: "Experience", value: yearsExperience })}
+              />
 
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: hp(1), marginBottom: hp(1.2) }}>
-                <Text style={{ color: "#c6a15b", fontSize: wp(3.6), fontWeight: "700" }}>Kategori Pelatihan Aktif</Text>
+                <Text style={{ color: C.primary, fontSize: cw(3.6), fontWeight: "700" }}>Kategori Pelatihan Aktif</Text>
                 <TouchableOpacity
                   onPress={() => router.push("/trainer/specializations")}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: "#E7CA66", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: C.primary, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}
                 >
-                  <Text style={{ color: "#E7CA66", fontSize: wp(3), fontWeight: "700" }}>+ Tambah Kategori</Text>
+                  <Text style={{ color: C.primary, fontSize: cw(3), fontWeight: "700" }}>+ Tambah Kategori</Text>
                 </TouchableOpacity>
               </View>
               {specializationsLoading ? (
-                <Text style={{ color: "#666", fontSize: wp(3.2) }}>Memuat…</Text>
+                <Text style={{ color: C.textMuted, fontSize: cw(3.2) }}>Memuat…</Text>
               ) : activeSpecializations.length === 0 ? (
-                <Text style={{ color: "#666", fontSize: wp(3.2), marginBottom: hp(1) }}>
+                <Text style={{ color: C.textMuted, fontSize: cw(3.2), marginBottom: hp(1) }}>
                   Belum ada kategori pelatihan aktif. Tap "+ Tambah Kategori" untuk mengaktifkan — kamu perlu memilih kategori, mengunggah sertifikat, dan menentukan harga di menu Specialization.
                 </Text>
               ) : (
@@ -597,111 +685,236 @@ export default function TrainerProfileSetting() {
                   {activeSpecializations.map((s) => (
                     <View
                       key={s.id}
-                      style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#161616", borderWidth: 1, borderColor: "#2a2a2a", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 }}
+                      style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 }}
                     >
                       <View style={{ flex: 1 }}>
-                        <Text style={{ color: "#fff", fontSize: wp(3.6), fontWeight: "600" }} numberOfLines={1}>{s.category_name ?? "-"}</Text>
-                        <Text style={{ color: s.status === "Verified" ? "#2AC659" : "#E7CA66", fontSize: wp(2.9), marginTop: 2 }}>{s.status}</Text>
+                        <Text style={{ color: C.textPrimary, fontSize: cw(3.6), fontWeight: "600" }} numberOfLines={1}>{s.category_name ?? "-"}</Text>
+                        <Text style={{ color: s.status === "Verified" ? "#2AC659" : C.primary, fontSize: cw(2.9), marginTop: 2 }}>{s.status}</Text>
                       </View>
                       {typeof s.price === "number" && (
-                        <Text style={{ color: "#c6a15b", fontSize: wp(3.2), fontWeight: "700" }}>Rp {s.price.toLocaleString("id-ID")}</Text>
+                        <Text style={{ color: C.primary, fontSize: cw(3.2), fontWeight: "700" }}>Rp {s.price.toLocaleString("id-ID")}</Text>
                       )}
                     </View>
                   ))}
                 </View>
               )}
 
-              <Text style={{ color: "#c6a15b", fontSize: wp(3.6), fontWeight: "700", marginTop: hp(1), marginBottom: hp(1.2) }}>Photos</Text>
+              <Text style={{ color: C.primary, fontSize: cw(3.6), fontWeight: "700", marginTop: hp(1), marginBottom: hp(1.2) }}>Photos</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 {photos.map((p) => (
-                  <View key={p.id} style={{ width: wp(20), height: wp(20), borderRadius: 12, overflow: "hidden" }}>
+                  <View key={p.id} style={{ width: cw(20), height: cw(20), borderRadius: 12, overflow: "hidden" }}>
                     <Image source={{ uri: getPhotoPublicUrl(p.photo_path) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                     <TouchableOpacity
                       onPress={() => removePhoto(p)}
                       style={{ position: "absolute", top: 2, right: 2, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 10, width: 20, height: 20, alignItems: "center", justifyContent: "center" }}
                     >
-                      <Text style={{ color: "#fff", fontSize: 11 }}>×</Text>
+                      <Text style={{ color: C.textPrimary, fontSize: 11 }}>×</Text>
                     </TouchableOpacity>
                   </View>
                 ))}
                 <TouchableOpacity
                   onPress={pickPhoto}
-                  style={{ width: wp(20), height: wp(20), borderRadius: 12, borderWidth: 1, borderColor: "#3a3a3a", backgroundColor: "#161616", alignItems: "center", justifyContent: "center" }}
+                  style={{ width: cw(20), height: cw(20), borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" }}
                 >
-                  <PhotoIcon size={18} color="#c6a15b" />
+                  <PhotoIcon size={18} color={C.primary} />
                 </TouchableOpacity>
               </View>
               {!photosLoading && photos.length === 0 && (
-                <Text style={{ color: "#666", fontSize: wp(3.2), marginTop: 8 }}>Belum ada foto. Tap ikon di atas untuk menambah.</Text>
+                <Text style={{ color: C.textMuted, fontSize: cw(3.2), marginTop: 8 }}>Belum ada foto. Tap ikon di atas untuk menambah.</Text>
+              )}
+            </View>
+          )}
+
+          {activeTab === "certification" && (
+            <View>
+              {certLoading ? (
+                <Text style={{ color: C.textMuted, fontSize: cw(3.2) }}>Memuat…</Text>
+              ) : certificates.length === 0 ? (
+                <Text style={{ color: C.textMuted, fontSize: cw(3.2), marginBottom: hp(2) }}>Belum ada sertifikat tersimpan.</Text>
+              ) : (
+                certificates.map((c, idx) => {
+                  const gs = c.category ? getGroupStyle(c.category) : null;
+                  return (
+                    <View key={`${c.url}-${idx}`} style={{ backgroundColor: C.surface, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+                      {!!c.category && gs && (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: gs.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginBottom: 8 }}>
+                          <gs.Icon size={12} color={gs.fg} />
+                          <Text style={{ color: gs.fg, fontSize: cw(2.8), fontWeight: "600" }}>{c.category}</Text>
+                        </View>
+                      )}
+                      <Text style={{ color: C.textPrimary, fontWeight: "600", fontSize: cw(3.6), marginBottom: 8 }} numberOfLines={2}>{c.title}</Text>
+                      <TouchableOpacity onPress={() => openCertificatePreview(c)} activeOpacity={0.85} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        {c.type === "pdf" ? <NotesIcon size={16} color={C.primary} /> : <PhotoIcon size={16} color={C.primary} />}
+                        <Text style={{ color: C.textSecondary, fontSize: cw(3.2), flex: 1 }} numberOfLines={1}>{c.url.split("/").pop()}</Text>
+                      </TouchableOpacity>
+                      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 16, marginTop: 10 }}>
+                        <TouchableOpacity onPress={() => renameCertification(idx)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <EditIcon size={15} color={C.textSecondary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => removeCertification(idx)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <TrashIcon size={15} color={C.error} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })
               )}
 
-              <TouchableOpacity onPress={saveCoaching} disabled={saving} activeOpacity={0.9} style={{ marginTop: hp(3), backgroundColor: "#E7CA66", borderRadius: 999, paddingVertical: hp(1.8), alignItems: "center" }}>
-                <Text style={{ color: "#111", fontWeight: "800" }}>{saving ? "Menyimpan..." : "Save"}</Text>
+              <TouchableOpacity
+                onPress={() => (certUploading ? null : setCertCategoryPicker(true))}
+                activeOpacity={0.9}
+                disabled={certUploading}
+                style={{ borderWidth: 1, borderColor: C.primary, borderRadius: 999, paddingVertical: hp(1.6), alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, opacity: certUploading ? 0.6 : 1 }}
+              >
+                {certUploading ? <ActivityIndicator color={C.primary} /> : <UploadIcon size={16} color={C.primary} />}
+                <Text style={{ color: C.primary, fontWeight: "700" }}>{certUploading ? "Mengunggah..." : "+ Add Certifications"}</Text>
               </TouchableOpacity>
+
+              <Modal visible={certCategoryPicker} transparent animationType="fade" onRequestClose={() => setCertCategoryPicker(false)}>
+                <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", paddingHorizontal: wp(6) }}>
+                  <View style={{ backgroundColor: C.surface, borderRadius: 20, padding: 16, maxHeight: hp(60) }}>
+                    <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: cw(4.2), marginBottom: 12 }}>Pilih Kategori Sertifikat</Text>
+                    <ScrollView showsVerticalScrollIndicator={false}>
+                      {categoryGroups.map((g) => {
+                        const gs = getGroupStyle(g.name);
+                        return (
+                          <TouchableOpacity
+                            key={g.id}
+                            onPress={() => addCertificationWithCategory(g.name)}
+                            style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, marginBottom: 6, backgroundColor: C.surfaceAlt }}
+                          >
+                            <gs.Icon size={16} color={gs.fg} />
+                            <Text style={{ color: C.textPrimary, fontSize: cw(3.6) }}>{g.name}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                    <TouchableOpacity onPress={() => setCertCategoryPicker(false)} style={{ marginTop: 10, paddingVertical: 12, alignItems: "center" }}>
+                      <Text style={{ color: C.textSecondary }}>Batal</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </Modal>
             </View>
           )}
 
           {activeTab === "social" && (
             <View>
-              <Text style={{ color: "#888", fontSize: wp(3.2), marginBottom: hp(2), lineHeight: wp(5.6) }}>
+              <Text style={{ color: C.textSecondary, fontSize: cw(3.2), marginBottom: hp(2), lineHeight: cw(5.6) }}>
                 Tautkan akun media sosialmu — akan tampil di Coach Profile supaya customer bisa lihat konten latihanmu.
               </Text>
-              <FieldRowInput label="Instagram" value={instagram} onChangeText={setInstagram} placeholder="@username" autoCapitalize="none" />
-              <FieldRowInput label="TikTok" value={tiktok} onChangeText={setTiktok} placeholder="@username" autoCapitalize="none" />
-              <FieldRowInput label="YouTube" value={youtube} onChangeText={setYoutube} placeholder="@channel" autoCapitalize="none" />
-
-              <TouchableOpacity onPress={saveSocial} disabled={saving} activeOpacity={0.9} style={{ marginTop: hp(2), backgroundColor: "#E7CA66", borderRadius: 999, paddingVertical: hp(1.8), alignItems: "center" }}>
-                <Text style={{ color: "#111", fontWeight: "800" }}>{saving ? "Menyimpan..." : "Save"}</Text>
-              </TouchableOpacity>
+              {[
+                { key: "instagram" as const, label: "Instagram", Icon: InstagramIcon, value: instagram },
+                { key: "tiktok" as const, label: "TikTok", Icon: TiktokIcon, value: tiktok },
+                { key: "youtube" as const, label: "Youtube", Icon: YoutubeIcon, value: youtube },
+              ].map((row) => (
+                <TouchableOpacity
+                  key={row.key}
+                  activeOpacity={0.85}
+                  onPress={() => setEditModal({ field: row.key, label: row.label, value: row.value })}
+                  style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.surface, borderRadius: 16, padding: 14, marginBottom: 12 }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <row.Icon size={20} color={C.primary} />
+                    <View>
+                      <Text style={{ color: C.textPrimary, fontWeight: "600", fontSize: cw(3.6) }}>{row.label}</Text>
+                      {!!row.value && <Text style={{ color: C.textSecondary, fontSize: cw(3.1), marginTop: 2 }}>@{row.value.replace(/^@/, "")}</Text>}
+                    </View>
+                  </View>
+                  {row.value ? (
+                    <EditIcon size={16} color={C.primary} />
+                  ) : (
+                    <View style={{ backgroundColor: C.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
+                      <Text style={{ color: C.bg, fontWeight: "700", fontSize: cw(3.1) }}>Connect</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              ))}
             </View>
           )}
         </ScrollView>
+
+        <EditFieldModal
+          visible={!!editModal}
+          label={editModal?.label ?? ""}
+          initialValue={editModal?.value ?? ""}
+          multiline={editModal?.multiline}
+          saving={saving}
+          onCancel={() => setEditModal(null)}
+          onSave={submitEditModal}
+        />
+        <EditFieldModal
+          visible={certRenameIndex != null}
+          label="Certificate Name"
+          initialValue={certRenameIndex != null ? certificates[certRenameIndex]?.title ?? "" : ""}
+          saving={false}
+          onCancel={() => setCertRenameIndex(null)}
+          onSave={submitCertRename}
+        />
       </LinearGradient>
     </KeyboardAvoidingView>
   );
 }
 
-function FieldRowInput({
+// Figma "Profile Setting": bottom-sheet edit 1 field (label + input + Cancel/Save), dipakai
+// tiap kali pencil di General tab ditekan — dibuat generik supaya dipakai ulang per-field.
+function EditFieldModal({
+  visible,
   label,
-  value,
-  onChangeText,
-  placeholder,
-  keyboardType,
+  initialValue,
   multiline,
-  autoCapitalize,
+  saving,
+  onCancel,
+  onSave,
 }: {
+  visible: boolean;
   label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder?: string;
-  keyboardType?: any;
+  initialValue: string;
   multiline?: boolean;
-  autoCapitalize?: any;
+  saving: boolean;
+  onCancel: () => void;
+  onSave: (value: string) => void;
 }) {
+  const insets = useSafeAreaInsets();
+  const [value, setValue] = useState(initialValue);
+  useEffect(() => {
+    if (visible) setValue(initialValue);
+  }, [visible, initialValue]);
+
   return (
-    <View style={{ marginBottom: hp(1.8) }}>
-      <Text style={{ color: "#c6a15b", fontSize: wp(3.2), marginBottom: 4, fontWeight: "600" }}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor="#777"
-        keyboardType={keyboardType}
-        multiline={multiline}
-        autoCapitalize={autoCapitalize}
-        style={{
-          color: "#fff",
-          backgroundColor: "#161616",
-          borderWidth: 1,
-          borderColor: "#2a2a2a",
-          borderRadius: 14,
-          paddingHorizontal: 14,
-          paddingVertical: 12,
-          fontSize: wp(3.6),
-          minHeight: multiline ? 90 : undefined,
-          textAlignVertical: multiline ? "top" : "center",
-        }}
-      />
-    </View>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
+      <View style={{ flex: 1, justifyContent: "flex-end" }}>
+        <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: wp(6), paddingBottom: insets.bottom + hp(2) }}>
+          <Text style={{ color: C.textPrimary, marginBottom: 8 }}>{label}</Text>
+          <TextInput
+            value={value}
+            onChangeText={setValue}
+            placeholder={label}
+            placeholderTextColor={C.placeholder}
+            autoFocus
+            multiline={multiline}
+            style={{
+              backgroundColor: C.surfaceAlt,
+              borderRadius: 12,
+              padding: 14,
+              color: C.textPrimary,
+              fontSize: cw(3.8),
+              marginBottom: hp(2.5),
+              minHeight: multiline ? 120 : undefined,
+              textAlignVertical: multiline ? "top" : "center",
+            }}
+          />
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <TouchableOpacity onPress={onCancel} style={{ flex: 1, borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" }}>
+              <Text style={{ color: C.primary, fontWeight: "700" }}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => onSave(value)} disabled={saving} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center", opacity: saving ? 0.7 : 1 }}>
+              {saving ? <ActivityIndicator color={C.bg} /> : <Text style={{ color: C.bg, fontWeight: "700" }}>Save</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
+

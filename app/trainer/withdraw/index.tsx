@@ -76,7 +76,13 @@ export default function WithdrawScreen() {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const { config: bankConfig, loading: bankLoading } = useTrainerBankConfigRealtime();
+  const { accounts: bankAccounts, loading: bankLoading } = useTrainerBankConfigRealtime();
+  const [selectedBankId, setSelectedBankId] = useState<string | null>(null);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
+  useEffect(() => {
+    if (!selectedBankId && bankAccounts.length > 0) setSelectedBankId(bankAccounts[0].id);
+  }, [bankAccounts, selectedBankId]);
+  const bankConfig = bankAccounts.find((a) => a.id === selectedBankId) ?? bankAccounts[0] ?? null;
   const { hasPin, loading: pinStatusLoading } = useTrainerPinStatus();
   const { chats } = useTrainerChatList();
   const hasUnreadChat = chats.some((c) => c.unread > 0);
@@ -481,6 +487,28 @@ export default function WithdrawScreen() {
         })}
       </ScrollView>
 
+      {/* PEMILIH REKENING — hanya tampil kalau trainer punya >1 rekening tersimpan */}
+      <Modal visible={bankPickerOpen} transparent animationType="fade" onRequestClose={() => setBankPickerOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", paddingHorizontal: 24 }}>
+          <View style={{ backgroundColor: C.surface, borderRadius: 20, padding: 20 }}>
+            <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: 16, marginBottom: 16 }}>Pilih Rekening</Text>
+            {bankAccounts.map((a) => (
+              <TouchableOpacity
+                key={a.id}
+                onPress={() => { setSelectedBankId(a.id); setBankPickerOpen(false); }}
+                style={{ padding: 14, borderRadius: 12, marginBottom: 8, backgroundColor: a.id === selectedBankId ? C.primarySurface : C.surfaceAlt }}
+              >
+                <Text style={{ color: C.textPrimary, fontWeight: "700" }}>{a.bank_name}</Text>
+                <Text style={{ color: C.textSecondary, fontSize: 11, marginTop: 4 }}>{a.account_holder}  {a.account_number}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity onPress={() => setBankPickerOpen(false)} style={{ marginTop: 4, paddingVertical: 12, alignItems: "center" }}>
+              <Text style={{ color: C.textSecondary }}>Tutup</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* ===================================================== */}
       {/* MONTH PICKER — pola stepper sama dengan Calendar (changeMonth) */}
       {/* ===================================================== */}
@@ -612,11 +640,17 @@ export default function WithdrawScreen() {
                   </View>
 
                   <Text style={{ color: C.textSecondary, marginBottom: 8, fontFamily: F.body }}>{t("withdraw", "paymentMethod")}</Text>
-                  <TouchableOpacity style={{ backgroundColor: C.surface, borderRadius: 12, padding: 16, marginBottom: 24 }} onPress={() => router.push("/trainer/bankconfig")}>
+                  <TouchableOpacity
+                    style={{ backgroundColor: C.surface, borderRadius: 12, padding: 16, marginBottom: 24 }}
+                    onPress={() => (bankAccounts.length > 1 ? setBankPickerOpen(true) : router.push("/trainer/bankconfig"))}
+                  >
                     <Text style={{ color: C.textPrimary, fontWeight: "700" }}>{bankConfig?.bank_name ?? "-"}</Text>
                     <Text style={{ color: C.textSecondary, fontSize: 11, marginTop: 4 }}>
                       {bankConfig?.account_holder ?? "-"}  {bankConfig?.account_number ?? "-"}
                     </Text>
+                    {bankAccounts.length > 1 && (
+                      <Text style={{ color: C.primary, fontSize: 11, marginTop: 6 }}>Ganti rekening</Text>
+                    )}
                   </TouchableOpacity>
 
                   <View style={{ flex: 1 }} />

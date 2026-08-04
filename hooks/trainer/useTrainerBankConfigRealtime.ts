@@ -14,7 +14,7 @@ export type TrainerBankConfig = {
 };
 
 export function useTrainerBankConfigRealtime() {
-  const [config, setConfig] = useState<TrainerBankConfig | null>(null);
+  const [accounts, setAccounts] = useState<TrainerBankConfig[]>([]);
   const [loading, setLoading] = useState(true);
   // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
@@ -29,7 +29,7 @@ export function useTrainerBankConfigRealtime() {
       } = await supabase.auth.getUser();
 
       if (userErr || !user) {
-        setConfig(null);
+        setAccounts([]);
         return;
       }
 
@@ -37,18 +37,18 @@ export function useTrainerBankConfigRealtime() {
         .from("trainer_bank_accounts")
         .select("*")
         .eq("trainer_id", user.id)
-        .maybeSingle();
+        .order("created_at", { ascending: true });
 
       if (error) {
         logErrorToServer({
           error: error,
           tag: "useTrainerBankConfigRealtime:load"
         })
-        setConfig(null);
+        setAccounts([]);
         return;
       }
 
-      setConfig(data as TrainerBankConfig | null);
+      setAccounts((data ?? []) as TrainerBankConfig[]);
     } finally {
       setLoading(false);
     }
@@ -77,9 +77,31 @@ export function useTrainerBankConfigRealtime() {
     };
   }, [load]);
 
+  const create = useCallback(async (payload: { bank_code: string; bank_name: string; account_number: string; account_holder: string }) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error("Tidak ada sesi trainer.");
+    const { error } = await supabase.from("trainer_bank_accounts").insert({ trainer_id: user.id, ...payload });
+    if (error) throw error;
+  }, []);
+
+  const update = useCallback(async (id: string, payload: { bank_code: string; bank_name: string; account_number: string; account_holder: string }) => {
+    const { error } = await supabase.from("trainer_bank_accounts").update(payload).eq("id", id);
+    if (error) throw error;
+  }, []);
+
+  const remove = useCallback(async (id: string) => {
+    const { error } = await supabase.from("trainer_bank_accounts").delete().eq("id", id);
+    if (error) throw error;
+  }, []);
+
   return {
-    config,
+    accounts,
+    // Dipakai layar lain yang cuma butuh 1 akun (Withdraw payment step default) — akun pertama.
+    config: accounts[0] ?? null,
     loading,
     reload: load,
+    create,
+    update,
+    remove,
   };
 }

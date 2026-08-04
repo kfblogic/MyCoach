@@ -14,7 +14,7 @@ import { useRouter } from "expo-router";
 import { LockClosedIcon, CheckCircleIcon } from "react-native-heroicons/solid";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 import PinBoxInput from "@ui/PinBoxInput";
 import OtpInput from "@components/auth/OtpInput";
 import { showAppAlert } from "@components/ui/AppAlert";
@@ -27,7 +27,6 @@ const RESEND_SECONDS = 60;
    ============================================================ */
 
 export default function ForgotPin() {
-    const { colors } = useTheme();
     const router = useRouter();
 
     const [step, setStep] = useState<"sending" | "otp" | "new" | "confirm" | "success">("sending");
@@ -141,11 +140,11 @@ export default function ForgotPin() {
     };
 
     return (
-        <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+        <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
                 <ScrollView contentContainerStyle={{ paddingBottom: 90, flexGrow: 1 }} showsVerticalScrollIndicator={false}>
                     <View className="px-4 pt-10 pb-3">
-                        <HeaderActions backTo="/trainer/profile/privacy/pin" title="Forgot PIN" hideChat />
+                        <HeaderActions backTo="/trainer/profile/privacy/pin" title="Forgot PIN" hideChat forceDark />
 
                         <View className="items-center mt-24 mb-4">
                             <View className="w-16 h-16 rounded-full items-center justify-center" style={{ backgroundColor: "#312E24" }}>

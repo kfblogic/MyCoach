@@ -1,5 +1,6 @@
 // trainer/bankconfig/index.tsx
-import React, { JSX, useEffect, useState } from "react";
+// "Saved Bank Account" (Figma_Trainer/Profile) — list multi-akun + Add/Edit bottom-sheet.
+import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -7,55 +8,24 @@ import {
   TextInput,
   Modal,
   ScrollView,
-  FlatList,
-  Platform,
-  KeyboardAvoidingView,
   Image,
-  StatusBar,
   RefreshControl,
+  ActivityIndicator,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  CheckCircleIcon,
-  XMarkIcon,
-  MagnifyingGlassIcon,
-} from "react-native-heroicons/outline";
-import HeaderActions from "@ui/BackChatHeader";
-import { showAppAlert } from "@components/ui/AppAlert";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import {
-  widthPercentageToDP as wp,
-  heightPercentageToDP as hp,
-} from "react-native-responsive-screen";
+import { ChevronDownIcon, CheckCircleIcon } from "react-native-heroicons/outline";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { showAppAlert } from "@components/ui/AppAlert";
+import { logErrorToServer } from "@lib/errorLogger";
 import { supabase } from "@lib/supabase";
-import { useTrainerBankConfigRealtime } from "@hooks/trainer/useTrainerBankConfigRealtime";
-import { useTheme } from "@hooks/useTheme";
+import { useTrainerBankConfigRealtime, type TrainerBankConfig } from "@hooks/trainer/useTrainerBankConfigRealtime";
+import { C, F } from "@components/auth/AuthTokens";
+import { SearchIcon, AddIcon, TrashIconFigma as TrashIcon, CrossIcon } from "@lib/icons";
 import PinBoxInput from "@ui/PinBoxInput";
 
-/**
- * Final single-file component
- * - Tailwind classes (NativeWind) used for layout & text
- * - LinearGradient left as regular component (per request)
- * - Generic PNG bank logo used for all banks (non-SVG)
- */
-
-/* -------------------------
-   Constants & helpers
-   ------------------------- */
-const STORAGE_KEY = "trainer_bank_info_all";
-const nowISO = () => new Date().toISOString();
-const isNumeric = (s: string) => /^\d+$/.test(s);
-
-// Generic bank logo (PNG)
-const GENERIC_BANK_LOGO = "https://i.ibb.co/CP0y0pJ/bank-icon.png";
-
-/* -------------------------
-   Banks (codes + names)
-   ------------------------- */
-
-const GENERIC_BANK_URL =
-  "https://udarzatkwekcxrzekbkn.supabase.co/storage/v1/object/public/bank-logo";
+const GENERIC_BANK_URL = "https://udarzatkwekcxrzekbkn.supabase.co/storage/v1/object/public/bank-logo";
 export const BANKS = [
   { code: "BCA", name: "Bank Central Asia (BCA)", image: `${GENERIC_BANK_URL}/BCA.png` },
   { code: "Blu BCA", name: "Blu BCA", image: `${GENERIC_BANK_URL}/Blu-BCA.png` },
@@ -73,531 +43,355 @@ export const BANKS = [
   { code: "SeaBank", name: "Bank SeaBank", image: `${GENERIC_BANK_URL}/SeaBank.png` },
   { code: "Bank Jakarta", name: "Bank Jakarta", image: `${GENERIC_BANK_URL}/JakOne.png` },
   { code: "Bank ALLO", name: "Bank ALLO", image: `${GENERIC_BANK_URL}/ALLO.png` },
-  { code: "MayBank", name: "MayBank", image: `${GENERIC_BANK_URL}/Maybank.png` },
 ];
 
-/* -------------------------
-   Component
-   ------------------------- */
-export default function BankConfigAllBanks(): JSX.Element {
-  const { theme, colors } = useTheme();
-  const isLight = theme === "light";
-  const textClass = isLight ? "text-[#0a0a0a]" : "text-gray-200";
-  const subtextClass = isLight ? "text-gray-600" : "text-gray-400";
-  // form
-  const [selectedBank, setSelectedBank] = useState<any | null>(null);
-  const [accountName, setAccountName] = useState<string>("");
-  const [accountNumber, setAccountNumber] = useState<string>("");
+const isNumeric = (s: string) => /^\d+$/.test(s);
+const bankImage = (code?: string) => BANKS.find((b) => b.code === code)?.image;
 
-  // UI / lists
-  const [showBankModal, setShowBankModal] = useState<boolean>(false);
-  const [search, setSearch] = useState<string>("");
-  const [filteredBanks, setFilteredBanks] = useState(BANKS);
+type FormModalMode = { visible: boolean; editing: TrainerBankConfig | null };
 
-  // saved info
-  const [saved, setSaved] = useState<any | null>(null);
-
-  // PIN modal untuk konfirmasi simpan bank
-  const [pinModal, setPinModal] = useState<boolean>(false);
-  const [pinDigits, setPinDigits] = useState<string[]>(["", "", "", "", "", ""]);
-
-  // status PIN di server
-  const [hasPin, setHasPin] = useState<boolean | null>(null);
-  const [hasPinLoading, setHasPinLoading] = useState<boolean>(true);
-
-  const { config, loading, reload } = useTrainerBankConfigRealtime();
+export default function BankConfigScreen() {
+  const headerTop = useHeaderContentTop();
+  const insets = useSafeAreaInsets();
+  const { accounts, loading, reload, create, update, remove } = useTrainerBankConfigRealtime();
   const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch] = useState("");
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await reload?.();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  // ========= CEK PIN DI SERVER =========
+  const [hasPin, setHasPin] = useState<boolean | null>(null);
   useEffect(() => {
     (async () => {
-      try {
-        const { data, error } = await supabase.rpc("trainer_has_pin");
-        if (error) {
-          logErrorToServer({
-            error: error,
-            tag: "BankConfig:trainer_has_pin"
-          })
-          setHasPin(false);
-        } else {
-          setHasPin(!!data);
-        }
-      } catch (e) {
-        logErrorToServer({
-          error: e,
-          tag: "BankConfig:trainer_has_pin(catch)"
-        })
+      const { data, error } = await supabase.rpc("trainer_has_pin");
+      if (error) {
+        logErrorToServer({ error, tag: "BankConfig:trainer_has_pin" });
         setHasPin(false);
-      } finally {
-        setHasPinLoading(false);
+      } else {
+        setHasPin(!!data);
       }
     })();
   }, []);
 
-  // Sinkron dari konfigurasi DB
-  useEffect(() => {
-    if (config) {
-      setSaved({
-        bank: {
-          code: config.bank_code,
-          name: config.bank_name,
-        },
-        accountName: config.account_holder,
-        accountNumber: config.account_number,
-        logo: BANKS.filter((res) => res.code === 'BCA').pop()?.image,
-        savedAt: config.updated_at || config.created_at,
-      });
-      setSelectedBank({
-        code: config.bank_code,
-        name: config.bank_name,
-        image: `${GENERIC_BANK_URL}/${config.bank_code}.png`,
-      });
-      setAccountName(config.account_holder);
-      setAccountNumber(config.account_number);
-    } else {
-      setSaved(null);
-    }
-  }, [config]);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
 
-  /* (Opsional) load dari AsyncStorage lama — boleh dihapus kalau sudah full pakai DB */
-  useEffect(() => {
-    (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw && !config) {
-          const parsed = JSON.parse(raw);
-          setSaved(parsed);
-        }
-      } catch (e) {
-        console.warn("Error loading saved bank:", e);
-      }
-    })();
-  }, [config]);
-
-  /* search filter */
-  useEffect(() => {
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) {
-      setFilteredBanks(BANKS);
-      return;
-    }
-    setFilteredBanks(
-      BANKS.filter(
-        (b) =>
-          b.name.toLowerCase().includes(q) || b.code.toLowerCase().includes(q)
-      )
-    );
-  }, [search]);
+    if (!q) return accounts;
+    return accounts.filter((a) => a.bank_name.toLowerCase().includes(q) || a.bank_code.toLowerCase().includes(q));
+  }, [accounts, search]);
 
-  /* Save flow -> cek PIN dulu -> kalau ok, baru buka PIN modal */
-  const onSave = () => {
-    if (!selectedBank) {
-      showAppAlert({ type: "error", title: "Error", message: "Please select a bank first." });
-      return;
-    }
-    if (!accountName.trim()) {
-      showAppAlert({ type: "error", title: "Error", message: "Account holder name is required." });
-      return;
-    }
-    if (!isNumeric(accountNumber) || accountNumber.length < 6) {
-      showAppAlert({ type: "error", title: "Error", message: "Please enter a valid account number (min 6 digits)." });
-      return;
-    }
-
-    if (hasPinLoading) {
-      showAppAlert({ type: "info", title: "Sebentar", message: "Sedang mengecek status PIN, coba lagi sebentar." });
-      return;
-    }
-
-    // BELUM PUNYA PIN -> suruh set PIN dulu
+  const [formModal, setFormModal] = useState<FormModalMode>({ visible: false, editing: null });
+  const openAdd = () => {
     if (hasPin === false) {
       showAppAlert({
         type: "warning",
         title: "Set PIN terlebih dahulu",
-        message: "Untuk menyimpan rekening bank, kamu perlu mengatur PIN keamanan terlebih dahulu di menu Privacy > PIN.",
+        message: "Untuk menyimpan rekening bank, kamu perlu mengatur PIN keamanan terlebih dahulu.",
         actions: [
           { label: "Nanti", style: "cancel" },
-          {
-            label: "Pergi ke Set PIN",
-            onPress: () => router.push("/trainer/profile/privacy/pin"),
-          },
+          { label: "Pergi ke Set PIN", onPress: () => router.push("/trainer/profile/privacy/pin") },
         ],
       });
       return;
     }
-
-    // Sudah punya PIN -> lanjut buka modal PIN
-    setPinModal(true);
+    setFormModal({ visible: true, editing: null });
   };
+  const openEdit = (acc: TrainerBankConfig) => setFormModal({ visible: true, editing: acc });
+  const closeForm = () => setFormModal({ visible: false, editing: null });
 
-  const pinValue = pinDigits.join("");
-
-  // pinOverride dipakai saat auto-submit dari PinBoxInput (state belum sempat ter-update).
-  const confirmPin = async (pinOverride?: string) => {
-    const pin = pinOverride ?? pinValue;
-    if (pin.length < 6) {
-      showAppAlert({ type: "error", title: "Incomplete PIN", message: "Please enter 6 digits." });
-      return;
-    }
-
-    try {
-      // 1) verify PIN di DB
-      const { data: ok, error: pinErr } = await supabase.rpc(
-        "trainer_verify_pin",
-        { p_pin: pin }
-      );
-
-      if (pinErr) {
-        logErrorToServer({
-          error: pinErr,
-          tag: "BankConfig:trainer_verify_pin"
-        })
-        showAppAlert({ type: "error", title: "Error", message: "Gagal memverifikasi PIN." });
-        return;
-      }
-
-      if (!ok) {
-        showAppAlert({ type: "error", title: "Wrong PIN", message: "The PIN you entered is incorrect." });
-        setPinDigits(["", "", "", "", "", ""]);
-        return;
-      }
-
-      // 2) ambil user / trainer id
-      const {
-        data: { user },
-        error: userErr,
-      } = await supabase.auth.getUser();
-
-      if (userErr || !user) {
-        showAppAlert({ type: "error", title: "Error", message: "Tidak bisa menemukan data trainer." });
-        return;
-      }
-
-      const payloadDb = {
-        trainer_id: user.id,
-        bank_code: selectedBank.code,
-        bank_name: selectedBank.name,
-        account_number: accountNumber.trim(),
-        account_holder: accountName.trim(),
-      };
-
-      const { error: upsertErr } = await supabase
-        .from("trainer_bank_accounts")
-        .upsert(payloadDb, { onConflict: "trainer_id" });
-
-      if (upsertErr) {
-        logErrorToServer({
-          error: upsertErr,
-          tag: "BankConfigAllBanks:confirmPin(savebank)"
-        })
-        showAppAlert({ type: "error", title: "Error", message: "Failed to save bank information." });
-        return;
-      }
-
-      // sukses
-      setPinDigits(["", "", "", "", "", ""]);
-      setPinModal(false);
-
-      showAppAlert({ type: "success", title: "Success", message: "Bank information saved." });
-      reload();
-    } catch (e) {
-      console.warn("Save bank with PIN error:", e);
-      showAppAlert({ type: "error", title: "Error", message: "Failed to save bank information." });
-    }
-  };
-
-  const removeSaved = async () => {
+  const handleDelete = (acc: TrainerBankConfig) => {
     showAppAlert({
       type: "warning",
-      title: "Remove",
-      message: "Are you sure you want to remove the saved bank?",
+      title: "Hapus Rekening",
+      message: `Hapus rekening ${acc.bank_name} - ${acc.account_number}?`,
       actions: [
-        { label: "Cancel", style: "cancel" },
+        { label: "Batal", style: "cancel" },
         {
-          label: "Remove",
+          label: "Hapus",
           style: "destructive",
           onPress: async () => {
-            const {
-              data: { user },
-            } = await supabase.auth.getUser();
-            if (!user) return;
-
-            await supabase
-              .from("trainer_bank_accounts")
-              .delete()
-              .eq("trainer_id", user.id);
-
-            setSaved(null);
-            setSelectedBank(null);
-            setAccountName("");
-            setAccountNumber("");
+            try {
+              await remove(acc.id);
+            } catch (e) {
+              logErrorToServer({ error: e, tag: "BankConfig:remove" });
+              showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat menghapus rekening." });
+            }
           },
         },
       ],
     });
   };
 
-  /* Bank row item */
-  const BankRow = ({ bank }: { bank: any }) => (
-    <TouchableOpacity
-      onPress={() => {
-        setSelectedBank(bank);
-        setShowBankModal(false);
-      }}
-      className="flex-row items-center p-3 rounded-xl mb-2 border"
-      style={{ backgroundColor: colors.surface, borderColor: colors.border }}
-      activeOpacity={0.8}
-    >
-      <View className="w-12 h-12 rounded-lg items-center justify-center mr-3" style={{ backgroundColor: colors.surfaceMuted }}>
-        <Image
-          source={{ uri: bank.image }}
-          className="w-9 h-9"
-          resizeMode="contain"
-        />
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions backTo="/trainer/profile" hideChat forceDark />
+
+      <View style={{ flex: 1, paddingHorizontal: wp(5), paddingTop: headerTop }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp(2) }}>
+          <Text style={{ color: C.textPrimary, fontSize: wp(4.6) }}>Saved Bank Account</Text>
+          <TouchableOpacity onPress={openAdd} style={{ backgroundColor: C.primary, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}>
+            <Text style={{ color: C.bg, fontWeight: "700", fontSize: wp(3.4) }}>Add Account</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            marginBottom: hp(2),
+            paddingHorizontal: wp(4),
+            paddingVertical: hp(1.2),
+            borderRadius: 16,
+            backgroundColor: C.surface,
+            borderWidth: 1,
+            borderColor: C.border,
+          }}
+        >
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search Bank"
+            placeholderTextColor={C.placeholder}
+            style={{ flex: 1, marginRight: wp(2), color: C.textPrimary, fontSize: wp(3.5) }}
+          />
+          <SearchIcon size={18} color={C.textSecondary} />
+        </View>
+
+        {loading ? (
+          <ActivityIndicator color={C.primary} />
+        ) : (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: hp(6) }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={C.primary} colors={[C.primary]} />}
+          >
+            {filtered.length === 0 ? (
+              <Text style={{ color: C.textMuted, textAlign: "center", marginTop: hp(4) }}>Belum ada rekening tersimpan.</Text>
+            ) : (
+              filtered.map((acc) => (
+                <View key={acc.id} style={{ backgroundColor: C.surface, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+                  <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: wp(3.8) }}>{acc.bank_code}</Text>
+                  <Text style={{ color: C.textSecondary, fontSize: wp(3.2), marginTop: 2 }}>
+                    {acc.account_holder}  {acc.account_number}
+                  </Text>
+                  <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 14, marginTop: 10 }}>
+                    <TouchableOpacity onPress={() => openEdit(acc)} style={{ borderWidth: 1, borderColor: C.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 5 }}>
+                      <Text style={{ color: C.primary, fontSize: 12, fontWeight: "600" }}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => handleDelete(acc)}>
+                      <TrashIcon size={16} color={C.error} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))
+            )}
+          </ScrollView>
+        )}
       </View>
 
-      <View className="flex-1">
-        <Text className={textClass}>{bank.name}</Text>
-        <Text className={`${subtextClass} text-xs`}>{bank.code}</Text>
-      </View>
-
-      {selectedBank?.code === bank.code && (
-        <CheckCircleIcon size={20} color="#E7CA66" />
-      )}
-    </TouchableOpacity>
+      <BankFormModal
+        visible={formModal.visible}
+        editing={formModal.editing}
+        onClose={closeForm}
+        onCreate={create}
+        onUpdate={update}
+        insetsBottom={insets.bottom}
+      />
+    </View>
   );
+}
+
+function BankFormModal({
+  visible,
+  editing,
+  onClose,
+  onCreate,
+  onUpdate,
+  insetsBottom,
+}: {
+  visible: boolean;
+  editing: TrainerBankConfig | null;
+  onClose: () => void;
+  onCreate: ReturnType<typeof useTrainerBankConfigRealtime>["create"];
+  onUpdate: ReturnType<typeof useTrainerBankConfigRealtime>["update"];
+  insetsBottom: number;
+}) {
+  const isEdit = !!editing;
+  const [bankOpen, setBankOpen] = useState(false);
+  const [bankCode, setBankCode] = useState<string | null>(null);
+  const [accountName, setAccountName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [pinModal, setPinModal] = useState(false);
+  const [pin, setPin] = useState("");
+
+  useEffect(() => {
+    if (!visible) return;
+    setBankOpen(false);
+    setPinModal(false);
+    setPin("");
+    if (editing) {
+      setBankCode(editing.bank_code);
+      setAccountName(editing.account_holder);
+      setAccountNumber(editing.account_number);
+    } else {
+      setBankCode(null);
+      setAccountName("");
+      setAccountNumber("");
+    }
+  }, [visible, editing?.id]);
+
+  const selectedBank = BANKS.find((b) => b.code === bankCode);
+
+  const validate = () => {
+    if (!bankCode) {
+      showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Pilih bank terlebih dahulu." });
+      return false;
+    }
+    if (!accountName.trim()) {
+      showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Nama pemilik rekening wajib diisi." });
+      return false;
+    }
+    if (!isNumeric(accountNumber) || accountNumber.length < 6) {
+      showAppAlert({ type: "warning", title: "Nomor tidak valid", message: "Masukkan nomor rekening yang valid (min 6 digit)." });
+      return false;
+    }
+    return true;
+  };
+
+  const handleSave = () => {
+    if (!validate()) return;
+    setPin("");
+    setPinModal(true);
+  };
+
+  const confirmPin = async (pinOverride?: string) => {
+    const p = pinOverride ?? pin;
+    if (p.length < 6) return;
+    try {
+      const { data: ok, error: pinErr } = await supabase.rpc("trainer_verify_pin", { p_pin: p });
+      if (pinErr) {
+        logErrorToServer({ error: pinErr, tag: "BankConfig:trainer_verify_pin" });
+        showAppAlert({ type: "error", title: "Error", message: "Gagal memverifikasi PIN." });
+        return;
+      }
+      if (!ok) {
+        showAppAlert({ type: "error", title: "PIN salah", message: "PIN yang kamu masukkan tidak sesuai." });
+        setPin("");
+        return;
+      }
+
+      setSaving(true);
+      const bank = BANKS.find((b) => b.code === bankCode)!;
+      const payload = { bank_code: bank.code, bank_name: bank.name, account_number: accountNumber.trim(), account_holder: accountName.trim() };
+      if (isEdit && editing) {
+        await onUpdate(editing.id, payload);
+      } else {
+        await onCreate(payload);
+      }
+      setPinModal(false);
+      onClose();
+      showAppAlert({ type: "success", title: "Berhasil", message: "Rekening bank tersimpan." });
+    } catch (e) {
+      logErrorToServer({ error: e, tag: "BankConfig:save" });
+      showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan rekening." });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <LinearGradient
-      colors={colors.gradient}
-      className="flex-1"
-      style={{
-        paddingTop: Platform.OS === "android" ? StatusBar.currentHeight ?? 28 : 40,
-        flex: 1,
-      }}
-    >
-      {/* HeaderActions (Back + Title + Chat) */}
-      <HeaderActions
-        backTo="/trainer/profile"
-        showChatDot={true}
-        onPressChat={() => router.push("/trainer/message/TrainerChatList")}
-      />
-
-      {/* HeaderActions absolute — judul butuh clearance penuh, kalau tidak judul dan
-          kartu "Saved Bank" di bawahnya saling bertumpuk dengan baris header. */}
-      <Text className="text-[#E7CA66] text-2xl font-bold text-center mt-20 mb-4">
-        Saved Bank Account
-      </Text>
-
-      {/* Banner info PIN */}
-      {hasPinLoading ? (
-        <Text className={`${subtextClass} text-center mb-2 text-xs`}>
-          Mengecek status PIN...
-        </Text>
-      ) : hasPin === false ? (
-        <View className="mx-4 mb-4 bg-[#2a1b0a] border border-[#E7CA66]/40 rounded-2xl px-4 py-3">
-          <Text className="text-[#E7CA66] text-sm font-semibold">
-            PIN belum disetel
-          </Text>
-          <Text className={`${isLight ? "text-amber-900" : "text-gray-300"} text-xs mt-1`}>
-            Untuk keamanan, kamu perlu membuat PIN terlebih dahulu sebelum
-            menyimpan rekening bank. Buka menu{" "}
-            <Text className="font-semibold">Profile → Privacy → PIN</Text>.
-          </Text>
-        </View>
-      ) : null}
-
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1"
-      >
-        <ScrollView
-          contentContainerStyle={{ paddingHorizontal: wp(4), paddingBottom: hp(6) }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
-        >
-          {/* Saved card */}
-          <View className="p-4 rounded-2xl border mb-4" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-            {saved ? (
-              <>
-                <Text className={`${textClass} font-semibold mb-2`}>
-                  Saved Bank
-                </Text>
-                <View className="flex-row items-center">
-                  <View className="w-14 h-14 rounded-lg items-center justify-center mr-3" style={{ backgroundColor: colors.surfaceMuted }}>
-                    <Image
-                      source={{ uri: saved.logo ?? GENERIC_BANK_LOGO }}
-                      className="w-10 h-10"
-                      resizeMode="contain"
-                    />
-                  </View>
-
-                  <View className="flex-1">
-                    <Text className="text-[#E7CA66] text-base font-bold">
-                      {saved.bank.name}
-                    </Text>
-                    <Text className={`${textClass} mt-1`}>
-                      {saved.accountNumber}
-                    </Text>
-                    <Text className={`${subtextClass} text-xs`}>
-                      a.n {saved.accountName}
-                    </Text>
-                  </View>
-
-                  <TouchableOpacity onPress={removeSaved} className="pl-3">
-                    <Text className="text-[#E7CA66]">Remove</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            ) : (
-              <Text className={`${subtextClass} text-center`}>
-                No saved bank yet.
-              </Text>
-            )}
-          </View>
-
-          {/* Select bank */}
-          <Text className={`${textClass} mb-2 font-semibold`}>Select Bank</Text>
-
-          <TouchableOpacity
-            onPress={() => setShowBankModal(true)}
-            className="p-3 rounded-xl border mb-4 flex-row items-center justify-between"
-            style={{ backgroundColor: colors.input, borderColor: colors.border }}
-            activeOpacity={0.8}
-          >
-            <View>
-              <Text className={textClass}>
-                {selectedBank ? selectedBank.name : "Choose a bank"}
-              </Text>
+    <>
+      <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+        <View style={{ flex: 1, justifyContent: "flex-end" }}>
+          <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: wp(5), paddingBottom: insetsBottom + hp(2), maxHeight: "85%" }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: hp(2) }}>
+              <Text style={{ color: C.textPrimary, fontSize: wp(4.6) }}>{isEdit ? "Edit Bank Account" : "Add Bank Account"}</Text>
+              <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <CrossIcon size={16} color={C.textSecondary} />
+              </TouchableOpacity>
             </View>
-            <XMarkIcon color="#E7CA66" size={20} />
-          </TouchableOpacity>
 
-          {/* Account holder name */}
-          <Text className={`${textClass} mb-2 font-semibold`}>
-            Account Holder Name
-          </Text>
-          <TextInput
-            placeholder="Name as on account"
-            placeholderTextColor={colors.placeholder}
-            value={accountName}
-            onChangeText={setAccountName}
-            className="p-3 rounded-xl border mb-4"
-            style={{ backgroundColor: colors.input, borderColor: colors.border, color: colors.text }}
-          />
-
-          {/* Account number */}
-          <Text className={`${textClass} mb-2 font-semibold`}>
-            Account Number
-          </Text>
-          <TextInput
-            placeholder="Enter account number"
-            placeholderTextColor={colors.placeholder}
-            keyboardType="numeric"
-            value={accountNumber}
-            onChangeText={(v) => setAccountNumber(v.replace(/[^0-9]/g, ""))}
-            className="p-3 rounded-xl border mb-6"
-            style={{ backgroundColor: colors.input, borderColor: colors.border, color: colors.text }}
-          />
-
-          <TouchableOpacity
-            onPress={onSave}
-            className="bg-[#E7CA66] py-3 rounded-xl mb-4"
-            activeOpacity={0.9}
-          >
-            <Text className="text-black font-bold text-center">
-              Save Bank Account
-            </Text>
-          </TouchableOpacity>
-
-          <Text className={`${subtextClass} text-sm`}>
-            Saved bank information will be used for fund disbursements. You will
-            be asked to enter your PIN to confirm.
-          </Text>
-        </ScrollView>
-
-        {/* Bank selection modal */}
-        <Modal visible={showBankModal} transparent animationType="slide">
-          <View className="flex-1 bg-black/70 justify-end">
-            <View className="p-4 rounded-t-3xl border max-h-[80%]" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-              <View className="flex-row justify-between items-center mb-3">
-                <Text className="text-[#E7CA66] font-bold text-lg">
-                  Choose Bank
-                </Text>
-                <TouchableOpacity onPress={() => setShowBankModal(false)}>
-                  <XMarkIcon color="#E7CA66" size={22} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Search */}
-              <View className="flex-row items-center p-2 rounded-xl border mb-3" style={{ backgroundColor: colors.input, borderColor: colors.border }}>
-                <MagnifyingGlassIcon color="#E7CA66" size={18} />
-                <TextInput
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder="Search bank..."
-                  placeholderTextColor={colors.placeholder}
-                  className="ml-2 flex-1"
-                  style={{ color: colors.text }}
-                />
-              </View>
-
-              <FlatList
-                data={filteredBanks}
-                keyExtractor={(i) => i.code}
-                renderItem={({ item }) => <BankRow bank={item} />}
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: hp(2) }}
-              />
-            </View>
-          </View>
-        </Modal>
-
-        {/* PIN modal */}
-        <Modal visible={pinModal} transparent animationType="fade">
-          <View className="flex-1 bg-black/70 justify-center items-center px-6">
-            <View className="w-full p-5 rounded-2xl border" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-              <Text className="text-[#E7CA66] font-bold text-center text-lg mb-2">
-                Enter PIN
-              </Text>
-              <Text className={`${subtextClass} text-center mb-4`}>
-                Enter your 6-digit PIN to confirm saving bank info.
-              </Text>
-
-              {/* Kotak PIN + keyboard native (samakan dengan layar PIN lain, bukan keypad custom) */}
-              <View className="mb-4">
-                <PinBoxInput
-                  value={pinValue}
-                  onChangeText={(v) => {
-                    const next = v.replace(/\D/g, "").slice(0, 6);
-                    setPinDigits([...next.split(""), ...Array(6 - next.length).fill("")]);
-                    if (next.length === 6) confirmPin(next);
-                  }}
-                />
-              </View>
-
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={{ color: C.textSecondary, fontSize: wp(3.3), marginBottom: 8 }}>Bank Name</Text>
               <TouchableOpacity
-                onPress={() => {
-                  setPinDigits(["", "", "", "", "", ""]);
-                  setPinModal(false);
-                }}
-                className="py-3 rounded-xl border border-[#E7CA66]/20"
+                onPress={() => setBankOpen((v) => !v)}
+                style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.surfaceAlt, borderRadius: 12, padding: 14, marginBottom: bankOpen ? 6 : hp(2) }}
               >
-                <Text className="text-center text-[#E7CA66]">Cancel</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  {selectedBank && <Image source={{ uri: selectedBank.image }} style={{ width: 20, height: 20 }} resizeMode="contain" />}
+                  <Text style={{ color: selectedBank ? C.textPrimary : C.placeholder, fontSize: wp(3.6) }}>{selectedBank?.name ?? "Select Bank"}</Text>
+                </View>
+                <ChevronDownIcon size={16} color={C.textSecondary} />
+              </TouchableOpacity>
+              {bankOpen && (
+                <ScrollView style={{ maxHeight: hp(24), marginBottom: hp(2) }} nestedScrollEnabled>
+                  {BANKS.map((b) => (
+                    <TouchableOpacity
+                      key={b.code}
+                      onPress={() => { setBankCode(b.code); setBankOpen(false); }}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, marginBottom: 4, backgroundColor: bankCode === b.code ? C.primarySurface : C.surface }}
+                    >
+                      <Image source={{ uri: b.image }} style={{ width: 22, height: 22 }} resizeMode="contain" />
+                      <Text style={{ color: C.textPrimary, fontSize: wp(3.4), flex: 1 }}>{b.name}</Text>
+                      {bankCode === b.code && <CheckCircleIcon size={18} color={C.primary} />}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              <Text style={{ color: C.textSecondary, fontSize: wp(3.3), marginBottom: 8 }}>Account Name</Text>
+              <TextInput
+                value={accountName}
+                onChangeText={setAccountName}
+                placeholderTextColor={C.placeholder}
+                style={{ backgroundColor: C.surfaceAlt, borderRadius: 12, padding: 14, color: C.textPrimary, fontSize: wp(3.6), marginBottom: hp(2) }}
+              />
+
+              <Text style={{ color: C.textSecondary, fontSize: wp(3.3), marginBottom: 8 }}>Account Number</Text>
+              <TextInput
+                value={accountNumber}
+                onChangeText={(v) => setAccountNumber(v.replace(/[^0-9]/g, ""))}
+                keyboardType="numeric"
+                placeholderTextColor={C.placeholder}
+                style={{ backgroundColor: C.surfaceAlt, borderRadius: 12, padding: 14, color: C.textPrimary, fontSize: wp(3.6), marginBottom: hp(3) }}
+              />
+            </ScrollView>
+
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <TouchableOpacity onPress={onClose} style={{ flex: 1, borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" }}>
+                <Text style={{ color: C.primary, fontWeight: "700" }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleSave} disabled={saving} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center", opacity: saving ? 0.7 : 1 }}>
+                <Text style={{ color: C.bg, fontWeight: "700" }}>Save</Text>
               </TouchableOpacity>
             </View>
           </View>
-        </Modal>
-      </KeyboardAvoidingView>
-    </LinearGradient>
+        </View>
+      </Modal>
+
+      <Modal visible={pinModal} transparent animationType="fade" onRequestClose={() => setPinModal(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", paddingHorizontal: 24 }}>
+          <View style={{ backgroundColor: C.surface, borderRadius: 20, padding: 20 }}>
+            <Text style={{ color: C.primary, fontWeight: "700", textAlign: "center", fontSize: wp(4.2), marginBottom: 8 }}>Enter PIN</Text>
+            <Text style={{ color: C.textSecondary, textAlign: "center", marginBottom: 16, fontSize: wp(3.2) }}>Masukkan PIN 6 digit untuk konfirmasi.</Text>
+            <PinBoxInput
+              value={pin}
+              onChangeText={(v) => {
+                const next = v.replace(/\D/g, "").slice(0, 6);
+                setPin(next);
+                if (next.length === 6) confirmPin(next);
+              }}
+            />
+            {saving && <ActivityIndicator color={C.primary} style={{ marginTop: 16 }} />}
+            <TouchableOpacity onPress={() => setPinModal(false)} style={{ marginTop: 16, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: C.border }}>
+              <Text style={{ color: C.textSecondary, textAlign: "center" }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }

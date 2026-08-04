@@ -1,19 +1,22 @@
 // app/trainer/videos/[videoId].tsx
 import React, { useEffect, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, ScrollView } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { ChevronDownIcon } from "react-native-heroicons/outline";
-import HeaderActions from "@ui/BackChatHeader";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { C, F } from "@components/auth/AuthTokens";
+import { ChevronDownIcon } from "@lib/icons";
 import { showAppAlert } from "@components/ui/AppAlert";
-import { useTheme } from "@hooks/useTheme";
+import { logErrorToServer } from "@lib/errorLogger";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import { loadTrainerVideos, updateTrainerVideo, type TrainerVideo } from "@lib/trainer/videoActions";
 
 export default function EditVideoScreen() {
-  const { colors } = useTheme();
+  const headerTop = useHeaderContentTop();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { videoId } = useLocalSearchParams<{ videoId: string }>();
   const { userId } = useAuthUserId();
@@ -63,70 +66,73 @@ export default function EditVideoScreen() {
 
   if (loading) {
     return (
-      <LinearGradient colors={colors.gradient} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color="#E7CA66" />
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={C.primary} />
       </LinearGradient>
     );
   }
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50, paddingHorizontal: 16 }}>
-      <HeaderActions backTo="/trainer/videos" />
-      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 40, marginBottom: 24 }}>
-        Edit Video
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingHorizontal: 16 }}>
+      <HeaderActions backTo="/trainer/videos" hideChat forceDark />
+      <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: 22, textAlign: "center", marginTop: headerTop, marginBottom: 24 }}>
+        EDIT VIDEO
       </Text>
 
-      <Text style={{ color: colors.subtext, marginBottom: 6 }}>Title</Text>
+      <Text style={{ color: C.textSecondary, marginBottom: 6 }}>Title</Text>
       <TextInput
         value={title}
         onChangeText={(t) => setTitle(t.slice(0, 200))}
-        placeholderTextColor={colors.placeholder}
-        style={{ backgroundColor: colors.input, borderRadius: 12, padding: 12, color: colors.text, marginBottom: 4 }}
+        placeholderTextColor={C.placeholder}
+        style={{ backgroundColor: C.surfaceAlt, borderRadius: 12, padding: 12, color: C.textPrimary, marginBottom: 4 }}
       />
-      <Text style={{ color: colors.subtext, fontSize: 11, textAlign: "right", marginBottom: 16 }}>{title.length} / 200 char</Text>
+      <Text style={{ color: C.textMuted, fontSize: 11, textAlign: "right", marginBottom: 16 }}>{title.length} / 200 char</Text>
 
-      <Text style={{ color: colors.subtext, marginBottom: 6 }}>Description Title</Text>
+      <Text style={{ color: C.textSecondary, marginBottom: 6 }}>Description</Text>
       <TextInput
         value={description}
         onChangeText={(t) => setDescription(t.slice(0, 2000))}
         multiline
-        style={{ backgroundColor: colors.input, borderRadius: 12, padding: 12, minHeight: 90, textAlignVertical: "top", color: colors.text, marginBottom: 4 }}
+        placeholderTextColor={C.placeholder}
+        style={{ backgroundColor: C.surfaceAlt, borderRadius: 12, padding: 12, minHeight: 90, textAlignVertical: "top", color: C.textPrimary, marginBottom: 4 }}
       />
-      <Text style={{ color: colors.subtext, fontSize: 11, textAlign: "right", marginBottom: 16 }}>{description.length} / 2000 char</Text>
+      <Text style={{ color: C.textMuted, fontSize: 11, textAlign: "right", marginBottom: 16 }}>{description.length} / 2000 char</Text>
 
-      <Text style={{ color: colors.subtext, marginBottom: 6 }}>Category</Text>
+      <Text style={{ color: C.textSecondary, marginBottom: 6 }}>Category</Text>
       <TouchableOpacity
         onPress={() => setCategoryOpen((v) => !v)}
-        style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.input, borderRadius: 12, padding: 12 }}
+        style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: C.surfaceAlt, borderRadius: 12, padding: 12 }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           {categoryStyle && <categoryStyle.Icon size={16} color={categoryStyle.fg} />}
-          <Text style={{ color: colors.text }}>{selectedCategory?.name ?? "Pilih kategori"}</Text>
+          <Text style={{ color: C.textPrimary }}>{selectedCategory?.name ?? "Pilih kategori"}</Text>
         </View>
-        <ChevronDownIcon size={16} color={colors.subtext} />
+        <ChevronDownIcon size={16} color={C.textSecondary} />
       </TouchableOpacity>
       {categoryOpen && (
-        <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, marginTop: 6, maxHeight: 220 }}>
-          {allCategories.map((c) => (
-            <TouchableOpacity
-              key={c.id}
-              onPress={() => { setCategoryId(c.id); setCategoryOpen(false); }}
-              style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}
-            >
-              <Text style={{ color: colors.text }}>{c.name}</Text>
-            </TouchableOpacity>
-          ))}
+        <View style={{ borderWidth: 1, borderColor: C.border, borderRadius: 12, marginTop: 6, maxHeight: 220 }}>
+          <ScrollView>
+            {allCategories.map((c) => (
+              <TouchableOpacity
+                key={c.id}
+                onPress={() => { setCategoryId(c.id); setCategoryOpen(false); }}
+                style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: C.border }}
+              >
+                <Text style={{ color: C.textPrimary }}>{c.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
       )}
 
       <View style={{ flex: 1 }} />
 
-      <View style={{ flexDirection: "row", gap: 10, marginBottom: 20 }}>
-        <TouchableOpacity onPress={() => router.back()} style={{ flex: 1, borderWidth: 1, borderColor: "#E7CA66", borderRadius: 12, paddingVertical: 14, alignItems: "center" }}>
-          <Text style={{ color: "#E7CA66", fontWeight: "700" }}>Cancel</Text>
+      <View style={{ flexDirection: "row", gap: 10, marginBottom: insets.bottom + 12 }}>
+        <TouchableOpacity onPress={() => router.back()} style={{ flex: 1, borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" }}>
+          <Text style={{ color: C.primary, fontWeight: "700" }}>Cancel</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={handleSave} disabled={saving} style={{ flex: 1, backgroundColor: "#E7CA66", borderRadius: 12, paddingVertical: 14, alignItems: "center", opacity: saving ? 0.7 : 1 }}>
-          {saving ? <ActivityIndicator color="#1C1C1C" /> : <Text style={{ color: "#1C1C1C", fontWeight: "700" }}>Save</Text>}
+        <TouchableOpacity onPress={handleSave} disabled={saving} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center", opacity: saving ? 0.7 : 1 }}>
+          {saving ? <ActivityIndicator color={C.bg} /> : <Text style={{ color: C.bg, fontWeight: "700" }}>Save</Text>}
         </TouchableOpacity>
       </View>
     </LinearGradient>

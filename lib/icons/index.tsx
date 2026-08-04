@@ -21,6 +21,7 @@ import type { SvgProps } from "react-native-svg";
 
 import ChatSvg from "@icons/chat.svg";
 import AddSvg from "@icons/add.svg";
+import LogoutSvg from "@icons/logout.svg";
 import EyeglassSvg from "@icons/eyeglass.svg";
 import MaskSvg from "@icons/mask.svg";
 import SurgeryMaskSvg from "@icons/surgery-mask.svg";
@@ -70,6 +71,22 @@ import StarOutlineSvg from "@icons/star-outline.svg";
 import DoubleCheckSvg from "@icons/double-check.svg";
 import MoreSvg from "@icons/more.svg";
 
+import CrossSvg from "@icons/cross.svg";
+import LockSquareSvg from "@icons/lock-square.svg";
+import UserSvg from "@icons/user.svg";
+import HelpSvg from "@icons/help.svg";
+import TodoSvg from "@icons/todo.svg";
+import LocationSvg from "@icons/location.svg";
+import MailSvg from "@icons/mail.svg";
+import CheckSvg from "@icons/check.svg";
+import SearchSvg from "@icons/search.svg";
+import VideoSvg from "@icons/video.svg";
+import UploadSvg from "@icons/upload.svg";
+import EditSvg from "@icons/edit.svg";
+import TrashSvg from "@icons/trash.svg";
+import ChevronDownSvg from "@icons/chevron-down.svg";
+import CameraSvg from "@icons/tabler-icon-camera.svg";
+
 // ── Adapter ───────────────────────────────────────────────────────────────────
 // Komponen hasil react-native-svg-transformer menerima width/height, sedangkan
 // tab bar & sebagian besar pemakaian di app memakai kontrak {size, color} ala
@@ -83,6 +100,7 @@ export function svgIcon(Comp: React.FC<SvgProps>) {
 
 export const ChatIcon = svgIcon(ChatSvg);
 export const AddIcon = svgIcon(AddSvg);
+export const LogoutIcon = svgIcon(LogoutSvg);
 export const EyeglassIcon = svgIcon(EyeglassSvg);
 export const MaskIcon = svgIcon(MaskSvg);
 export const SurgeryMaskIcon = svgIcon(SurgeryMaskSvg);
@@ -131,3 +149,19 @@ export const StarIcon = svgIcon(StarSvg);
 export const StarOutlineIcon = svgIcon(StarOutlineSvg);
 export const DoubleCheckIcon = svgIcon(DoubleCheckSvg);
 export const MoreIcon = svgIcon(MoreSvg);
+
+export const CrossIcon = svgIcon(CrossSvg);
+export const LockSquareIcon = svgIcon(LockSquareSvg);
+export const UserFigmaIcon = svgIcon(UserSvg);
+export const HelpIcon = svgIcon(HelpSvg);
+export const TodoIcon = svgIcon(TodoSvg);
+export const LocationIcon = svgIcon(LocationSvg);
+export const MailIcon = svgIcon(MailSvg);
+export const CheckIcon = svgIcon(CheckSvg);
+export const SearchIcon = svgIcon(SearchSvg);
+export const VideoIcon = svgIcon(VideoSvg);
+export const UploadIcon = svgIcon(UploadSvg);
+export const EditIcon = svgIcon(EditSvg);
+export const TrashIconFigma = svgIcon(TrashSvg);
+export const ChevronDownIcon = svgIcon(ChevronDownSvg);
+export const CameraIconFigma = svgIcon(CameraSvg);

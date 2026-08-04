@@ -15,7 +15,7 @@ import { LockClosedIcon, CheckCircleIcon } from "react-native-heroicons/solid";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 import PinBoxInput from "@ui/PinBoxInput";
 import { showAppAlert } from "@components/ui/AppAlert";
 
@@ -24,7 +24,6 @@ import { showAppAlert } from "@components/ui/AppAlert";
    ============================================================ */
 
 export default function TrainerPinScreen() {
-    const { colors } = useTheme();
     const router = useRouter();
 
     const { hasPin, loading: pinLoading, reload } = useTrainerPinStatus();
@@ -140,14 +139,15 @@ export default function TrainerPinScreen() {
     };
 
     return (
-        <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+        <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
                 <ScrollView contentContainerStyle={{ paddingBottom: 90 }} showsVerticalScrollIndicator={false}>
                     <View className="px-4 pt-10 pb-3">
                         <HeaderActions
-                            backTo="/trainer/profile/privacy"
+                            backTo="/trainer/profile"
                             title={hasPin ? "Change PIN" : "Create PIN"}
                             hideChat
+                            forceDark
                         />
 
                         <View className="items-center mt-24 mb-4">
