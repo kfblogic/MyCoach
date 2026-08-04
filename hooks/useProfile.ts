@@ -10,7 +10,7 @@ type State = {
   user: User | null;
   profile: (ProfileRow & { __cacheUpdatedAt?: number }) | null;
   error?: string | null;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<User | null | undefined>;
 };
 
 export function useProfile(): State {
