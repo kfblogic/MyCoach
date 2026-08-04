@@ -626,13 +626,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 onPress={() => router.push("/trainer/profile/privacy/pin")}
                                 chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
-                            <MenuItem
+                            {/* <MenuItem
                                 icon={<LocationIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "address")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/address")}
                                 chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
-                            />
+                            /> */}
                             <MenuItem
                                 icon={<UserFigmaIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "profileSetting")}
