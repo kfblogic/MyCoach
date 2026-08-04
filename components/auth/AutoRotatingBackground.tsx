@@ -38,17 +38,36 @@ export default function AutoRotatingBackground({ intervalMs = 6000 }: Props) {
   const [index, setIndex] = useState(0);
   const [nextIndex, setNextIndex] = useState(1 % IMAGES.length);
   const fade = useRef(new Animated.Value(0)).current;
+  // ponytail: baca index lewat ref (bukan closure state) supaya effect di
+  // bawah tidak perlu depend on nextIndex — dulu tiap tick bikin clearInterval
+  // + setInterval baru, timer restart tiap siklus dan crossfade jadi patah.
+  const nextIndexRef = useRef(nextIndex);
+  nextIndexRef.current = nextIndex;
 
   useEffect(() => {
     const timer = setInterval(() => {
-      Animated.timing(fade, { toValue: 1, duration: 900, useNativeDriver: true }).start(() => {
-        setIndex(nextIndex);
-        setNextIndex((nextIndex + 1) % IMAGES.length);
-        fade.setValue(0);
+      Animated.timing(fade, { toValue: 1, duration: 700, useNativeDriver: true }).start(() => {
+        // ponytail: cuma update `index` di sini. Reset opacity & siapkan
+        // `nextIndex` berikutnya DIPINDAH ke effect terpisah di bawah (keyed
+        // on `index`) supaya urutannya dijamin oleh React: source layer
+        // bawah harus commit dulu (masih ketutup layer atas opacity 1, jadi
+        // tidak kelihatan) baru effect jalan buka opacity-nya. Dua setState
+        // + fade.setValue dalam satu callback (versi sebelumnya) tidak
+        // dijamin urutan commit-nya vs native driver — kadang malah balik
+        // kelihatan gambar SEBELUMNYA sekilas (index lama belum ke-commit
+        // pas opacity keburu direset), kadang kelihatan gambar
+        // NEXT-NEXT (source atas ganti sebelum opacity direset).
+        setIndex(nextIndexRef.current);
       });
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [fade, nextIndex, intervalMs]);
+  }, [fade, intervalMs]);
+
+  useEffect(() => {
+    fade.setValue(0);
+    setNextIndex((index + 1) % IMAGES.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
 
   return (
     <View style={StyleSheet.absoluteFill}>

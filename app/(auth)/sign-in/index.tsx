@@ -338,7 +338,7 @@ export default function SignIn() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <AutoRotatingBackground />
+      <AutoRotatingBackground intervalMs={2000} />
       <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
       <LinearGradient
         colors={["rgba(10,10,10,0.35)", "rgba(10,10,10,0.55)", C.bg]}
