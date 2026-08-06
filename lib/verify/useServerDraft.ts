@@ -103,8 +103,16 @@ export function useServerDraft({
           .maybeSingle();
 
         if (!error && row?.data) {
-          // merge: server override field yang ada
-          base = { ...base, ...row.data };
+          // merge: server cuma isi field yang KOSONG di lokal — lokal (termasuk
+          // hasil OCR yang baru saja ditulis) tidak boleh ketiban draft server lama.
+          // Sebelumnya arah merge-nya kebalik (server selalu menang meski isinya
+          // stale), jadi hasil OCR/edit lokal yang baru langsung ketutupan draft
+          // server basi begitu form ini mount.
+          const merged: DraftShape = { ...row.data };
+          (Object.keys(base) as (keyof DraftShape)[]).forEach((k) => {
+            if (base[k]) merged[k] = base[k];
+          });
+          base = merged;
           await writeLocal(base);
         }
       }

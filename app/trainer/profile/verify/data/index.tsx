@@ -12,7 +12,7 @@ import { C, F } from "@components/auth/AuthTokens";
 import VerifyProgressBar from "@components/verify/VerifyProgressBar";
 import { useVerifyStore, type VerifyDraft } from "@lib/verify/verify-store";
 import { useServerDraft } from "@lib/verify/useServerDraft";
-import { validateAll, sanitizeNik, toYMD, type VerifyErrors } from "@lib/verify/verifyValidation";
+import { validateAll, sanitizeNik, toYMD, toDMY, type VerifyErrors } from "@lib/verify/verifyValidation";
 import { showAppAlert } from "@components/ui/AppAlert";
 
 const INITIAL: VerifyDraft = {
@@ -139,7 +139,7 @@ export default function VerifyDetailsForm() {
         <View style={{ marginBottom: hp(1.8) }}>
           <Text style={{ color: C.textSecondary, fontSize: wp(3.3), marginBottom: 6 }}>Date of Birth</Text>
           <TouchableOpacity onPress={openDobPicker} style={{ backgroundColor: C.surfaceAlt, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 }}>
-            <Text style={{ color: form.birthDate ? C.textPrimary : C.placeholder, fontSize: wp(3.6) }}>{form.birthDate || "YYYY-MM-DD"}</Text>
+            <Text style={{ color: form.birthDate ? C.textPrimary : C.placeholder, fontSize: wp(3.6) }}>{form.birthDate ? toDMY(form.birthDate) : "DD-MM-YYYY"}</Text>
           </TouchableOpacity>
           {!!errors.birthDate && <Text style={{ color: C.error, fontSize: 11, marginTop: 4 }}>{errors.birthDate}</Text>}
         </View>

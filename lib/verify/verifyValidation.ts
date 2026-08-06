@@ -37,6 +37,13 @@ export function pad2(n: number) {
 export function toYMD(d: Date) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
+// Tampilan form pakai DD-MM-YYYY, penyimpanan (DB + calcAge) tetap YYYY-MM-DD
+// (ISO, tidak ambigu) — ini murni formatter buat display, bukan format simpan.
+export function toDMY(isoDate: string) {
+  const [y, m, d] = isoDate.split("-");
+  if (!y || !m || !d) return isoDate;
+  return `${d}-${m}-${y}`;
+}
 export function sanitizeNik(value: string) {
   const digitsOnly = value.replace(/\D/g, "");
   return digitsOnly.slice(0, 16);
