@@ -6,11 +6,13 @@ import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown, FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import * as ImagePicker from "expo-image-picker";
 import { useTheme } from "@hooks/useTheme";
 import { validateFaceCapture, validateDocumentCapture } from "@lib/verify/faceScanValidation";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { logErrorToServer } from "@lib/errorLogger";
 import VerifyProgressBar from "@components/verify/VerifyProgressBar";
+import KtpCameraCapture from "@components/verify/KtpCameraCapture";
+import FaceCameraCapture from "@components/verify/FaceCameraCapture";
 
 type Props = {
   title: string;
@@ -33,21 +35,11 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showKtpCamera, setShowKtpCamera] = useState(false);
+  const [showFaceCamera, setShowFaceCamera] = useState(false);
 
-  async function captureFrom(source: "camera" | "library") {
-    const perm = source === "camera"
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      showAppAlert({ type: "warning", title: "Permission", message: source === "camera" ? "Izin kamera diperlukan." : "Izin akses galeri diperlukan." });
-      return;
-    }
-    const res = source === "camera"
-      ? await ImagePicker.launchCameraAsync({ quality: 0.7, base64: false })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.7 });
-    if (res.canceled || !res.assets?.[0]?.uri) return;
-
-    const c = await compress(res.assets[0].uri);
+  async function processCapturedUri(uri: string) {
+    const c = await compress(uri);
 
     setChecking(true);
     const result = mode === "face" ? await validateFaceCapture(c) : await validateDocumentCapture(c);
@@ -66,15 +58,15 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
   }
 
   function handleCapture() {
-    showAppAlert({
-      type: "info",
-      title: mode === "face" ? "Ambil Selfie" : "Ambil Foto e-KTP",
-      actions: [
-        { label: "Buka Kamera", onPress: () => captureFrom("camera") },
-        { label: "Pilih dari Galeri", onPress: () => captureFrom("library") },
-        { label: "Batal", style: "cancel" },
-      ],
-    });
+    // Kamera custom in-app untuk kedua mode — bukan cuma soal "tanpa galeri",
+    // tapi juga karena kamera native OS TIDAK selalu patuh hint cameraType
+    // (banyak device Android tetap buka kamera belakang meski diminta depan
+    // untuk selfie). Render CameraView sendiri = kepastian penuh atas front/back.
+    if (mode === "id") {
+      setShowKtpCamera(true);
+    } else {
+      setShowFaceCamera(true);
+    }
   }
 
   async function handleUse() {
@@ -120,12 +112,13 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
         )}
       </Animated.View>
     ) : (
+      // Template frame e-KTP: rasio kotak (0.8 x 0.5 lebar layar) sudah dekat rasio
+      // asli kartu ID (85.6 x 54mm, ~1.6:1); 4 bracket sudut jadi panduan visual
+      // "posisikan kartu di sini", pola umum UI scan dokumen.
       <View
         style={{
           width: width * 0.8,
           height: width * 0.5,
-          borderWidth: 3,
-          borderColor: "#D6B24E",
           borderRadius: 20,
           justifyContent: "center",
           alignItems: "center",
@@ -134,7 +127,19 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
         }}
       >
         {!previewUri ? (
-          <Ionicons name="scan" size={64} color="#D6B24E" />
+          <>
+            <Ionicons name="card-outline" size={48} color="#D6B24E" style={{ opacity: 0.5 }} />
+            {(
+              [
+                { top: 6, left: 6, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 10 },
+                { top: 6, right: 6, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 10 },
+                { bottom: 6, left: 6, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 10 },
+                { bottom: 6, right: 6, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 10 },
+              ] as const
+            ).map((corner, i) => (
+              <View key={i} style={{ position: "absolute", width: 28, height: 28, borderColor: "#D6B24E", ...corner }} />
+            ))}
+          </>
         ) : (
           <Animated.View entering={FadeIn} exiting={FadeOut} style={{ width: "100%", height: "100%" }}>
             <Image source={{ uri: previewUri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
@@ -142,6 +147,30 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
         )}
       </View>
     );
+
+  if (showKtpCamera) {
+    return (
+      <KtpCameraCapture
+        onCancel={() => setShowKtpCamera(false)}
+        onCaptured={(uri) => {
+          setShowKtpCamera(false);
+          void processCapturedUri(uri);
+        }}
+      />
+    );
+  }
+
+  if (showFaceCamera) {
+    return (
+      <FaceCameraCapture
+        onCancel={() => setShowFaceCamera(false)}
+        onCaptured={(uri) => {
+          setShowFaceCamera(false);
+          void processCapturedUri(uri);
+        }}
+      />
+    );
+  }
 
   return (
     <LinearGradient colors={colors.gradient} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>

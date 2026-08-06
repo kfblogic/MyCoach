@@ -84,7 +84,13 @@
       "expo-secure-store",
       "expo-web-browser",
       "@react-native-community/datetimepicker",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "MyCoach menggunakan kamera untuk mengambil foto wajah dan KTP Anda sebagai bagian dari proses verifikasi identitas dan keamanan akun."
+        }
+      ]
     ],
     "owner": "mycoach",
     "extra": {
