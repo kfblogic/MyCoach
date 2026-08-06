@@ -17,6 +17,7 @@ import {
     HeartIcon,
     DocumentDuplicateIcon,
     ShieldCheckIcon,
+    ClockIcon,
     LockClosedIcon,
     GlobeAltIcon,
     StarIcon,
@@ -427,7 +428,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             (itu tambahan sesi sebelumnya, sudah dihapus) dan tidak ada state "sudah
                             verified" di Figma. Trainer approved cukup ditandai ceklis di sebelah nama
                             (lihat NameText di atas), bukan kartu info terpisah. */}
-                        {verifStatus !== "approved" && (
+                        {verifStatus === "pending" ? (
+                            <View
+                                style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#2F2821", borderWidth: 1, borderColor: "#E0974D50", borderRadius: 16, padding: wp(4), marginBottom: hp(2), gap: 10 }}
+                            >
+                                <ClockIcon size={22} color="#E0974D" />
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ color: "#E0974D", fontWeight: "700" }}>Verifikasi Sedang Diproses</Text>
+                                    <Text style={{ color: cardColors.subtext, fontSize: wp(3), marginTop: 2 }}>
+                                        Data verifikasi kamu sudah terkirim, menunggu persetujuan admin.
+                                    </Text>
+                                </View>
+                            </View>
+                        ) : verifStatus !== "approved" && (
                             <TouchableOpacity
                                 onPress={() => router.push("/trainer/profile/verify")}
                                 style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#EFD36A", borderRadius: 16, padding: wp(4), marginBottom: hp(2), gap: 10 }}
