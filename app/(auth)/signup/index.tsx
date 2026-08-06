@@ -25,6 +25,7 @@ import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 import { ensureRoleRecord } from "@lib/profile";
+import { saveSignupDraft, loadSignupDraft, clearSignupDraft, CUSTOMER_SIGNUP_DRAFT_KEY } from "@lib/auth/signupDraft";
 import { C, F } from "@components/auth/AuthTokens";
 import { EyeIcon, EyeOffIcon, GoogleIcon } from "@components/auth/icons";
 import AuthStepShell from "@components/auth/AuthStepShell";
@@ -35,6 +36,16 @@ import { useTranslation } from "@lib/i18n/useTranslation";
 
 type SignupMode = "manual" | "google" | "apple";
 type GenderValue = "male" | "female";
+
+type CustomerDraft = {
+  step: 1 | 2 | 3;
+  fullName: string;
+  birthDateISO: string | null;
+  gender: GenderValue | "";
+  height: string;
+  weight: string;
+  interests: string[];
+};
 
 const INTEREST_OPTIONS = [
   "Fitness & Body Training",
@@ -159,7 +170,18 @@ export default function SignUpCustomer() {
         if (cancelled) return;
         setHasSession(!!user);
         if (!user) return;
-        await hydrateProfileFromUser(user);
+        const draft = await loadSignupDraft<CustomerDraft>(CUSTOMER_SIGNUP_DRAFT_KEY);
+        if (draft) {
+          setStep(draft.step);
+          setFullName(draft.fullName);
+          setBirthDate(draft.birthDateISO ? new Date(draft.birthDateISO) : null);
+          setGender(draft.gender);
+          setHeight(draft.height);
+          setWeight(draft.weight);
+          setInterests(draft.interests);
+        } else {
+          await hydrateProfileFromUser(user);
+        }
         if (!cancelled) setSignupMode(inferOAuthProvider(user));
       } catch (e: any) {
         if (!cancelled) setErrorText(e?.message ?? "Terjadi kesalahan saat memuat data akun.");
@@ -169,6 +191,19 @@ export default function SignUpCustomer() {
     })();
     return () => { cancelled = true; };
   }, [isOAuthProfileCompletionFlow, provider]);
+
+  // Simpan draft tiap field berubah supaya isian tidak hilang kalau app
+  // ditutup/di-kill di tengah wizard. Hanya field profil, bukan kredensial.
+  useEffect(() => {
+    if (!hasSession) return;
+    const t = setTimeout(() => {
+      void saveSignupDraft<CustomerDraft>(CUSTOMER_SIGNUP_DRAFT_KEY, {
+        step, fullName, birthDateISO: birthDate ? birthDate.toISOString() : null,
+        gender, height, weight, interests,
+      });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [hasSession, step, fullName, birthDate, gender, height, weight, interests]);
 
   const syncProfile = async (user: any) => {
     const meta: any = user?.user_metadata || {};
@@ -281,6 +316,7 @@ export default function SignUpCustomer() {
       if (data.session) {
         const { data: userData, error: userErr } = await supabase.auth.getUser();
         if (!userErr && userData.user) await syncProfile(userData.user);
+        await clearSignupDraft(CUSTOMER_SIGNUP_DRAFT_KEY);
         await sendSuccessNotification("Pendaftaran Berhasil!", "Selamat datang di MyCoach. Akun kamu sudah aktif.");
         router.replace("/customer");
         return;
@@ -302,6 +338,7 @@ export default function SignUpCustomer() {
       const { data: userData, error: userErr } = await supabase.auth.getUser();
       if (userErr || !userData.user) { setErrorText("Sesi login tidak ditemukan. Silakan login ulang."); return; }
       await syncProfile(userData.user);
+      await clearSignupDraft(CUSTOMER_SIGNUP_DRAFT_KEY);
       await sendSuccessNotification("Pendaftaran Berhasil!", "Profil kamu berhasil diperbarui.");
       // Figma: Complete Registration -> Create PIN -> "Your member profile is ready!"
       router.replace("/customer/pin?mode=create&next=member-ready");

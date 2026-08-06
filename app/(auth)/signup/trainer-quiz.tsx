@@ -34,6 +34,7 @@ import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 import { ensureRoleRecord, uploadAvatar } from "@lib/profile";
+import { saveSignupDraft, loadSignupDraft, clearSignupDraft, TRAINER_SIGNUP_DRAFT_KEY } from "@lib/auth/signupDraft";
 import { toLocalDateString } from "@lib/toLocalDateString";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { uploadLocalToBucket, saveCertificates, guessMime, type CertItem } from "@lib/trainer/certificateActions";
@@ -55,6 +56,19 @@ const formatBytes = (bytes?: number) => {
 type GenderValue = "male" | "female";
 type DraftCertFile = { uri: string; name: string; mime: string; title: string; size?: number; categoryName: string };
 type Phase = "checking" | "gate" | "form" | "pin-new" | "pin-confirm";
+
+type TrainerDraft = {
+  step: 1 | 2 | 3 | 4;
+  fullName: string;
+  birthDateISO: string | null;
+  gender: GenderValue | "";
+  address: AddressParts;
+  avatarUri: string | null;
+  bio: string;
+  experience: string;
+  hasCertifications: boolean | null;
+  certDrafts: DraftCertFile[];
+};
 
 const EXPERIENCE_OPTIONS = ["<1 year", "1-3 years", "4-7 years", "8+ years"];
 
@@ -146,11 +160,38 @@ export default function TrainerQuiz() {
         setPhase("gate");
         return;
       }
-      try { await hydrateFromUser(data.user); } catch (e) { /* ignore */ }
+      const draft = await loadSignupDraft<TrainerDraft>(TRAINER_SIGNUP_DRAFT_KEY);
+      if (draft) {
+        setStep(draft.step);
+        setFullName(draft.fullName);
+        setBirthDate(draft.birthDateISO ? new Date(draft.birthDateISO) : null);
+        setGender(draft.gender);
+        setAddress(draft.address);
+        setAvatarUri(draft.avatarUri);
+        setBio(draft.bio);
+        setExperience(draft.experience);
+        setHasCertifications(draft.hasCertifications);
+        setCertDrafts(draft.certDrafts);
+      } else {
+        try { await hydrateFromUser(data.user); } catch (e) { /* ignore */ }
+      }
       if (!cancelled) setPhase("form");
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // Simpan draft tiap field berubah supaya isian tidak hilang kalau app
+  // ditutup/di-kill di tengah wizard. Hanya field profil, tidak termasuk PIN.
+  useEffect(() => {
+    if (phase !== "form") return;
+    const t = setTimeout(() => {
+      void saveSignupDraft<TrainerDraft>(TRAINER_SIGNUP_DRAFT_KEY, {
+        step, fullName, birthDateISO: birthDate ? birthDate.toISOString() : null,
+        gender, address, avatarUri, bio, experience, hasCertifications, certDrafts,
+      });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [phase, step, fullName, birthDate, gender, address, avatarUri, bio, experience, hasCertifications, certDrafts]);
 
   const pickAvatarFrom = async (source: "camera" | "library") => {
     const perm = source === "camera"
@@ -442,6 +483,7 @@ export default function TrainerQuiz() {
               const { data: userData, error: userErr } = await supabase.auth.getUser();
               if (userErr || !userData.user) { setErrorText("Sesi login tidak ditemukan. Silakan login ulang."); return; }
               await finalizeTrainerProfile(userData.user);
+              await clearSignupDraft(TRAINER_SIGNUP_DRAFT_KEY);
               setPhase("pin-new");
             } catch (e: any) {
               setErrorText(e?.message ?? "Terjadi kesalahan saat menyimpan profil.");
@@ -848,6 +890,7 @@ export default function TrainerQuiz() {
 
         {/* Add Certifications modal */}
         <Modal visible={certModalVisible} transparent animationType="slide" onRequestClose={() => setCertModalVisible(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
           <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
             <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: wp("6%"), maxHeight: "85%" }}>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp("2%") }}>
@@ -925,6 +968,7 @@ export default function TrainerQuiz() {
               </ScrollView>
             </View>
           </View>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     </View>
