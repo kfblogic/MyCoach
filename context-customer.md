@@ -164,3 +164,34 @@ horizontal `cw(4.3)`, ikon wajib dari `assets/icons/*`.
 
 ## Documentation Sync Rule
 Setiap kali ada perubahan pada script, tampilan, ataupun logika alur program, file dokumentasi ini ([context.md](context.md)), [design.md](design.md), dan [agents.md](agents.md) harus diperbarui agar selaras dengan perubahan tersebut.
+
+## QA Live Testing Customer (putaran ini) — temuan & perbaikan
+
+Diuji langsung di SM-A225F lewat adb (deep link + tap + screenshot + logcat),
+akun `arindadeveloper@gmail.com`. Alur yang dijalankan: Home → Coach Profile →
+Services → Checkout → Set Schedule → Choose Address → T&C → Book Now → Bookings
+(Need Payment) → Chat. Semua menu Profile ikut dibuka satu per satu.
+
+Bug yang ditemukan **dan sudah diperbaiki**:
+
+1. **Lokasi tidak muncul di Checkout setelah dipilih** (fungsional, tinggi).
+   `useWorkoutLocation()` hanya memuat sekali saat mount, jadi Checkout yang sudah
+   ter-mount tetap menampilkan "No address selected" meski lokasi sudah tersimpan.
+   Fix di akar hook (`useFocusEffect` reload) — otomatis memperbaiki semua consumer
+   (Checkout, Gym Hub, Home, pencarian coach).
+2. **Ikon "Choose Address" berupa gembok** — `AddressCard` memakai `pin-check.svg`
+   (padlock) sebagai "BookmarkIcon"; diganti `bookmark.svg`. Pola salah yang sama
+   sudah tercatat di design.md.
+3. **Konten Home menembus status bar saat di-scroll** — hero memang full-bleed,
+   tapi teks di bawahnya lewat di belakang jam/baterai. Ditambah backdrop
+   `C.bg` setinggi safe-area yang opacity-nya naik mengikuti scroll.
+4. **PIN customer tidak menjaga apa pun** — lihat catatan `pinGate` di CLAUDE.md.
+5. **Daftar chat menampilkan penanda mentah `[location]`/`[image]`** — sekarang
+   dirender "📍 Lokasi" / "🖼️ Foto".
+
+Terverifikasi bekerja (bukan UI kosong): booking benar-benar masuk DB dan tampil
+di tab **Need Payment** dengan badge "Booking Confirmation"; trigger
+`trg_notify_trainer_new_booking` mengirim notifikasi ke trainer; chat realtime
+dua arah + read receipt; Goals Setting menulis `customer_health_profiles` dan
+langsung terbaca di Gym Hub ("Aktif, 1/5 bagian terisi"); slot Set Schedule
+diambil dari `trainer_availability` (interval 90 menit sesuai durasi layanan).

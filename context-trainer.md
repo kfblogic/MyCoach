@@ -529,3 +529,36 @@ Rombak lanjutan atas "Putaran kedua" di atas — beberapa klaim lama di section 
 - **Belum dikerjakan / catatan untuk lanjutan**: deteksi live real-time "ini KTP atau bukan" SAAT masih di viewfinder (sebelum shutter ditekan) — dinilai tidak feasible dengan stack sekarang (`expo-camera` cuma one-shot capture, bukan frame-processor kontinu ala `react-native-vision-camera`); validasi OCR yang ada sekarang jalan SETELAH shutter (post-capture), bukan live-streaming. Kalau butuh live detection sungguhan, perlu ganti kamera library + tambah frame-processor pipeline — scope jauh lebih besar. Arah rotasi EXIF-fix juga masih bisa salah sesekali (lihat catatan `KtpCameraCapture` di atas) — upgrade berikutnya kalau masih sering: baca `photo.exif.Orientation` langsung & rotate manual sesuai nilainya (dicoba pendekatan tebak dari width/height, terbukti tidak reliable, sudah di-revert).
 
 ## Push Notifications & Device Token
+
+## Kunci PIN aplikasi trainer + QA trainer (putaran ini)
+
+- **`components/security/AppLockGate.tsx` (baru)** dipasang membungkus isi
+  `app/trainer/_layout.tsx`. Mengunci seluruh area trainer dengan PIN 6 digit:
+  saat layout mount (jadi setiap habis login Google), setiap `AppState` kembali
+  ke `active` (buka app lagi dari background), dan setelah `IDLE_MS` = 2 menit
+  tanpa sentuhan (timer di-reset lewat `onStartShouldSetResponderCapture` /
+  `onMoveShouldSetResponderCapture` yang tidak mengambil alih gesture).
+- Overlay dirender **absolut (`position:"absolute"` + zIndex), bukan `<Modal>`**:
+  di Android autofocus TextInput di dalam Modal kerap diabaikan sistem sehingga
+  keyboard tidak pernah muncul dan PIN tidak bisa diketik. Terverifikasi di
+  device: cold start -> overlay + keyboard langsung terbuka.
+- Anak-anaknya tetap ter-mount di belakang overlay supaya state layar tidak
+  hilang tiap kali terkunci. Tombol back Android ditahan selama terkunci, dan
+  satu-satunya rute yang boleh terbuka adalah **Forgot PIN** (overlay
+  disembunyikan berdasarkan `usePathname()`, bukan dengan membuka kunci).
+- Akun tanpa PIN (mis. trainer lama) tidak bisa lolos: overlay berganti mode
+  "CREATE YOUR PIN" -> "CONFIRM YOUR PIN" dan menulis lewat `trainer_set_pin`.
+- Komponen sudah generik (`role="customer"` tinggal dipasang bila nanti sisi
+  customer juga mau dikunci penuh).
+
+QA trainer yang sudah dijalankan lewat adb (akun `techvexoraglobal@gmail.com`):
+login Google -> lock PIN -> Home, Notification (menerima "Booking Baru dari
+Arinda Abraar" dari trigger DB), booking detail (tab Detail/Session/Attachments),
+**Confirm sesi berhasil** ("Sesi Dikonfirmasi. Customer diberitahu."), Calendar
+(titik sesi di tanggal 12), Bookings (Active), Chat (menerima pesan customer
+dengan badge unread), Account.
+
+Bug ditemukan & diperbaiki: `components/trainer/BookingProgressCard.tsx` selalu
+memakai `getGroupStyleByHash` sehingga kategori dikenal seperti "Fitness"
+tampil hijau berikon peta; sekarang memakai badge + warna aksen resmi
+(`getCategoryIcon`/`getCategoryAccent`), hash hanya untuk nama tak dikenal.
