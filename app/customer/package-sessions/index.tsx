@@ -64,15 +64,19 @@ export default function PackageSessionsScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Hook bisa mengembalikan undefined sesaat saat hot-reload / bundle lama,
+  // jadi list selalu dinormalkan sebelum dipakai.
+  const packageList = useMemo<PackageSessionVM[]>(() => (Array.isArray(items) ? items : []), [items]);
+
   const totalRemaining = useMemo(
-    () => items.reduce((sum, p) => sum + Number(p.remaining ?? 0), 0),
-    [items]
+    () => packageList.reduce((sum, p) => sum + Number(p.remaining ?? 0), 0),
+    [packageList]
   );
 
   const filtered = useMemo(() => {
-    if (filter === "All Types") return items;
-    return items.filter((p) => p.booking_type === filter.toLowerCase());
-  }, [items, filter]);
+    if (filter === "All Types") return packageList;
+    return packageList.filter((p) => p.booking_type === filter.toLowerCase());
+  }, [packageList, filter]);
 
   /** Sesi terdekat per (trainer, kategori) dari booking yang akan datang. */
   const nextSessionByKey = useMemo(() => {
@@ -194,7 +198,7 @@ export default function PackageSessionsScreen() {
           <ChevronDownIcon size={cw(3.6)} color={C.textSecondary} />
         </TouchableOpacity>
 
-        {loading && items.length === 0 ? (
+        {loading && packageList.length === 0 ? (
           <View style={{ paddingVertical: hp("6%") }}>
             <CategoryLoader size={150} label="Memuat paket sesi…" />
           </View>

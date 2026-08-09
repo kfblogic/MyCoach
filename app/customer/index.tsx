@@ -302,7 +302,7 @@ export default function CustomerHome() {
   // VM hook mengekspos `remaining` (bukan `remaining_sessions`) — pemakaian nama
   // lama membuat angka Package Sessions di Home selalu 0.
   const remainingSessions = useMemo(
-    () => packages.reduce((sum, p: any) => sum + Number(p.remaining ?? 0), 0),
+    () => (Array.isArray(packages) ? packages : []).reduce((sum, p: any) => sum + Number(p.remaining ?? 0), 0),
     [packages]
   );
 
