@@ -7,6 +7,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@hooks/useTheme";
 import { cw } from "@lib/responsive";
 import { C } from "@components/auth/AuthTokens";
+import { svgIcon } from "@lib/icons";
+import BackSvg from "@icons/back.svg";
+import ChatSvg from "@icons/chat.svg";
+
+// Mode forceDark memakai ikon Figma asli (panah tipis + gelembung chat outline),
+// bukan heroicons solid — layar Figma kedua role menggambar ikon ini.
+const FigmaBackIcon = svgIcon(BackSvg);
+const FigmaChatIcon = svgIcon(ChatSvg);
 
 /**
  * Tinggi baris header (tanpa inset atas). Dipakai layar untuk menghitung
@@ -44,7 +52,7 @@ export default function HeaderActions({
   const textColor = forceDark ? C.textPrimary : colors.text;
   const iconColor = forceDark ? C.primary : "#D6B24E";
   const chatButtonStyle = forceDark
-    ? { backgroundColor: C.surfaceAlt, borderColor: C.surfaceAlt, borderRadius: 16 }
+    ? { backgroundColor: C.surface, borderColor: C.surface, borderRadius: 16 }
     : { backgroundColor: colors.iconSurface, borderColor: colors.border, borderRadius: 999 };
 
   return (
@@ -93,7 +101,11 @@ export default function HeaderActions({
               }
             }}
           >
-            <ArrowLeftIcon size={cw(5.5)} color={forceDark ? C.textPrimary : "#D6B24E"} />
+            {forceDark ? (
+              <FigmaBackIcon size={cw(5.5)} color={C.textPrimary} />
+            ) : (
+              <ArrowLeftIcon size={cw(5.5)} color="#D6B24E" />
+            )}
           </TouchableOpacity>
 
           {!!title && (
@@ -124,7 +136,11 @@ export default function HeaderActions({
               ...chatButtonStyle,
             }}
           >
-            <ChatBubbleOvalLeftEllipsisIcon size={cw(5.5)} color={iconColor} />
+            {forceDark ? (
+              <FigmaChatIcon size={cw(5.5)} color={iconColor} />
+            ) : (
+              <ChatBubbleOvalLeftEllipsisIcon size={cw(5.5)} color={iconColor} />
+            )}
             {showChatDot && (
               <View
                 style={{

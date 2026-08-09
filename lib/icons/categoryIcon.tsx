@@ -59,6 +59,54 @@ const BY_NAME: Record<string, React.FC<SvgProps>> = {
   Yoga,
 };
 
+/**
+ * Warna aksen per kategori (Figma: nama kategori diwarnai sesuai grup — Fitness
+ * gold, Athletics biru, Recovery Training ungu, dst). Badge SVG-nya sudah
+ * berwarna sendiri; tabel ini khusus untuk TEKS dan chip yang mendampinginya.
+ * Nilainya mengikuti token Accent di design.md.
+ */
+export type CategoryAccent = { main: string; surface: string };
+
+const ACCENT: Record<string, CategoryAccent> = {
+  gold: { main: "#EFD36A", surface: "#312E24" },
+  blue: { main: "#499FE8", surface: "#202930" },
+  orange: { main: "#E0974D", surface: "#2F2821" },
+  purple: { main: "#8D6AFF", surface: "#272432" },
+  green: { main: "#2AC659", surface: "#1D2D22" },
+  red: { main: "#E56D61", surface: "#302423" },
+  grey: { main: "#808080", surface: "#262626" },
+};
+
+const ACCENT_BY_NAME: Record<string, keyof typeof ACCENT> = {
+  Fitness: "gold",
+  Bodybuilding: "gold",
+  Yoga: "red",
+  Pilates: "red",
+  Aerobics: "red",
+  Football: "blue",
+  Racquet: "blue",
+  Athletics: "blue",
+  Swimming: "blue",
+  Golf: "blue",
+  Combat: "orange",
+  "Self-Defense": "orange",
+  Cycling: "green",
+  Running: "green",
+  Hiking: "green",
+  Diving: "green",
+  Skiing: "green",
+  "Recovery Training": "purple",
+  "Physio Exercise": "purple",
+  "Postural Correction": "purple",
+  "Sports Psychology": "grey",
+  "Mental Coaching": "grey",
+};
+
+export function getCategoryAccent(name?: string | null): CategoryAccent {
+  const key = name ? ACCENT_BY_NAME[name.trim()] : undefined;
+  return ACCENT[key ?? "grey"];
+}
+
 export const OTHERS_ICON = MoreSports;
 
 export function getCategoryIcon(name?: string | null): React.FC<SvgProps> {

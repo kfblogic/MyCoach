@@ -17,14 +17,58 @@ const supabase = createClient(SUPABASE_URL!, SERVICE_ROLE_KEY!, {
 
 // Optional: pastikan project sesuai
 const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "vex-technology";
+const PAKASIR_BASE_URL = "https://app.pakasir.com";
+const PAKASIR_API_KEY = Deno.env.get("PAKASIR_API_KEY") ?? "";
 
-type OrderKind = "booking" | "package" | "unknown";
+type OrderKind = "booking" | "package" | "topup" | "unknown";
 
 function parseOrderType(order_id: string): { kind: OrderKind; id: string | null } {
   if (!order_id) return { kind: "unknown", id: null };
   if (order_id.startsWith("BOOK-")) return { kind: "booking", id: order_id.slice("BOOK-".length) };
   if (order_id.startsWith("PACK-")) return { kind: "package", id: order_id.slice("PACK-".length) };
+  if (order_id.startsWith("TOPUP-")) return { kind: "topup", id: order_id.slice("TOPUP-".length) };
   return { kind: "unknown", id: null };
+}
+
+/**
+ * Webhook ini tidak ditandatangani: siapa pun yang menebak order_id bisa POST
+ * `status: completed`. Untuk uang masuk (top up poin) itu berarti mencetak poin
+ * gratis, jadi sebelum mengkredit kita tanya ulang ke Pakasir apakah transaksi
+ * dengan nominal itu memang lunas. Tanpa PAKASIR_API_KEY verifikasi dianggap
+ * GAGAL (fail-closed) — poin tidak dikredit.
+ */
+async function verifyWithPakasir(orderId: string, amount: number): Promise<boolean> {
+  if (!PAKASIR_API_KEY) {
+    console.error("PAKASIR_API_KEY belum diset — verifikasi top up gagal (fail-closed)");
+    return false;
+  }
+
+  try {
+    const url =
+      `${PAKASIR_BASE_URL}/api/transactiondetail` +
+      `?project=${encodeURIComponent(PAKASIR_PROJECT_SLUG)}` +
+      `&amount=${encodeURIComponent(String(amount))}` +
+      `&order_id=${encodeURIComponent(orderId)}` +
+      `&api_key=${encodeURIComponent(PAKASIR_API_KEY)}`;
+
+    const res = await fetch(url, { method: "GET" });
+    if (!res.ok) {
+      console.error("Pakasir verify HTTP error", res.status);
+      return false;
+    }
+
+    const data = await res.json().catch(() => null) as any;
+    const tx = data?.transaction ?? data;
+    const status = String(tx?.status ?? "").toLowerCase();
+    const paidAmount = Number(tx?.amount ?? NaN);
+
+    if (status !== "completed" && status !== "success" && status !== "paid") return false;
+    if (Number.isFinite(paidAmount) && paidAmount !== amount) return false;
+    return true;
+  } catch (e) {
+    console.error("Pakasir verify failed", e);
+    return false;
+  }
 }
 
 function mapPakasirStatus(s: string | null | undefined): "paid" | "pending_payment" | "cancelled" {
@@ -89,7 +133,7 @@ Deno.serve(async (req) => {
     // ✅ tambahin package_session_id kalau kolomnya ada
     const { data: payment, error: payErr } = await supabase
       .from("payments")
-      .select("id, booking_id, package_session_id")
+      .select("id, booking_id, package_session_id, customer_id, total_amount")
       .eq("order_id", order_id)
       .maybeSingle();
 
@@ -190,6 +234,33 @@ Deno.serve(async (req) => {
     if (upPayErr) {
       console.log("Failed update payments", payment.id, upPayErr);
       return new Response("OK (DB update failed)", { status: 200 });
+    }
+
+    // ===== 4) Handle TOP UP POIN =====
+    // Dijalankan SETELAH payments di-update supaya RPC membaca status 'paid'.
+    // Jumlah poin dihitung dari payments.subtotal_amount yang tersimpan, bukan
+    // dari body webhook, dan hanya dikredit kalau verifikasi ke Pakasir lolos.
+    if (kind === "topup" && payment_status === "paid") {
+      const expected = Number(payment.total_amount ?? NaN);
+      const reported = Number(amount ?? NaN);
+
+      if (!Number.isFinite(expected) || reported !== expected) {
+        console.error("Topup amount mismatch, tidak dikredit", { order_id, reported, expected });
+        return new Response("OK (amount mismatch)", { status: 200 });
+      }
+
+      const verified = await verifyWithPakasir(order_id, expected);
+      if (!verified) {
+        console.error("Topup gagal diverifikasi ke Pakasir, tidak dikredit", { order_id });
+        return new Response("OK (unverified topup)", { status: 200 });
+      }
+
+      const { data: credit, error: creditErr } = await supabase.rpc("customer_credit_topup", {
+        p_order_id: order_id,
+      });
+
+      if (creditErr) console.error("customer_credit_topup gagal", order_id, creditErr);
+      else console.log("customer_credit_topup", order_id, credit);
     }
 
     return new Response("OK", { status: 200 });

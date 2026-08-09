@@ -1,4 +1,4 @@
-// app/customer/videos/[exerciseId].tsx
+// app/customer/workouts/[exerciseId].tsx
 // "Pemutar" gerakan: animasi figur + peta otot + langkah + penghitung repetisi.
 // Semua digambar aplikasi, jadi bisa dipakai tanpa jaringan dan tidak ada file
 // video yang diunggah siapa pun.

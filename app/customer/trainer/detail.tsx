@@ -306,10 +306,20 @@ export default function CoachProfileScreen() {
 
         {videos.length ? (
           <>
-            <SectionHeader title={`${videos.length} Videos`} onSeeAll={() => router.push("/customer/videos")} />
+            <SectionHeader
+              title={`${videos.length} Videos`}
+              onSeeAll={() => router.push({ pathname: "/customer/videos", params: { trainerId: String(id) } })}
+            />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp("3%") }}>
               {videos.slice(0, 4).map((v) => (
-                <View key={v.id} style={{ width: wp("43%") }}>
+                <TouchableOpacity
+                  key={v.id}
+                  activeOpacity={0.85}
+                  onPress={() =>
+                    router.push({ pathname: "/customer/videos/[videoId]", params: { videoId: v.id } })
+                  }
+                  style={{ width: wp("43%") }}
+                >
                   <Image
                     source={{ uri: getVideoPublicUrl(v.thumbnail_path ?? "") || undefined }}
                     style={{ width: "100%", height: hp("13%"), borderRadius: cw(2.5), backgroundColor: C.surface }}
@@ -317,7 +327,7 @@ export default function CoachProfileScreen() {
                   <Text numberOfLines={2} style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary, marginTop: cw(1.5) }}>
                     {v.title}
                   </Text>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
           </>

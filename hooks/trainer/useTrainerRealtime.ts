@@ -1,6 +1,9 @@
 //hooks/useoachesRealtime.ts
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
+// Dipakai di seluruh cabang error di bawah; sebelumnya tidak pernah di-import
+// sehingga setiap kegagalan query melempar ReferenceError, bukan tercatat.
+import { logErrorToServer } from "@lib/errorLogger";
 
 export interface TrainerCategoryInfo {
   id: string;
@@ -27,6 +30,8 @@ export interface Trainer {
   created_at: string;
   locations: TrainerLocation[];
   distanceKm?: number | null;
+  /** Jumlah review (training_feedbacks) — Figma menampilkan "★ 5 (1)". */
+  review_count: number;
   booking_types?: string[];
   session_packages?: any[],
   category_min_prices?: Record<string, number | null>;
@@ -198,6 +203,24 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         });
       }
 
+      // === review (training_feedbacks) ===
+      // Rating & jumlah review dihitung dari feedback asli, bukan kolom
+      // `trainer.rating` yang tidak dijaga trigger apa pun.
+      const { data: feedbackRows, error: fErr } = await supabase
+        .from("training_feedbacks")
+        .select("trainer_id, trainer_rating")
+        .in("trainer_id", trainerIds);
+      if (fErr) {
+        logErrorToServer({ error: fErr, tag: "useTrainerRealtime:load training_feedbacks" });
+      }
+      const reviewStats = new Map<string, { sum: number; count: number }>();
+      (feedbackRows ?? []).forEach((r: any) => {
+        const rating = Number(r.trainer_rating);
+        if (!r.trainer_id || !Number.isFinite(rating)) return;
+        const prev = reviewStats.get(String(r.trainer_id)) ?? { sum: 0, count: 0 };
+        reviewStats.set(String(r.trainer_id), { sum: prev.sum + rating, count: prev.count + 1 });
+      });
+
       const availMap: Record<string, AvailabilityRow[]> = {};
       (availRows ?? []).forEach((r: any) => {
         const list = availMap[r.trainer_id] ?? [];
@@ -350,11 +373,14 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
             .map((l: any) => ({ latitude: l.latitude, longitude: l.longitude, is_default: !!l.is_default }))
           : [];
 
+        const stats = reviewStats.get(String(t.id));
+
         return {
           id: t.id,
           name: profile?.full_name || "Unknown Coach",
           avatar_url: profile?.avatar_url ?? null,
-          rating: Number(t.rating ?? 0),
+          rating: stats && stats.count ? stats.sum / stats.count : Number(t.rating ?? 0),
+          review_count: stats?.count ?? 0,
           is_active: t.is_active ?? true,
           experience_years: typeof t.experience_years === "number" ? t.experience_years : null,
           categories,
@@ -405,6 +431,11 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "verifications" },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "training_feedbacks" },
         () => load()
       )
       .subscribe();

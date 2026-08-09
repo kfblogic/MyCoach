@@ -32,6 +32,14 @@ export default function MidtransFinishBridge() {
       return;
     }
 
+    if (raw.startsWith("TOPUP-")) {
+      router.replace({
+        pathname: "/customer/point/topup/result",
+        params: { orderId: raw },
+      });
+      return;
+    }
+
     // fallback aman
     router.replace("/customer");
   }, [order_id]);

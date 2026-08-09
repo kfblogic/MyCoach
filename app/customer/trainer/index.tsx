@@ -27,6 +27,8 @@ import { cw } from "@lib/responsive";
 import { CategoryIcon } from "@lib/icons/categoryIcon";
 import { router, useLocalSearchParams } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
+import VideoCard from "@components/customer/VideoCard";
+import { useCoachVideoFeed } from "@hooks/customer/useCoachVideos";
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 
@@ -237,6 +239,13 @@ export default function ListCoach() {
   const [selectedSessionPackage, setSelectedSessionPackage] = useState<number | null>(null);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Tab hasil pencarian: daftar coach atau daftar video (Figma Search Result).
+  const [resultTab, setResultTab] = useState<"coach" | "videos">("coach");
+  const { videos: resultVideos, loading: videoFeedLoading } = useCoachVideoFeed({
+    search: localSearch,
+    categoryId: params.categoryId ? String(params.categoryId) : null,
+    limit: 30,
+  });
   const [catModalVisible, setCatModalVisible] = useState(false);
   const [catModalCoach, setCatModalCoach] = useState<any | null>(null);
   const [catModalCats, setCatModalCats] = useState<CategoryPick[]>([]);
@@ -585,30 +594,34 @@ export default function ListCoach() {
           </View>
         ) : null}
 
-        {/* Pill Coach | Videos */}
+        {/* Pill Coach | Videos — dua tab isi layar yang sama (Figma Search Result) */}
         <View style={{ flexDirection: "row", gap: cw(2.5), marginBottom: hp("1.6%") }}>
-          <View
-            style={{
-              backgroundColor: C.primarySurface,
-              borderRadius: cw(2.5),
-              paddingHorizontal: cw(5),
-              paddingVertical: cw(2.2),
-            }}
-          >
-            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.3), color: C.primary }}>Coach</Text>
-          </View>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => router.push("/customer/videos")}
-            style={{
-              backgroundColor: C.surface,
-              borderRadius: cw(2.5),
-              paddingHorizontal: cw(5),
-              paddingVertical: cw(2.2),
-            }}
-          >
-            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.3), color: C.textSecondary }}>Videos</Text>
-          </TouchableOpacity>
+          {(["coach", "videos"] as const).map((key) => {
+            const active = resultTab === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                activeOpacity={0.85}
+                onPress={() => setResultTab(key)}
+                style={{
+                  backgroundColor: active ? C.primarySurface : C.surface,
+                  borderRadius: cw(2.5),
+                  paddingHorizontal: cw(5),
+                  paddingVertical: cw(2.2),
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: F.bodySemiBold,
+                    fontSize: cw(3.3),
+                    color: active ? C.primary : C.textSecondary,
+                  }}
+                >
+                  {key === "coach" ? "Coach" : "Videos"}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
         {!centerLocation && (
@@ -761,7 +774,29 @@ export default function ListCoach() {
         </View>
 
 
-        {/* LIST COACH */}
+        {/* LIST VIDEO (tab Videos) */}
+        {resultTab === "videos" ? (
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            className="flex-1"
+            contentContainerStyle={{ paddingBottom: bottomSpace }}
+          >
+            {videoFeedLoading && resultVideos.length === 0 ? (
+              <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>Loading…</Text>
+            ) : resultVideos.length === 0 ? (
+              <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>
+                No coach videos yet.
+              </Text>
+            ) : (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(3.2) }}>
+                {resultVideos.map((video) => (
+                  <VideoCard key={video.id} video={video} width={`${(100 - 4) / 2}%`} />
+                ))}
+              </View>
+            )}
+          </ScrollView>
+        ) : (
+        /* LIST COACH */
         <ScrollView
           showsVerticalScrollIndicator={false}
           className="flex-1"
@@ -853,6 +888,7 @@ export default function ListCoach() {
               </TouchableOpacity>
             ))}
         </ScrollView>
+        )}
 
         <CategoryPickerModal
           visible={catModalVisible}

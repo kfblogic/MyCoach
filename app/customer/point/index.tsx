@@ -1,4 +1,4 @@
-// customer/point/index.tsx
+// app/customer/point/index.tsx — Figma_Customer/Home/Points.png & Points-1.png
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   View,
@@ -8,27 +8,38 @@ import {
   ScrollView,
   Modal,
   RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  GiftIcon,
-  PlusCircleIcon,
-  MinusCircleIcon,
-  XMarkIcon,
-} from "react-native-heroicons/solid";
-import { LinearGradient } from "expo-linear-gradient";
-import HeaderActions from "@ui/BackChatHeader";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import * as Clipboard from "expo-clipboard";
+
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
-import * as Clipboard from "expo-clipboard";
 import { logErrorToServer } from "@lib/errorLogger";
-import { router } from "expo-router";
+import { showAppAlert } from "@components/ui/AppAlert";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { svgIcon } from "@lib/icons";
+import { CUSTOMER_POINT_IDR } from "@lib/customer/points";
+import CoinsSvg from "@icons/coins.svg";
+import MoneyInSvg from "@icons/money-in.svg";
+import MoneyOutSvg from "@icons/money-out.svg";
+import AddSvg from "@icons/add.svg";
+import CrossSvg from "@icons/cross.svg";
+import CopySvg from "@icons/copy.svg";
+import GiftSvg from "@icons/gift.svg";
 
-type HistoryTag =
-  | "LOYALTY_PACKAGE"
-  | "REFERRAL"
-  | "PACKAGE_AUTO_OUT"
-  | "LOYALTY_BOOKING";
+const CoinsIcon = svgIcon(CoinsSvg);
+const MoneyInIcon = svgIcon(MoneyInSvg);
+const MoneyOutIcon = svgIcon(MoneyOutSvg);
+const PlusIcon = svgIcon(AddSvg);
+const CloseIcon = svgIcon(CrossSvg);
+const CopyIcon = svgIcon(CopySvg);
+const GiftIcon = svgIcon(GiftSvg);
 
 type HistoryItem = {
   id: string;
@@ -36,252 +47,166 @@ type HistoryItem = {
   amount: number;
   desc: string;
   date: string;
-  badge?: HistoryTag
 };
 
-type PackageUsageItem = {
-  id: string;
-  serviceCategoryName: string;
-  sessionsUsed: number;
-  bookingId: string;
-  date: string;
-  coachName?: string;
-};
+/** Harus sama dengan p_reward_each di RPC claim_referral. */
+const REFERRAL_REWARD = 100;
 
-type FeedbackType = "success" | "error" | "info";
+const H_PAD = cw(4.3);
 
-const REFERRAL_REWARD = 100; // harus sama dengan p_reward_each di function claim_referral
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const time = `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
+  return `${date} ${time}`;
+}
 
-export default function HistoryPoint() {
+function HistoryRow({ item }: { item: HistoryItem }) {
+  const isIn = item.type === "in";
+  const color = isIn ? C.success : C.error;
+  const surface = isIn ? C.successSurface : C.errorSurface;
+  const Icon = isIn ? MoneyInIcon : MoneyOutIcon;
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: C.surface,
+        borderRadius: cw(3.2),
+        paddingVertical: cw(3),
+        paddingHorizontal: cw(3.2),
+        marginBottom: hp("1.1%"),
+      }}
+    >
+      <View
+        style={{
+          width: cw(8.6),
+          height: cw(8.6),
+          borderRadius: cw(2.2),
+          backgroundColor: surface,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon size={cw(4.4)} color={color} />
+      </View>
+      <View style={{ flex: 1, marginLeft: cw(3) }}>
+        <Text numberOfLines={1} style={{ fontFamily: F.body, fontSize: cw(3.7), color: C.textPrimary }}>
+          {item.desc}
+        </Text>
+        <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textMuted, marginTop: cw(0.8) }}>
+          {formatWhen(item.date)}
+        </Text>
+      </View>
+      <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.9), color }}>
+        {isIn ? "+" : "-"}
+        {item.amount} Pts
+      </Text>
+    </View>
+  );
+}
+
+export default function CustomerPoints() {
   const { user } = useProfile();
+  const headerTop = useHeaderContentTop();
+  const insets = useSafeAreaInsets();
 
   const [points, setPoints] = useState(0);
   const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [modalVisible, setModalVisible] = useState(false);
   const [userCode, setUserCode] = useState("");
   const [friendCode, setFriendCode] = useState("");
-  const [filter, setFilter] = useState<"ALL" | "IN" | "OUT">("ALL");
-  const [packageUsage, setPackageUsage] = useState<PackageUsageItem[]>([]);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [claiming, setClaiming] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  // modal feedback state (ganti Alert)
-  const [feedback, setFeedback] = useState<{
-    visible: boolean;
-    title: string;
-    message: string;
-    type: FeedbackType;
-  }>({
-    visible: false,
-    title: "",
-    message: "",
-    type: "info",
-  });
+  const loadData = useCallback(
+    async (silent = false) => {
+      if (!user?.id) return;
+      try {
+        if (!silent) setLoading(true);
 
-  const showFeedback = ({
-    title,
-    message,
-    type = "info",
-  }: {
-    title: string;
-    message: string;
-    type?: FeedbackType;
-  }) => {
-    setFeedback({
-      visible: true,
-      title,
-      message,
-      type,
-    });
-  };
+        const { data: customer, error: customerError } = await supabase
+          .from("customer")
+          .select("points, referral_code")
+          .eq("id", user.id)
+          .single();
 
-  const closeFeedback = () => {
-    setFeedback((prev) => ({ ...prev, visible: false }));
-  };
+        if (customerError) {
+          logErrorToServer({ error: customerError, tag: "CustomerPoints:load customer" });
+          showAppAlert({ type: "error", title: "Error", message: "Gagal mengambil data poin." });
+          return;
+        }
 
-  const loadData = useCallback(async (silent = false) => {
-    if (!user?.id) return;
-    try {
-      if (!silent) setLoading(true);
+        setPoints(customer?.points ?? 0);
 
-      // 1) ambil points + referral_code
-      const { data: customer, error: customerError } = await supabase
-        .from("customer")
-        .select("points, referral_code")
-        .eq("id", user.id)
-        .single();
+        if (!customer?.referral_code) {
+          const { data: generatedCode, error: codeError } = await supabase.rpc("ensure_referral_code", {
+            p_user_id: user.id,
+          });
+          if (codeError) {
+            logErrorToServer({ error: codeError, tag: "CustomerPoints:ensure_referral_code" });
+          } else if (generatedCode) {
+            setUserCode(generatedCode);
+          }
+        } else {
+          setUserCode(customer.referral_code);
+        }
 
-      if (customerError) {
-        logErrorToServer({
-          error: customerError,
-          tag: "HistoryPoint:load customer",
-        });
-        showFeedback({
-          title: "Error",
-          message: "Gagal mengambil data poin.",
-          type: "error",
-        });
-        return;
-      }
+        const { data: pointRows, error: pointsError } = await supabase
+          .from("customer_points_history")
+          .select("id, points, status, note, created_at")
+          .eq("customer_id", user.id)
+          .order("created_at", { ascending: false });
 
-      setPoints(customer?.points ?? 0);
+        if (pointsError) {
+          logErrorToServer({ error: pointsError, tag: "CustomerPoints:points_history" });
+        }
 
-      // generate referral_code jika belum ada
-      if (!customer?.referral_code) {
-        const { data: generatedCode, error: codeError } = await supabase.rpc(
-          "ensure_referral_code",
-          { p_user_id: user.id }
+        const pointHistory: HistoryItem[] =
+          pointRows?.map((p: any) => ({
+            id: p.id,
+            type: (p.status === "out" ? "out" : "in") as "in" | "out",
+            amount: Number(p.points ?? 0),
+            desc: p.note || "Riwayat poin",
+            date: p.created_at,
+          })) ?? [];
+
+        // Klaim referral belum punya baris di customer_points_history, jadi
+        // ditambahkan manual supaya ikut tampil di daftar History.
+        const { data: claims, error: claimsError } = await supabase
+          .from("customer_referral_claims")
+          .select("id, code_owner_id, claimer_id, referral_code, created_at")
+          .or(`code_owner_id.eq.${user.id},claimer_id.eq.${user.id}`)
+          .order("created_at", { ascending: false });
+
+        if (claimsError) {
+          logErrorToServer({ error: claimsError, tag: "CustomerPoints:claims" });
+        }
+
+        const referralHistory: HistoryItem[] =
+          claims?.map((c: any) => ({
+            id: c.id,
+            type: "in" as const,
+            amount: REFERRAL_REWARD,
+            desc: c.claimer_id === user.id ? "Claim Points Friend" : "Referral Bonus",
+            date: c.created_at,
+          })) ?? [];
+
+        setHistory(
+          [...pointHistory, ...referralHistory].sort(
+            (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+          )
         );
-
-        if (codeError) {
-          logErrorToServer({
-            error: codeError,
-            tag: "HistoryPoint:generate",
-          });
-          showFeedback({
-            title: "Error",
-            message: "Gagal membuat referral code.",
-            type: "error",
-          });
-        } else if (generatedCode) {
-          setUserCode(generatedCode);
-        }
-      } else {
-        setUserCode(customer.referral_code);
+      } catch (err) {
+        logErrorToServer({ error: err, tag: "CustomerPoints:loadData" });
+      } finally {
+        setLoading(false);
       }
-
-      const classifyPointBadge = (
-        status: string,
-        note?: string | null
-      ): HistoryTag | undefined => {
-        const n = (note || "").toLowerCase();
-
-        // 1) Loyalty (belanja paket) ⇒ dari trigger award_points_for_package_payment
-        if (status === "in" && n.includes("poin loyalty dari paket")) {
-          return "LOYALTY_PACKAGE";
-        }
-
-        // 2) Bayar booking pakai poin loyalty ⇒ dari pay_booking_with_points_or_package (mode loyalty)
-        if (
-          status === "out" &&
-          n.includes("bayar booking") &&
-          n.includes("poin loyalty")
-        ) {
-          return "LOYALTY_BOOKING";
-        }
-
-        // 3) Pemakaian paket sesi (auto poin out) ⇒ nanti note-nya bisa kamu set
-        //    misalnya: 'Pemakaian paket sesi (auto poin out) - booking xxx'
-        if (status === "out" && n.includes("paket sesi") && n.includes("auto poin")) {
-          return "PACKAGE_AUTO_OUT";
-        }
-
-        return undefined;
-      };
-
-
-      // 2) ambil history poin dari customer_points_history
-      const { data: pointRows, error: pointsError } = await supabase
-        .from("customer_points_history")
-        .select("id, points, status, note, created_at")
-        .eq("customer_id", user.id)
-        .order("created_at", { ascending: false });
-
-      if (pointsError) {
-        logErrorToServer({
-          error: pointsError,
-          tag: "HistoryPoint:points_history",
-        });
-      }
-
-      const pointHistory: HistoryItem[] =
-        pointRows?.map((p: any) => ({
-          id: p.id,
-          type: (p.status === "out" ? "out" : "in") as "in" | "out",
-          amount: Number(p.points ?? 0),
-          desc: p.note || "Riwayat poin",
-          date: p.created_at,
-          badge: classifyPointBadge(p.status, p.note), // 👈 badge dari note
-        })) ?? [];
-
-
-      // 3) ambil history referral (sebagai poin masuk)
-      const { data: claims, error: claimsError } = await supabase
-        .from("customer_referral_claims")
-        .select("id, code_owner_id, claimer_id, referral_code, created_at")
-        .or(`code_owner_id.eq.${user.id},claimer_id.eq.${user.id}`)
-        .order("created_at", { ascending: false });
-
-      if (claimsError) {
-        logErrorToServer({
-          error: claimsError,
-          tag: "HistoryPoint:claims",
-        });
-      }
-
-      const referralHistory: HistoryItem[] =
-        claims?.map((c: any) => ({
-          id: c.id,
-          type: "in" as const,
-          amount: REFERRAL_REWARD,
-          desc:
-            c.claimer_id === user.id
-              ? `Referral reward (pakai kode ${c.referral_code})`
-              : `Referral bonus (kode kamu dipakai)`,
-          date: c.created_at,
-          badge: "REFERRAL", // 👈 selalu referral
-        })) ?? [];
-
-
-      const { data: usageRows, error: usageError } = await supabase
-        .from("v_customer_package_usage_history")
-        .select(
-          "usage_id, service_category_name, sessions_used, booking_id, used_at, coach_name"
-        )
-        .eq("customer_id", user.id)
-        .order("used_at", { ascending: false });
-
-
-      if (usageError) {
-        logErrorToServer({
-          error: usageError,
-          tag: "HistoryPoint:package_usage",
-        });
-      }
-
-      const pkgHistory: PackageUsageItem[] =
-        usageRows?.map((u: any) => ({
-          id: u.usage_id,
-          serviceCategoryName: u.service_category_name,
-          sessionsUsed: Number(u.sessions_used ?? 0),
-          bookingId: u.booking_id,
-          date: u.used_at,
-          coachName: u.coach_name ?? null,
-        })) ?? [];
-
-
-      setPackageUsage(pkgHistory);
-
-      // 4) gabungkan dan sort by date desc
-      const merged = [...pointHistory, ...referralHistory].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-      );
-
-      setHistory(merged);
-    } catch (err) {
-      logErrorToServer({
-        error: err,
-        tag: "HistoryPoint:loadData",
-      });
-      showFeedback({
-        title: "Error",
-        message: "Terjadi kesalahan saat memuat data.",
-        type: "error",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id]);
+    },
+    [user?.id]
+  );
 
   useEffect(() => {
     if (!user?.id) return;
@@ -294,50 +219,25 @@ export default function HistoryPoint() {
     setRefreshing(false);
   }, [loadData]);
 
-  // Realtime history (points + referral claims)
   useEffect(() => {
     if (!user?.id) return;
 
     const channel = supabase
-      .channel(`points-history:${user.id}:${Math.random()}`)
-      // perubahan di history poin
+      .channel(`points-history:${user.id}:${Math.random().toString(36).slice(2)}`)
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "customer_points_history",
-          filter: `customer_id=eq.${user.id}`,
-        },
-        () => {
-          loadData();
-        }
+        { event: "*", schema: "public", table: "customer_points_history", filter: `customer_id=eq.${user.id}` },
+        () => loadData(true)
       )
-      // user sebagai pemilik kode referral
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "customer_referral_claims",
-          filter: `code_owner_id=eq.${user.id}`,
-        },
-        () => {
-          loadData();
-        }
+        { event: "*", schema: "public", table: "customer_referral_claims", filter: `code_owner_id=eq.${user.id}` },
+        () => loadData(true)
       )
-      // user sebagai claimer
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "customer_referral_claims",
-          filter: `claimer_id=eq.${user.id}`,
-        },
-        () => {
-          loadData();
-        }
+        { event: "*", schema: "public", table: "customer_referral_claims", filter: `claimer_id=eq.${user.id}` },
+        () => loadData(true)
       )
       .subscribe();
 
@@ -347,29 +247,15 @@ export default function HistoryPoint() {
   }, [user?.id, loadData]);
 
   const handleClaimReferral = async () => {
-    if (!user?.id) {
-      showFeedback({
-        title: "Error",
-        message: "User tidak ditemukan.",
-        type: "error",
-      });
-      return;
-    }
-
+    if (!user?.id) return;
     const code = friendCode.trim().toUpperCase();
     if (!code) {
-      showFeedback({
-        title: "Info",
-        message: "Masukkan kode referral teman terlebih dahulu.",
-        type: "info",
-      });
+      showAppAlert({ type: "info", title: "Info", message: "Masukkan kode referral teman terlebih dahulu." });
       return;
     }
 
     try {
-      setLoading(true);
-
-      // panggil RPC claim_referral (atomic)
+      setClaiming(true);
       const { error } = await supabase.rpc("claim_referral", {
         p_claimer_id: user.id,
         p_referral_code: code,
@@ -377,430 +263,258 @@ export default function HistoryPoint() {
       });
 
       if (error) {
-        logErrorToServer({
-          error: error,
-          tag: "HistoryPoint:handleClaimReferral",
-        });
-        showFeedback({
-          title: "Gagal Klaim",
-          message: error.message,
-          type: "error",
-        });
+        logErrorToServer({ error, tag: "CustomerPoints:claim_referral" });
+        showAppAlert({ type: "error", title: "Gagal Klaim", message: error.message });
         return;
       }
 
-      showFeedback({
-        title: "Berhasil",
-        message: "Referral reward berhasil diklaim! 🎉",
-        type: "success",
-      });
-
       setFriendCode("");
-      setModalVisible(false);
-
-      // reload data points + history
-      await loadData();
-    } catch (err) {
-      logErrorToServer({
-        error: err,
-        tag: "HistoryPoint:handleClaimReferral (final)",
-      });
-      showFeedback({
-        title: "Error",
-        message: "Terjadi kesalahan saat klaim referral.",
-        type: "error",
-      });
+      setInviteOpen(false);
+      showAppAlert({ type: "success", title: "Berhasil", message: "Referral reward berhasil diklaim." });
+      await loadData(true);
     } finally {
-      setLoading(false);
+      setClaiming(false);
     }
   };
 
   const handleCopyCode = async () => {
     if (!userCode) return;
     await Clipboard.setStringAsync(userCode);
-    showFeedback({
-      title: "Copied",
-      message: "Referral code berhasil disalin.",
-      type: "success",
-    });
+    showAppAlert({ type: "success", title: "Copied", message: "Referral code berhasil disalin." });
   };
 
-  const filteredHistory = useMemo(
-    () =>
-      history.filter((item) =>
-        filter === "ALL"
-          ? true
-          : filter === "IN"
-            ? item.type === "in"
-            : item.type === "out"
-      ),
-    [history, filter]
+  const rateLabel = useMemo(
+    () => `1 points ≈ Rp ${CUSTOMER_POINT_IDR.toLocaleString("id-ID")}`,
+    []
   );
-
-  const { totalIn, totalOut } = useMemo(
-    () =>
-      history.reduce(
-        (acc, item) => {
-          if (item.type === "in") {
-            acc.totalIn += item.amount;
-          } else {
-            acc.totalOut += item.amount;
-          }
-          return acc;
-        },
-        { totalIn: 0, totalOut: 0 }
-      ),
-    [history]
-  );
-
-  const getBadgeLabel = (badge?: HistoryTag): string | null => {
-    switch (badge) {
-      case "LOYALTY_PACKAGE":
-        return "Loyalty (belanja paket)";
-      case "REFERRAL":
-        return "Referral reward";
-      case "PACKAGE_AUTO_OUT":
-        return "Pemakaian paket sesi (auto poin out)";
-      case "LOYALTY_BOOKING":
-        return "Bayar booking pakai poin loyalty";
-      default:
-        return null;
-    }
-  };
-
-
-  // warna header feedback berdasarkan type
-  const feedbackColor =
-    feedback.type === "success"
-      ? "#22c55e"
-      : feedback.type === "error"
-        ? "#ef4444"
-        : "#eab308";
 
   return (
-    <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ flex: 1 }}
-    >
-      <SafeAreaView className="flex-1 p-5">
-        {/* Header Title */}
-        <HeaderActions
-          backTo="/customer"
-          showChatDot={true}
-          onPressChat={() => router.push("/customer/message/CustomerChatList")}
-        />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions
+        backTo="/customer"
+        title="Points"
+        forceDark
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
+      />
 
-        <Text className="text-[#E7CA66] text-2xl font-semibold text-center pt-2 mb-12">
-          Point Summary
-        </Text>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: H_PAD, paddingTop: headerTop, paddingBottom: hp("6%") }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
+        }
+      >
+        {/* KARTU POIN */}
+        <View style={{ backgroundColor: C.surface, borderRadius: cw(3.2), padding: cw(4.2) }}>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.7), color: C.textPrimary }}>Your Points</Text>
 
-        {/* POINT CARD */}
-        <View className="bg-[#1A1818] rounded-2xl p-6 border border-[#C79B44]/40 shadow-lg">
-          <Text className="text-gray-400 text-sm">Total Available Points</Text>
-          <Text className="text-[#E7CA66] text-5xl font-extrabold mt-1">
-            {loading ? "..." : points}
-          </Text>
-
-          {/* Summary total IN / OUT */}
-          <View className="flex-row justify-between mt-4">
-            <View>
-              <Text className="text-gray-500 text-xs">Total Masuk</Text>
-              <Text className="text-[#E7CA66] font-semibold text-sm mt-1">
-                + {totalIn}
-              </Text>
-            </View>
-            <View className="items-end">
-              <Text className="text-gray-500 text-xs">Total Keluar</Text>
-              <Text className="text-[#B8860B] font-semibold text-sm mt-1">
-                - {totalOut}
-              </Text>
-            </View>
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(3.2) }}>
+            <CoinsIcon size={cw(9)} color={C.primary} />
+            <Text
+              style={{
+                fontFamily: F.heading,
+                fontSize: cw(10),
+                color: C.textPrimary,
+                marginLeft: cw(3),
+                letterSpacing: 0.5,
+              }}
+            >
+              {loading ? "…" : points}
+            </Text>
           </View>
 
-          <TouchableOpacity
-            onPress={() => setModalVisible(true)}
-            disabled={loading}
-            className={`rounded-xl py-3 mt-5 flex-row items-center justify-center ${loading ? "bg-[#8f7a47]" : "bg-[#C79B44]"
-              }`}
-          >
-            <GiftIcon size={22} color="black" />
-            <Text className="text-black ml-2 font-bold text-base">
-              Claim Points
-            </Text>
-          </TouchableOpacity>
-        </View>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary, marginTop: cw(2.4) }}>
+            {rateLabel}
+          </Text>
 
-
-        {/* FILTER BUTTONS */}
-        <View className="flex-row justify-center gap-3 mt-6 mb-3">
-          {[
-            { key: "ALL", label: "All" },
-            { key: "IN", label: "Points In" },
-            { key: "OUT", label: "Points Out" },
-          ].map((item) => (
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: cw(3), marginTop: cw(4.2) }}>
             <TouchableOpacity
-              key={item.key}
-              onPress={() => setFilter(item.key as any)}
-              className={`px-4 py-2 rounded-full border ${filter === item.key
-                ? "border-[#E7CA66] bg-[#1A1818]"
-                : "border-neutral-700"
-                }`}
+              activeOpacity={0.85}
+              onPress={() => setInviteOpen(true)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: cw(2),
+                borderWidth: 1,
+                borderColor: C.primary,
+                borderRadius: cw(2.2),
+                paddingHorizontal: cw(4),
+                paddingVertical: cw(2.4),
+              }}
             >
-              <Text
-                className={
-                  filter === item.key ? "text-[#E7CA66]" : "text-gray-400"
-                }
-              >
-                {item.label}
-              </Text>
+              <GiftIcon size={cw(4.2)} color={C.primary} />
+              <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.6), color: C.primary }}>Claim Points</Text>
             </TouchableOpacity>
-          ))}
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => router.push("/customer/point/topup")}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: cw(2),
+                backgroundColor: C.primary,
+                borderRadius: cw(2.2),
+                paddingHorizontal: cw(4),
+                paddingVertical: cw(2.4),
+              }}
+            >
+              <PlusIcon size={cw(4.2)} color={C.bg} />
+              <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.6), color: C.bg }}>Top Up</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* LIST HISTORY */}
-        <ScrollView
-          className="mt-2 flex-1"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        {/* HISTORY */}
+        <Text
+          style={{
+            fontFamily: F.bodySemiBold,
+            fontSize: cw(4),
+            color: C.textPrimary,
+            marginTop: hp("2.4%"),
+            marginBottom: hp("1.4%"),
+          }}
         >
-          {filteredHistory.length === 0 && (
-            <Text className="text-gray-500 text-center mt-4">
-              Belum ada riwayat poin.
-            </Text>
-          )}
+          History
+        </Text>
 
-          {filteredHistory.map((item) => {
-            const badgeLabel = getBadgeLabel(item.badge);
+        {history.length === 0 ? (
+          <Text
+            style={{
+              fontFamily: F.body,
+              fontSize: cw(3.4),
+              color: C.textSecondary,
+              textAlign: "center",
+              marginTop: hp("6%"),
+            }}
+          >
+            {loading ? "Loading point history…" : "No point history yet."}
+          </Text>
+        ) : (
+          history.map((item) => <HistoryRow key={item.id} item={item} />)
+        )}
+      </ScrollView>
 
-            return (
+      {/* INVITE & EARN REWARDS — bottom sheet (Points-1.png) */}
+      <Modal visible={inviteOpen} transparent animationType="slide" onRequestClose={() => setInviteOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setInviteOpen(false)} />
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+            <SafeAreaView edges={["bottom"]} style={{ backgroundColor: C.bg }}>
               <View
-                key={item.id}
-                className="bg-[#0C0C0C] rounded-xl p-4 border border-[#C79B44]/20 flex-row items-center mb-3"
+                style={{
+                  backgroundColor: C.bg,
+                  borderTopLeftRadius: cw(5),
+                  borderTopRightRadius: cw(5),
+                  paddingHorizontal: H_PAD,
+                  paddingTop: cw(5),
+                  paddingBottom: Math.max(insets.bottom, cw(4)),
+                }}
               >
-                {item.type === "in" ? (
-                  <PlusCircleIcon size={30} color="#E7CA66" />
-                ) : (
-                  <MinusCircleIcon size={30} color="#B8860B" />
-                )}
-
-                <View className="ml-4 flex-1">
-                  <View className="flex-row items-center justify-between">
-                    <Text className="text-[#F3E8C9] text-base font-semibold flex-1 mr-2">
-                      {item.desc}
-                    </Text>
-
-                    {badgeLabel && (
-                      <View className="px-2 py-1 rounded-full bg-[#1A1818] border border-[#C79B44]/50">
-                        <Text className="text-[10px] text-[#E7CA66] font-semibold">
-                          {badgeLabel}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  <Text className="text-gray-500 text-xs mt-1">
-                    {new Date(item.date).toLocaleString()}
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.6), color: C.textPrimary }}>
+                    Invite & Earn Rewards
                   </Text>
+                  <TouchableOpacity onPress={() => setInviteOpen(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                    <CloseIcon size={cw(4.6)} color={C.textSecondary} />
+                  </TouchableOpacity>
                 </View>
 
                 <Text
-                  className={`font-bold text-lg ${item.type === "in" ? "text-[#E7CA66]" : "text-[#B8860B]"
-                    }`}
+                  style={{
+                    fontFamily: F.body,
+                    fontSize: cw(3.5),
+                    color: C.textSecondary,
+                    marginTop: cw(3.2),
+                    lineHeight: cw(5.2),
+                  }}
                 >
-                  {item.type === "in" ? "+" : "-"} {item.amount}
-                </Text>
-              </View>
-            );
-          })}
-
-
-          {/* SECTION: RIWAYAT PEMAKAIAN PAKET SESI */}
-          <View className="mt-6 mb-4">
-            <Text className="text-[#E7CA66] text-base font-semibold mb-2">
-              Riwayat Pemakaian Paket Sesi
-            </Text>
-
-            {packageUsage.length === 0 ? (
-              <Text className="text-gray-500 text-sm">
-                Belum ada pemakaian paket sesi.
-              </Text>
-            ) : (
-              packageUsage.map((u) => (
-                <View
-                  key={u.id}
-                  className="bg-[#0C0C0C] rounded-xl p-4 border border-[#C79B44]/20 mb-3"
-                >
-                  <View className="flex-row justify-between items-center mb-1">
-                    <View>
-                      <Text className="text-[#F3E8C9] font-semibold text-sm">
-                        {u.serviceCategoryName}
-                      </Text>
-                      {u.coachName && (
-                        <Text className="text-gray-400 text-xs mt-1">
-                          Coach: <Text className="text-[#E7CA66]">{u.coachName}</Text>
-                        </Text>
-                      )}
-                    </View>
-
-                    {/* Badge kecil di kartu paket sesi */}
-                    <View className="items-end">
-                      <View className="px-2 py-1 rounded-full bg-[#1A1818] border border-[#C79B44]/50 mb-1">
-                        <Text className="text-[10px] text-[#E7CA66] font-semibold">
-                          Pemakaian paket sesi (auto poin out)
-                        </Text>
-                      </View>
-                      <Text className="text-[#E7CA66] font-bold text-base">
-                        - {u.sessionsUsed} sesi
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text className="text-gray-400 text-xs">
-                    Booking ID: {u.bookingId}
-                  </Text>
-                  <Text className="text-gray-500 text-[11px] mt-1">
-                    {new Date(u.date).toLocaleString()}
-                  </Text>
-                </View>
-              ))
-            )}
-          </View>
-
-        </ScrollView>
-
-        {/* MODAL CLAIM REFERRAL */}
-        <Modal
-          visible={modalVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setModalVisible(false)}
-        >
-          <View className="flex-1 bg-black/60 justify-center items-center px-6">
-            <View
-              className="bg-[#1A1818] w-full rounded-2xl p-6 border border-[#C79B44]/40"
-              style={{ maxWidth: 420 }}
-            >
-              {/* CLOSE BUTTON */}
-              <TouchableOpacity
-                onPress={() => setModalVisible(false)}
-                className="absolute top-3 right-3 p-1"
-              >
-                <XMarkIcon size={25} color="#C79B44" />
-              </TouchableOpacity>
-
-              <Text className="text-[#E7CA66] text-xl font-bold mb-2">
-                Invite & Earn Rewards
-              </Text>
-
-              <Text className="text-gray-300 mb-4">
-                Share your code with a friend. When they use your code, you both
-                earn{" "}
-                <Text className="text-[#E7CA66] font-bold">
-                  {REFERRAL_REWARD} bonus points
-                </Text>
-                .
-              </Text>
-
-              {/* USER CODE BOX */}
-              <View className="bg-[#0C0C0C] rounded-xl p-4 border border-[#C79B44]/30 mb-5">
-                <Text className="text-[#C79B44] text-xs">
-                  Your Referral Code
+                  Share your code with a friend. When they use your code, you both earn{" "}
+                  <Text style={{ color: C.primary, fontFamily: F.bodySemiBold }}>{REFERRAL_REWARD} points</Text>
                 </Text>
 
-                <View className="flex-row items-center justify-between mt-1">
-                  <Text
-                    className="text-[#E7CA66] text-xl font-extrabold mr-3 flex-1"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                  >
-                    {userCode || "-"}
+                <View style={{ backgroundColor: C.surface, borderRadius: cw(3.2), padding: cw(4), marginTop: cw(4) }}>
+                  <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.5), color: C.textPrimary }}>
+                    Your Referal Code
                   </Text>
-
-                  <TouchableOpacity
-                    onPress={handleCopyCode}
-                    disabled={!userCode}
-                    className={`px-3 py-1 rounded-full border ${userCode
-                      ? "border-[#E7CA66]"
-                      : "border-neutral-600 opacity-60"
-                      }`}
-                  >
-                    <Text className="text-[#E7CA66] text-xs font-semibold">
-                      Copy
+                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(2.4) }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{ flex: 1, fontFamily: F.heading, fontSize: cw(8), color: C.textPrimary, letterSpacing: 1 }}
+                    >
+                      {userCode || "—"}
                     </Text>
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={handleCopyCode}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: cw(1.4),
+                        borderWidth: 1,
+                        borderColor: C.primary,
+                        borderRadius: cw(2),
+                        paddingHorizontal: cw(3.2),
+                        paddingVertical: cw(1.8),
+                      }}
+                    >
+                      <CopyIcon size={cw(3.4)} color={C.primary} />
+                      <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.3), color: C.primary }}>Copy</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
 
-              {/* FRIEND CODE INPUT */}
-              <TextInput
-                placeholder="Enter friend's referral code"
-                placeholderTextColor="#bba773"
-                className="bg-[#0C0C0C] border border-[#C79B44]/40 text-[#F3E8C9] p-4 rounded-xl mb-4"
-                value={friendCode}
-                onChangeText={setFriendCode}
-                autoCapitalize="characters"
-              />
-
-              {/* CLAIM REWARD */}
-              <TouchableOpacity
-                onPress={handleClaimReferral}
-                disabled={loading}
-                className={`rounded-xl py-3 items-center ${loading ? "bg-[#8f7a47]" : "bg-[#C79B44]"
-                  }`}
-              >
-                <Text className="text-black font-bold text-base">
-                  {loading ? "Processing..." : "Claim Reward"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-
-        {/* FEEDBACK MODAL (ganti Alert) */}
-        <Modal
-          visible={feedback.visible}
-          transparent
-          animationType="fade"
-          onRequestClose={closeFeedback}
-        >
-          <View className="flex-1 bg-black/50 justify-center items-center px-6">
-            <View
-              className="bg-[#111111] w-full rounded-2xl border"
-              style={{
-                maxWidth: 380,
-                borderColor: "rgba(231,202,102,0.4)",
-              }}
-            >
-              {/* Header strip */}
-              <View
-                style={{
-                  height: 4,
-                  borderTopLeftRadius: 16,
-                  borderTopRightRadius: 16,
-                  backgroundColor: feedbackColor,
-                }}
-              />
-
-              <View className="p-5">
-                <Text className="text-white font-bold text-lg mb-2">
-                  {feedback.title}
-                </Text>
-                <Text className="text-gray-300 text-sm mb-4">
-                  {feedback.message}
-                </Text>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: cw(2.6),
+                    backgroundColor: C.bg,
+                    borderWidth: 1,
+                    borderColor: C.border,
+                    borderRadius: cw(3.2),
+                    paddingHorizontal: cw(4),
+                    marginTop: cw(3.4),
+                  }}
+                >
+                  <GiftIcon size={cw(4.4)} color={C.textMuted} />
+                  <TextInput
+                    value={friendCode}
+                    onChangeText={setFriendCode}
+                    placeholder="Enter friend's referral code"
+                    placeholderTextColor={C.placeholder}
+                    autoCapitalize="characters"
+                    style={{
+                      flex: 1,
+                      fontFamily: F.body,
+                      fontSize: cw(3.6),
+                      color: C.textPrimary,
+                      paddingVertical: cw(3.6),
+                    }}
+                  />
+                </View>
 
                 <TouchableOpacity
-                  onPress={closeFeedback}
-                  className="self-end px-4 py-2 rounded-full bg-[#E7CA66]"
+                  activeOpacity={0.85}
+                  disabled={claiming}
+                  onPress={handleClaimReferral}
+                  style={{
+                    backgroundColor: claiming ? C.primaryHover : C.primary,
+                    borderRadius: cw(3.2),
+                    paddingVertical: cw(4),
+                    alignItems: "center",
+                    marginTop: cw(4),
+                  }}
                 >
-                  <Text className="text-black font-semibold text-sm">OK</Text>
+                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>
+                    {claiming ? "Memproses…" : "Claim Reward"}
+                  </Text>
                 </TouchableOpacity>
               </View>
-            </View>
-          </View>
-        </Modal>
-      </SafeAreaView>
-    </LinearGradient>
+            </SafeAreaView>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
+    </View>
   );
 }

@@ -1,8 +1,11 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { router } from "expo-router";
-import { MegaphoneIcon } from "react-native-heroicons/solid";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { svgIcon } from "@lib/icons";
+import AnnouncementSvg from "@icons/announcement.svg";
+
+const AnnouncementIcon = svgIcon(AnnouncementSvg);
 import { useNotifications, type AppNotification } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
@@ -33,34 +36,33 @@ function NotificationRow({ item }: { item: AppNotification }) {
       onPress={openBooking}
       style={{
         flexDirection: "row",
-        gap: wp("3%"),
+        gap: cw(3.4),
         backgroundColor: C.surface,
-        borderRadius: cw(3.5),
-        padding: cw(4),
-        marginBottom: hp("1.4%"),
+        borderRadius: cw(3.2),
+        paddingVertical: cw(3.6),
+        paddingHorizontal: cw(3.6),
+        marginBottom: hp("1.2%"),
         opacity: item.is_read ? 0.6 : 1,
       }}
     >
-      <MegaphoneIcon size={cw(5)} color={C.primary} />
+      <AnnouncementIcon size={cw(4.4)} color={C.textPrimary} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.7), color: C.textPrimary }}>
-          {item.title}
-        </Text>
+        <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(4), color: C.textPrimary }}>{item.title}</Text>
         {item.message ? (
           <Text
             numberOfLines={2}
             style={{
               fontFamily: F.body,
-              fontSize: cw(3.2),
+              fontSize: cw(3.4),
               color: C.textSecondary,
               marginTop: cw(1),
-              lineHeight: cw(4.6),
+              lineHeight: cw(4.8),
             }}
           >
             {item.message}
           </Text>
         ) : null}
-        <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textMuted, marginTop: cw(1.5) }}>
+        <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textMuted, marginTop: cw(1.6) }}>
           {formatWhen(item.created_at)}
         </Text>
       </View>
@@ -109,11 +111,16 @@ export default function CustomerNotifications() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
-      <HeaderActions backTo="back" title="Notification" />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions
+        backTo="back"
+        title="Notification"
+        forceDark
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
+      />
       <ScrollView
         contentContainerStyle={{
-          paddingHorizontal: wp("5%"),
+          paddingHorizontal: cw(4.3),
           paddingTop: headerTop,
           paddingBottom: TAB_BAR_SPACER_HEIGHT,
         }}
