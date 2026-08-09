@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from "react"
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   Pressable,
   Image,
@@ -14,7 +13,6 @@ import {
   RefreshControl,
   Modal,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { PhotoIcon } from "react-native-heroicons/solid";
@@ -29,6 +27,7 @@ import {
 } from "react-native-responsive-screen";
 import { cw } from "@lib/responsive";
 import HeaderActions, { useHeaderContentTop } from "@components/ui/BackChatHeader";
+import EditFieldModal from "@components/ui/EditFieldModal";
 import { useProfile } from "@hooks/useProfile";
 import { updateProfile } from "@lib/profile";
 import { setCachedProfile } from "@lib/profile-cache";
@@ -855,66 +854,3 @@ export default function TrainerProfileSetting() {
     </KeyboardAvoidingView>
   );
 }
-
-// Figma "Profile Setting": bottom-sheet edit 1 field (label + input + Cancel/Save), dipakai
-// tiap kali pencil di General tab ditekan — dibuat generik supaya dipakai ulang per-field.
-function EditFieldModal({
-  visible,
-  label,
-  initialValue,
-  multiline,
-  saving,
-  onCancel,
-  onSave,
-}: {
-  visible: boolean;
-  label: string;
-  initialValue: string;
-  multiline?: boolean;
-  saving: boolean;
-  onCancel: () => void;
-  onSave: (value: string) => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [value, setValue] = useState(initialValue);
-  useEffect(() => {
-    if (visible) setValue(initialValue);
-  }, [visible, initialValue]);
-
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel}>
-      <View style={{ flex: 1, justifyContent: "flex-end" }}>
-        <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: wp(6), paddingBottom: insets.bottom + hp(2) }}>
-          <Text style={{ color: C.textPrimary, marginBottom: 8 }}>{label}</Text>
-          <TextInput
-            value={value}
-            onChangeText={setValue}
-            placeholder={label}
-            placeholderTextColor={C.placeholder}
-            autoFocus
-            multiline={multiline}
-            style={{
-              backgroundColor: C.surfaceAlt,
-              borderRadius: 12,
-              padding: 14,
-              color: C.textPrimary,
-              fontSize: cw(3.8),
-              marginBottom: hp(2.5),
-              minHeight: multiline ? 120 : undefined,
-              textAlignVertical: multiline ? "top" : "center",
-            }}
-          />
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <TouchableOpacity onPress={onCancel} style={{ flex: 1, borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" }}>
-              <Text style={{ color: C.primary, fontWeight: "700" }}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => onSave(value)} disabled={saving} style={{ flex: 1, backgroundColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center", opacity: saving ? 0.7 : 1 }}>
-              {saving ? <ActivityIndicator color={C.bg} /> : <Text style={{ color: C.bg, fontWeight: "700" }}>Save</Text>}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-

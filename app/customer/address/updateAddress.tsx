@@ -1,12 +1,12 @@
-// app/customer/address/updateAddress.tsx
-// Route ini juga sebelumnya dirujuk tapi tidak ada (link mati dari ListAddress).
+// app/customer/address/updateAddress.tsx — form yang sama dengan Add Address,
+// mode edit (Figma_Customer/Profile/Saved Address-1.png).
 import React, { useMemo } from "react";
-import { ActivityIndicator } from "react-native";
+import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import GradientPage from "@ui/GradientPage";
-import BackHeader from "@ui/BackHeader";
-import AddressForm from "@forms/AddressForm";
+import CustomerAddressForm from "@components/customer/CustomerAddressForm";
+import { CategoryLoader } from "@ui/CategoryLoader";
 import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
+import { C } from "@components/auth/AuthTokens";
 
 export default function CustomerUpdateAddressScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -17,20 +17,13 @@ export default function CustomerUpdateAddressScreen() {
     [addresses, id]
   );
 
-  return (
-    <GradientPage>
-      <BackHeader title="Edit Alamat" backTo="back" />
-      {loading && !initial ? (
-        <ActivityIndicator color="#E7CA66" style={{ marginTop: 40 }} />
-      ) : (
-        <AddressForm
-          role="customer"
-          mode="edit"
-          initial={initial ?? {}}
-          onSubmit={() => router.replace("/customer/address")}
-          onCancel={() => router.back()}
-        />
-      )}
-    </GradientPage>
-  );
+  if (loading && !initial) {
+    return (
+      <View style={{ flex: 1, backgroundColor: C.bg, alignItems: "center", justifyContent: "center" }}>
+        <CategoryLoader size={150} label="Memuat alamat…" />
+      </View>
+    );
+  }
+
+  return <CustomerAddressForm mode="edit" initial={initial ?? {}} onDone={() => router.back()} />;
 }

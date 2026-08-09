@@ -1,3 +1,6 @@
+// app/customer/pin/index.tsx
+// Figma_Customer/Profile: Change PIN(.png/-1.png), Input PIN.png, OTP.png,
+// PIN Changed Successfully.png — satu layar, satu state machine.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -11,9 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { LockClosedIcon, CheckCircleIcon } from "react-native-heroicons/solid";
 import PinBoxInput from "@ui/PinBoxInput";
-import OtpInput from "@components/auth/OtpInput";
 import HeaderActions from "@ui/BackChatHeader";
 import { showAppAlert } from "@ui/AppAlert";
 import { supabase } from "@lib/supabase";
@@ -21,18 +22,23 @@ import { logErrorToServer } from "@lib/errorLogger";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
+import { svgIcon } from "@lib/icons";
+import PinSvg from "@icons/pin.svg";
+import PinCheckSvg from "@icons/pin-check.svg";
+import ProfileCheckSvg from "@icons/profile-check.svg";
+
+const LockIcon = svgIcon(PinSvg);
+const LockCheckIcon = svgIcon(PinCheckSvg);
+const VerifyAccountIcon = svgIcon(ProfileCheckSvg);
 
 const PIN_LENGTH = 4;
+const OTP_LENGTH = 6;
+const RESEND_SECONDS = 60;
 
 type Mode = "create" | "change" | "forgot" | "verify";
 type Step = "otp" | "old" | "new" | "confirm" | "success";
 
 /**
- * Single screen for every customer PIN state in Figma (Create PIN, Input PIN,
- * Change PIN, Forgot PIN, PIN Changed Successfully). They are the same box row
- * with different copy and a different terminal action, so this is one file with
- * a small state machine rather than five near-identical screens.
- *
  * `?mode=verify` returns the result to the caller through `onDone` semantics:
  * it pops back and the caller re-reads whatever it was gating.
  */
@@ -51,6 +57,7 @@ export default function CustomerPinScreen() {
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const shake = useRef(new Animated.Value(0)).current;
   // The already-verified current PIN — customer_set_pin needs it when changing.
   const firstPinOld = useRef<string | null>(null);
@@ -64,6 +71,16 @@ export default function CustomerPinScreen() {
     ]).start();
   }, [shake]);
 
+  const sendOtp = useCallback(async (mail: string) => {
+    const { error } = await supabase.auth.signInWithOtp({ email: mail });
+    if (error) {
+      logErrorToServer({ error, tag: "CustomerPin:sendOtp" });
+      showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa mengirim kode ke email kamu." });
+      return;
+    }
+    setCooldown(RESEND_SECONDS);
+  }, []);
+
   // Forgot flow re-verifies identity by emailing an OTP first.
   useEffect(() => {
     if (mode !== "forgot") return;
@@ -71,14 +88,15 @@ export default function CustomerPinScreen() {
       const { data } = await supabase.auth.getUser();
       const mail = data.user?.email ?? null;
       setEmail(mail);
-      if (!mail) return;
-      const { error } = await supabase.auth.signInWithOtp({ email: mail });
-      if (error) {
-        logErrorToServer({ error, tag: "CustomerPin:sendOtp" });
-        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa mengirim kode ke email kamu." });
-      }
+      if (mail) await sendOtp(mail);
     })();
-  }, [mode]);
+  }, [mode, sendOtp]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(id);
+  }, [cooldown]);
 
   const fail = useCallback(
     (message: string) => {
@@ -164,7 +182,7 @@ export default function CustomerPinScreen() {
   );
 
   const verifyOtp = useCallback(async () => {
-    if (!email || otp.length !== 6) return;
+    if (!email || otp.length !== OTP_LENGTH || busy) return;
     setBusy(true);
     try {
       const { error } = await supabase.auth.verifyOtp({ email, token: otp, type: "email" });
@@ -177,7 +195,7 @@ export default function CustomerPinScreen() {
     } finally {
       setBusy(false);
     }
-  }, [email, otp]);
+  }, [email, otp, busy]);
 
   const headerTitle =
     mode === "change" ? t("cPin", "changePin")
@@ -185,33 +203,41 @@ export default function CustomerPinScreen() {
     : mode === "verify" ? t("cPin", "inputPin")
     : t("cPin", "createPin");
 
+  // Figma "Change PIN.png": langkah PIN baru pada alur ubah/lupa berbunyi
+  // "INPUT YOUR NEW PIN"; hanya pembuatan pertama yang "CREATE YOUR NEW PIN".
   const heading =
     step === "success" ? (mode === "change" || mode === "forgot" ? t("cPin", "changedTitle") : t("cPin", "createdTitle"))
+    : step === "otp" ? t("cPin", "otpTitle")
     : step === "old" ? (mode === "verify" ? t("cPin", "verifyTitle") : t("cPin", "inputCurrentTitle"))
     : step === "confirm" ? t("cPin", "confirmTitle")
-    : mode === "forgot" ? t("cPin", "inputNewTitle")
-    : t("cPin", "createTitle");
+    : mode === "create" ? t("cPin", "createTitle")
+    : t("cPin", "inputNewTitle");
+
+  const mmss = `${String(Math.floor(cooldown / 60)).padStart(2, "0")}:${String(cooldown % 60).padStart(2, "0")}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <HeaderActions backTo="back" title={headerTitle} hideChat />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
+      {/* Figma "PIN Changed Successfully.png" tidak punya header — layar terminal. */}
+      {step === "success" ? null : <HeaderActions backTo="back" title={headerTitle} hideChat forceDark />}
+
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: cw(6), paddingTop: cw(24), paddingBottom: cw(10) }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingHorizontal: cw(4.3),
+            paddingTop: step === "success" ? cw(40) : cw(24),
+            paddingBottom: cw(10),
+          }}
           keyboardShouldPersistTaps="handled"
         >
           <View style={{ alignItems: "center", marginBottom: cw(6) }}>
-            <View>
-              <LockClosedIcon size={cw(16)} color={C.primary} />
-              {step === "success" ? (
-                <View style={{ position: "absolute", bottom: -2, right: -6, backgroundColor: C.primary, borderRadius: 999 }}>
-                  <CheckCircleIcon size={cw(5)} color={C.bg} />
-                </View>
-              ) : null}
-            </View>
+            {step === "success" ? (
+              <LockCheckIcon size={cw(16)} color={C.primary} />
+            ) : step === "otp" ? (
+              <VerifyAccountIcon size={cw(16)} color={C.primary} />
+            ) : (
+              <LockIcon size={cw(16)} color={C.primary} />
+            )}
           </View>
 
           <Text
@@ -242,9 +268,7 @@ export default function CustomerPinScreen() {
               </Text>
               <TouchableOpacity
                 activeOpacity={0.85}
-                onPress={() =>
-                  next === "member-ready" ? router.replace("/member-ready") : router.back()
-                }
+                onPress={() => (next === "member-ready" ? router.replace("/member-ready") : router.back())}
                 style={{
                   backgroundColor: C.primary,
                   borderRadius: 12,
@@ -254,7 +278,7 @@ export default function CustomerPinScreen() {
                 }}
               >
                 <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>
-                  {t("common", "confirm")}
+                  {t("cPin", "continue")}
                 </Text>
               </TouchableOpacity>
             </>
@@ -270,24 +294,51 @@ export default function CustomerPinScreen() {
                   marginBottom: cw(8),
                 }}
               >
-                {t("cAuth", "otpSubtitle")}
+                {t("cPin", "otpSubtitle")}
               </Text>
-              <OtpInput value={otp} onChange={setOtp} onComplete={verifyOtp} />
+
+              {/* Keyboard bawaan perangkat (aturan design.md), bukan keypad gambar. */}
+              <PinBoxInput value={otp} onChangeText={setOtp} length={OTP_LENGTH} />
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={verifyOtp}
+                disabled={otp.length !== OTP_LENGTH || busy}
+                style={{
+                  backgroundColor: C.primary,
+                  borderRadius: 12,
+                  paddingVertical: cw(4),
+                  alignItems: "center",
+                  marginTop: cw(6),
+                  opacity: otp.length === OTP_LENGTH && !busy ? 1 : 0.5,
+                }}
+              >
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>
+                  {t("cPin", "submitCode")}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={{ flexDirection: "row", justifyContent: "center", gap: cw(1.5), marginTop: cw(4) }}>
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>
+                  {t("cPin", "resendPrompt")}
+                </Text>
+                {cooldown > 0 ? (
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textMuted }}>{mmss}</Text>
+                ) : (
+                  <TouchableOpacity onPress={() => email && sendOtp(email)}>
+                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.2), color: C.primary }}>
+                      {t("cPin", "resend")}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </>
           ) : (
             <Animated.View style={{ marginTop: cw(10), transform: [{ translateX: shake }] }}>
-              <PinBoxInput
-                key={step}
-                value={value}
-                onChangeText={onChangeValue}
-                length={PIN_LENGTH}
-              />
+              <PinBoxInput key={step} value={value} onChangeText={onChangeValue} length={PIN_LENGTH} />
               {mode === "verify" || (mode === "change" && step === "old") ? (
-                <TouchableOpacity
-                  onPress={() => router.replace("/customer/pin?mode=forgot")}
-                  style={{ marginTop: cw(6) }}
-                >
-                  <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.primary, textAlign: "center" }}>
+                <TouchableOpacity onPress={() => router.replace("/customer/pin?mode=forgot")} style={{ marginTop: cw(6) }}>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary, textAlign: "center" }}>
                     {t("cPin", "forgotLink")}
                   </Text>
                 </TouchableOpacity>

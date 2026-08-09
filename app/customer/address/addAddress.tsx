@@ -1,21 +1,8 @@
+// app/customer/address/addAddress.tsx — Figma_Customer/Profile/Saved Address-1.png
 import React from "react";
-import GradientPage from "@ui/GradientPage";
-import BackHeader from "@ui/BackHeader";
-import AddressForm from "@forms/AddressForm";
 import { router } from "expo-router";
+import CustomerAddressForm from "@components/customer/CustomerAddressForm";
 
-const AddAddressScreen = () => {
-  return (
-    <GradientPage>
-      <BackHeader title="Tambah Alamat" backTo="back" />
-      <AddressForm
-        role="customer"
-        mode="create"
-        onSubmit={() => router.replace("/customer/address")}
-        onCancel={() => router.back()}
-      />
-    </GradientPage>
-  );
-};
-
-export default AddAddressScreen;
+export default function AddAddressScreen() {
+  return <CustomerAddressForm mode="create" onDone={() => router.back()} />;
+}

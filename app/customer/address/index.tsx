@@ -4,7 +4,7 @@
 // dan "pakai lokasi sekarang" bermuara ke satu sumber.
 import React, { useCallback, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, RefreshControl, Modal } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
@@ -20,19 +20,25 @@ import DirectionSvg from "@icons/direction.svg";
 import FlagSvg from "@icons/flag.svg";
 import MoreSvg from "@icons/more.svg";
 import AddSvg from "@icons/add.svg";
-import PinCheckSvg from "@icons/pin-check.svg";
+import BookmarkSvg from "@icons/bookmark.svg";
 
 const CurrentLocationIcon = svgIcon(DirectionSvg);
 const NoteIcon = svgIcon(FlagSvg);
 const MoreIcon = svgIcon(MoreSvg);
 const AddIcon = svgIcon(AddSvg);
-const BookmarkIcon = svgIcon(PinCheckSvg);
+const BookmarkIcon = svgIcon(BookmarkSvg);
 
 const H_PAD = cw(4.3);
 
 export default function CustomerAddressScreen() {
   const router = useRouter();
   const headerTop = useHeaderContentTop();
+  // Dua pintu masuk ke daftar alamat yang sama:
+  //  - Home / checkout  -> "Choose Address": memilih = menetapkan lokasi latihan aktif.
+  //  - Profile          -> "Saved Address" (Figma_Customer/Profile/Saved Address.png):
+  //    murni kelola alamat, tanpa tombol "Use Current Location", tap kartu = edit.
+  const { manage } = useLocalSearchParams<{ manage?: string }>();
+  const isManage = manage === "1";
   const { addresses, loading, reload, deleteAddress, setDefaultAddress } = useCustomerLocations();
 
   const [refreshing, setRefreshing] = useState(false);
@@ -55,6 +61,10 @@ export default function CustomerAddressScreen() {
   };
 
   const handleSelect = async (address: UiAddress) => {
+    if (isManage) {
+      router.push({ pathname: "/customer/address/updateAddress", params: { id: String(address.id) } });
+      return;
+    }
     const raw: any = address.raw ?? {};
     if (typeof raw.latitude !== "number" || typeof raw.longitude !== "number") {
       showAppAlert({
@@ -119,7 +129,7 @@ export default function CustomerAddressScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <HeaderActions backTo="back" title="Choose Address" forceDark hideChat />
+      <HeaderActions backTo="back" title={isManage ? "Saved Address" : "Choose Address"} forceDark hideChat />
 
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: H_PAD, paddingTop: headerTop, paddingBottom: hp("6%") }}
@@ -128,25 +138,27 @@ export default function CustomerAddressScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={C.primary} colors={[C.primary]} />
         }
       >
-        <TouchableOpacity
-          activeOpacity={0.85}
-          disabled={locating}
-          onPress={useCurrentLocation}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: cw(2.4),
-            backgroundColor: locating ? C.primaryHover : C.primary,
-            borderRadius: cw(3.2),
-            paddingVertical: cw(3.6),
-          }}
-        >
-          <CurrentLocationIcon size={cw(4.6)} color={C.bg} />
-          <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.9), color: C.bg }}>
-            {locating ? "Mencari lokasi…" : "Use Current Location"}
-          </Text>
-        </TouchableOpacity>
+        {isManage ? null : (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            disabled={locating}
+            onPress={useCurrentLocation}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: cw(2.4),
+              backgroundColor: locating ? C.primaryHover : C.primary,
+              borderRadius: cw(3.2),
+              paddingVertical: cw(3.6),
+            }}
+          >
+            <CurrentLocationIcon size={cw(4.6)} color={C.bg} />
+            <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.9), color: C.bg }}>
+              {locating ? "Mencari lokasi…" : "Use Current Location"}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {loading && addresses.length === 0 ? (
           <View style={{ paddingVertical: hp("6%") }}>

@@ -124,6 +124,15 @@ export const customerDict = {
       id: "Terlalu banyak percobaan. Coba lagi 15 menit.",
     },
     forgotLink: { en: "Forgot PIN?", id: "Lupa PIN?" },
+    otpTitle: { en: "VERIFY YOUR ACCOUNT", id: "VERIFIKASI AKUNMU" },
+    otpSubtitle: {
+      en: "Input the 6-digit verification code to proceed",
+      id: "Masukkan 6 digit kode verifikasi untuk melanjutkan",
+    },
+    submitCode: { en: "Submit Code", id: "Kirim Kode" },
+    resendPrompt: { en: "Didn't receive the code?", id: "Belum menerima kode?" },
+    resend: { en: "Resend", id: "Kirim ulang" },
+    continue: { en: "Continue", id: "Lanjutkan" },
   },
   cProfile: {
     title: { en: "PROFILE", id: "PROFIL" },

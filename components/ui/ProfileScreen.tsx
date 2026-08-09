@@ -38,11 +38,11 @@ import GoalsSvg from "@icons/goals.svg";
 import TrainingSvg from "@icons/training.svg";
 import LockSquareSvg from "@icons/lock-square.svg";
 import UserFigmaSvg from "@icons/user.svg";
-import LocationSvg from "@icons/location.svg";
+import BookmarkSvg from "@icons/bookmark.svg";
 import NotesSvg from "@icons/notes.svg";
 import ProfileCheckSvg from "@icons/profile-check.svg";
 import HelpSvg from "@icons/help.svg";
-import CertificationSvg from "@icons/certification.svg";
+import SessionPlanSvg from "@icons/session-plan.svg";
 import ChevronRightSvg from "@icons/chevron-right.svg";
 
 // Menu customer memakai ikon Figma (assets/icons), bukan heroicons.
@@ -51,11 +51,11 @@ const CGoalsIcon = svgIcon(GoalsSvg);
 const CGymIcon = svgIcon(TrainingSvg);
 const CPinIcon = svgIcon(LockSquareSvg);
 const CProfileSettingIcon = svgIcon(UserFigmaSvg);
-const CAddressIcon = svgIcon(LocationSvg);
+const CAddressIcon = svgIcon(BookmarkSvg);
 const CTransactionIcon = svgIcon(NotesSvg);
 const CVerifyIcon = svgIcon(ProfileCheckSvg);
 const CHelpIcon = svgIcon(HelpSvg);
-const CPolicyIcon = svgIcon(CertificationSvg);
+const CPolicyIcon = svgIcon(SessionPlanSvg);
 const CChevronIcon = svgIcon(ChevronRightSvg);
 
 /** Label section menu customer (Figma Profile.png: Activity / Personal / App). */
@@ -569,7 +569,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 icon={<CGoalsIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "goalsSettings")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={() => router.push("/customer/health-document")}
+                                onPress={() => router.push("/customer/goals")}
                                 chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
 
@@ -600,7 +600,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 icon={<CAddressIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "savedAddress")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={() => router.push("/customer/address")}
+                                onPress={() => router.push("/customer/address?manage=1")}
                                 chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
@@ -749,10 +749,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         }
                         onPress={handleDeactivateAccount}
                     />
+                    {/* Figma Profile.png: Logout punya ikon keluar sama seperti baris menu lain. */}
                     <MenuItem
-                        icon={role === "trainer"
-                            ? <LogoutIcon color={cardColors.text} size={isTablet ? wp(2.2) : wp(4.5)} />
-                            : <ChevronRightIcon color="red" size={0} />}
+                        icon={<LogoutIcon color={role === "trainer" ? cardColors.text : "#ffff"} size={isTablet ? wp(2.2) : wp(4.5)} />}
                         label={t("akun", "logout")}
                         textColor={role === "trainer" ? "text-white" : "text-red-500"}
                         chevron={
