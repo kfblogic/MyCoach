@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TouchableOpacity, Image, ScrollView, Modal } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, Modal } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronUpIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, TrashIcon, PlusIcon } from "react-native-heroicons/outline";
+import { svgIcon } from "@lib/icons";
+import SearchSvg from "@icons/search.svg";
+
+const MagnifyingGlassIcon = svgIcon(SearchSvg);
 import { UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
 import { formatSessionDate } from "@lib/formatSessionDate";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -145,6 +149,8 @@ const BookingTrainer: React.FC = () => {
   const [loadingMembers, setLoadingMembers] = useState(false);
 
   const [ownerCustomerCode, setOwnerCustomerCode] = useState<string | null>(null);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [addingMember, setAddingMember] = useState(false);
   const [loadingOwnerCode, setLoadingOwnerCode] = useState(false);
 
   const [payMode, setPayMode] = useState<PayMode>("online");
@@ -586,14 +592,63 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     await AsyncStorage.setItem("booking_members", JSON.stringify({ mode, memberIds }));
   };
 
-  const handleEditMembers = () => {
-    if (!coachId) {
-      showAppAlert({ type: "warning", title: "Coach belum dipilih" });
+  /** Batas peserta per tipe sesi (owner ikut dihitung). */
+  const MEMBER_LIMIT: Record<BookingModeKey, number> = {
+    single: 0,
+    couple: 1,
+    group: 4,
+    corporate: 9,
+  };
+
+  const persistMembers = async (codes: string[]) => {
+    setMemberIds(codes);
+    await AsyncStorage.setItem("booking_members", JSON.stringify({ mode: bookingMode, memberIds: codes }));
+    await loadMemberDetails(codes);
+  };
+
+  const handleAddMemberByCode = async () => {
+    const code = memberQuery.trim();
+    if (!code || addingMember) return;
+
+    if (code === ownerCustomerCode) {
+      showAppAlert({ type: "info", title: "Info", message: "Kamu sudah termasuk sebagai pemesan." });
       return;
     }
-    // Pencarian anggota memakai layar invite-members yang sudah ada, bukan
-    // dibangun ulang inline seperti Figma.
-    router.push({ pathname: "/customer/booking/invite-members", params: { mode: bookingMode } });
+    if (memberIds.includes(code)) {
+      showAppAlert({ type: "info", title: "Info", message: "Member ini sudah ditambahkan." });
+      return;
+    }
+    if (memberIds.length >= MEMBER_LIMIT[bookingMode]) {
+      showAppAlert({
+        type: "warning",
+        title: "Kuota penuh",
+        message: `Tipe sesi ini maksimal ${MEMBER_LIMIT[bookingMode] + 1} orang.`,
+      });
+      return;
+    }
+
+    try {
+      setAddingMember(true);
+      const { data: customer, error } = await supabase
+        .from("customer")
+        .select("id, customer_id")
+        .eq("customer_id", code)
+        .maybeSingle();
+
+      if (error || !customer) {
+        showAppAlert({ type: "error", title: "Tidak ditemukan", message: `User ID ${code} tidak ditemukan.` });
+        return;
+      }
+
+      await persistMembers([...memberIds, code]);
+      setMemberQuery("");
+    } finally {
+      setAddingMember(false);
+    }
+  };
+
+  const handleRemoveMember = async (code: string) => {
+    await persistMembers(memberIds.filter((c) => c !== code));
   };
 
   const handleRemoveSession = async (index: number) => {
@@ -905,7 +960,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       <HeaderActions
         backTo={"back"}
         title="Checkout"
-        showChatDot={true}
+        forceDark
         onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
 
@@ -1021,49 +1076,75 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             );
           })}
 
+          {/* Add Session Members — pencarian User ID langsung di kartu ini
+              (Figma Checkout/Couple.png & Group.png), bukan layar terpisah. */}
           {bookingMode !== "single" && (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={handleEditMembers}
-              style={{
-                marginTop: cw(1),
-                borderTopWidth: 1,
-                borderTopColor: C.divider,
-                paddingTop: cw(3),
-              }}
-            >
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>
-                  Add Session Members
-                </Text>
-                <ChevronRightIcon size={cw(4)} color={C.textSecondary} />
+            <View style={{ marginTop: cw(1), borderTopWidth: 1, borderTopColor: C.divider, paddingTop: cw(3) }}>
+              <Text style={{ fontFamily: F.body, fontSize: cw(3.6), color: C.textPrimary }}>Add Session Members</Text>
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: C.bg,
+                  borderWidth: 1,
+                  borderColor: C.border,
+                  borderRadius: cw(2.6),
+                  paddingHorizontal: cw(3.4),
+                  marginTop: cw(2.4),
+                }}
+              >
+                <TextInput
+                  value={memberQuery}
+                  onChangeText={(text) => setMemberQuery(text.replace(/[^0-9]/g, "").slice(0, 6))}
+                  placeholder="Search by User ID"
+                  placeholderTextColor={C.placeholder}
+                  keyboardType="number-pad"
+                  onSubmitEditing={handleAddMemberByCode}
+                  style={{
+                    flex: 1,
+                    fontFamily: F.body,
+                    fontSize: cw(3.5),
+                    color: C.textPrimary,
+                    paddingVertical: cw(3),
+                  }}
+                />
+                <TouchableOpacity
+                  onPress={handleAddMemberByCode}
+                  disabled={addingMember || !memberQuery.trim()}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <MagnifyingGlassIcon size={cw(4.4)} color={memberQuery.trim() ? C.primary : C.textMuted} />
+                </TouchableOpacity>
               </View>
 
               {loadingMembers ? (
-                <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(2) }}>
-                  Loading members...
+                <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginTop: cw(2.4) }}>
+                  Loading members…
                 </Text>
-              ) : memberDetails.length ? (
+              ) : (
                 memberDetails.map((m) => (
                   <View
                     key={m.customerCode}
-                    style={{ flexDirection: "row", alignItems: "center", gap: cw(2.5), marginTop: cw(2.5) }}
+                    style={{ flexDirection: "row", alignItems: "center", gap: cw(2.5), marginTop: cw(2.6) }}
                   >
                     <Image
                       source={{ uri: m.avatar }}
                       style={{ width: cw(7), height: cw(7), borderRadius: cw(3.5), backgroundColor: C.surfaceAlt }}
                     />
-                    <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary }}>
+                    <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary }}>
                       {m.name}
                     </Text>
+                    <TouchableOpacity
+                      onPress={() => handleRemoveMember(m.customerCode)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <TrashIcon size={cw(4.2)} color={C.error} />
+                    </TouchableOpacity>
                   </View>
                 ))
-              ) : (
-                <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(2) }}>
-                  No members added yet.
-                </Text>
               )}
-            </TouchableOpacity>
+            </View>
           )}
         </View>
 

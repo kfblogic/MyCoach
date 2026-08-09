@@ -236,6 +236,15 @@ Fitur baru total (tabel `exercises`, lihat context-trainer.md), shared read-only
 - **Skala responsif**: `cw()` dari `lib/responsive.ts` untuk fontSize/ukuran ikon/padding/gap (clamp lebar referensi ke 480 supaya tidak meledak di tablet), `wp()` untuk lebar kartu/kolom, `hp()` untuk ritme vertikal, px tetap untuk hairline dan radius kecil.
 - **PIN customer** memakai 4 kotak (`PinBoxInput length={4}`), trainer tetap 6. Keduanya memakai keyboard native lewat TextInput tersembunyi — tidak ada keypad custom.
 
+## Customer — folder Figma "Home" (pass presisi)
+
+- Semua layar folder ini **dark-only** memakai token `C`/`F` dari `components/auth/AuthTokens.ts`, dan headernya memakai `HeaderActions` dengan prop `forceDark` (panah back polos tanpa lingkaran + tombol chat squircle `borderRadius:16` berlatar `C.surface`, ikon Figma `back.svg`/`chat.svg`).
+- **Padding horizontal layar = `cw(4.3)`** (16 dari lebar referensi Figma 375). Radius kartu `cw(3.2)`, jarak antar kartu `hp("1.4%")`.
+- **Warna kategori** diambil dari `getCategoryAccent()` (`lib/icons/categoryIcon.tsx`): teks nama kategori memakai `main`, chip/badge memakai `surface`. Badge ikon kategori (SVG Figma) tetap tidak boleh di-tint atau dibungkus lingkaran tambahan.
+- **Input angka/nominal wajib memakai keyboard bawaan perangkat** (`TextInput` + `keyboardType="number-pad"`). Keypad yang terlihat pada mockup Figma adalah keyboard sistem, bukan komponen yang harus digambar ulang — pengecualian hanya PIN (`PinBoxInput`, sudah native juga).
+- **Ikon di luar paket Figma**: kalau sebuah glyph tidak ada di `assets/icons/`, buat SVG baru dengan gaya paket (viewBox rapi, `stroke="currentColor"`, `stroke-linecap="round"`) dan catat sebagai deviasi — jangan memakai heroicons di layar folder ini. Yang sudah dibuat: `coins.svg`, `package-session.svg`, `gift.svg`, `clock.svg`.
+- **Kartu video** (`components/customer/VideoCard.tsx`): thumbnail rasio 4:3 radius `cw(2.2)`, chip coach (avatar + nama) menempel kiri-atas thumbnail, di bawahnya baris kategori berwarna + jumlah views, lalu judul 2 baris.
+
 ## Loading, Popup, dan Aksesibilitas (lintas role)
 
 - **Loading bermerek** memakai `components/ui/CategoryLoader.tsx` (badge kategori Figma mengorbit + arc gold + ripple + glow). Ini standar untuk semua momen tunggu yang terasa lama: boot/sinkronisasi akun, callback OAuth, masuk Home, muat profil coach, muat daftar booking. **Jangan** pakai loader berlogo (`AppLoader`) untuk momen sinkronisasi akun lagi, dan jangan pakai `ActivityIndicator` polos untuk layar penuh — sisakan `ActivityIndicator` hanya untuk spinner kecil di dalam tombol/baris.

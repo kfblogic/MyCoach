@@ -6,7 +6,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Calendar } from "react-native-calendars";
+import { svgIcon } from "@lib/icons";
+import ChevronLeftSvg from "@icons/chevron-left.svg";
+import ChevronRightSvg from "@icons/chevron-right.svg";
+
+const ChevronLeftIcon = svgIcon(ChevronLeftSvg);
+const ChevronRightIcon = svgIcon(ChevronRightSvg);
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -65,6 +70,11 @@ export default function CalendarSessionScreen() {
 
   const [markedDates, setMarkedDates] = useState<Record<string, any>>({});
   const [selectedDate, setSelectedDate] = useState<string>("");
+  // Bulan yang sedang ditampilkan pada grid kalender custom.
+  const [visibleMonth, setVisibleMonth] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const [selectedTime, setSelectedTime] = useState<Date>(new Date());
   const [showTimePicker, setShowTimePicker] = useState<boolean>(false);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -589,6 +599,127 @@ export default function CalendarSessionScreen() {
     );
   };
 
+  /**
+   * Kalender bulan sesuai Figma: header "M / YYYY" + jumlah sesi + panah,
+   * baris nama hari, lalu grid tanggal dengan 3 status
+   * (tidak tersedia = merah, tersedia = putih, terpilih = kotak gold).
+   */
+  const MonthGrid: React.FC = () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const maxDate = new Date(today);
+    maxDate.setDate(maxDate.getDate() + ROLLING_DAYS);
+
+    const first = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
+    const daysInMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 0).getDate();
+    const leading = first.getDay(); // 0 = Minggu, sama dengan Figma
+    const cells: (number | null)[] = [
+      ...Array.from({ length: leading }, () => null),
+      ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+    ];
+    while (cells.length % 7 !== 0) cells.push(null);
+
+    const canPrev = first > new Date(today.getFullYear(), today.getMonth(), 1);
+    const canNext = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1) <= maxDate;
+
+    return (
+      <View style={{ marginBottom: hp("2.4%") }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: hp("1.6%") }}>
+          <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(4.2), color: C.textPrimary }}>
+            {visibleMonth.getMonth() + 1} / {visibleMonth.getFullYear()}
+          </Text>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.primary, marginLeft: cw(3) }}>
+            {sessions.length} {sessions.length === 1 ? "Session" : "Sessions"}
+          </Text>
+          <View style={{ flex: 1 }} />
+          <TouchableOpacity
+            disabled={!canPrev}
+            onPress={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1))}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={{ opacity: canPrev ? 1 : 0.35, marginRight: cw(4) }}
+          >
+            <ChevronLeftIcon size={cw(4.4)} color={C.textPrimary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            disabled={!canNext}
+            onPress={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1))}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={{ opacity: canNext ? 1 : 0.35 }}
+          >
+            <ChevronRightIcon size={cw(4.4)} color={C.textPrimary} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ flexDirection: "row" }}>
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+            <Text
+              key={d}
+              style={{
+                flex: 1,
+                textAlign: "center",
+                fontFamily: F.body,
+                fontSize: cw(3.2),
+                color: C.textPrimary,
+                marginBottom: hp("1%"),
+              }}
+            >
+              {d}
+            </Text>
+          ))}
+        </View>
+
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {cells.map((day, index) => {
+            if (day === null) {
+              return <View key={`empty-${index}`} style={{ width: "14.28%", height: cw(11) }} />;
+            }
+
+            const date = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day);
+            const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+            const past = date < today;
+            const beyond = date > maxDate;
+            const blocked = past || beyond || !!disabledMap[iso];
+            const selected = selectedDate === iso;
+            const hasSession = !!markedDates[iso];
+
+            return (
+              <TouchableOpacity
+                key={iso}
+                disabled={blocked}
+                activeOpacity={0.8}
+                onPress={() => handleDayPress({ dateString: iso } as any)}
+                style={{ width: "14.28%", height: cw(11), alignItems: "center", justifyContent: "center" }}
+              >
+                <View
+                  style={{
+                    width: cw(9),
+                    height: cw(9),
+                    borderRadius: cw(2.4),
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: selected ? C.primary : "transparent",
+                    borderWidth: hasSession && !selected ? 1 : 0,
+                    borderColor: C.primary,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: F.body,
+                      fontSize: cw(3.6),
+                      color: selected ? C.bg : blocked ? C.error : C.textPrimary,
+                    }}
+                  >
+                    {day}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+    );
+  };
+
   const SlotLegend: React.FC = () => (
     <View style={{ flexDirection: "row", alignItems: "center", gap: cw(4), marginTop: cw(1) }}>
       {[
@@ -615,57 +746,19 @@ export default function CalendarSessionScreen() {
   // === Render
   return (
     <LinearGradient colors={["#000000", "#121212", "#0A0A0A"]} style={{ flex: 1 }}>
-      <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} hideChat />
+      <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} forceDark hideChat />
       <ScrollView
         className="flex-1 p-5"
         contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("10%") + insets.bottom + cw(16) }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
       >
         <Animated.View style={{ opacity: fadeAnim }}>
-          {/* Judul + jumlah sesi (Figma Set Schedule.png) */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.5), marginBottom: hp("2%") }}>
-            <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.primary }}>
-              {sessions.length} {sessions.length === 1 ? "Session" : "Sessions"}
-            </Text>
-          </View>
-
-          {/* Kalender */}
-          <View className="rounded-2xl overflow-hidden border border-[#E7CA66]/40 mb-6">
-            <Calendar
-              onDayPress={handleDayPress}
-              markingType="custom"
-              markedDates={{
-                ...disabledMap,     // 🔒 hari tanpa availability → disabled
-                ...markedDates,     // dot utk sesi yang sudah dipilih
-                ...(selectedDate ? {
-                  [selectedDate]: {
-                    ...(disabledMap[selectedDate] || {}),
-                    selected: true,
-                    customStyles: { container: { backgroundColor: "#E7CA66", borderRadius: 12 }, text: { color: "#000", fontWeight: "700" } },
-                  },
-                } : {}),
-              }}
-              disableAllTouchEventsForDisabledDays
-              theme={{
-                calendarBackground: "#0A0A0A",
-                monthTextColor: "#E7CA66",
-                dayTextColor: "#E7CA66",
-                arrowColor: "#E7CA66",
-                textDisabledColor: "#444",
-                textSectionTitleColor: "#888",
-              }}
-              // batas tanggal (opsional)
-              minDate={(() => {
-                const d = new Date();
-                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-              })()}
-              maxDate={(() => {
-                const d = new Date();
-                d.setDate(d.getDate() + ROLLING_DAYS);
-                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-              })()}
-            />
-          </View>
+          {/* Grid bulan custom (Figma Set Schedule.png) — react-native-calendars
+              tidak bisa menghasilkan header "6 / 2026 · N Sessions" + panah dan
+              pewarnaan tiga status seperti mockup. */}
+          <MonthGrid />
+        </Animated.View>
+        <Animated.View style={{ opacity: fadeAnim }}>
 
           {/* Pilih Jam */}
           <View className="mb-2">
