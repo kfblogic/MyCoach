@@ -349,9 +349,35 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 NameText
                             )}
 
-                            {/* Figma "Profile.png": kartu nama trainer TIDAK punya baris gender/bio,
-                                cuma nama. Baris ini dipertahankan untuk customer saja. */}
-                            {role !== "trainer" && (
+                            {/* Figma_Customer/Profile/Profile.png: di bawah nama hanya ada
+                                "Member since <bulan tahun>" dan "User ID <kode>" + tombol salin —
+                                bukan baris gender/bio seperti versi lama. */}
+                            {role === "customer" && user && (
+                                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: wp(3), marginTop: hp(0.6) }}>
+                                    <Text style={{ color: cardColors.subtext, fontSize: wp(3.2) }}>
+                                        Member since{" "}
+                                        {new Date(user.created_at).toLocaleDateString("en-GB", {
+                                            month: "short",
+                                            year: "numeric",
+                                        })}
+                                    </Text>
+                                    <TouchableOpacity
+                                        onPress={copyUserId}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                        style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+                                    >
+                                        <Text style={{ color: cardColors.subtext, fontSize: wp(3.2) }}>
+                                            User ID{" "}
+                                            <Text style={{ color: C.textPrimary, fontWeight: "700" }}>
+                                                {shortUserCode(user.id)}
+                                            </Text>
+                                        </Text>
+                                        <DocumentDuplicateIcon size={wp(3.6)} color={C.primary} />
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+
+                            {false && (
                                 <>
                                     {/* Gender Row */}
                                     <View className="flex-row items-center mt-1 space-x-2">
