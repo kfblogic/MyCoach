@@ -179,19 +179,25 @@ export default function CustomerHealthAssessmentDetail() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>Assesed by</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.8), marginTop: cw(1.2) }}>
-                {item?.trainerAvatar ? (
-                  <Image
-                    source={{ uri: item.trainerAvatar }}
-                    style={{ width: cw(5), height: cw(5), borderRadius: cw(2.5), backgroundColor: C.surfaceAlt }}
-                  />
-                ) : (
-                  <View style={{ width: cw(5), height: cw(5), borderRadius: cw(2.5), backgroundColor: C.surfaceAlt }} />
-                )}
-                <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.5), color: C.textPrimary }}>
-                  {item?.trainerName ?? "-"}
+              {item?.trainerName ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.8), marginTop: cw(1.2) }}>
+                  {item.trainerAvatar ? (
+                    <Image
+                      source={{ uri: item.trainerAvatar }}
+                      style={{ width: cw(5), height: cw(5), borderRadius: cw(2.5), backgroundColor: C.surfaceAlt }}
+                    />
+                  ) : (
+                    <View style={{ width: cw(5), height: cw(5), borderRadius: cw(2.5), backgroundColor: C.surfaceAlt }} />
+                  )}
+                  <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.body, fontSize: cw(3.5), color: C.textPrimary }}>
+                    {item.trainerName}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.6), color: C.textPrimary, marginTop: cw(1.2) }}>
+                  Diisi sendiri
                 </Text>
-              </View>
+              )}
             </View>
           </View>
         </View>

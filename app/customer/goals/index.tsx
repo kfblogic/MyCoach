@@ -51,11 +51,11 @@ import BackSvg from "@icons/back.svg";
 import CrossSvg from "@icons/cross.svg";
 import ChevronRightSvg from "@icons/chevron-right.svg";
 import BodyScaleSvg from "@icons/body-scale.svg";
-import BodybuildingSvg from "@icons/bodybuilding.svg";
+import TrainingSvg from "@icons/training.svg";
 import HealthSvg from "@icons/health.svg";
-import FitnessSvg from "@icons/fitness.svg";
+import RunSvg from "@icons/run.svg";
 import NutritionSvg from "@icons/nutrition.svg";
-import YogaSvg from "@icons/yoga.svg";
+import FlashSvg from "@icons/flash.svg";
 
 const BackIcon = svgIcon(BackSvg);
 const CloseIcon = svgIcon(CrossSvg);
@@ -65,11 +65,11 @@ const ChevronIcon = svgIcon(ChevronRightSvg);
 // dipakai apa adanya lewat komponen SVG; glyph goal di bawah ini yang di-tint.
 const GOAL_ICONS: Record<string, React.FC<any>> = {
   "body-scale": svgIcon(BodyScaleSvg),
-  bodybuilding: svgIcon(BodybuildingSvg),
+  training: svgIcon(TrainingSvg),
   health: svgIcon(HealthSvg),
-  fitness: svgIcon(FitnessSvg),
+  run: svgIcon(RunSvg),
   nutrition: svgIcon(NutritionSvg),
-  yoga: svgIcon(YogaSvg),
+  flash: svgIcon(FlashSvg),
 };
 
 const H_PAD = cw(4.3);

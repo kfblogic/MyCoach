@@ -32,6 +32,15 @@ const EmptyIcon = svgIcon(AssessmentSvg);
 const H_PAD = cw(4.3);
 
 function CoachRow({ item }: { item: Assessment }) {
+  // Assessment bisa diisi customer sendiri lewat Goals Setting — tidak ada coach
+  // yang bisa ditampilkan, jadi jangan render avatar kosong + tanda "-".
+  if (!item.trainerName) {
+    return (
+      <Text style={{ fontFamily: F.body, fontSize: cw(3.5), color: C.textPrimary, marginTop: cw(1.4) }}>
+        Diisi sendiri
+      </Text>
+    );
+  }
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.8), marginTop: cw(1.4) }}>
       {item.trainerAvatar ? (
@@ -43,7 +52,7 @@ function CoachRow({ item }: { item: Assessment }) {
         <View style={{ width: cw(5), height: cw(5), borderRadius: cw(2.5), backgroundColor: C.surfaceAlt }} />
       )}
       <Text numberOfLines={1} style={{ fontFamily: F.body, fontSize: cw(3.5), color: C.textPrimary }}>
-        {item.trainerName ?? "-"}
+        {item.trainerName}
       </Text>
     </View>
   );

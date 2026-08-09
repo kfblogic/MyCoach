@@ -14,13 +14,15 @@ export const GOAL_OPTIONS = [
  * mengisi assessment (istilah klinis singkat), daftar ini yang dilihat customer.
  * Keduanya menulis ke kolom yang sama (goals_data.primaryGoal).
  */
+// Ikon sengaja memakai glyph polos (bukan badge kategori seperti fitness/yoga yang
+// sudah membawa lingkaran berwarna sendiri) supaya barisnya seragam seperti Figma.
 export const PRIMARY_GOAL_OPTIONS = [
   { label: "Lose Weight", icon: "body-scale" },
-  { label: "Build Muscle", icon: "bodybuilding" },
+  { label: "Build Muscle", icon: "training" },
   { label: "Improve Overall Health", icon: "health" },
-  { label: "Increase Fitness & Endurance", icon: "fitness" },
+  { label: "Increase Fitness & Endurance", icon: "run" },
   { label: "Improve Nutrition Habits", icon: "nutrition" },
-  { label: "Reduce Stress & Improve Wellness", icon: "yoga" },
+  { label: "Reduce Stress & Improve Wellness", icon: "flash" },
 ] as const;
 
 export const MEDICAL_CONDITIONS = ["Diabetes", "Hypertension", "Asthma", "Pain Management", "Heart Disease", "Other"];
