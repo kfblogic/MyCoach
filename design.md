@@ -205,7 +205,7 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 Fitur baru total (tabel `exercises`, lihat context-trainer.md), shared read-only library. List 2-kolom **tanpa foto** (kartu cuma nama+muscle group, sesuai Figma). Detail exercise: tiap step pakai **kotak placeholder ikon** (`TrainingIcon` gold di atas `C.primarySurface`, ukuran ~88x88) menggantikan foto asli — tidak ada foto latihan asli yang tersedia untuk di-seed, pola sama dengan foto stand-in di flow lain.
 
 ## Trainer Schedule & History (theme & header)
-- **Header inline**: `trainer/history` & `trainer/trainercalendar` memakai header back/chat **inline** (row dalam alur layout, `wp(11)` lingkaran, `colors.iconSurface`+`colors.border`), bukan `HeaderActions` floating absolute.
+- **Header inline**: `trainer/history` & `trainer/schedule` memakai header back/chat **inline** (row dalam alur layout, `wp(11)` lingkaran, `colors.iconSurface`+`colors.border`), bukan `HeaderActions` floating absolute.
 - **Detail sesi (schedule)**: daftar sesi pada bottom sheet menampilkan kartu per-sesi dengan tombol aksi sesuai status; sesi terkunci menampilkan alasan ("Selesaikan sesi sebelumnya/ yang berlangsung dulu").
 - **Training history**: kartu per-sesi dikelompokkan ke section status; sesi selesai terpisah dari yang aktif; label "Sesi X/Y".
 - **Gating verifikasi**: layar trainer yang butuh approved menampilkan empty-state gembok "Butuh Verifikasi" + tombol ke `/trainer/profile/verify`. Menu terkunci di dashboard memakai ikon `LockClosedIcon` + opacity redup.

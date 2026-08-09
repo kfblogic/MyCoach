@@ -84,14 +84,14 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
 
 ## Trainer Verification Gating
 - Status verifikasi trainer dibaca via `useVerificationStatus()` (tabel `verifications`, nilai: `empty|pending|approved|rejected`).
-- **Akses fitur trainer dikunci sampai `approved`**: menu History/Schedule/Availability di `app/trainer/index.tsx` tampil terkunci (ikon gembok + redup) dan mengarahkan ke `/trainer/profile/verify`. Layar `trainer/history`, `trainer/trainercalendar`, `trainer/timetrainer` juga punya **guard** (empty-state "Butuh Verifikasi") sebagai pertahanan kedua terhadap deep-link.
+- **Akses fitur trainer dikunci sampai `approved`**: menu History/Schedule/Availability di `app/trainer/index.tsx` tampil terkunci (ikon gembok + redup) dan mengarahkan ke `/trainer/profile/verify`. Layar `trainer/history`, `trainer/schedule`, `trainer/availability` juga punya **guard** (empty-state "Butuh Verifikasi") sebagai pertahanan kedua terhadap deep-link.
 - **Customer hanya melihat trainer `approved`**: `hooks/trainer/useTrainerRealtime.ts` memfilter daftar trainer dengan query `verifications` (status=approved) sebelum menampilkan.
 
 ## Trainer Session Control (per-sesi)
 - Aksi sesi di `hooks/trainer/useTrainerCalendarRealtime.ts` bersifat **per-sesi** (match `date`+`time`), bukan seluruh booking: `confirmSession`, `rejectSession`, `startSession`, `cancelWithin1Hour`, plus `finishSession` lewat layar TrainingFinish.
 - **Satu in_progress per trainer**: `startSession` menolak bila ada sesi lain (lintas booking) berstatus `in_progress`.
 - **Urut waktu**: `firstActionableSession()` menentukan sesi aktif paling awal; hanya sesi itu yang boleh `Mulai`. Sesi jam berikutnya terkunci sampai sesi sebelumnya selesai/batal.
-- UI `app/trainer/trainercalendar/index.tsx`: daftar sesi di detail modal punya tombol aksi per-baris (Konfirmasi/Tolak/Mulai/Selesaikan/Batalkan) dengan state terkunci + alasan.
+- UI `app/trainer/schedule/index.tsx`: daftar sesi di detail modal punya tombol aksi per-baris (Konfirmasi/Tolak/Mulai/Selesaikan/Batalkan) dengan state terkunci + alasan.
 - **Training history trainer** (`app/trainer/history/index.tsx`): tiap sesi = 1 kartu (per-sesi), dikelompokkan ke section status (Pending Payment/Completed/Ongoing/Perlu Konfirmasi/Upcoming/Cancelled) agar sesi beda status tidak tergabung membingungkan; label "Sesi X/Y" ditampilkan.
 
 ## Customer Health Document (Health Assessment)
