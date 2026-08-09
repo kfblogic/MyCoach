@@ -24,11 +24,11 @@ export default function MidtransFinishBridge() {
     }
 
     if (raw.startsWith("PACK-")) {
-      const packageOrderId = raw.replace(/^PACK-/, "");
-      router.replace({
-        pathname: "/customer/package/result",
-        params: { packageOrderId },
-      });
+      // Pembelian paket lewat Pakasir menulis ke tabel `payments`
+      // (package_session_id), sedangkan layar /customer/package/result masih
+      // membaca tabel lama `package_payments` milik alur Midtrans — jadi
+      // hasilnya dilihat langsung di daftar paket.
+      router.replace("/customer/package-sessions");
       return;
     }
 
