@@ -4,8 +4,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronUpIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, TrashIcon, PlusIcon } from "react-native-heroicons/outline";
 import { svgIcon } from "@lib/icons";
 import SearchSvg from "@icons/search.svg";
+import PackageSessionSvg from "@icons/package-session.svg";
 
 const MagnifyingGlassIcon = svgIcon(SearchSvg);
+const PackageSessionIcon = svgIcon(PackageSessionSvg);
 import { UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
 import { formatSessionDate } from "@lib/formatSessionDate";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -108,6 +110,9 @@ const BookingTrainer: React.FC = () => {
     serviceDuration?: string;
     mode?: BookingModeKey;
     skipTnc?: string;
+    /** "1" = masuk untuk membeli paket (tier dipilih di layar ini, Figma Checkout-1). */
+    packageBuy?: string;
+    selectedPackage?: string;
   }>();
 
   const {
@@ -165,6 +170,14 @@ const BookingTrainer: React.FC = () => {
   const [currentBookingId, setCurrentBookingId] = useState<string | null>(null);
   const [selectedPackage, setSelectedPackage] = useState<PackageInfo | null>(null);
 
+  // Tier paket yang dijual coach (Figma Checkout-1.png). Dibeli langsung dari
+  // layar ini, bukan lewat halaman "Beli Paket Sesi" terpisah.
+  const [packageTiers, setPackageTiers] = useState<{ sessions: number; price: number | null }[]>([]);
+  const [selectedTier, setSelectedTier] = useState<number | null>(
+    params.selectedPackage ? Number(params.selectedPackage) : null
+  );
+  const [buyingPackage, setBuyingPackage] = useState(false);
+
   const [tncAccepted, setTncAccepted] = useState(params.skipTnc === "true");
   // Catatan alamat untuk booking ini (Figma: field "Notes" di kartu alamat).
   const [bookingNote, setBookingNote] = useState("");
@@ -201,6 +214,56 @@ const BookingTrainer: React.FC = () => {
     }
   }, [bookingMode, payMode]);
 
+
+  // Tier paket coach (trainer_availability.session_packages) untuk mode Package.
+  useEffect(() => {
+    const loadTiers = async () => {
+      if (!coachId) {
+        setPackageTiers([]);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("trainer_availability")
+        .select("service_category_id, session_packages")
+        .eq("trainer_id", String(coachId));
+
+      if (error || !data?.length) {
+        setPackageTiers([]);
+        return;
+      }
+
+      const rows = serviceCategoryId
+        ? data.filter((r: any) => String(r.service_category_id ?? "") === String(serviceCategoryId))
+        : data;
+      const source = rows.length ? rows : data;
+
+      const merged = new Map<number, number | null>();
+      source.forEach((row: any) => {
+        (Array.isArray(row.session_packages) ? row.session_packages : []).forEach((p: any) => {
+          const sessions = Number(typeof p === "object" ? p?.sessions ?? p?.count : p);
+          if (!Number.isFinite(sessions) || sessions <= 0) return;
+          const rawPrice = typeof p === "object" ? p?.price ?? p?.total_price ?? null : null;
+          const price = Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null;
+          const prev = merged.get(sessions);
+          if (prev == null || (price != null && price < prev)) merged.set(sessions, price);
+        });
+      });
+
+      setPackageTiers(
+        Array.from(merged.entries())
+          .map(([sessions, price]) => ({ sessions, price }))
+          .sort((a, b) => a.sessions - b.sessions)
+      );
+    };
+
+    loadTiers();
+  }, [coachId, serviceCategoryId]);
+
+  // Masuk lewat "Buy Package" → langsung di mode paket.
+  useEffect(() => {
+    if (params.packageBuy === "1") setPayMode("package");
+  }, [params.packageBuy]);
 
   useEffect(() => {
     let channel: any;
@@ -503,10 +566,25 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const isPackagePay = payMode === "package";
   const isLoyaltyPay = payMode === "loyalty";
+  /** Mode paket tanpa paket aktif = sedang membeli tier di layar ini. */
+  const isBuyingPackage = isPackagePay && !packageId;
 
-  const tax = isPackagePay || isLoyaltyPay ? 0 : Math.round((subtotal * taxRate) / 100);
-  const serviceFeeApplied = isPackagePay || isLoyaltyPay ? 0 : serviceFee;
-  const total = isPackagePay ? 0 : subtotal + tax + serviceFeeApplied;
+  const buyTierPrice = useMemo(() => {
+    if (!isBuyingPackage || !selectedTier) return 0;
+    const tier = packageTiers.find((t) => t.sessions === selectedTier);
+    const base = tier?.price ?? 0;
+    return base * (bookingMode === "couple" ? 2 : 1);
+  }, [isBuyingPackage, selectedTier, packageTiers, bookingMode]);
+
+  const effectiveSubtotal = isBuyingPackage ? buyTierPrice : subtotal;
+  const tax =
+    isLoyaltyPay || (isPackagePay && !isBuyingPackage)
+      ? 0
+      : Math.round((effectiveSubtotal * taxRate) / 100);
+  const serviceFeeApplied =
+    isLoyaltyPay || (isPackagePay && !isBuyingPackage) ? 0 : effectiveSubtotal > 0 ? serviceFee : 0;
+  const total =
+    isPackagePay && !isBuyingPackage ? 0 : effectiveSubtotal + tax + serviceFeeApplied;
 
   const canUsePackage =
     (bookingMode === "single" || bookingMode === "couple") &&
@@ -674,6 +752,49 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
   (serviceCategoryId ? String(serviceCategoryId) : null) ??
   (selectedPackage?.service_category_id ?? null);
 
+
+    // Mode paket tanpa paket aktif = membeli tier yang dipilih di layar ini
+    // (Figma Checkout-1.png). Sesudah lunas, paket tampil di Package Sessions
+    // dan booking-nya dibuat dari sana.
+    if (payMode === "package" && !packageId) {
+      if (!selectedTier) {
+        showAppAlert({ type: "warning", title: "Pilih paket", message: "Pilih salah satu paket sesi terlebih dahulu." });
+        return;
+      }
+      if (!coach?.id) return;
+
+      try {
+        setBuyingPackage(true);
+        const { data: auth } = await supabase.auth.getUser();
+        const user = auth?.user;
+        if (!user) {
+          showAppAlert({ type: "error", title: "Error", message: "Silakan login ulang." });
+          return;
+        }
+
+        const { data, error } = await supabase.functions.invoke("create-pakasir-package-payment", {
+          body: {
+            customer_id: user.id,
+            trainer_id: coach.id,
+            service_category_id: resolvedServiceCategoryId,
+            package_sessions: selectedTier,
+            booking_type: bookingMode === "couple" ? "couple" : "single",
+          },
+        });
+
+        if (error || !data?.redirect_url) {
+          showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa membuat pembayaran paket." });
+          return;
+        }
+
+        setCurrentBookingId(String(data.package_session_id ?? ""));
+        setPaymentUrl(String(data.redirect_url));
+        setPaymentVisible(true);
+      } finally {
+        setBuyingPackage(false);
+      }
+      return;
+    }
 
     if (payMode === "package") {
       if (!packageId || !selectedPackage) {
@@ -949,11 +1070,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     }
   };
 
-  const addressName = workoutLoc?.placeName || "Lokasi gym belum diatur";
-  const addressPhone = "";
+  const addressName = workoutLoc?.placeName || "No address selected";
   const addressText = workoutLoc
     ? (workoutLoc.addressDetail || workoutLoc.fullAddress || `${workoutLoc.latitude?.toFixed(5)}, ${workoutLoc.longitude?.toFixed(5)}`)
-    : "Atur lokasi gym di Gym Hub terlebih dahulu";
+    : "Tap to choose your training address";
 
   return (
     <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
@@ -1001,7 +1121,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             { key: "package", label: "Package Sessions" },
           ] as const).map((opt) => {
             const active = opt.key === "package" ? payMode === "package" : payMode !== "package";
-            const disabled = opt.key === "package" ? !canUsePackage : fromPackagePage;
+            // Mode paket tetap bisa dipilih walau belum punya paket: tier di
+            // bawahnya dipakai untuk membeli (Figma Checkout-1.png).
+            const disabled =
+              opt.key === "package" ? !canUsePackage && packageTiers.length === 0 : fromPackagePage;
             return (
               <TouchableOpacity
                 key={opt.key}
@@ -1030,6 +1153,57 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             );
           })}
         </View>
+
+        {/* Tier paket (Figma Checkout-1.png) — hanya saat mode Package dan
+            customer belum memakai paket yang sudah dibeli. */}
+        {payMode === "package" && !packageId && packageTiers.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginBottom: hp("1.6%") }}
+            contentContainerStyle={{ gap: cw(2.6) }}
+          >
+            {packageTiers.map((tier) => {
+              const active = selectedTier === tier.sessions;
+              const price = tier.price != null ? tier.price * (bookingMode === "couple" ? 2 : 1) : null;
+              return (
+                <TouchableOpacity
+                  key={tier.sessions}
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedTier(active ? null : tier.sessions)}
+                  style={{
+                    minWidth: wp("34%"),
+                    backgroundColor: active ? C.primary : C.surface,
+                    borderWidth: 1,
+                    borderColor: active ? C.primary : C.border,
+                    borderRadius: cw(2.6),
+                    paddingHorizontal: cw(3.4),
+                    paddingVertical: cw(3),
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.6) }}>
+                    <PackageSessionIcon size={cw(3.8)} color={active ? C.bg : C.primary} />
+                    <Text
+                      style={{ fontFamily: F.body, fontSize: cw(3.2), color: active ? C.bg : C.textPrimary }}
+                    >
+                      {tier.sessions} Session
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      fontFamily: F.bodySemiBold,
+                      fontSize: cw(4.2),
+                      color: active ? C.bg : C.textPrimary,
+                      marginTop: cw(1.4),
+                    }}
+                  >
+                    {price != null ? `Rp ${price.toLocaleString("id-ID")}` : "-"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
         {/* Session Type */}
         <View style={{ backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.5), marginBottom: hp("1.6%") }}>
@@ -1270,18 +1444,19 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
         <TouchableOpacity
           activeOpacity={0.9}
-          disabled={processing || !tncAccepted}
+          disabled={processing || buyingPackage || !tncAccepted || (isBuyingPackage && !selectedTier)}
           onPress={handleConfirmPayment}
           style={{
             backgroundColor: C.primary,
             borderRadius: cw(3),
             paddingVertical: cw(4),
             alignItems: "center",
-            opacity: processing || !tncAccepted ? 0.5 : 1,
+            opacity:
+              processing || buyingPackage || !tncAccepted || (isBuyingPackage && !selectedTier) ? 0.5 : 1,
           }}
         >
           <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>
-            {processing ? "Processing..." : "Book Now"}
+            {processing || buyingPackage ? "Processing..." : isBuyingPackage ? "Buy Package" : "Book Now"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1298,12 +1473,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
               Payment Details
             </Text>
             <PaymentSummaryCard
-              sessionsCount={sessions.length}
-              isPackagePay={isPackagePay}
+              sessionsCount={isBuyingPackage ? selectedTier ?? 0 : sessions.length}
+              isPackagePay={isPackagePay && !isBuyingPackage}
               isLoyaltyPay={isLoyaltyPay}
               serviceCategoryName={serviceCategoryName}
               packageAvailable={packageAvailable}
-              subtotal={subtotal}
+              subtotal={effectiveSubtotal}
               taxRate={taxRate}
               tax={tax}
               serviceFeeApplied={serviceFeeApplied}
@@ -1354,6 +1529,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           onFinish={async (bookingId) => {
             setPaymentVisible(false);
             setPaymentUrl(null);
+            // Pembelian paket tidak membuat booking — hasilnya dilihat di
+            // layar Package Sessions, bukan layar hasil booking.
+            if (isBuyingPackage) {
+              router.replace("/customer/package-sessions");
+              return;
+            }
             await AsyncStorage.removeItem("booking_sessions");
             await AsyncStorage.removeItem("booking_members");
             router.replace({ pathname: "/customer/booking/result", params: { bookingId } });

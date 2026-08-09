@@ -1,6 +1,7 @@
 // hooks/useBookingsRealtime.ts
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
 
 export type BookingRow = {
   id: string;

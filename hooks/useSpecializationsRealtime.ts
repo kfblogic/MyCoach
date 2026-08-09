@@ -1,6 +1,7 @@
 // hooks/useSpecializationsRealtime.ts
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
 
 export type ServiceDbStatus = "pending" | "approved" | "pending_delete";
 export type ServiceStatus = "Pending Verify" | "Verified" | "Pending Delete";

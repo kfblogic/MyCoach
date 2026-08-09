@@ -320,15 +320,17 @@ export default function ListCoach() {
       return;
     }
 
-    // Jika filter paket sesi aktif => langsung ke halaman beli paket
+    // Filter paket aktif => Checkout dengan mode paket. Figma menaruh pilihan
+    // tier paket di dalam Checkout (Checkout-1.png), bukan layar beli terpisah.
     if (sessionFilterEnabled) {
       router.push({
-        pathname: "/customer/booking/package-session",
+        pathname: "/customer/booking",
         params: {
           coachId,
-          mode: bookingMode, // ✅ single / couple
+          mode: bookingMode, // single / couple
           serviceCategoryId,
           serviceCategoryName,
+          packageBuy: "1",
           selectedPackage: selectedSessionPackage ? String(selectedSessionPackage) : undefined,
         },
       });

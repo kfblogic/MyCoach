@@ -1,6 +1,7 @@
 // hooks/useTrainerAvailabilityRealtime.ts
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
 
 export type SessionPackage = { sessions: number; price: number };
 
