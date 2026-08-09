@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, Modal } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, Modal, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronUpIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, TrashIcon, PlusIcon } from "react-native-heroicons/outline";
 import { svgIcon } from "@lib/icons";
@@ -594,8 +594,8 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const fromPackagePage = !!packageId;
 
-  // Figma: kartu alamat membuka daftar alamat tersimpan (Choose Address).
-  // Route location-picker lama tidak pernah ada file-nya.
+  // Figma: kartu alamat membuka daftar alamat tersimpan (Choose Address),
+  // bukan pemilih titik peta (`/customer/location-picker`) yang dipakai Gym Hub.
   const handleAddressPress = () => router.push("/customer/address");
 
   const handleEditSessions = () => {
@@ -1084,9 +1084,17 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
 
+      {/* iOS: field Notes & pencarian member ada di tengah scroll dengan bar
+          sticky di bawah — tanpa ini keyboard menutupinya. */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={headerTop}
+      >
       <ScrollView
         showsVerticalScrollIndicator={false}
         className="px-6"
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("26%") }}
       >
         <AddressCard
@@ -1389,6 +1397,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
         <BookingTncModal visible={tncVisible} onClose={closeTnc} onAccept={handleTncAccept} onDecline={handleTncDecline} />
       </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Bar sticky (Figma Checkout.png): Total -> Payment Details, metode bayar, Book Now */}
       <View

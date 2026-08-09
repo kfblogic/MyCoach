@@ -1,13 +1,54 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { XMarkIcon } from "react-native-heroicons/outline";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CategoryIcon } from "@lib/icons/categoryIcon";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { svgIcon } from "@lib/icons";
+import CrossSvg from "@icons/cross.svg";
 import type { Category, CategoryGroup } from "@hooks/useCategoriesRealtime";
 
+const XMarkIcon = svgIcon(CrossSvg);
+
 const COLUMNS = 5;
+
+/** Urutan grup pada Figma Categories.png. */
+const GROUP_ORDER = [
+  "Fitness & Body Training",
+  "Mind-Body & Wellness",
+  "Sports Skill Coaching",
+  "Combat & Self Defense",
+  "Outdoor & Adventure",
+  "Rehab & Corrective Training",
+  "Performance & Mental Coaching",
+];
+
+/** Urutan kategori di dalam grup pada Figma. */
+const CATEGORY_ORDER = [
+  "Fitness",
+  "Bodybuilding",
+  "Yoga",
+  "Pilates",
+  "Aerobics",
+  "Football",
+  "Racquet",
+  "Athletics",
+  "Swimming",
+  "Golf",
+  "Combat",
+  "Self-Defense",
+  "Cycling",
+  "Running",
+  "Hiking",
+  "Diving",
+  "Skiing",
+  "Recovery Training",
+  "Physio Exercise",
+  "Postural Correction",
+  "Sports Psychology",
+  "Mental Coaching",
+];
 
 function CategoryCell({
   category,
@@ -57,6 +98,25 @@ export default function CategoriesSheet({
   onClose: () => void;
   onSelect: (category: Category) => void;
 }) {
+  const insets = useSafeAreaInsets();
+
+  // Urutan grup & kategori mengikuti Figma, bukan urutan baris DB.
+  const orderedGroups = useMemo(() => {
+    const rank = (list: string[], name: string) => {
+      const i = list.indexOf(name.trim());
+      return i === -1 ? list.length + 1 : i;
+    };
+
+    return [...groups]
+      .sort((a, b) => rank(GROUP_ORDER, a.name) - rank(GROUP_ORDER, b.name))
+      .map((group) => ({
+        ...group,
+        categories: [...group.categories].sort(
+          (a, b) => rank(CATEGORY_ORDER, a.name) - rank(CATEGORY_ORDER, b.name)
+        ),
+      }));
+  }, [groups]);
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
@@ -87,7 +147,7 @@ export default function CategoriesSheet({
           </View>
 
           <ScrollView
-            contentContainerStyle={{ paddingHorizontal: wp("4%"), paddingBottom: hp("4%") }}
+            contentContainerStyle={{ paddingHorizontal: wp("4%"), paddingBottom: hp("4%") + insets.bottom }}
             showsVerticalScrollIndicator={false}
           >
             <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
@@ -109,7 +169,7 @@ export default function CategoriesSheet({
               Other Categories
             </Text>
 
-            {groups.map((group) => (
+            {orderedGroups.map((group) => (
               <View key={group.id} style={{ marginBottom: hp("1.5%") }}>
                 <Text
                   style={{
