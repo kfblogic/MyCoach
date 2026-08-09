@@ -32,6 +32,31 @@ import {
 } from "react-native-heroicons/solid";
 import MenuItem from "@ui/MenuItem";
 import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
+import { svgIcon } from "@lib/icons";
+import AssesmentSvg from "@icons/assesment.svg";
+import GoalsSvg from "@icons/goals.svg";
+import TrainingSvg from "@icons/training.svg";
+import LockSquareSvg from "@icons/lock-square.svg";
+import UserFigmaSvg from "@icons/user.svg";
+import LocationSvg from "@icons/location.svg";
+import NotesSvg from "@icons/notes.svg";
+import ProfileCheckSvg from "@icons/profile-check.svg";
+import HelpSvg from "@icons/help.svg";
+import CertificationSvg from "@icons/certification.svg";
+import ChevronRightSvg from "@icons/chevron-right.svg";
+
+// Menu customer memakai ikon Figma (assets/icons), bukan heroicons.
+const CAssessmentIcon = svgIcon(AssesmentSvg);
+const CGoalsIcon = svgIcon(GoalsSvg);
+const CGymIcon = svgIcon(TrainingSvg);
+const CPinIcon = svgIcon(LockSquareSvg);
+const CProfileSettingIcon = svgIcon(UserFigmaSvg);
+const CAddressIcon = svgIcon(LocationSvg);
+const CTransactionIcon = svgIcon(NotesSvg);
+const CVerifyIcon = svgIcon(ProfileCheckSvg);
+const CHelpIcon = svgIcon(HelpSvg);
+const CPolicyIcon = svgIcon(CertificationSvg);
+const CChevronIcon = svgIcon(ChevronRightSvg);
 
 /** Label section menu customer (Figma Profile.png: Activity / Personal / App). */
 function CustomerSectionLabel({
@@ -534,93 +559,93 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             {/* Figma Profile.png: Activity / Personal / App */}
                             <CustomerSectionLabel theme={theme} isTablet={isTablet}>{t("cProfile", "sectionActivity")}</CustomerSectionLabel>
                             <MenuItem
-                                icon={<HeartIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CAssessmentIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "healthAssessment")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/health-document")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<FlagIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CGoalsIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "goalsSettings")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/health-document")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
 
                             <MenuItem
-                                icon={<BuildingLibraryIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CGymIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "gymHub")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/gym")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
 
                             <CustomerSectionLabel theme={theme} isTablet={isTablet}>{t("cProfile", "sectionPersonal")}</CustomerSectionLabel>
                             <MenuItem
-                                icon={<LockClosedIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CPinIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "changePin")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/pin?mode=change")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<Cog6ToothIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CProfileSettingIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "profileSetting")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/profile/edit")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<MapPinIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CAddressIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "savedAddress")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/address")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<BanknotesIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CTransactionIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "transactionHistory")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/transactions")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<ShieldCheckIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CVerifyIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "verificationData")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/profile/verify")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
 
                             <CustomerSectionLabel theme={theme} isTablet={isTablet}>{t("cProfile", "sectionApp")}</CustomerSectionLabel>
                             <MenuItem
-                                icon={<QuestionMarkCircleIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CHelpIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "helpSupport")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/FAQ")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<DocumentTextIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CPolicyIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "privacyPolicy")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/privacy-policy")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
                                 icon={<GlobeAltIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={`${t("akun", "language")}: ${language === "en" ? "English" : "Bahasa Indonesia"}`}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/language")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
                                 icon={<HandThumbUpIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "rateApp")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/rate-this-app")}
-                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                         </>
                     )}
