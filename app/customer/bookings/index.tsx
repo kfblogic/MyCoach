@@ -7,7 +7,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
-import { CategoryIcon } from "@lib/icons/categoryIcon";
+import { CategoryIcon, getCategoryAccent } from "@lib/icons/categoryIcon";
 import { ProgressBar, sessionProgress } from "@ui/BookingProgress";
 import { CategoryLoader } from "@ui/CategoryLoader";
 import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
@@ -88,7 +88,10 @@ function BookingCard({
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.5) }}>
         <CategoryIcon name={categoryName} size={cw(8)} />
-        <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(3.8), color: C.textPrimary }}>
+        <Text
+          numberOfLines={1}
+          style={{ flex: 1, fontFamily: F.bodyMedium, fontSize: cw(4), color: getCategoryAccent(categoryName).main }}
+        >
           {categoryName}
         </Text>
         <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary }}>{t("common", typeLabelKey(booking))}</Text>
@@ -176,7 +179,7 @@ function BookingCard({
               {done} / {total}
             </Text>
           </View>
-          <ProgressBar done={done} total={total} color={C.primary} />
+          <ProgressBar done={done} total={total} color={getCategoryAccent(categoryName).main} />
         </>
       )}
     </TouchableOpacity>
