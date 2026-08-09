@@ -29,9 +29,17 @@ AS $$
 DECLARE
   customer_name TEXT;
   first_session JSONB;
+  category_name TEXT;
 BEGIN
   SELECT full_name INTO customer_name FROM profiles WHERE id = NEW.customer_id;
   first_session := NEW.sessions -> 0;
+  -- Tanpa ini `data.service_category_name` kosong dan layar Notification trainer
+  -- jatuh ke teks cadangan "Personal Coaching" — jadi kategori yang tampil salah
+  -- untuk semua booking (terlihat saat uji: booking Fitness tertulis
+  -- "Personal Coaching").
+  SELECT name INTO category_name
+  FROM service_categories
+  WHERE id = NEW.service_category_id;
 
   INSERT INTO notifications
     (user_id, role, type, title, message, booking_id, data, is_read, created_at)
@@ -45,6 +53,7 @@ BEGIN
       'booking_id', NEW.id,
       'customer_id', NEW.customer_id,
       'customer_name', customer_name,
+      'service_category_name', category_name,
       'sessions', NEW.sessions
     ),
     false, NOW()

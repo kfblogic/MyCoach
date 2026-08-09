@@ -110,8 +110,11 @@ export default function HomeScreen() {
     const now = new Date();
     type Entry = { booking: TrainerHistoryBooking; date: string; time: string };
     const entries: Entry[] = [];
+    // Hanya booking batal yang disembunyikan. `pending_payment` dulu ikut
+    // dibuang, padahal booking yang sama tetap muncul di tab Bookings dan
+    // Calendar — jadi sesi yang sudah trainer konfirmasi hilang dari Home saja.
     bookings
-      .filter((b) => b.status_group !== "cancelled" && b.status_group !== "pending_payment")
+      .filter((b) => b.status_group !== "cancelled")
       .forEach((b) => {
         b.sessions.filter((s) => isSessionActive(s) && s.date >= today).forEach((s) => {
           entries.push({ booking: b, date: s.date, time: s.time });

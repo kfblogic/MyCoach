@@ -40,7 +40,7 @@ type DisplayNotification = {
   type: NotificationType;
   subject: string;
   customer: string;
-  category: string;
+  category: string | null;
   dateLabel: string;
   booking_id?: string;
   is_read: boolean;
@@ -105,7 +105,10 @@ export default function TrainerNotificationScreen() {
           type: n.type,
           subject: n.title,
           customer: data.customer_name || "Customer",
-          category: data.service_category_name || "Personal Coaching",
+          // Jangan mengarang nama kategori: notifikasi lama (dibuat sebelum trigger
+          // menyertakan service_category_name) dulu selalu tampil "Personal Coaching"
+          // walau bookingnya Fitness.
+          category: data.service_category_name || null,
           dateLabel: buildDateLabel(n),
           booking_id: n.booking_id || data.booking_id,
           is_read: n.is_read,
@@ -307,7 +310,7 @@ export default function TrainerNotificationScreen() {
                       {item.subject}
                     </Text>
                     <Text style={{ fontSize: wp(3.4), color: C.textSecondary, marginTop: 2, fontFamily: F.body }} numberOfLines={2}>
-                      {item.customer} • {item.category}
+                      {item.category ? `${item.customer} • ${item.category}` : item.customer}
                     </Text>
                     <Text style={{ fontSize: wp(3), color: C.textMuted, marginTop: 6 }}>
                       {item.dateLabel}

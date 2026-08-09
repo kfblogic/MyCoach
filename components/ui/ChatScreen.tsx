@@ -51,6 +51,10 @@ const NSFWDET_API_KEY = process.env.EXPO_PUBLIC_NSWFDET_KEY; // set di app confi
 const NSFW_THRESHOLD = 0.6; // atur sesuai kebutuhan (0.5 - 0.8 biasanya)
 
 // ---------------------- Types ----------------------
+// Bubble pesan sendiri berlatar gold, jadi biru terang (#4da6ff) nyaris tidak
+// terbaca di atasnya. Pakai warna gelap dengan kontras cukup di atas gold.
+const READ_TICK_COLOR = "#1C1C1C";
+const UNREAD_TICK_COLOR = "#6B6B6B";
 export type Role = "trainer" | "customer";
 
 type ConvMeta = {
@@ -439,7 +443,7 @@ const MessageBubble: React.FC<{
                 {isRead && (
                   <Text
                     style={{
-                      color: "#4da6ff",
+                      color: READ_TICK_COLOR,
                       fontSize: 11,
                       opacity: 0.9,
                       marginRight: 4,
@@ -451,12 +455,12 @@ const MessageBubble: React.FC<{
                 <View style={{ position: "relative", width: 18, height: 14, marginRight: 6 }}>
                   <CheckIcon
                     size={14}
-                    color={isRead ? "#4da6ff" : "#999999"}
+                    color={isRead ? READ_TICK_COLOR : UNREAD_TICK_COLOR}
                     style={{ position: "absolute", left: 0, top: 0 }}
                   />
                   <CheckIcon
                     size={14}
-                    color={isRead ? "#4da6ff" : "#999999"}
+                    color={isRead ? READ_TICK_COLOR : UNREAD_TICK_COLOR}
                     style={{ position: "absolute", left: 4, top: 0 }}
                   />
                 </View>
