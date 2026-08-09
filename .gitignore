@@ -44,3 +44,6 @@ yarn-error.*
 
 # Figma reference screenshots (local only, not shipped)
 /design-reference/
+
+# EAS token lokal (jangan pernah di-commit)
+.env.eas.local
