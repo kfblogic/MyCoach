@@ -16,7 +16,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ArrowLeftIcon,
@@ -43,7 +43,6 @@ import {
 } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
-import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { useProfile } from "@hooks/useProfile";
 import {
@@ -61,6 +60,40 @@ import {
 import { useWorkoutLocation, WORKOUT_LOCATION_KEY } from "@hooks/customer/useWorkoutLocation";
 import { Calendar } from "react-native-calendars";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { CategoryLoader } from "@ui/CategoryLoader";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { svgIcon } from "@lib/icons";
+import { getGroupIcon } from "@lib/icons/categoryIcon";
+import {
+  goalsRows,
+  parqRows as parqRowsOf,
+  lifestyleRows,
+  bodyRows,
+  physicalRows,
+} from "@lib/health/healthRows";
+import {
+  formatShortDate,
+  isExpired,
+  loadActiveAssessment,
+  validUntil,
+  type Assessment,
+} from "@lib/health/customerAssessments";
+import GymLocationSvg from "@icons/location.svg";
+import GymAssessmentSvg from "@icons/assesment.svg";
+import GymGoalsSvg from "@icons/goals.svg";
+import GymHealthSvg from "@icons/health.svg";
+import GymTrainingSvg from "@icons/training.svg";
+import GymSearchSvg from "@icons/search.svg";
+import GymNotesSvg from "@icons/notes.svg";
+import GymBookingSvg from "@icons/booking.svg";
+import GymFlashSvg from "@icons/flash.svg";
+import GymClockSvg from "@icons/clock.svg";
+import GymCheckSvg from "@icons/check.svg";
+import GymCrossSvg from "@icons/cross.svg";
+import GymChevronSvg from "@icons/chevron-right.svg";
+import GymStartSvg from "@icons/start.svg";
 
 const LOCATION_KEY = WORKOUT_LOCATION_KEY;
 const RADIUS_OPTIONS = [5, 10, 20, 50];
@@ -1158,264 +1191,6 @@ function TrainerCard({
         </TouchableOpacity>
       </View>
     </View>
-  );
-}
-
-function HealthDetailModal({
-  visible,
-  health,
-  palette,
-  fs,
-  space,
-  onClose,
-}: {
-  visible: boolean;
-  health: HealthProfile | null;
-  palette: Palette;
-  fs: FontScale;
-  space: SpaceScale;
-  onClose: () => void;
-}): React.ReactNode {
-  const parqRows = normalizeHealthRows(health?.parq_data);
-  const lifestyleRows = normalizeHealthRows(health?.lifestyle_data);
-  const riskRows = parqRows.filter((row) => isPositiveAnswer(row.answer));
-
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: "rgba(0,0,0,0.72)",
-          justifyContent: "flex-end",
-        }}
-      >
-        <View
-          style={{
-            maxHeight: hp("88%"),
-            borderTopLeftRadius: wp("7%"),
-            borderTopRightRadius: wp("7%"),
-            backgroundColor: palette.surface,
-            borderTopWidth: 1,
-            borderColor: palette.border,
-            paddingBottom: hp("2%"),
-          }}
-        >
-          <View
-            style={{
-              paddingHorizontal: space.page,
-              paddingTop: hp("1.5%"),
-              paddingBottom: hp("1%"),
-            }}
-          >
-            <View
-              style={{
-                alignSelf: "center",
-                width: wp("12%"),
-                height: hp("0.45%"),
-                borderRadius: hp("0.3%"),
-                backgroundColor: palette.border,
-                marginBottom: hp("1.5%"),
-              }}
-            />
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                gap: wp("3%"),
-              }}
-            >
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    color: palette.text,
-                    fontWeight: "900",
-                    fontSize: fs.title,
-                  }}
-                >
-                  Detail Profil Kesehatan
-                </Text>
-                <Text
-                  style={{
-                    color: palette.subtext,
-                    fontSize: fs.small,
-                    marginTop: hp("0.4%"),
-                    lineHeight: fs.small + hp("0.75%"),
-                  }}
-                >
-                  Diisi oleh {health?.filled_by_trainer_name || "Trainer"}.
-                  Update {formatUpdated(health?.updated_at)}.
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={onClose}
-                style={{
-                  width: wp("10%"),
-                  height: wp("10%"),
-                  maxWidth: 44,
-                  maxHeight: 44,
-                  borderRadius: wp("5%"),
-                  backgroundColor: palette.iconSurface,
-                  borderWidth: 1,
-                  borderColor: palette.border,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <XMarkIcon size={wp("4.6%")} color={palette.accent} />
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{
-              paddingHorizontal: space.page,
-              paddingBottom: hp("3%"),
-            }}
-          >
-            <View
-              style={{
-                borderRadius: wp("4.2%"),
-                borderWidth: 1,
-                borderColor: riskRows.length ? "#EF444450" : "#10B98150",
-                backgroundColor: riskRows.length ? "#EF444414" : "#10B98112",
-                padding: space.md,
-                marginBottom: hp("1.4%"),
-              }}
-            >
-              <Text
-                style={{
-                  color: riskRows.length ? "#EF4444" : "#10B981",
-                  fontWeight: "900",
-                  fontSize: fs.body,
-                }}
-              >
-                {riskRows.length
-                  ? `${riskRows.length} catatan PAR-Q perlu perhatian`
-                  : "PAR-Q tidak memiliki jawaban risiko"}
-              </Text>
-              <Text
-                style={{
-                  color: palette.subtext,
-                  fontSize: fs.small,
-                  lineHeight: fs.small + hp("0.7%"),
-                  marginTop: hp("0.5%"),
-                }}
-              >
-                Gunakan informasi ini sebagai bahan diskusi dengan trainer
-                sebelum intensitas latihan dinaikkan.
-              </Text>
-            </View>
-
-            <Text
-              style={{
-                color: palette.accent,
-                fontWeight: "900",
-                fontSize: fs.body,
-                marginBottom: hp("0.9%"),
-              }}
-            >
-              PAR-Q
-            </Text>
-            {parqRows.length ? (
-              parqRows.map((row, index) => {
-                const positive = isPositiveAnswer(row.answer);
-                return (
-                  <View
-                    key={`${row.question}-${index}`}
-                    style={{
-                      borderRadius: wp("3.6%"),
-                      borderWidth: 1,
-                      borderColor: positive ? "#EF444440" : palette.border,
-                      backgroundColor: positive ? "#EF444410" : palette.surfaceAlt,
-                      padding: space.sm,
-                      marginBottom: hp("0.9%"),
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: palette.text,
-                        fontWeight: "800",
-                        fontSize: fs.small,
-                        lineHeight: fs.small + hp("0.75%"),
-                      }}
-                    >
-                      {row.question}
-                    </Text>
-                    <Text
-                      style={{
-                        color: positive ? "#EF4444" : "#10B981",
-                        fontWeight: "900",
-                        fontSize: fs.small,
-                        marginTop: hp("0.45%"),
-                      }}
-                    >
-                      {row.answer}
-                    </Text>
-                  </View>
-                );
-              })
-            ) : (
-              <Text style={{ color: palette.subtext, fontSize: fs.small }}>
-                Data PAR-Q belum tersedia.
-              </Text>
-            )}
-
-            <Text
-              style={{
-                color: palette.accent,
-                fontWeight: "900",
-                fontSize: fs.body,
-                marginTop: hp("1.4%"),
-                marginBottom: hp("0.9%"),
-              }}
-            >
-              Gaya Hidup
-            </Text>
-            {lifestyleRows.length ? (
-              lifestyleRows.map((row, index) => (
-                <View
-                  key={`${row.question}-${index}`}
-                  style={{
-                    borderRadius: wp("3.6%"),
-                    borderWidth: 1,
-                    borderColor: palette.border,
-                    backgroundColor: palette.surfaceAlt,
-                    padding: space.sm,
-                    marginBottom: hp("0.9%"),
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: palette.subtext,
-                      fontSize: fs.small,
-                      lineHeight: fs.small + hp("0.75%"),
-                    }}
-                  >
-                    {row.question}
-                  </Text>
-                  <Text
-                    style={{
-                      color: palette.text,
-                      fontWeight: "900",
-                      fontSize: fs.small,
-                      marginTop: hp("0.45%"),
-                    }}
-                  >
-                    {row.answer}
-                  </Text>
-                </View>
-              ))
-            ) : (
-              <Text style={{ color: palette.subtext, fontSize: fs.small }}>
-                Data gaya hidup belum tersedia.
-              </Text>
-            )}
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
   );
 }
 
@@ -2737,10 +2512,81 @@ function TambahSesiModal({
   );
 }
 
+
+// ── Gym Hub shell (rombak total: dark-only token C/F + ikon Figma) ───────────
+// Sub-komponen kartu/modal di atas menerima `palette`, jadi satu objek palette
+// gelap ini membuat seluruh layar (termasuk modal detail sesi) konsisten dengan
+// tema customer yang sekarang — tidak ada lagi cabang light/dark di layar ini.
+const GYM_PAD = cw(4.3);
+// design.md token Warning/Main — belum ada di AuthTokens.
+const GYM_WARNING = "#E0974D";
+
+const GYM_PALETTE: Palette = {
+  isLight: false,
+  accent: C.primary,
+  text: C.textPrimary,
+  subtext: C.textSecondary,
+  muted: C.textMuted,
+  surface: C.surface,
+  surfaceAlt: C.surfaceAlt,
+  surfaceMuted: C.surfaceAlt,
+  border: C.border,
+  input: C.surfaceAlt,
+  placeholder: C.placeholder,
+  iconSurface: C.surfaceAlt,
+  inverseText: C.bg,
+  shadow: "#000000",
+};
+
+const GymLocationIcon = svgIcon(GymLocationSvg);
+const GymAssessmentIcon = svgIcon(GymAssessmentSvg);
+const GymGoalsIcon = svgIcon(GymGoalsSvg);
+const GymHealthIcon = svgIcon(GymHealthSvg);
+const GymTrainingIcon = svgIcon(GymTrainingSvg);
+const GymSearchIcon = svgIcon(GymSearchSvg);
+const GymNotesIcon = svgIcon(GymNotesSvg);
+const GymBookingIcon = svgIcon(GymBookingSvg);
+const GymFlashIcon = svgIcon(GymFlashSvg);
+const GymClockIcon = svgIcon(GymClockSvg);
+const GymCheckIcon = svgIcon(GymCheckSvg);
+const GymCrossIcon = svgIcon(GymCrossSvg);
+const GymChevronIcon = svgIcon(GymChevronSvg);
+const GymStartIcon = svgIcon(GymStartSvg);
+
+function GymSectionTitle({
+  title,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        marginTop: hp("2.4%"),
+        marginBottom: hp("1.2%"),
+        gap: cw(2),
+      }}
+    >
+      <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.2), color: C.textPrimary }}>{title}</Text>
+      {actionLabel && onAction ? (
+        <TouchableOpacity onPress={onAction} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.primary }}>{actionLabel}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
 export default function GymHub(): React.ReactNode {
   const { width } = useWindowDimensions();
   const compact = width < 380;
-  const { theme, colors } = useTheme();
+  const headerTop = useHeaderContentTop();
   const { user, profile } = useProfile();
   const { location: workoutLocFromHook, reload: reloadWorkoutLocation } = useWorkoutLocation();
   const {
@@ -2760,16 +2606,11 @@ export default function GymHub(): React.ReactNode {
     reload: reloadTrainers,
   } = useTrainerRealtime();
 
-  const [health, setHealth] = useState<HealthProfile | null>(null);
+  const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [interests, setInterests] = useState<string[]>([]);
   const [healthLoading, setHealthLoading] = useState<boolean>(false);
   const [selectedLocation, setSelectedLocation] = useState<WorkoutLocation | null>(null);
-  const [search, setSearch] = useState<string>("");
-  const [radiusKm, setRadiusKm] = useState<number>(20);
-  const [timelineFilter, setTimelineFilter] = useState<
-    "all" | "in_progress" | "ongoing" | "upcoming"
-  >("all");
   const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [healthModalVisible, setHealthModalVisible] = useState<boolean>(false);
   const [selectedTraining, setSelectedTraining] = useState<TrainingSessionItem | null>(null);
   const [selectedReport, setSelectedReport] = useState<TrainingSessionReport | null>(null);
   const [showHistorySheet, setShowHistorySheet] = useState<boolean>(false);
@@ -2800,25 +2641,7 @@ export default function GymHub(): React.ReactNode {
     [compact],
   );
 
-  const palette: Palette = useMemo(
-    () => ({
-      isLight: theme === "light",
-      accent: colors.accent || "#D6B24E",
-      text: colors.text,
-      subtext: colors.subtext,
-      muted: theme === "light" ? "#6B7280" : "#8F8F8F",
-      surface: colors.surface,
-      surfaceAlt: colors.surfaceAlt,
-      surfaceMuted: colors.surfaceMuted,
-      border: colors.border,
-      input: colors.input,
-      placeholder: colors.placeholder,
-      iconSurface: colors.iconSurface,
-      inverseText: theme === "light" ? "#FFFFFF" : "#000000",
-      shadow: colors.shadow,
-    }),
-    [colors, theme],
-  );
+  const palette: Palette = GYM_PALETTE;
 
   const loadHealthAndLocation = useCallback(async (): Promise<void> => {
     try {
@@ -2835,34 +2658,24 @@ export default function GymHub(): React.ReactNode {
       }
 
       if (!user?.id) return;
-      const { data, error } = await supabase
-        .from("customer_health_profiles")
-        .select("parq_data, lifestyle_data, filled_by_trainer_name, updated_at")
-        .eq("customer_id", user.id)
-        .maybeSingle();
-
-      if (error) {
-        await logErrorToServer({
-          error,
-          tag: "GymHub:loadHealthProfile",
-        });
-        return;
-      }
-
-      setHealth((data ?? null) as HealthProfile | null);
+      const [active, { data: cust }] = await Promise.all([
+        loadActiveAssessment(user.id),
+        supabase.from("customer").select("fitness_interests").eq("id", user.id).maybeSingle(),
+      ]);
+      setAssessment(active);
+      setInterests(Array.isArray(cust?.fitness_interests) ? cust.fitness_interests : []);
     } catch (error) {
-      await logErrorToServer({
-        error,
-        tag: "GymHub:loadHealthAndLocation",
-      });
+      await logErrorToServer({ error, tag: "GymHub:loadHealthAndLocation" });
     } finally {
       setHealthLoading(false);
     }
   }, [user?.id]);
 
-  useEffect(() => {
-    loadHealthAndLocation();
-  }, [loadHealthAndLocation]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadHealthAndLocation();
+    }, [loadHealthAndLocation]),
+  );
 
   const onRefresh = useCallback(async (): Promise<void> => {
     setRefreshing(true);
@@ -2932,29 +2745,9 @@ export default function GymHub(): React.ReactNode {
   }, [activeLocation?.placeName, bookings]);
 
   const activeSessions = useMemo(
-    () =>
-      sessionItems.filter(
-        (item) =>
-          !["completed", "cancelled"].includes(item.statusGroup),
-      ),
+    () => sessionItems.filter((item) => !["completed", "cancelled"].includes(item.statusGroup)),
     [sessionItems],
   );
-
-  const filteredTimeline = useMemo(() => {
-    if (timelineFilter === "all") return activeSessions.slice(0, 8);
-    if (timelineFilter === "upcoming") {
-      return activeSessions
-        .filter((item) =>
-          ["upcoming", "pending_confirmation", "pending_payment"].includes(
-            item.statusGroup,
-          ),
-        )
-        .slice(0, 8);
-    }
-    return activeSessions
-      .filter((item) => item.statusGroup === timelineFilter)
-      .slice(0, 8);
-  }, [activeSessions, timelineFilter]);
 
   // Gabung sesi aktif per booking (paket) untuk timeline
   const packageTimeline = useMemo<PackageTimelineItem[]>(() => {
@@ -2991,18 +2784,6 @@ export default function GymHub(): React.ReactNode {
     );
   }, [activeSessions]);
 
-  const filteredPackages = useMemo(() => {
-    if (timelineFilter === "all") return packageTimeline.slice(0, 8);
-    if (timelineFilter === "upcoming") {
-      return packageTimeline
-        .filter((p) =>
-          ["upcoming", "pending_confirmation", "pending_payment"].includes(p.aggregateGroup),
-        )
-        .slice(0, 8);
-    }
-    return packageTimeline.filter((p) => p.aggregateGroup === timelineFilter).slice(0, 8);
-  }, [packageTimeline, timelineFilter]);
-
   const bookingById = useMemo(() => {
     const map = new Map<string, EnrichedBooking>();
     bookings.forEach((booking) => map.set(booking.id, booking));
@@ -3024,9 +2805,7 @@ export default function GymHub(): React.ReactNode {
     if (!selectedTraining) return null;
     return (
       reportBySlot.get(
-        `${selectedTraining.bookingId}-${selectedTraining.date}-${normalizeHM(
-          selectedTraining.time,
-        )}`,
+        `${selectedTraining.bookingId}-${selectedTraining.date}-${normalizeHM(selectedTraining.time)}`,
       ) ?? null
     );
   }, [reportBySlot, selectedTraining]);
@@ -3044,10 +2823,7 @@ export default function GymHub(): React.ReactNode {
     (report: TrainingSessionReport): { trainerName: string; categoryName: string } => {
       const booking = bookingById.get(report.booking_id);
       return {
-        trainerName:
-          booking?.coach_name ||
-          trainerNameById.get(report.trainer_id) ||
-          "Trainer",
+        trainerName: booking?.coach_name || trainerNameById.get(report.trainer_id) || "Trainer",
         categoryName: booking?.category_names?.[0] || "Gym Training",
       };
     },
@@ -3060,10 +2836,7 @@ export default function GymHub(): React.ReactNode {
     }
     const booking = bookingById.get(selectedReport.booking_id);
     const meta = reportMeta(selectedReport);
-    return {
-      ...meta,
-      categoryId: booking?.category_id ?? null,
-    };
+    return { ...meta, categoryId: booking?.category_id ?? null };
   }, [bookingById, reportMeta, selectedReport]);
 
   const previousTrainers = useMemo<PreviousTrainer[]>(() => {
@@ -3074,99 +2847,51 @@ export default function GymHub(): React.ReactNode {
       const completed = sessions.filter((session) => session.status === "completed");
       if (!completed.length || !booking.coach_id) return;
 
-      const completedDates = completed
-        .map((session) => session.date)
-        .filter(Boolean)
-        .sort();
+      const completedDates = completed.map((session) => session.date).filter(Boolean).sort();
       const lastDate =
-        completedDates.length > 0
-          ? completedDates[completedDates.length - 1]
-          : booking.first_date || "";
+        completedDates.length > 0 ? completedDates[completedDates.length - 1] : booking.first_date || "";
       const current = map.get(booking.coach_id);
 
       map.set(booking.coach_id, {
         trainerId: booking.coach_id,
         trainerName: booking.coach_name || current?.trainerName || "Trainer",
         categoryId: booking.category_id ?? current?.categoryId ?? null,
-        categoryName:
-          booking.category_names?.[0] ||
-          current?.categoryName ||
-          "Gym Training",
+        categoryName: booking.category_names?.[0] || current?.categoryName || "Gym Training",
         sessionsDone: (current?.sessionsDone ?? 0) + completed.length,
-        lastDate:
-          current && current.lastDate > lastDate ? current.lastDate : lastDate,
+        lastDate: current && current.lastDate > lastDate ? current.lastDate : lastDate,
         rating:
-          allCoaches.find((coach) => coach.id === booking.coach_id)?.rating ??
-          current?.rating ??
-          0,
+          allCoaches.find((coach) => coach.id === booking.coach_id)?.rating ?? current?.rating ?? 0,
       });
     });
 
     return [...map.values()].sort((a, b) => b.lastDate.localeCompare(a.lastDate));
   }, [allCoaches, bookings]);
 
-  const nearestTrainers = useMemo<TrainerDistanceItem[]>(() => {
-    const query = search.trim().toLowerCase();
-    // console.log(allCoaches);
-
-    const withDistance = allCoaches.map((coach) => {
-      let nearest: number | null = null;
-      if (activeLocation && coach.locations?.length) {
-        coach.locations.forEach((loc) => {
-          const d = distanceKm(
-            activeLocation.latitude,
-            activeLocation.longitude,
-            loc.latitude,
-            loc.longitude,
-          );
-          nearest = nearest == null ? d : Math.min(nearest, d);
-        });
-      }
-      return { ...coach, distanceKm: nearest };
-    });
-
-    return withDistance
-      .filter((coach) => {
-        if (activeLocation && coach.distanceKm != null && coach.distanceKm > radiusKm) {
-          return false;
-        }
-        if (!query) return true;
-        const haystack = `${coach.name} ${coach.categories
-          .map((category) => category.name)
-          .join(" ")}`.toLowerCase();
-        return haystack.includes(query);
-      })
-      .sort((a, b) => {
-        if (activeLocation) {
-          return (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999);
-        }
-        if (b.rating !== a.rating) return b.rating - a.rating;
-        return b.total_approved_services - a.total_approved_services;
-      })
-      .slice(0, 12);
-  }, [activeLocation, allCoaches, radiusKm, search]);
-
-  const parqRows = useMemo(
-    () => normalizeHealthRows(health?.parq_data),
-    [health?.parq_data],
+  // ── Ringkasan health assessment (Goals/PAR-Q/Lifestyle/Body/Physical) ──────
+  const healthSections = useMemo(
+    () => [
+      { key: "goals", label: "Goals", rows: goalsRows(assessment?.goals_data) },
+      { key: "parq", label: "PAR-Q", rows: parqRowsOf(assessment?.parq_data) },
+      { key: "lifestyle", label: "Lifestyle", rows: lifestyleRows(assessment?.lifestyle_data) },
+      { key: "body", label: "Body", rows: bodyRows(assessment?.body_measurement_data) },
+      { key: "physical", label: "Physical", rows: physicalRows(assessment?.physical_data) },
+    ],
+    [assessment],
   );
-  const lifestyleRows = useMemo(
-    () => normalizeHealthRows(health?.lifestyle_data),
-    [health?.lifestyle_data],
-  );
+  const filledSections = healthSections.filter((s) => s.rows.length > 0).length;
   const riskRows = useMemo(
-    () => parqRows.filter((row) => isPositiveAnswer(row.answer)),
-    [parqRows],
+    () => healthSections.flatMap((s) => s.rows).filter((r) => r.risk),
+    [healthSections],
   );
+  const assessmentExpired = isExpired(assessment?.assessedAt);
+  const primaryGoal = (assessment?.goals_data as any)?.primaryGoal as string | undefined;
 
   const totalCalories = useMemo(
-    () =>
-      reports.reduce((sum, report) => sum + Number(report.calories_burned ?? 0), 0),
+    () => reports.reduce((sum, report) => sum + Number(report.calories_burned ?? 0), 0),
     [reports],
   );
   const totalMinutes = useMemo(
-    () =>
-      reports.reduce((sum, report) => sum + Number(report.duration_minutes ?? 0), 0),
+    () => reports.reduce((sum, report) => sum + Number(report.duration_minutes ?? 0), 0),
     [reports],
   );
   const completedSessions = useMemo(
@@ -3184,18 +2909,13 @@ export default function GymHub(): React.ReactNode {
   const upcomingCount = useMemo(
     () =>
       activeSessions.filter((item) =>
-        ["upcoming", "pending_confirmation", "pending_payment"].includes(
-          item.statusGroup,
-        ),
+        ["upcoming", "pending_confirmation", "pending_payment"].includes(item.statusGroup),
       ).length,
     [activeSessions],
   );
 
   const handleOpenLocationPicker = (): void => {
-    router.push({
-      pathname: "/customer/location-picker",
-      params: { returnTo: "/customer/gym" },
-    });
+    router.push({ pathname: "/customer/location-picker", params: { returnTo: "/customer/gym" } });
   };
 
   const handleRebook = (
@@ -3205,20 +2925,12 @@ export default function GymHub(): React.ReactNode {
   ): void => {
     if (!trainerId) return;
     if (!categoryId) {
-      router.push({
-        pathname: "/customer/trainer/detail",
-        params: { id: trainerId },
-      });
+      router.push({ pathname: "/customer/trainer/detail", params: { id: trainerId } });
       return;
     }
-
     router.push({
       pathname: "/customer/booking/health-questionnaire",
-      params: {
-        coachId: trainerId,
-        serviceCategoryId: categoryId,
-        serviceCategoryName: categoryName,
-      },
+      params: { coachId: trainerId, serviceCategoryId: categoryId, serviceCategoryName: categoryName },
     });
   };
 
@@ -3243,7 +2955,7 @@ export default function GymHub(): React.ReactNode {
     !sessionItems.length &&
     !allCoaches.length;
 
-  // Compute trainer distance for rebook (15km threshold)
+  // Jarak trainer lama dari lokasi gym aktif (ambang rebook 15 km)
   const previousTrainersWithDistance = useMemo(() => {
     return previousTrainers.map((t) => {
       const coach = allCoaches.find((c) => c.id === t.trainerId);
@@ -3259,440 +2971,662 @@ export default function GymHub(): React.ReactNode {
     });
   }, [activeLocation, allCoaches, previousTrainers]);
 
-  return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
-      <SafeAreaView style={{ flex: 1 }}>
-        {/* === HEADER: back + title === */}
-        <View style={{ paddingHorizontal: space.page, paddingTop: hp("1%"), paddingBottom: hp("0.8%") }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: wp("3%") }}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              activeOpacity={0.85}
-              style={{ width: wp("10%"), height: wp("10%"), borderRadius: wp("5%"), backgroundColor: palette.iconSurface, borderWidth: 1, borderColor: palette.border, alignItems: "center", justifyContent: "center" }}
-            >
-              <ArrowLeftIcon size={wp("5%")} color={palette.accent} />
-            </TouchableOpacity>
-            <Text style={{ color: palette.accent, fontWeight: "900", fontSize: fs.title, flex: 1 }}>Gym Hub</Text>
-          </View>
-        </View>
+  const inProgressItems = useMemo(
+    () => sessionItems.filter((s) => s.statusGroup === "in_progress"),
+    [sessionItems],
+  );
 
-        {pageLoading ? (
-          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-            <ActivityIndicator color={palette.accent} size="large" />
-          </View>
-        ) : (
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.accent} colors={[palette.accent]} />}
-            contentContainerStyle={{ paddingHorizontal: space.page, paddingBottom: hp("6%") }}
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions backTo="back" title="Gym Hub" hideChat forceDark />
+
+      {pageLoading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <CategoryLoader label="Menyiapkan Gym Hub…" />
+        </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
+          }
+          contentContainerStyle={{ paddingHorizontal: GYM_PAD, paddingTop: headerTop, paddingBottom: hp("6%") }}
+        >
+          {/* ── Lokasi gym aktif ─────────────────────────────────────────── */}
+          <TouchableOpacity
+            onPress={handleOpenLocationPicker}
+            activeOpacity={0.88}
+            style={{
+              backgroundColor: C.surface,
+              borderWidth: 1,
+              borderColor: activeLocation ? "transparent" : GYM_WARNING,
+              borderRadius: cw(3.2),
+              padding: cw(4),
+              flexDirection: "row",
+              alignItems: "center",
+              gap: cw(3),
+            }}
           >
-            {/* === LOKASI CARD (besar, full-width) === */}
-            <TouchableOpacity
-              onPress={handleOpenLocationPicker}
-              activeOpacity={0.88}
+            <View
               style={{
-                backgroundColor: activeLocation ? `${palette.accent}0D` : "#F59E0B10",
-                borderWidth: 1,
-                borderColor: activeLocation ? `${palette.accent}30` : "#F59E0B40",
-                borderRadius: wp("4%"),
-                padding: wp("4%"),
-                marginBottom: hp("1.5%"),
-                flexDirection: "row",
+                width: cw(11),
+                height: cw(11),
+                borderRadius: cw(2.6),
+                backgroundColor: activeLocation ? C.primarySurface : "#2F2821",
                 alignItems: "center",
-                gap: wp("3%"),
+                justifyContent: "center",
               }}
             >
-              <View style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), backgroundColor: activeLocation ? `${palette.accent}18` : "#F59E0B18", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <MapPinIcon color={activeLocation ? palette.accent : "#F59E0B"} size={wp("6%")} />
-              </View>
-              <View style={{ flex: 1 }}>
-                {activeLocation ? (
-                  <>
-                    <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.body }} numberOfLines={1}>
-                      {activeLocation.placeName || "Lokasi Gym"}
-                    </Text>
-                    <Text style={{ color: palette.subtext, fontSize: fs.small, marginTop: 2 }} numberOfLines={1}>
-                      {activeLocation.addressDetail || activeLocation.fullAddress || ""}
-                    </Text>
-                    <Text style={{ color: palette.muted, fontSize: fs.tiny, marginTop: 2 }}>
-                      {activeLocation.latitude.toFixed(5)}°, {activeLocation.longitude.toFixed(5)}°
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={{ color: "#F59E0B", fontWeight: "800", fontSize: fs.body }}>Belum ada lokasi gym</Text>
-                    <Text style={{ color: palette.subtext, fontSize: fs.small, marginTop: 2 }}>
-                      Atur koordinat agar trainer terdekat akurat
-                    </Text>
-                  </>
-                )}
-              </View>
-              <Text style={{ color: activeLocation ? palette.accent : "#F59E0B", fontWeight: "800", fontSize: fs.small }}>
-                {activeLocation ? "Ubah" : "Atur →"}
-              </Text>
-            </TouchableOpacity>
-
-            {/* === STATS CARDS (3 kartu dengan penjelasan) === */}
-            <View style={{ flexDirection: "row", gap: wp("2.5%"), marginBottom: hp("1.5%") }}>
-              {[
-                { value: inProgressCount, label: "Berlangsung", desc: "Sesi aktif saat ini", color: "#A855F7" },
-                { value: ongoingCount, label: "Hari Ini", desc: "Latihan hari ini", color: "#22C55E" },
-                { value: upcomingCount, label: "Upcoming", desc: "Terjadwal ke depan", color: "#3B82F6" },
-              ].map((s, i) => (
-                <View key={i} style={{ flex: 1, backgroundColor: palette.surface, borderWidth: 1, borderColor: `${s.color}30`, borderRadius: wp("3.5%"), padding: wp("3%") }}>
-                  <Text style={{ color: s.color, fontWeight: "900", fontSize: fs.title }}>{s.value}</Text>
-                  <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small, marginTop: 2 }}>{s.label}</Text>
-                  <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginTop: 1 }} numberOfLines={1}>{s.desc}</Text>
-                </View>
-              ))}
+              <GymLocationIcon size={cw(5.4)} color={activeLocation ? C.primary : GYM_WARNING} />
             </View>
+            <View style={{ flex: 1 }}>
+              {activeLocation ? (
+                <>
+                  <Text numberOfLines={1} style={{ fontFamily: F.bodyMedium, fontSize: cw(3.8), color: C.textPrimary }}>
+                    {activeLocation.placeName || "Lokasi Gym"}
+                  </Text>
+                  <Text numberOfLines={1} style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary, marginTop: cw(0.8) }}>
+                    {activeLocation.addressDetail || activeLocation.fullAddress || ""}
+                  </Text>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textMuted, marginTop: cw(0.6) }}>
+                    {activeLocation.latitude.toFixed(5)}°, {activeLocation.longitude.toFixed(5)}°
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.8), color: GYM_WARNING }}>Belum ada lokasi gym</Text>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary, marginTop: cw(0.8) }}>
+                    Atur titik gym supaya coach terdekat & slot latihan akurat
+                  </Text>
+                </>
+              )}
+            </View>
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.2), color: activeLocation ? C.primary : GYM_WARNING }}>
+              {activeLocation ? "Ubah" : "Atur"}
+            </Text>
+          </TouchableOpacity>
 
-
-            {/* === ONGOING BOOKING (tanpa title, langsung card) === */}
-            {packageTimeline.length > 0 && (
-              <View style={{ marginBottom: hp("1%") }}>
-                {packageTimeline.slice(0, 1).map((pkg) => (
-                  <PackageCard key={pkg.bookingId} pkg={pkg} palette={palette} fs={fs} space={space} onSelectSession={(item) => setSelectedTraining(item)} />
-                ))}
-                {packageTimeline.length > 1 && (
-                  <TouchableOpacity
-                    onPress={() => router.push({ pathname: "/customer/activity" as any, params: { gymOnly: "true" } })}
-                    activeOpacity={0.85}
-                    style={{ alignItems: "center", paddingVertical: hp("0.6%"), borderRadius: wp("3%"), borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface, marginTop: hp("0.5%") }}
-                  >
-                    <Text style={{ color: palette.accent, fontWeight: "700", fontSize: fs.tiny }}>
-                      +{packageTimeline.length - 1} sesi aktif lainnya
-                    </Text>
-                  </TouchableOpacity>
-                )}
+          {/* ── Ringkasan sesi ───────────────────────────────────────────── */}
+          <View style={{ flexDirection: "row", gap: cw(2.6), marginTop: hp("1.4%") }}>
+            {[
+              { value: inProgressCount, label: "Berlangsung", accent: "#8D6AFF", surface: "#272432" },
+              { value: ongoingCount, label: "Hari Ini", accent: "#2AC659", surface: "#1D2D22" },
+              { value: upcomingCount, label: "Upcoming", accent: "#499FE8", surface: "#202930" },
+            ].map((s) => (
+              <View
+                key={s.label}
+                style={{ flex: 1, backgroundColor: s.surface, borderRadius: cw(3), padding: cw(3.4) }}
+              >
+                <Text style={{ fontFamily: F.heading, fontSize: cw(6.4), color: s.accent }}>{s.value}</Text>
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(0.6) }}>
+                  {s.label}
+                </Text>
               </View>
-            )}
+            ))}
+          </View>
 
-
-
-            {/* === SESI SEDANG BERLANGSUNG === */}
-            {sessionItems.filter((s) => s.statusGroup === "in_progress").length > 0 && (
-              <View style={{ marginBottom: hp("1.5%") }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2%"), marginBottom: hp("0.8%") }}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#A855F7" }} />
-                  <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.section }}>Sesi Sedang Berlangsung</Text>
-                </View>
-                {sessionItems.filter((s) => s.statusGroup === "in_progress").map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    activeOpacity={0.9}
-                    onPress={() => setSelectedTraining(item)}
+          {/* ── Sesi berjalan ────────────────────────────────────────────── */}
+          {inProgressItems.length > 0 ? (
+            <>
+              <GymSectionTitle title="Sedang Berlangsung" />
+              {inProgressItems.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.9}
+                  onPress={() => setSelectedTraining(item)}
+                  style={{
+                    backgroundColor: "#272432",
+                    borderRadius: cw(3.2),
+                    padding: cw(3.6),
+                    marginBottom: hp("1%"),
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: cw(3),
+                  }}
+                >
+                  <View
                     style={{
-                      backgroundColor: palette.surface,
-                      borderWidth: 1,
-                      borderColor: "#A855F730",
-                      borderRadius: wp("3.5%"),
-                      padding: wp("3.5%"),
-                      marginBottom: hp("0.8%"),
-                      flexDirection: "row",
+                      width: cw(9.6),
+                      height: cw(9.6),
+                      borderRadius: cw(2.4),
+                      backgroundColor: "#8D6AFF22",
                       alignItems: "center",
-                      gap: wp("3%"),
+                      justifyContent: "center",
                     }}
                   >
-                    <View style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: "#A855F718", alignItems: "center", justifyContent: "center" }}>
-                      <PlayCircleIcon color="#A855F7" size={wp("5%")} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small }} numberOfLines={1}>
-                        {item.trainerName} — {item.categoryName}
-                      </Text>
-                      <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginTop: 2 }}>
-                        {item.date} • {normalizeHM(item.time)}
-                      </Text>
-                    </View>
-                    <View style={{ backgroundColor: "#A855F718", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-                      <Text style={{ color: "#A855F7", fontWeight: "800", fontSize: fs.tiny }}>Aktif</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
+                    <GymStartIcon size={cw(4.6)} color="#8D6AFF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={{ fontFamily: F.bodyMedium, fontSize: cw(3.6), color: C.textPrimary }}>
+                      {item.categoryName}
+                    </Text>
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(0.6) }}>
+                      {item.trainerName} • {formatDate(item.date)} • {normalizeHM(item.time)}
+                    </Text>
+                  </View>
+                  <View style={{ backgroundColor: "#8D6AFF22", borderRadius: cw(1.8), paddingHorizontal: cw(2.6), paddingVertical: cw(1.2) }}>
+                    <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(2.9), color: "#8D6AFF" }}>Aktif</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </>
+          ) : null}
+
+          {packageTimeline.length > 0 ? (
+            <>
+              <GymSectionTitle
+                title="Paket Latihan Aktif"
+                actionLabel={packageTimeline.length > 1 ? `Lihat semua (${packageTimeline.length})` : undefined}
+                onAction={
+                  packageTimeline.length > 1
+                    ? () => router.push({ pathname: "/customer/activity" as any, params: { gymOnly: "true" } })
+                    : undefined
+                }
+              />
+              {packageTimeline.slice(0, 1).map((pkg) => (
+                <PackageCard
+                  key={pkg.bookingId}
+                  pkg={pkg}
+                  palette={palette}
+                  fs={fs}
+                  space={space}
+                  onSelectSession={(item) => setSelectedTraining(item)}
+                />
+              ))}
+            </>
+          ) : null}
+
+          {/* ── Health & Assessment ──────────────────────────────────────── */}
+          <GymSectionTitle title="Kesehatan & Assessment" />
+
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => router.push("/customer/health-document" as any)}
+            style={{ backgroundColor: C.surface, borderRadius: cw(3.2), padding: cw(4) }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: cw(3) }}>
+              <View
+                style={{
+                  width: cw(11),
+                  height: cw(11),
+                  borderRadius: cw(2.6),
+                  backgroundColor: C.primarySurface,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <GymAssessmentIcon size={cw(5.4)} color={C.primary} />
               </View>
-            )}
-
-            {/* === BAGIAN 1: Fitur Utama (2 kartu besar) === */}
-            <View style={{ flexDirection: "row", gap: wp("3%"), marginBottom: hp("1.5%") }}>
-              {/* Kartu: Data Kesehatan */}
-              <TouchableOpacity
-                onPress={() => router.push("/customer/health-document" as any)}
-                activeOpacity={0.85}
-                style={{ flex: 1, backgroundColor: palette.surface, borderWidth: 1, borderColor: "#EF444430", borderRadius: wp("4%"), padding: wp("4%"), minHeight: hp("18%") }}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp("1.2%") }}>
-                  <View style={{ width: wp("10%"), height: wp("10%"), borderRadius: wp("5%"), backgroundColor: "#EF444418", alignItems: "center", justifyContent: "center" }}>
-                    <HeartIcon color="#EF4444" size={wp("5.5%")} />
-                  </View>
-                  {health ? (
-                    <View style={{ backgroundColor: "#22c55e20", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                      <Text style={{ color: "#22c55e", fontSize: fs.tiny, fontWeight: "800" }}>Ada Data</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.body, marginBottom: hp("0.4%") }}>Data Kesehatan</Text>
-                <Text style={{ color: palette.subtext, fontSize: fs.small, lineHeight: fs.small * 1.4 }}>
-                  {health ? "PAR-Q & gaya hidup tersedia" : "Belum ada data — isi setelah sesi pertama"}
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.8), color: C.textPrimary }}>
+                  Health Assessment
                 </Text>
-                {health ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: hp("0.8%") }}>
-                    <Text style={{ color: "#EF4444", fontSize: fs.tiny, fontWeight: "700" }}>Lihat detail →</Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-
-              {/* Kartu: Activity Gym */}
-              <TouchableOpacity
-                onPress={() => router.push({ pathname: "/customer/activity" as any, params: { gymOnly: "true" } })}
-                activeOpacity={0.85}
-                style={{ flex: 1, backgroundColor: palette.surface, borderWidth: 1, borderColor: `${palette.accent}30`, borderRadius: wp("4%"), padding: wp("4%"), minHeight: hp("18%") }}
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(0.6) }}>
+                  {assessment
+                    ? `Diisi ${formatShortDate(assessment.assessedAt)}${assessment.trainerName ? ` • ${assessment.trainerName}` : ""}`
+                    : "Belum diisi — coach akan mengisinya di sesi pertama"}
+                </Text>
+              </View>
+              <View
+                style={{
+                  backgroundColor: !assessment ? C.surfaceAlt : assessmentExpired ? C.errorSurface : "#1D2D22",
+                  borderRadius: cw(1.8),
+                  paddingHorizontal: cw(2.6),
+                  paddingVertical: cw(1.2),
+                }}
               >
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp("1.2%") }}>
-                  <View style={{ width: wp("10%"), height: wp("10%"), borderRadius: wp("5%"), backgroundColor: `${palette.accent}18`, alignItems: "center", justifyContent: "center" }}>
-                    <CalendarDaysIcon color={palette.accent} size={wp("5.5%")} />
-                  </View>
-                  {activeSessions.length > 0 ? (
-                    <View style={{ backgroundColor: "#22C55E18", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                      <Text style={{ color: "#22C55E", fontSize: fs.tiny, fontWeight: "800" }}>{activeSessions.length} aktif</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.body, marginBottom: hp("0.4%") }}>Activity Gym</Text>
-                <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap", marginTop: hp("0.4%") }}>
-                  {[
-                    { label: "Berlangsung", value: inProgressCount, color: "#A855F7" },
-                    { label: "Hari Ini", value: ongoingCount, color: "#22C55E" },
-                    { label: "Upcoming", value: upcomingCount, color: "#3B82F6" },
-                  ].map((s, i) => (
-                    <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: s.color }} />
-                      <Text style={{ color: palette.subtext, fontSize: fs.tiny }}>{s.value} {s.label}</Text>
-                    </View>
-                  ))}
-                </View>
-              </TouchableOpacity>
+                <Text
+                  style={{
+                    fontFamily: F.bodySemiBold,
+                    fontSize: cw(2.9),
+                    color: !assessment ? C.textMuted : assessmentExpired ? C.error : "#2AC659",
+                  }}
+                >
+                  {!assessment ? "Kosong" : assessmentExpired ? "Kadaluarsa" : "Aktif"}
+                </Text>
+              </View>
             </View>
 
-            {/* === BAGIAN 2: Menu Cepat (2x2 grid) === */}
-            {/* === BAGIAN 2: Menu Cepat (2 item sejajar) === */}
-            <View style={{ flexDirection: "row", gap: wp("3%"), marginBottom: hp("1.5%") }}>
-              {([
-                { label: "Riwayat\nLatihan", icon: FireIcon, color: "#F59E0B", onPress: () => setShowHistorySheet(true), badge: reports.length > 0 ? `${reports.length} sesi` : null },
-                { label: "Cari\nTrainer", icon: MagnifyingGlassIcon, color: "#8B5CF6", onPress: () => router.push({ pathname: "/customer/trainer" as any, params: { workoutLat: activeLocation ? String(activeLocation.latitude) : "", workoutLon: activeLocation ? String(activeLocation.longitude) : "", workoutName: activeLocation?.placeName ?? "" } }), badge: activeLocation ? "15 km" : null },
-              ] as const).map((menu, i) => {
-                const Icon = menu.icon;
-                return (
-                  <TouchableOpacity
-                    key={i}
-                    onPress={menu.onPress}
-                    activeOpacity={0.85}
-                    style={{ flex: 1, backgroundColor: palette.surface, borderWidth: 1, borderColor: `${menu.color}28`, borderRadius: wp("4%"), padding: wp("4%"), flexDirection: "row", alignItems: "center", gap: wp("3%"), minHeight: hp("10%") }}
-                  >
-                    <View style={{ width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"), backgroundColor: `${menu.color}18`, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                      <Icon color={menu.color} size={wp("5.5%")} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.small, lineHeight: fs.small * 1.35 }}>{menu.label}</Text>
-                      {menu.badge ? (
-                        <Text style={{ color: menu.color, fontSize: fs.tiny, fontWeight: "700", marginTop: 2 }}>{menu.badge}</Text>
-                      ) : null}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+            {assessment ? (
+              <>
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textMuted, marginTop: cw(3.4) }}>
+                  Berlaku sampai {formatShortDate(validUntil(assessment.assessedAt))} • {filledSections}/5 bagian terisi
+                </Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(2), marginTop: cw(2.4) }}>
+                  {healthSections.map((s) => {
+                    const filled = s.rows.length > 0;
+                    return (
+                      <View
+                        key={s.key}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: cw(1.4),
+                          backgroundColor: filled ? C.primarySurface : C.surfaceAlt,
+                          borderRadius: cw(1.8),
+                          paddingHorizontal: cw(2.6),
+                          paddingVertical: cw(1.4),
+                        }}
+                      >
+                        {filled ? <GymCheckIcon size={cw(3.2)} color={C.primary} /> : null}
+                        <Text
+                          style={{
+                            fontFamily: F.body,
+                            fontSize: cw(2.9),
+                            color: filled ? C.primary : C.textMuted,
+                          }}
+                        >
+                          {s.label}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
+          </TouchableOpacity>
+
+          {riskRows.length > 0 ? (
+            <View
+              style={{
+                backgroundColor: C.errorSurface,
+                borderRadius: cw(3.2),
+                padding: cw(4),
+                marginTop: hp("1.2%"),
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.4) }}>
+                <GymHealthIcon size={cw(4.6)} color={C.error} />
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.error }}>
+                  Perlu Perhatian ({riskRows.length})
+                </Text>
+              </View>
+              {riskRows.slice(0, 4).map((r, i) => (
+                <Text
+                  key={`${r.label}-${i}`}
+                  style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(1.8), lineHeight: cw(4.8) }}
+                >
+                  • {r.label}: {r.value}
+                </Text>
+              ))}
+              <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textMuted, marginTop: cw(2.4) }}>
+                Coach memakai catatan ini untuk menyesuaikan intensitas latihanmu.
+              </Text>
+            </View>
+          ) : null}
+
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => router.push("/customer/goals" as any)}
+            style={{ backgroundColor: C.surface, borderRadius: cw(3.2), padding: cw(4), marginTop: hp("1.2%") }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: cw(3) }}>
+              <View
+                style={{
+                  width: cw(11),
+                  height: cw(11),
+                  borderRadius: cw(2.6),
+                  backgroundColor: C.primarySurface,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <GymGoalsIcon size={cw(5.4)} color={C.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.8), color: C.textPrimary }}>Goals Setting</Text>
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary, marginTop: cw(0.6) }}>
+                  {primaryGoal ? `Target utama: ${primaryGoal}` : "Tentukan target latihan & preferensi aktivitas"}
+                </Text>
+              </View>
+              <GymChevronIcon size={cw(4.2)} color={C.textSecondary} />
             </View>
 
-            {/* === BAGIAN 3: Riwayat Trainer (section inline) === */}
-            {previousTrainers.length > 0 && (
-              <View style={{ marginBottom: hp("1.5%") }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: hp("1%") }}>
-                  <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.section }}>Trainer Sebelumnya</Text>
-                  {!activeLocation && (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#F59E0B18", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
-                      <Text style={{ color: "#F59E0B", fontSize: fs.tiny, fontWeight: "700" }}>Atur lokasi untuk cek jarak</Text>
-                    </View>
-                  )}
-                </View>
-                {previousTrainersWithDistance.map((trainer) => {
-                  const dist = trainer.distanceKmFromGym;
-                  const canRebook = !activeLocation || dist == null || dist <= 15;
-                  const farAway = activeLocation && dist != null && dist > 15;
+            {interests.length > 0 ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(2), marginTop: cw(3.2) }}>
+                {interests.map((name) => {
+                  const Icon = getGroupIcon(name);
                   return (
                     <View
-                      key={trainer.trainerId}
+                      key={name}
                       style={{
-                        backgroundColor: palette.surface,
-                        borderRadius: wp("3.5%"),
-                        borderWidth: 1,
-                        borderColor: farAway ? "#EF444428" : palette.border,
-                        padding: wp("3.5%"),
-                        marginBottom: hp("0.8%"),
                         flexDirection: "row",
                         alignItems: "center",
-                        gap: wp("2.5%"),
+                        gap: cw(1.6),
+                        backgroundColor: C.surfaceAlt,
+                        borderRadius: cw(2),
+                        paddingLeft: cw(1.4),
+                        paddingRight: cw(2.6),
+                        paddingVertical: cw(1.2),
                       }}
                     >
-                      <View style={{ width: wp("9%"), height: wp("9%"), borderRadius: wp("4.5%"), backgroundColor: palette.accent, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                        <Text style={{ color: "#000", fontWeight: "900", fontSize: fs.small }}>{getInitials(trainer.trainerName)}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small }} numberOfLines={1}>{trainer.trainerName}</Text>
-                        <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginTop: 1 }} numberOfLines={1}>
-                          {trainer.categoryName}{trainer.sessionsDone > 0 ? ` · ${trainer.sessionsDone} sesi` : ""}
-                        </Text>
-                        {activeLocation && dist != null && (
-                          <Text style={{ color: canRebook ? "#22C55E" : "#EF4444", fontSize: fs.tiny, fontWeight: "700", marginTop: 1 }}>
-                            {canRebook
-                              ? `${dist.toFixed(1)} km — dalam jangkauan`
-                              : `! ${dist.toFixed(1)} km - di luar jangkauan (maks 15 km)`}
-                          </Text>
-                        )}
-                      </View>
-                      <TouchableOpacity
-                        onPress={() => canRebook ? handleRebook(trainer.trainerId, trainer.categoryId, trainer.categoryName) : undefined}
-                        activeOpacity={canRebook ? 0.85 : 1}
-                        style={{ backgroundColor: canRebook ? palette.accent : palette.surfaceMuted, borderRadius: wp("3%"), paddingHorizontal: wp("2.5%"), paddingVertical: hp("0.7%") }}
-                      >
-                        <Text style={{ color: canRebook ? "#000" : palette.subtext, fontSize: fs.tiny, fontWeight: "800" }}>Pesan</Text>
-                      </TouchableOpacity>
+                      <Icon width={cw(5.6)} height={cw(5.6)} />
+                      <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textPrimary }}>{name}</Text>
                     </View>
                   );
                 })}
               </View>
-            )}
+            ) : null}
+          </TouchableOpacity>
 
-            {/* History Sheet Modal */}
-            <Modal visible={showHistorySheet} transparent animationType="slide" onRequestClose={() => setShowHistorySheet(false)}>
-              <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}>
-                <View style={{ backgroundColor: palette.surface, borderTopLeftRadius: wp("6%"), borderTopRightRadius: wp("6%"), padding: space.page, maxHeight: "85%" }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: hp("2%") }}>
-                    <Text style={{ color: palette.text, fontWeight: "900", fontSize: fs.section, flex: 1 }}>Riwayat Pelatihan</Text>
-                    <TouchableOpacity onPress={() => setShowHistorySheet(false)}>
-                      <XMarkIcon color={palette.subtext} size={wp("5.5%")} />
+          {/* ── Statistik latihan ────────────────────────────────────────── */}
+          <GymSectionTitle title="Statistik Latihan" />
+          <View style={{ flexDirection: "row", gap: cw(2.6) }}>
+            {[
+              { Icon: GymCheckIcon, value: String(completedSessions), label: "Sesi selesai" },
+              { Icon: GymFlashIcon, value: `${totalCalories}`, label: "Kalori (kkal)" },
+              {
+                Icon: GymClockIcon,
+                value: `${Math.floor(totalMinutes / 60)}j ${totalMinutes % 60}m`,
+                label: "Total durasi",
+              },
+            ].map((s) => (
+              <View key={s.label} style={{ flex: 1, backgroundColor: C.surface, borderRadius: cw(3), padding: cw(3.4) }}>
+                <s.Icon size={cw(4.6)} color={C.primary} />
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.textPrimary, marginTop: cw(2) }}>
+                  {s.value}
+                </Text>
+                <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(0.6) }}>
+                  {s.label}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {/* ── Menu ─────────────────────────────────────────────────────── */}
+          <GymSectionTitle title="Menu Gym" />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(2.6) }}>
+            {[
+              {
+                key: "history",
+                label: "Riwayat Latihan",
+                desc: reports.length > 0 ? `${reports.length} laporan` : "Belum ada laporan",
+                Icon: GymNotesIcon,
+                onPress: () => setShowHistorySheet(true),
+              },
+              {
+                key: "activity",
+                label: "Activity Gym",
+                desc: `${activeSessions.length} sesi aktif`,
+                Icon: GymBookingIcon,
+                onPress: () => router.push({ pathname: "/customer/activity" as any, params: { gymOnly: "true" } }),
+              },
+              {
+                key: "search",
+                label: "Cari Coach",
+                desc: activeLocation ? "Terdekat dari gym" : "Atur lokasi dulu",
+                Icon: GymSearchIcon,
+                onPress: () =>
+                  router.push({
+                    pathname: "/customer/trainer" as any,
+                    params: {
+                      workoutLat: activeLocation ? String(activeLocation.latitude) : "",
+                      workoutLon: activeLocation ? String(activeLocation.longitude) : "",
+                      workoutName: activeLocation?.placeName ?? "",
+                    },
+                  }),
+              },
+              {
+                key: "workouts",
+                label: "Pustaka Latihan",
+                desc: "Animasi gerakan",
+                Icon: GymTrainingIcon,
+                onPress: () => router.push("/customer/workouts" as any),
+              },
+            ].map((m) => (
+              <TouchableOpacity
+                key={m.key}
+                activeOpacity={0.88}
+                onPress={m.onPress}
+                style={{
+                  width: "48.4%",
+                  backgroundColor: C.surface,
+                  borderRadius: cw(3.2),
+                  padding: cw(3.6),
+                }}
+              >
+                <View
+                  style={{
+                    width: cw(10),
+                    height: cw(10),
+                    borderRadius: cw(2.4),
+                    backgroundColor: C.primarySurface,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <m.Icon size={cw(4.8)} color={C.primary} />
+                </View>
+                <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.5), color: C.textPrimary, marginTop: cw(2.6) }}>
+                  {m.label}
+                </Text>
+                <Text numberOfLines={1} style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(0.6) }}>
+                  {m.desc}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* ── Trainer sebelumnya ───────────────────────────────────────── */}
+          {previousTrainersWithDistance.length > 0 ? (
+            <>
+              <GymSectionTitle title="Coach Sebelumnya" />
+              {previousTrainersWithDistance.map((trainer) => {
+                const dist = trainer.distanceKmFromGym;
+                const canRebook = !activeLocation || dist == null || dist <= 15;
+                return (
+                  <View
+                    key={trainer.trainerId}
+                    style={{
+                      backgroundColor: C.surface,
+                      borderRadius: cw(3.2),
+                      padding: cw(3.6),
+                      marginBottom: hp("1%"),
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: cw(3),
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: cw(10),
+                        height: cw(10),
+                        borderRadius: cw(5),
+                        backgroundColor: C.primarySurface,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.primary }}>
+                        {getInitials(trainer.trainerName)}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={{ fontFamily: F.bodyMedium, fontSize: cw(3.5), color: C.textPrimary }}>
+                        {trainer.trainerName}
+                      </Text>
+                      <Text numberOfLines={1} style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(0.6) }}>
+                        {trainer.categoryName}
+                        {trainer.sessionsDone > 0 ? ` • ${trainer.sessionsDone} sesi` : ""}
+                      </Text>
+                      {activeLocation && dist != null ? (
+                        <Text
+                          style={{
+                            fontFamily: F.body,
+                            fontSize: cw(2.9),
+                            color: canRebook ? "#2AC659" : C.error,
+                            marginTop: cw(0.6),
+                          }}
+                        >
+                          {canRebook
+                            ? `${dist.toFixed(1)} km dari gym`
+                            : `${dist.toFixed(1)} km — di luar jangkauan 15 km`}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <TouchableOpacity
+                      disabled={!canRebook}
+                      onPress={() => handleRebook(trainer.trainerId, trainer.categoryId, trainer.categoryName)}
+                      activeOpacity={0.85}
+                      style={{
+                        backgroundColor: canRebook ? C.primary : C.surfaceAlt,
+                        borderRadius: cw(2.2),
+                        paddingHorizontal: cw(3.4),
+                        paddingVertical: cw(2),
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontFamily: F.bodySemiBold,
+                          fontSize: cw(3),
+                          color: canRebook ? C.bg : C.textMuted,
+                        }}
+                      >
+                        Pesan
+                      </Text>
                     </TouchableOpacity>
                   </View>
-                  <View style={{ flexDirection: "row", gap: wp("2%"), marginBottom: hp("2%") }}>
-                    {[
-                      { label: "Sesi Selesai", value: completedSessions, color: "#22C55E", Icon: CheckCircleIcon },
-                      { label: "Total Kalori", value: `${totalCalories} kkal`, color: "#EF4444", Icon: FireIcon },
-                      { label: "Total Waktu", value: `${Math.floor(totalMinutes / 60)}j ${totalMinutes % 60}m`, color: "#3B82F6", Icon: ClockIcon },
-                    ].map((s, i) => (
-                      <View key={i} style={{ flex: 1, backgroundColor: `${s.color}12`, borderRadius: wp("3%"), padding: wp("2.5%"), alignItems: "center" }}>
-                        <s.Icon color={s.color} size={wp("4%")} />
-                        <Text style={{ color: palette.text, fontWeight: "800", fontSize: fs.small, marginTop: hp("0.3%") }}>{s.value}</Text>
-                        <Text style={{ color: palette.subtext, fontSize: fs.tiny }}>{s.label}</Text>
+                );
+              })}
+            </>
+          ) : null}
+        </ScrollView>
+      )}
+
+      {/* Riwayat latihan (bottom sheet) */}
+      <Modal visible={showHistorySheet} transparent animationType="slide" onRequestClose={() => setShowHistorySheet(false)}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.6)" }}>
+          <View
+            style={{
+              backgroundColor: C.bg,
+              borderTopLeftRadius: cw(6),
+              borderTopRightRadius: cw(6),
+              paddingHorizontal: GYM_PAD,
+              paddingTop: cw(5),
+              paddingBottom: cw(6),
+              maxHeight: "86%",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: hp("2%") }}>
+              <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.6), color: C.textPrimary }}>
+                Riwayat Latihan
+              </Text>
+              <TouchableOpacity onPress={() => setShowHistorySheet(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <GymCrossIcon size={cw(4.6)} color={C.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {reports.length === 0 ? (
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary, textAlign: "center", paddingVertical: hp("6%") }}>
+                  Laporan latihan muncul setelah sesi selesai dan coach mengisi laporannya.
+                </Text>
+              ) : (
+                reports.map((report) => {
+                  const meta = reportMeta(report);
+                  return (
+                    <TouchableOpacity
+                      key={report.id}
+                      activeOpacity={0.9}
+                      onPress={() => {
+                        setShowHistorySheet(false);
+                        setSelectedReport(report);
+                      }}
+                      style={{
+                        backgroundColor: C.surface,
+                        borderRadius: cw(3),
+                        padding: cw(3.6),
+                        marginBottom: cw(2.4),
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: cw(3),
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: cw(9.6),
+                          height: cw(9.6),
+                          borderRadius: cw(2.4),
+                          backgroundColor: C.primarySurface,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <GymFlashIcon size={cw(4.4)} color={C.primary} />
                       </View>
-                    ))}
-                  </View>
-                  <ScrollView showsVerticalScrollIndicator={false}>
-                    {reports.length === 0 ? (
-                      <EmptyState title="Belum ada riwayat latihan" description="Laporan latihan akan muncul setelah sesi selesai dan trainer mengisi laporan." icon={<FireIcon size={wp("10%")} color={palette.muted} />} palette={palette} fs={fs} />
-                    ) : (
-                      reports.map((report) => {
-                        const meta = reportMeta(report);
-                        return (
-                          <TouchableOpacity
-                            key={report.id}
-                            activeOpacity={0.9}
-                            onPress={() => { setShowHistorySheet(false); setSelectedReport(report); }}
-                            style={{ backgroundColor: palette.surfaceAlt, borderRadius: wp("3%"), borderWidth: 1, borderColor: palette.border, paddingHorizontal: space.md, paddingVertical: hp("1%"), marginBottom: hp("0.8%"), flexDirection: "row", alignItems: "center", gap: wp("2.5%") }}
-                          >
-                            <View style={{ width: wp("8%"), height: wp("8%"), borderRadius: wp("4%"), backgroundColor: "#F59E0B18", alignItems: "center", justifyContent: "center" }}>
-                              <FireIcon color="#F59E0B" size={wp("4%")} />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: wp("2%") }}>
-                                <Text style={{ color: palette.text, fontWeight: "700", fontSize: fs.small, flex: 1 }} numberOfLines={1}>{meta.categoryName}</Text>
-                                <Text style={{ color: palette.subtext, fontSize: fs.tiny }}>{formatDate(report.session_date)}</Text>
-                              </View>
-                              <Text style={{ color: palette.subtext, fontSize: fs.tiny, marginTop: 1 }} numberOfLines={1}>
-                                {meta.trainerName}{report.duration_minutes != null ? `  •  ${report.duration_minutes}m` : ""}{report.calories_burned != null ? `  •  ${report.calories_burned}kkal` : ""}
-                              </Text>
-                              {report.trainings?.length ? (
-                                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 3, marginTop: 3 }}>
-                                  {report.trainings.slice(0, 3).map((t: string, ti: number) => (
-                                    <View key={ti} style={{ backgroundColor: `${palette.accent}15`, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 }}>
-                                      <Text style={{ color: palette.accent, fontSize: fs.tiny - 1 }}>{t}</Text>
-                                    </View>
-                                  ))}
-                                  {report.trainings.length > 3 && <Text style={{ color: palette.subtext, fontSize: fs.tiny, alignSelf: "center" }}>+{report.trainings.length - 3}</Text>}
-                                </View>
-                              ) : null}
-                            </View>
-                            <ChevronRightIcon color={palette.border} size={wp("4%")} />
-                          </TouchableOpacity>
-                        );
-                      })
-                    )}
-                  </ScrollView>
-                </View>
-              </View>
-            </Modal>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ fontFamily: F.bodyMedium, fontSize: cw(3.5), color: C.textPrimary }}>
+                          {meta.categoryName}
+                        </Text>
+                        <Text numberOfLines={1} style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginTop: cw(0.6) }}>
+                          {formatDate(report.session_date)} • {meta.trainerName}
+                          {report.duration_minutes != null ? ` • ${report.duration_minutes}m` : ""}
+                          {report.calories_burned != null ? ` • ${report.calories_burned} kkal` : ""}
+                        </Text>
+                      </View>
+                      <GymChevronIcon size={cw(4)} color={C.textSecondary} />
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
-          </ScrollView>
-        )}
+      <TrainingDetailModal
+        visible={!!selectedTraining}
+        item={selectedTraining}
+        report={selectedReport ?? selectedTrainingReport}
+        palette={palette}
+        fs={fs}
+        space={space}
+        onClose={() => {
+          setSelectedTraining(null);
+          setSelectedReport(null);
+        }}
+        onFeedback={handleFeedback}
+        onTambahSesi={(item) => {
+          setSelectedTraining(null);
+          setTambahSesiItem(item);
+        }}
+        onAjukanKendala={(item) => {
+          setSelectedTraining(null);
+          setKendalaItem(item);
+        }}
+      />
 
-        <HealthDetailModal
-          visible={healthModalVisible}
-          health={health}
-          palette={palette}
-          fs={fs}
-          space={space}
-          onClose={() => setHealthModalVisible(false)}
-        />
+      <ReportDetailModal
+        visible={!!selectedReport && !selectedTraining}
+        report={selectedReport}
+        trainerName={selectedReportMeta.trainerName}
+        categoryId={selectedReportMeta.categoryId}
+        categoryName={selectedReportMeta.categoryName}
+        palette={palette}
+        fs={fs}
+        space={space}
+        onClose={() => setSelectedReport(null)}
+        onRebook={handleRebook}
+      />
 
-        <TrainingDetailModal
-          visible={!!selectedTraining}
-          item={selectedTraining}
-          report={
-            selectedReport ??
-            selectedTrainingReport
-          }
-          palette={palette}
-          fs={fs}
-          space={space}
-          onClose={() => {
-            setSelectedTraining(null);
-            setSelectedReport(null);
-          }}
-          onFeedback={handleFeedback}
-          onTambahSesi={(item) => { setSelectedTraining(null); setTambahSesiItem(item); }}
-          onAjukanKendala={(item) => { setSelectedTraining(null); setKendalaItem(item); }}
-        />
+      <ComplaintModal
+        visible={!!kendalaItem}
+        item={kendalaItem}
+        customerName={profile?.full_name ?? ""}
+        palette={palette}
+        fs={fs}
+        space={space}
+        onClose={() => setKendalaItem(null)}
+      />
 
-        <ReportDetailModal
-          visible={!!selectedReport && !selectedTraining}
-          report={selectedReport}
-          trainerName={selectedReportMeta.trainerName}
-          categoryId={selectedReportMeta.categoryId}
-          categoryName={selectedReportMeta.categoryName}
-          palette={palette}
-          fs={fs}
-          space={space}
-          onClose={() => setSelectedReport(null)}
-          onRebook={handleRebook}
-        />
-
-        <ComplaintModal
-          visible={!!kendalaItem}
-          item={kendalaItem}
-          customerName={profile?.full_name ?? ""}
-          palette={palette}
-          fs={fs}
-          space={space}
-          onClose={() => setKendalaItem(null)}
-        />
-
-        <TambahSesiModal
-          visible={!!tambahSesiItem}
-          item={tambahSesiItem}
-          palette={palette}
-          fs={fs}
-          space={space}
-          onClose={() => setTambahSesiItem(null)}
-        />
-      </SafeAreaView>
-    </LinearGradient>
+      <TambahSesiModal
+        visible={!!tambahSesiItem}
+        item={tambahSesiItem}
+        palette={palette}
+        fs={fs}
+        space={space}
+        onClose={() => setTambahSesiItem(null)}
+      />
+    </View>
   );
 }
