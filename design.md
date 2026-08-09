@@ -245,6 +245,16 @@ Fitur baru total (tabel `exercises`, lihat context-trainer.md), shared read-only
 - **Ikon di luar paket Figma**: kalau sebuah glyph tidak ada di `assets/icons/`, buat SVG baru dengan gaya paket (viewBox rapi, `stroke="currentColor"`, `stroke-linecap="round"`) dan catat sebagai deviasi — jangan memakai heroicons di layar folder ini. Yang sudah dibuat: `coins.svg`, `package-session.svg`, `gift.svg`, `clock.svg`.
 - **Kartu video** (`components/customer/VideoCard.tsx`): thumbnail rasio 4:3 radius `cw(2.2)`, chip coach (avatar + nama) menempel kiri-atas thumbnail, di bawahnya baris kategori berwarna + jumlah views, lalu judul 2 baris.
 
+## Customer — folder Figma "Profile"
+
+- Semua layar folder ini **dark-only** token `C`/`F`, header `HeaderActions … forceDark hideChat`, padding horizontal `cw(4.3)`, radius kartu `cw(3.2)`, jarak antar kartu `hp("1.4%")`.
+- **Baris display + pencil** (Profile Setting): label kecil `C.textSecondary` di atas, value putih di bawah, ikon `edit.svg` gold di ujung kanan, **tanpa kotak/border**. Tap pencil membuka `components/ui/EditFieldModal.tsx` (bottom-sheet 1 field + Cancel/Save) — komponen shared trainer & customer.
+- **Sheet pilihan** (Primary Goal, PAR-Q, Activities Preference, region picker): bottom-sheet `C.bg` radius `cw(6)`, header `← Judul ×`, breadcrumb pilihan induk memakai chip `C.primarySurface` + teks `C.primary` **kapital**, baris opsi kartu `C.surface`; state terpilih = **border gold + teks gold**, bukan fill gold. Sheet yang menyimpan data punya baris tombol `Cancel` (outline gold) + `Save` (solid gold); sheet cascading wilayah tidak (pilih = langsung lanjut).
+- **Pill tab** (Help & Support): aktif `C.primarySurface` + teks `C.primary`, non-aktif `C.surface` + teks `C.textMuted`, radius `cw(2.2)`. Tidak ada kapsul gold solid.
+- **Badge ikon transaksi/menu**: kotak radius kecil `C.primarySurface` dengan glyph `C.primary` — bukan lingkaran berwarna per-status.
+- **Ikon di luar paket Figma** yang dibuat untuk folder ini (gaya paket: viewBox 768, `stroke="currentColor"`, `stroke-width` 64–72, round cap): `bookmark.svg`, `language.svg`, `download.svg`.
+- **Gym Hub** memakai palette gelap tunggal `GYM_PALETTE` (token `C`) — layar ini tidak lagi mengikuti toggle light/dark, sama seperti folder Home trainer.
+
 ## Loading, Popup, dan Aksesibilitas (lintas role)
 
 - **Loading bermerek** memakai `components/ui/CategoryLoader.tsx` (badge kategori Figma mengorbit + arc gold + ripple + glow). Ini standar untuk semua momen tunggu yang terasa lama: boot/sinkronisasi akun, callback OAuth, masuk Home, muat profil coach, muat daftar booking. **Jangan** pakai loader berlogo (`AppLoader`) untuk momen sinkronisasi akun lagi, dan jangan pakai `ActivityIndicator` polos untuk layar penuh — sisakan `ActivityIndicator` hanya untuk spinner kecil di dalam tombol/baris.
