@@ -14,6 +14,7 @@ import { CopilotProvider } from "react-native-copilot";
 import * as Notifications from "expo-notifications";
 import { useTheme } from "@hooks/useTheme";
 import TrainerTabBar from "@components/trainer/TrainerTabBar";
+import AppLockGate from "@components/security/AppLockGate";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 
 export default function Layout() {
@@ -61,6 +62,9 @@ export default function Layout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <CopilotProvider>
         <SafeAreaProvider>
+          {/* Semua area trainer dikunci PIN: setelah login, setiap app dibuka lagi,
+              dan setelah 2 menit tanpa interaksi. */}
+          <AppLockGate role="trainer">
           <View style={{ flex: 1, backgroundColor: colors.bg }}>
             <LinearGradient
               colors={colors.gradient}
@@ -79,6 +83,7 @@ export default function Layout() {
             />
             <TrainerTabBar />
           </View>
+          </AppLockGate>
         </SafeAreaProvider>
       </CopilotProvider>
     </GestureHandlerRootView>

@@ -20,6 +20,7 @@ import { showAppAlert } from "@ui/AppAlert";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { hasPendingPinRequest, resolveCustomerPin } from "@lib/customer/pinGate";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { svgIcon } from "@lib/icons";
@@ -98,6 +99,14 @@ export default function CustomerPinScreen() {
     return () => clearTimeout(id);
   }, [cooldown]);
 
+  // Keluar dari layar tanpa PIN benar = pembatalan; caller (mis. Book Now) harus
+  // tahu supaya tidak melanjutkan transaksi.
+  useEffect(() => {
+    return () => {
+      if (hasPendingPinRequest()) resolveCustomerPin(false);
+    };
+  }, []);
+
   const fail = useCallback(
     (message: string) => {
       shakeNow();
@@ -126,6 +135,7 @@ export default function CustomerPinScreen() {
           }
           setValue("");
           if (mode === "verify") {
+            resolveCustomerPin(true);
             router.back();
             return;
           }

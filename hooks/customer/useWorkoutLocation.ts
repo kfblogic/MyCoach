@@ -1,6 +1,7 @@
 // hooks/customer/useWorkoutLocation.ts
 import { useCallback, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "expo-router";
 
 export const WORKOUT_LOCATION_KEY = "customer_selected_workout_location_v1";
 
@@ -42,6 +43,16 @@ export function useWorkoutLocation() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Lokasi dipilih di layar LAIN (Choose Address / location picker) lalu layar ini
+  // muncul kembali. Tanpa reload saat fokus, consumer yang sudah ter-mount (mis.
+  // Checkout) tetap memegang nilai lama dan menampilkan "No address selected"
+  // padahal lokasinya sudah tersimpan.
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   return { location, loading, reload: load };
 }

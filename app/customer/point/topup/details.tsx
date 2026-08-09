@@ -11,6 +11,7 @@ import { useProfile } from "@hooks/useProfile";
 import { usePaymentSettings } from "@hooks/customer/usePaymentSettings";
 import { useCreatePointTopup } from "@hooks/customer/usePointTopup";
 import { CUSTOMER_POINT_IDR } from "@lib/customer/points";
+import { requireCustomerPin } from "@lib/customer/pinGate";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -60,6 +61,8 @@ export default function TopUpDetails() {
 
   const startPayment = async () => {
     if (!user?.id || points < 1) return;
+    // Top up memakai uang asli — otorisasi dengan PIN dulu.
+    if (!(await requireCustomerPin())) return;
     const created = await createTopup(user.id, points);
     if (!created) {
       showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa membuat transaksi top up." });

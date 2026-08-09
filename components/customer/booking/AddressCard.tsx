@@ -6,11 +6,11 @@ import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { svgIcon } from "@lib/icons";
-import PinCheckSvg from "@icons/pin-check.svg";
+import BookmarkSvg from "@icons/bookmark.svg";
 import FlagSvg from "@icons/flag.svg";
 import ChevronRightSvg from "@icons/chevron-right.svg";
 
-const BookmarkIcon = svgIcon(PinCheckSvg);
+const BookmarkIcon = svgIcon(BookmarkSvg);
 const NoteIcon = svgIcon(FlagSvg);
 const ChevronRightIcon = svgIcon(ChevronRightSvg);
 

@@ -1,0 +1,317 @@
+// components/security/AppLockGate.tsx
+// Kunci aplikasi berbasis PIN. Dipasang di layout role (saat ini trainer):
+//  - terkunci begitu layout mount (jadi setiap habis login / buka app harus PIN),
+//  - terkunci lagi setiap app kembali dari background,
+//  - terkunci lagi setelah IDLE_MS tanpa sentuhan sama sekali.
+//
+// Anak-anaknya tetap ter-mount di balik overlay supaya state layar tidak hilang
+// setiap kali terkunci.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  AppState,
+  BackHandler,
+  Modal,
+  Platform,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { router, usePathname } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import PinBoxInput from "@ui/PinBoxInput";
+import { showAppAlert } from "@ui/AppAlert";
+import { supabase } from "@lib/supabase";
+import { logErrorToServer } from "@lib/errorLogger";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { svgIcon } from "@lib/icons";
+import PinSvg from "@icons/pin.svg";
+
+const LockIcon = svgIcon(PinSvg);
+
+/** Idle tanpa interaksi sebelum app mengunci diri (permintaan produk: 2 menit). */
+export const IDLE_MS = 2 * 60 * 1000;
+
+type Role = "trainer" | "customer";
+type Step = "verify" | "create" | "confirm";
+
+const RPC = {
+  trainer: { has: "trainer_has_pin", verify: "trainer_verify_pin", set: "trainer_set_pin" },
+  customer: { has: "customer_has_pin", verify: "customer_verify_pin", set: "customer_set_pin" },
+} as const;
+
+const PIN_LENGTH: Record<Role, number> = { trainer: 6, customer: 4 };
+
+const FORGOT_ROUTE: Record<Role, string> = {
+  trainer: "/trainer/profile/privacy/forgot-pin",
+  customer: "/customer/pin?mode=forgot",
+};
+
+export default function AppLockGate({
+  role,
+  children,
+}: {
+  role: Role;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  // Satu-satunya layar yang boleh dibuka saat terkunci: alur Forgot PIN. Overlay
+  // disembunyikan selama berada di sana, lalu muncul lagi begitu rute berpindah —
+  // jadi app tidak pernah benar-benar terbuka tanpa PIN.
+  const onForgotRoute = !!pathname && pathname.includes("forgot");
+
+  const [locked, setLocked] = useState(true);
+  const [checking, setChecking] = useState(true);
+  const [hasPin, setHasPin] = useState<boolean | null>(null);
+  const [step, setStep] = useState<Step>("verify");
+  const [value, setValue] = useState("");
+  const [firstPin, setFirstPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const shake = useRef(new Animated.Value(0)).current;
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const length = PIN_LENGTH[role];
+  const rpc = RPC[role];
+
+  const lock = useCallback(() => {
+    setValue("");
+    setFirstPin("");
+    setLocked(true);
+  }, []);
+
+  // Apakah akun ini sudah punya PIN? Kalau belum, overlay langsung minta membuat
+  // (bukan melepas kunci) supaya tidak ada jalan masuk tanpa PIN sama sekali.
+  const refreshPinState = useCallback(async () => {
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) {
+        // Belum login — layout auth yang mengurus, jangan tampilkan overlay.
+        setHasPin(null);
+        setLocked(false);
+        return;
+      }
+      const { data, error } = await supabase.rpc(rpc.has);
+      if (error) throw error;
+      const exists = !!data;
+      setHasPin(exists);
+      setStep(exists ? "verify" : "create");
+    } catch (e) {
+      logErrorToServer({ error: e, tag: `AppLockGate:${role}:hasPin` });
+      // Gagal memeriksa (mis. offline). Jangan mengunci permanen tanpa cara masuk.
+      setHasPin(null);
+      setLocked(false);
+    } finally {
+      setChecking(false);
+    }
+  }, [role, rpc.has]);
+
+  useEffect(() => {
+    void refreshPinState();
+  }, [refreshPinState]);
+
+  // Kembali dari background -> kunci lagi.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void refreshPinState();
+        lock();
+      }
+    });
+    return () => sub.remove();
+  }, [lock, refreshPinState]);
+
+  const resetIdle = useCallback(() => {
+    if (locked) return;
+    if (idleTimer.current) clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(lock, IDLE_MS);
+  }, [locked, lock]);
+
+  useEffect(() => {
+    resetIdle();
+    return () => {
+      if (idleTimer.current) clearTimeout(idleTimer.current);
+    };
+  }, [resetIdle]);
+
+  // Tombol back Android tidak boleh melewati overlay.
+  useEffect(() => {
+    if (!locked) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, [locked]);
+
+  const shakeNow = useCallback(() => {
+    Animated.sequence([
+      Animated.timing(shake, { toValue: 10, duration: 50, useNativeDriver: true }),
+      Animated.timing(shake, { toValue: -10, duration: 50, useNativeDriver: true }),
+      Animated.timing(shake, { toValue: 6, duration: 50, useNativeDriver: true }),
+      Animated.timing(shake, { toValue: 0, duration: 50, useNativeDriver: true }),
+    ]).start();
+  }, [shake]);
+
+  const submit = useCallback(
+    async (pin: string) => {
+      if (busy) return;
+
+      if (step === "verify") {
+        setBusy(true);
+        try {
+          const { data, error } = await supabase.rpc(rpc.verify, { p_pin: pin });
+          if (error) {
+            const isLocked = String(error.message || "").includes("PIN locked");
+            shakeNow();
+            setValue("");
+            showAppAlert({
+              type: "error",
+              title: "PIN salah",
+              message: isLocked ? "Terlalu banyak percobaan. Coba lagi 15 menit." : error.message,
+            });
+            return;
+          }
+          if (!data) {
+            shakeNow();
+            setValue("");
+            showAppAlert({ type: "error", title: "PIN salah", message: "PIN tidak cocok. Coba lagi." });
+            return;
+          }
+          setValue("");
+          setLocked(false);
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
+
+      if (step === "create") {
+        setFirstPin(pin);
+        setValue("");
+        setStep("confirm");
+        return;
+      }
+
+      if (pin !== firstPin) {
+        shakeNow();
+        setValue("");
+        setFirstPin("");
+        setStep("create");
+        showAppAlert({ type: "error", title: "PIN tidak cocok", message: "Ulangi pembuatan PIN." });
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const { error } = await supabase.rpc(rpc.set, { p_old_pin: null, p_new_pin: pin });
+        if (error) throw error;
+        setValue("");
+        setHasPin(true);
+        setStep("verify");
+        setLocked(false);
+      } catch (e: any) {
+        logErrorToServer({ error: e, tag: `AppLockGate:${role}:setPin` });
+        showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak dapat menyimpan PIN." });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, step, firstPin, rpc.set, rpc.verify, role, shakeNow]
+  );
+
+  const onChangeValue = useCallback(
+    (v: string) => {
+      setValue(v);
+      if (v.length === length) void submit(v);
+    },
+    [length, submit]
+  );
+
+  const heading =
+    step === "verify" ? "INPUT YOUR PIN"
+    : step === "create" ? "CREATE YOUR PIN"
+    : "CONFIRM YOUR PIN";
+
+  const subtitle =
+    step === "verify"
+      ? "Masukkan PIN untuk membuka aplikasi"
+      : step === "create"
+        ? "Akun ini belum punya PIN. Buat PIN untuk mengamankan akunmu."
+        : "Ulangi PIN yang tadi kamu buat";
+
+  return (
+    <View
+      style={{ flex: 1 }}
+      // Capture tanpa mengambil alih gesture: cuma untuk mereset timer idle.
+      onStartShouldSetResponderCapture={() => {
+        resetIdle();
+        return false;
+      }}
+      onMoveShouldSetResponderCapture={() => {
+        resetIdle();
+        return false;
+      }}
+    >
+      {children}
+
+      <Modal
+        visible={locked && !checking && !onForgotRoute}
+        transparent={false}
+        animationType="fade"
+        onRequestClose={() => {}}
+      >
+        <View style={{ flex: 1, backgroundColor: C.bg, paddingHorizontal: cw(4.3) }}>
+          <SafeAreaView edges={["top"]} />
+          <View style={{ flex: 1, justifyContent: "center" }}>
+            <View style={{ alignItems: "center", marginBottom: cw(6) }}>
+              <LockIcon size={cw(16)} color={C.primary} />
+            </View>
+
+            <Text
+              style={{
+                fontFamily: F.heading,
+                fontSize: cw(7),
+                color: C.textPrimary,
+                textAlign: "center",
+                letterSpacing: 0.5,
+              }}
+            >
+              {heading}
+            </Text>
+            <Text
+              style={{
+                fontFamily: F.body,
+                fontSize: cw(3.4),
+                color: C.textSecondary,
+                textAlign: "center",
+                marginTop: cw(2),
+                marginBottom: cw(8),
+                lineHeight: cw(5),
+              }}
+            >
+              {subtitle}
+            </Text>
+
+            <Animated.View style={{ transform: [{ translateX: shake }] }}>
+              <PinBoxInput key={step} value={value} onChangeText={onChangeValue} length={length} />
+            </Animated.View>
+
+            {step === "verify" ? (
+              <TouchableOpacity
+                onPress={() => router.push(FORGOT_ROUTE[role] as never)}
+                style={{ marginTop: cw(6) }}
+              >
+                <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary, textAlign: "center" }}>
+                  Forgot PIN?
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {busy ? <ActivityIndicator color={C.primary} style={{ marginTop: cw(6) }} /> : null}
+          </View>
+          <SafeAreaView edges={["bottom"]} />
+        </View>
+      </Modal>
+    </View>
+  );
+}

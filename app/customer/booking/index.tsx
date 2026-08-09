@@ -20,6 +20,7 @@ import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
+import { requireCustomerPin } from "@lib/customer/pinGate";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 import BookingTncModal from "@components/modal/BookingTncModal";
 
@@ -747,6 +748,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       openTnc();
       return;
     }
+
+    // PIN mengotorisasi transaksi (sesuai tujuan fitur PIN customer). Lolos otomatis
+    // kalau akun belum pernah membuat PIN.
+    if (!(await requireCustomerPin())) return;
 
     const resolvedServiceCategoryId =
   (serviceCategoryId ? String(serviceCategoryId) : null) ??

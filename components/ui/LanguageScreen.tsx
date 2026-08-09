@@ -6,11 +6,13 @@ import React from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { CheckCircleIcon } from "react-native-heroicons/solid";
 import GradientPage from "@ui/GradientPage";
-import BackHeader from "@ui/BackHeader";
+// import BackHeader from "@ui/BackHeader";
 import { useTheme } from "@hooks/useTheme";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import { cw } from "@lib/responsive";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
+import HeaderActions from "./BackChatHeader";
+import { C } from "../auth/AuthTokens";
 
 const OPTIONS = [
   { code: "en" as const, label: "English", native: "English" },
@@ -22,10 +24,10 @@ export default function LanguageScreen() {
   const { t, language, setLanguage } = useTranslation();
 
   return (
-    <GradientPage>
-      <BackHeader title={t("akun", "language")} backTo="back" />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions backTo="back" title="Language" hideChat forceDark />
       <ScrollView
-        contentContainerStyle={{ padding: cw(5), paddingBottom: hp("6%") }}
+        contentContainerStyle={{ padding: cw(5), paddingBottom: hp("6%"), paddingTop: cw(16) }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -78,6 +80,6 @@ export default function LanguageScreen() {
           );
         })}
       </ScrollView>
-    </GradientPage>
+    </View>
   );
 }

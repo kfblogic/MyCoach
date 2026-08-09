@@ -1,7 +1,8 @@
 // app/customer/index.tsx — Figma_Customer/Home/Home.png
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Image,
   ImageBackground,
   RefreshControl,
@@ -13,7 +14,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Squares2X2Icon } from "react-native-heroicons/outline";
 import { svgIcon } from "@lib/icons";
 import { CategoryLoader, CategoryLoaderScreen } from "@ui/CategoryLoader";
@@ -242,6 +243,8 @@ function CoachCard({ coach }: { coach: Trainer }) {
 
 export default function CustomerHome() {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const scrollY = useRef(new Animated.Value(0)).current;
   const { profile, refresh: refreshProfile } = useProfile();
   const { groups, loading: loadingCategories, reload: reloadCategories } = useCategoriesRealtime();
   const { location: workoutLoc } = useWorkoutLocation();
@@ -343,9 +346,27 @@ export default function CustomerHome() {
 
   return (
     <View style={{ flex: 1 }}>
+      {/* Hero sengaja full-bleed sampai ke belakang status bar (sesuai Figma), tapi
+          begitu di-scroll teks konten ikut lewat di bawah jam/baterai dan jadi tidak
+          terbaca. Backdrop ini muncul perlahan saat mulai scroll. */}
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top,
+          backgroundColor: C.bg,
+          opacity: scrollY.interpolate({ inputRange: [0, 60], outputRange: [0, 1], extrapolate: "clamp" }),
+          zIndex: 5,
+        }}
+      />
       <ScrollView
         contentContainerStyle={{ paddingBottom: TAB_BAR_SPACER_HEIGHT }}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
         }
