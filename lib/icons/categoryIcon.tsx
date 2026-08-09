@@ -109,6 +109,32 @@ export function getCategoryAccent(name?: string | null): CategoryAccent {
 
 export const OTHERS_ICON = MoreSports;
 
+/**
+ * Badge per GRUP kategori (7 grup, lihat context.md "Taksonomi kategori").
+ * Figma_Customer/Profile/Goals Setting-2.png menampilkan tiap grup dengan badge
+ * bulat berwarna — sama persis dengan badge kategori, jadi tiap grup memakai
+ * satu kategori perwakilan alih-alih membuat set ikon baru.
+ */
+const GROUP_REPRESENTATIVE: Record<string, string> = {
+  "Fitness & Body Training": "Fitness",
+  "Mind-Body & Wellness": "Yoga",
+  "Sports Skill Coaching": "Football",
+  "Combat & Self Defense": "Combat",
+  "Outdoor & Adventure": "Hiking",
+  "Rehab & Corrective Training": "Physio Exercise",
+  "Performance & Mental Coaching": "Mental Coaching",
+};
+
+export function getGroupIcon(groupName?: string | null): React.FC<SvgProps> {
+  const rep = groupName ? GROUP_REPRESENTATIVE[groupName.trim()] : undefined;
+  return getCategoryIcon(rep);
+}
+
+export function getGroupAccent(groupName?: string | null): CategoryAccent {
+  const rep = groupName ? GROUP_REPRESENTATIVE[groupName.trim()] : undefined;
+  return getCategoryAccent(rep);
+}
+
 export function getCategoryIcon(name?: string | null): React.FC<SvgProps> {
   if (!name) return MoreSports;
   return BY_NAME[name.trim()] ?? MoreSports;

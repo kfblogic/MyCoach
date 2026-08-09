@@ -8,6 +8,21 @@ export const GOAL_OPTIONS = [
   "Weight Loss", "Muscle Gain", "Improve Strength", "Improve Endurance",
   "Improve Flexibility", "General Fitness", "Body Recomposition", "Rehabilitation", "Other",
 ];
+/**
+ * Pilihan Primary Goal versi customer (Figma_Customer/Profile/Goals Setting-1.png).
+ * Sengaja beda kalimat dari GOAL_OPTIONS di atas — GOAL_OPTIONS dipakai trainer saat
+ * mengisi assessment (istilah klinis singkat), daftar ini yang dilihat customer.
+ * Keduanya menulis ke kolom yang sama (goals_data.primaryGoal).
+ */
+export const PRIMARY_GOAL_OPTIONS = [
+  { label: "Lose Weight", icon: "body-scale" },
+  { label: "Build Muscle", icon: "bodybuilding" },
+  { label: "Improve Overall Health", icon: "health" },
+  { label: "Increase Fitness & Endurance", icon: "fitness" },
+  { label: "Improve Nutrition Habits", icon: "nutrition" },
+  { label: "Reduce Stress & Improve Wellness", icon: "yoga" },
+] as const;
+
 export const MEDICAL_CONDITIONS = ["Diabetes", "Hypertension", "Asthma", "Pain Management", "Heart Disease", "Other"];
 export const PREVIOUS_INJURY = ["Knee Injury", "Back Injury", "Other"];
 export const FITNESS_EXPERIENCE = ["Beginner", "Intermediate", "Advanced"];

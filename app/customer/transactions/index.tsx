@@ -1,8 +1,11 @@
 // app/customer/transactions/index.tsx — Figma_Customer/Profile/Transaction History.png
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon } from "react-native-heroicons/outline";
-import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { svgIcon } from "@lib/icons";
+import ChevronDownSvg from "@icons/chevron-down.svg";
+import NotesSvg from "@icons/notes.svg";
+import CoinsSvg from "@icons/coins.svg";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { C, F } from "@components/auth/AuthTokens";
@@ -10,6 +13,12 @@ import { cw } from "@lib/responsive";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { formatIdr, pointsToIdr } from "@lib/customer/points";
+
+const ChevronDownIcon = svgIcon(ChevronDownSvg);
+const BookingIcon = svgIcon(NotesSvg);
+const PointsIcon = svgIcon(CoinsSvg);
+
+const H_PAD = cw(4.3);
 
 type Row = {
   id: string;
@@ -121,10 +130,10 @@ export default function CustomerTransactions() {
 
   return (
     <View style={{ flex: 1 }}>
-      <HeaderActions backTo="back" title="Transaction History" hideChat />
+      <HeaderActions backTo="back" title="Transaction History" hideChat forceDark />
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: wp("5%"), paddingTop: headerTop, paddingBottom: hp("6%") }}
+        contentContainerStyle={{ paddingHorizontal: H_PAD, paddingTop: headerTop, paddingBottom: hp("6%") }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
@@ -134,7 +143,8 @@ export default function CustomerTransactions() {
           activeOpacity={0.85}
           onPress={() => setRangeOpen((v) => !v)}
           style={{
-            alignSelf: "flex-start",
+            // Figma: chip "Date" menempel di kanan, di atas daftar transaksi.
+            alignSelf: "flex-end",
             flexDirection: "row",
             alignItems: "center",
             gap: cw(2),
@@ -146,7 +156,7 @@ export default function CustomerTransactions() {
           }}
         >
           <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary }}>
-            {RANGES.find((r) => r.key === range)?.label}
+            {range === "all" ? "Date" : RANGES.find((r) => r.key === range)?.label}
           </Text>
           <ChevronDownIcon size={cw(4)} color={C.textSecondary} />
         </TouchableOpacity>
@@ -193,7 +203,7 @@ export default function CustomerTransactions() {
           </Text>
         ) : (
           visible.map((r) => {
-            const inbound = r.direction === "in";
+            const Icon = r.kind === "points" ? PointsIcon : BookingIcon;
             return (
               <View
                 key={r.id}
@@ -207,6 +217,8 @@ export default function CustomerTransactions() {
                   marginBottom: hp("1.3%"),
                 }}
               >
+                {/* Figma: badge kotak gold-tint, ikon sesuai jenis transaksi
+                    (nota untuk booking, koin untuk poin) — bukan panah masuk/keluar. */}
                 <View
                   style={{
                     width: cw(9),
@@ -214,14 +226,10 @@ export default function CustomerTransactions() {
                     borderRadius: cw(2.2),
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: inbound ? "#1D2D22" : "#302423",
+                    backgroundColor: C.primarySurface,
                   }}
                 >
-                  {inbound ? (
-                    <ArrowDownIcon size={cw(4.4)} color="#2AC659" />
-                  ) : (
-                    <ArrowUpIcon size={cw(4.4)} color="#E56D61" />
-                  )}
+                  <Icon size={cw(4.6)} color={C.primary} />
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -233,14 +241,8 @@ export default function CustomerTransactions() {
                   </Text>
                 </View>
 
-                <Text
-                  style={{
-                    fontFamily: F.bodySemiBold,
-                    fontSize: cw(3.3),
-                    color: inbound ? "#2AC659" : C.textPrimary,
-                  }}
-                >
-                  {inbound ? "+" : "-"} {formatIdr(r.amount)}
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.textPrimary }}>
+                  {formatIdr(r.amount)}
                 </Text>
               </View>
             );
