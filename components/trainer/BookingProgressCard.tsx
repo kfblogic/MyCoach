@@ -3,6 +3,7 @@ import React from "react";
 import { View, Text, TouchableOpacity, Image } from "react-native";
 import type { TrainerHistoryBooking } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
+import { getCategoryAccent, getCategoryIcon, hasCategoryIcon } from "@lib/icons/categoryIcon";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 import { sessionProgress, ProgressBar } from "@ui/BookingProgress";
 import { useTranslation } from "@lib/i18n/useTranslation";
@@ -53,8 +54,16 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
   const pendingCount = liveSessions.filter((s) => (s.status ?? "").toLowerCase() === "pending_confirmation").length;
   const isPendingConfirm = pendingCount > 0;
   const isAllPending = pendingCount > 0 && pendingCount === liveSessions.length;
-  const { Icon: CatIcon, fg: hashedColor } = getGroupStyleByHash(booking.category_id || booking.category_name || booking.id);
-  const catColor = categoryColor ?? hashedColor;
+  // Kategori yang dikenal memakai badge + warna aksen resminya (sama dengan sisi
+  // customer). getGroupStyleByHash cuma cadangan untuk nama kategori tak dikenal —
+  // sebelumnya selalu dipakai, jadi "Fitness" bisa tampil hijau berikon peta.
+  const knownCategory = hasCategoryIcon(booking.category_name);
+  const { Icon: HashIcon, fg: hashedColor } = getGroupStyleByHash(
+    booking.category_id || booking.category_name || booking.id
+  );
+  const CategoryBadge = getCategoryIcon(booking.category_name);
+  const catColor =
+    categoryColor ?? (knownCategory ? getCategoryAccent(booking.category_name).main : hashedColor);
 
   return (
     <TouchableOpacity
@@ -74,7 +83,11 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
       )}
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <CatIcon size={14} color={catColor} />
+          {knownCategory ? (
+            <CategoryBadge width={20} height={20} />
+          ) : (
+            <HashIcon size={14} color={catColor} />
+          )}
           <Text style={{ color: catColor, fontWeight: "700" }}>{booking.category_name ?? t("common", "training")}</Text>
         </View>
         <Text style={{ color: colors.subtext, fontSize: 12 }}>{memberCountLabel(booking, t)}</Text>

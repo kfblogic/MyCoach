@@ -12,11 +12,18 @@ export default function PinBoxInput({
   onChangeText,
   length = 6,
   autoFocus = true,
+  /**
+   * Jeda sebelum minta fokus. Default 120ms cukup untuk layar biasa; di dalam
+   * <Modal> Android fokus yang diminta terlalu cepat diabaikan sistem sehingga
+   * keyboard tidak muncul sama sekali — pemanggil di modal menaikkan nilainya.
+   */
+  focusDelayMs = 120,
 }: {
   value: string;
   onChangeText: (v: string) => void;
   length?: number;
   autoFocus?: boolean;
+  focusDelayMs?: number;
 }) {
   const inputRef = useRef<TextInput>(null);
 
@@ -25,9 +32,9 @@ export default function PinBoxInput({
   // bring the keyboard back on that remount, so focus explicitly once mounted.
   useEffect(() => {
     if (!autoFocus) return;
-    const id = setTimeout(() => inputRef.current?.focus(), 120);
+    const id = setTimeout(() => inputRef.current?.focus(), focusDelayMs);
     return () => clearTimeout(id);
-  }, [autoFocus]);
+  }, [autoFocus, focusDelayMs]);
 
   return (
     <TouchableWithoutFeedback onPress={() => inputRef.current?.focus()}>

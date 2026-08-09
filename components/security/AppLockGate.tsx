@@ -13,7 +13,6 @@ import {
   AppState,
   BackHandler,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   Text,
@@ -256,15 +255,21 @@ export default function AppLockGate({
     >
       {children}
 
-      <Modal
-        visible={locked && !checking && !onForgotRoute}
-        transparent={false}
-        animationType="fade"
-        onRequestClose={() => {}}
-      >
+      {/* Overlay absolut, BUKAN <Modal>: di Android autofocus TextInput di dalam
+          Modal sering diabaikan sistem sehingga keyboard tidak pernah muncul. */}
+      {locked && !checking && !onForgotRoute ? (
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1, backgroundColor: C.bg }}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: C.bg,
+            zIndex: 999,
+            elevation: 999,
+          }}
         >
           <ScrollView
             contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: cw(4.3) }}
@@ -309,6 +314,7 @@ export default function AppLockGate({
                 value={value}
                 onChangeText={onChangeValue}
                 length={length}
+                focusDelayMs={250}
               />
             </Animated.View>
 
@@ -327,7 +333,7 @@ export default function AppLockGate({
             <SafeAreaView edges={["bottom"]} />
           </ScrollView>
         </KeyboardAvoidingView>
-      </Modal>
+      ) : null}
     </View>
   );
 }
