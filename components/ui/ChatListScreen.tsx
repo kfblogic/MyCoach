@@ -99,7 +99,13 @@ const ChatCard: React.FC<{
         className={`${item.unread && item.unread > 0 ? "font-medium" : ""} text-[13px] mt-1`}
         style={{ color: item.unread && item.unread > 0 ? colors.text : colors.subtext }}
       >
-        {item.lastMessage}
+        {/* Pesan lokasi & foto disimpan sebagai penanda mentah ("[location]",
+            "[image]"); tampilkan label yang bisa dibaca di daftar chat. */}
+        {item.lastMessage === "[location]"
+          ? "📍 Lokasi"
+          : item.lastMessage === "[image]"
+            ? "🖼️ Foto"
+            : item.lastMessage}
       </Text>
     </View>
 

@@ -12,8 +12,10 @@ import {
   Animated,
   AppState,
   BackHandler,
+  KeyboardAvoidingView,
   Modal,
   Platform,
+  ScrollView,
   Text,
   TouchableOpacity,
   View,
@@ -260,9 +262,16 @@ export default function AppLockGate({
         animationType="fade"
         onRequestClose={() => {}}
       >
-        <View style={{ flex: 1, backgroundColor: C.bg, paddingHorizontal: cw(4.3) }}>
-          <SafeAreaView edges={["top"]} />
-          <View style={{ flex: 1, justifyContent: "center" }}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1, backgroundColor: C.bg }}
+        >
+          <ScrollView
+            contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: cw(4.3) }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <SafeAreaView edges={["top"]} />
             <View style={{ alignItems: "center", marginBottom: cw(6) }}>
               <LockIcon size={cw(16)} color={C.primary} />
             </View>
@@ -293,7 +302,14 @@ export default function AppLockGate({
             </Text>
 
             <Animated.View style={{ transform: [{ translateX: shake }] }}>
-              <PinBoxInput key={step} value={value} onChangeText={onChangeValue} length={length} />
+              {/* key ikut `locked` supaya field di-mount ulang (dan keyboard terbuka)
+                  setiap kali app terkunci lagi, bukan cuma saat ganti step. */}
+              <PinBoxInput
+                key={`${step}-${locked}`}
+                value={value}
+                onChangeText={onChangeValue}
+                length={length}
+              />
             </Animated.View>
 
             {step === "verify" ? (
@@ -308,9 +324,9 @@ export default function AppLockGate({
             ) : null}
 
             {busy ? <ActivityIndicator color={C.primary} style={{ marginTop: cw(6) }} /> : null}
-          </View>
-          <SafeAreaView edges={["bottom"]} />
-        </View>
+            <SafeAreaView edges={["bottom"]} />
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
