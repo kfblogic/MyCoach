@@ -1,5 +1,18 @@
+// components/customer/booking/PaymentMethodSelector.tsx
+// Figma_Customer/Home/Choose Payment Method.png
 import React, { useEffect } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
+
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { svgIcon } from "@lib/icons";
+import WalletSvg from "@icons/wallet.svg";
+import CoinsSvg from "@icons/coins.svg";
+import PackageSessionSvg from "@icons/package-session.svg";
+
+const WalletIcon = svgIcon(WalletSvg);
+const CoinsIcon = svgIcon(CoinsSvg);
+const PackageSessionIcon = svgIcon(PackageSessionSvg);
 
 export type PayMode = "online" | "package" | "loyalty";
 
@@ -16,11 +29,57 @@ type Props = {
   loyaltyPoints: number | null;
   pointsNeeded: number;
 
-  /** ✅ kalau masuk dari halaman package-session, auto set ke "package" */
+  /** Masuk dari halaman package-session → paksa mode paket. */
   forcePackage?: boolean;
-  /** ✅ disable opsi online (tetap tampil) */
+  /** Nonaktifkan opsi online (tetap tampil). */
   disableOnline?: boolean;
 };
+
+function MethodRow({
+  Icon,
+  title,
+  lines,
+  active,
+  disabled,
+  onPress,
+}: {
+  Icon: React.ComponentType<{ size?: number; color?: string }>;
+  title: string;
+  lines: string[];
+  active: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: cw(3.4),
+        backgroundColor: active ? C.surface : "transparent",
+        borderRadius: cw(2.6),
+        paddingVertical: cw(3.4),
+        paddingHorizontal: cw(3.6),
+        opacity: disabled ? 0.45 : 1,
+      }}
+    >
+      <Icon size={cw(6.2)} color={disabled ? C.textMuted : C.primary} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(4), color: disabled ? C.textMuted : C.textPrimary }}>
+          {title}
+        </Text>
+        {lines.map((line) => (
+          <Text key={line} style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textMuted, marginTop: cw(0.6) }}>
+            {line}
+          </Text>
+        ))}
+      </View>
+    </TouchableOpacity>
+  );
+}
 
 const PaymentMethodSelector: React.FC<Props> = ({
   payMode,
@@ -34,117 +93,45 @@ const PaymentMethodSelector: React.FC<Props> = ({
   forcePackage = false,
   disableOnline = false,
 }) => {
-  // ✅ Auto pilih paket kalau dipaksa dari halaman package
   useEffect(() => {
-    if (forcePackage && payMode !== "package") {
-      onChange("package");
-    }
+    if (forcePackage && payMode !== "package") onChange("package");
   }, [forcePackage, payMode, onChange]);
 
-  const onlineDisabled = !!disableOnline;
-  const packageDisabled = !canUsePackage;
-
   return (
-    <View className="bg-[#1B1B1B] rounded-2xl p-4 border border-[#2C2C2C] mb-6">
-      <Text className="text-[#E7CA66] font-semibold mb-2">Metode Pembayaran</Text>
+    <View style={{ gap: cw(1.6) }}>
+      <MethodRow
+        Icon={WalletIcon}
+        title="Online Payment"
+        lines={["QRIS / others payment method", "Tax & Service Fee Included"]}
+        active={payMode === "online"}
+        disabled={disableOnline}
+        onPress={() => onChange("online")}
+      />
 
-      {/* ONLINE */}
-      <TouchableOpacity
-        disabled={onlineDisabled}
-        onPress={() => {
-          if (onlineDisabled) return;
-          onChange("online");
-        }}
-        className={`flex-row items-center justify-between mb-3 p-3 rounded-xl border ${
-          payMode === "online" ? "border-[#E7CA66] bg-[#E7CA66]/10" : "border-[#2C2C2C]"
-        } ${onlineDisabled ? "opacity-40" : ""}`}
-      >
-        <View className="flex-1 pr-3">
-          <Text className="text-white font-semibold text-sm">Bayar Online</Text>
-          <Text className="text-gray-400 text-xs mt-1">
-            QRIS / metode online. Ada pajak & service fee.
-          </Text>
+      {canUsePackage ? (
+        <MethodRow
+          Icon={PackageSessionIcon}
+          title="Package Sessions"
+          lines={[
+            `${packageAvailable ?? 0} session available`,
+            sessionsCount > 0 ? `This booking uses ${sessionsCount} session` : "Choose a schedule first",
+          ]}
+          active={payMode === "package"}
+          onPress={() => onChange("package")}
+        />
+      ) : null}
 
-          {onlineDisabled && (
-            <Text className="text-gray-500 text-[11px] mt-1">
-              🔒 Dinonaktifkan karena kamu memilih “Pakai Paket”.
-            </Text>
-          )}
-        </View>
-
-        <View
-          className={`w-5 h-5 rounded-full border items-center justify-center ${
-            payMode === "online" ? "border-[#E7CA66]" : "border-gray-500"
-          }`}
-        >
-          {payMode === "online" && <View className="w-3 h-3 rounded-full bg-[#E7CA66]" />}
-        </View>
-      </TouchableOpacity>
-
-      {/* PACKAGE */}
-      <TouchableOpacity
-        disabled={packageDisabled}
-        onPress={() => {
-          if (packageDisabled) return;
-          onChange("package");
-        }}
-        className={`flex-row items-center justify-between mb-3 p-3 rounded-xl border ${
-          payMode === "package" ? "border-[#E7CA66] bg-[#E7CA66]/10" : "border-[#2C2C2C]"
-        } ${packageDisabled ? "opacity-40" : ""}`}
-      >
-        <View className="flex-1 pr-3">
-          <Text className="text-white font-semibold text-sm">Bayar dengan Paket Sesi</Text>
-          <Text className="text-gray-400 text-xs mt-1">
-            Sisa paket kategori ini: {packageAvailable ?? 0} sesi.
-          </Text>
-
-          {typeof packageAvailable === "number" && sessionsCount > 0 && (
-            <Text className="text-gray-500 text-[11px] mt-1">Booking ini butuh {sessionsCount} sesi.</Text>
-          )}
-
-          {sessionsCount === 0 && (
-            <Text className="text-gray-500 text-[11px] mt-1">
-              ⚠️ Silakan pilih jadwal dulu sebelum konfirmasi pembayaran.
-            </Text>
-          )}
-        </View>
-
-        <View
-          className={`w-5 h-5 rounded-full border items-center justify-center ${
-            payMode === "package" ? "border-[#E7CA66]" : "border-gray-500"
-          }`}
-        >
-          {payMode === "package" && <View className="w-3 h-3 rounded-full bg-[#E7CA66]" />}
-        </View>
-      </TouchableOpacity>
-
-      {/* LOYALTY */}
-      <TouchableOpacity
+      <MethodRow
+        Icon={CoinsIcon}
+        title="Points"
+        lines={[
+          `${loyaltyPoints ?? 0} Available points`,
+          pointsNeeded > 0 ? `Needs ${pointsNeeded.toLocaleString("id-ID")} points` : "",
+        ].filter(Boolean)}
+        active={payMode === "loyalty"}
         disabled={!canUseLoyalty}
-        onPress={() => {
-          if (!canUseLoyalty) return;
-          onChange("loyalty");
-        }}
-        className={`flex-row items-center justify-between p-3 rounded-xl border ${
-          payMode === "loyalty" ? "border-[#E7CA66] bg-[#E7CA66]/10" : "border-[#2C2C2C]"
-        } ${!canUseLoyalty ? "opacity-40" : ""}`}
-      >
-        <View className="flex-1 pr-3">
-          <Text className="text-white font-semibold text-sm">Bayar pakai Poin</Text>
-          <Text className="text-gray-400 text-xs mt-1">(Akan hadir segera — untuk sekarang belum bisa dipakai)</Text>
-          <Text className="text-gray-500 text-[11px] mt-1">
-            Poin kamu: {loyaltyPoints ?? 0} · Butuh: {pointsNeeded ?? 0} poin.
-          </Text>
-        </View>
-
-        <View
-          className={`w-5 h-5 rounded-full border items-center justify-center ${
-            payMode === "loyalty" ? "border-[#E7CA66]" : "border-gray-500"
-          }`}
-        >
-          {payMode === "loyalty" && <View className="w-3 h-3 rounded-full bg-[#E7CA66]" />}
-        </View>
-      </TouchableOpacity>
+        onPress={() => onChange("loyalty")}
+      />
     </View>
   );
 };

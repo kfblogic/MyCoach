@@ -11,6 +11,8 @@ export type WorkoutLocation = {
   fullAddress?: string;
   latitude: number;
   longitude: number;
+  /** Catatan patokan yang tersimpan pada alamat (Figma Choose Address). */
+  note?: string;
   isManual?: boolean;
   updatedAt?: number;
 };

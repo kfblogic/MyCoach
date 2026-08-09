@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { supabase } from "@lib/supabase";
+// Dipakai di semua cabang error di bawah; sebelumnya tidak pernah di-import.
+import { logErrorToServer } from "@lib/errorLogger";
 import type { LocationItem } from "@forms/AddressForm";
 
 // Bentuk base yang dipakai ListAddress

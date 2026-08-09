@@ -1,42 +1,69 @@
+// components/modal/BookingTncModal.tsx
+// Figma_Customer/Home/Terms & Conditions for Coach Booking.png
 import React, { useEffect, useRef, useState } from "react";
 import { Modal, View, Text, TouchableOpacity, ScrollView } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { svgIcon } from "@lib/icons";
+import CrossSvg from "@icons/cross.svg";
+
+const CloseIcon = svgIcon(CrossSvg);
 
 type Props = {
   visible: boolean;
   onClose: () => void;
-
-  // dipanggil kalau user Accept / Decline
   onAccept: () => void;
   onDecline: () => void;
-
-  // optional: judul/subtitle bisa diubah dari parent
   title?: string;
-  subtitle?: string;
 };
+
+const SECTIONS: { heading: string; bullets: string[] }[] = [
+  {
+    heading: "1) Customer Safety & Protection",
+    bullets: [
+      "Never share your OTP, password, or verification code with anyone (including the coach).",
+      "Ensure the training location is safe. If the session takes place at home, it is recommended that a family member or friend is aware of it.",
+      "Keep your valuables secure.",
+      "If you feel uncomfortable at any time, stop the session and contact support/the platform.",
+    ],
+  },
+  {
+    heading: "2) Schedule, Attendance, and Communication",
+    bullets: [
+      "Ensure your address and phone number are accurate so the coach can contact you.",
+      "Schedule changes are subject to the platform's policies (depending on booking status and session start time).",
+      "Delays may affect the session duration in accordance with operational policies.",
+    ],
+  },
+  {
+    heading: "3) Refund Policy",
+    bullets: [
+      "If a booking is canceled and meets the platform's refund requirements, the refund will be processed within a maximum of 3 business days.",
+      "Funds will be returned to the original payment method (or according to the payment gateway's policy).",
+      "Certain taxes and service fees may be non-refundable based on the payment provider's policy.",
+    ],
+  },
+];
 
 export default function BookingTncModal({
   visible,
   onClose,
   onAccept,
   onDecline,
-  title = "Terms & Conditions Booking Coach",
-  subtitle = "Baca sampai bawah untuk mengaktifkan tombol Accept.",
+  title = "Terms & Conditions for Coach Booking",
 }: Props) {
+  const insets = useSafeAreaInsets();
   const [atBottom, setAtBottom] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
   const onScroll = (e: any) => {
     const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-    const paddingToBottom = 24;
-
-    const reached =
-      layoutMeasurement.height + contentOffset.y >=
-      contentSize.height - paddingToBottom;
-
-    if (reached) setAtBottom(true);
+    if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 24) setAtBottom(true);
   };
 
-  // reset state saat modal dibuka
   useEffect(() => {
     if (!visible) return;
     setAtBottom(false);
@@ -48,110 +75,125 @@ export default function BookingTncModal({
   }, [visible]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 bg-black/75 items-center justify-center px-5">
-        <View
-          style={{ width: "100%", maxWidth: 560, maxHeight: "85%" }}
-          className="bg-[#0B0B0B] rounded-3xl border border-[#E7CA66]/20 overflow-hidden"
-        >
-          {/* Header */}
-          <View className="px-5 pt-5 pb-3 flex-row items-center justify-between border-b border-[#E7CA66]/10">
-            <View>
-              <Text className="text-[#E7CA66] text-base font-bold">{title}</Text>
-              <Text className="text-gray-400 text-[11px] mt-0.5">{subtitle}</Text>
-            </View>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
+        <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
 
-            <TouchableOpacity
-              onPress={onClose}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Text className="text-gray-400 text-xl">✕</Text>
+        <View
+          style={{
+            backgroundColor: C.bg,
+            borderTopLeftRadius: cw(5),
+            borderTopRightRadius: cw(5),
+            paddingHorizontal: cw(4.3),
+            paddingTop: cw(5),
+            paddingBottom: insets.bottom + cw(3),
+            maxHeight: hp("88%"),
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary }}>
+              {title}
+            </Text>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <CloseIcon size={cw(4.6)} color={C.textSecondary} />
             </TouchableOpacity>
           </View>
 
-          {/* Content */}
           <ScrollView
             ref={scrollRef}
             onScroll={onScroll}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
-            className="px-5 py-4"
+            style={{ marginTop: cw(3) }}
           >
-            <Text className="text-white/90 text-[12px] leading-5">
-              Dengan melanjutkan booking jasa coach, kamu menyetujui ketentuan berikut:
+            <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.textPrimary }}>
+              Please read to the bottom to enable the Accept button
+            </Text>
+            <Text
+              style={{
+                fontFamily: F.body,
+                fontSize: cw(3.4),
+                color: C.textSecondary,
+                lineHeight: cw(5.2),
+                marginTop: cw(1.4),
+              }}
+            >
+              By proceeding with a coach booking, you agree to the following terms:
             </Text>
 
-            <Text className="text-[#E7CA66] font-bold text-[12px] mt-4">
-              1) Keamanan & Perlindungan Customer
-            </Text>
-            <Text className="text-white/80 text-[12px] leading-5 mt-2">
-              • Jangan pernah membagikan OTP, password, atau kode verifikasi kepada siapa pun (termasuk coach).{"\n"}
-              • Pastikan lokasi latihan aman. Jika latihan dilakukan di rumah, disarankan ada keluarga/teman yang mengetahui.{"\n"}
-              • Simpan barang berharga dengan aman.{"\n"}
-              • Jika kamu merasa tidak nyaman, hentikan sesi dan hubungi support/platform.
-            </Text>
+            {SECTIONS.map((section) => (
+              <View key={section.heading} style={{ marginTop: cw(4) }}>
+                <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.primary }}>
+                  {section.heading}
+                </Text>
+                {section.bullets.map((bullet) => (
+                  <View key={bullet} style={{ flexDirection: "row", marginTop: cw(1.8) }}>
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary }}>{"•  "}</Text>
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontFamily: F.body,
+                        fontSize: cw(3.4),
+                        color: C.textSecondary,
+                        lineHeight: cw(5.2),
+                      }}
+                    >
+                      {bullet}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ))}
 
-            <Text className="text-[#E7CA66] font-bold text-[12px] mt-4">
-              2) Jadwal, Kedatangan, dan Komunikasi
-            </Text>
-            <Text className="text-white/80 text-[12px] leading-5 mt-2">
-              • Pastikan alamat & nomor telepon benar agar coach dapat menghubungi.{"\n"}
-              • Perubahan jadwal mengikuti kebijakan yang berlaku di platform (tergantung status booking & waktu mulai sesi).{"\n"}
-              • Keterlambatan dapat mempengaruhi durasi sesi sesuai kebijakan operasional.
-            </Text>
+            <View style={{ marginTop: cw(4) }}>
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.primary }}>4) Agreement</Text>
+              <Text
+                style={{
+                  fontFamily: F.body,
+                  fontSize: cw(3.4),
+                  color: C.textSecondary,
+                  lineHeight: cw(5.2),
+                  marginTop: cw(1.4),
+                }}
+              >
+                By clicking Accept, you confirm that you have read, understood, and agreed to all the terms above.
+              </Text>
+            </View>
 
-            <Text className="text-[#E7CA66] font-bold text-[12px] mt-4">
-              3) Pengembalian Dana (Refund)
-            </Text>
-            <Text className="text-white/80 text-[12px] leading-5 mt-2">
-              • Jika booking dibatalkan dan memenuhi syarat refund sesuai kebijakan platform, proses pengembalian dana
-              akan diproses maksimal{" "}
-              <Text className="text-[#E7CA66] font-bold">3 hari kerja</Text>.{"\n"}
-              • Dana akan dikembalikan ke metode pembayaran asal (atau sesuai ketentuan payment gateway).{"\n"}
-              • Pajak/biaya layanan tertentu dapat bersifat non-refundable sesuai kebijakan penyedia pembayaran.
-            </Text>
-
-            <Text className="text-[#E7CA66] font-bold text-[12px] mt-4">
-              4) Persetujuan
-            </Text>
-            <Text className="text-white/80 text-[12px] leading-5 mt-2">
-              Dengan menekan <Text className="text-[#E7CA66] font-bold">Accept</Text>, kamu menyatakan telah membaca,
-              memahami, dan menyetujui semua ketentuan di atas.
-            </Text>
-
-            <View className="h-10" />
+            <View style={{ height: cw(6) }} />
           </ScrollView>
 
-          {/* Footer Actions */}
-          <View className="px-5 pb-5 pt-3 border-t border-[#E7CA66]/10">
-            {!atBottom && (
-              <Text className="text-gray-400 text-[10px] mb-3">
-                Scroll sampai bawah untuk mengaktifkan tombol Accept.
-              </Text>
-            )}
+          <View style={{ flexDirection: "row", gap: cw(3), marginTop: cw(3) }}>
+            <TouchableOpacity
+              onPress={onDecline}
+              activeOpacity={0.85}
+              style={{
+                flex: 1,
+                borderWidth: 1,
+                borderColor: C.primary,
+                borderRadius: cw(3.2),
+                paddingVertical: cw(3.8),
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(4), color: C.primary }}>Decline</Text>
+            </TouchableOpacity>
 
-            <View className="flex-row">
-              <TouchableOpacity
-                onPress={onDecline}
-                className="flex-1 py-3 rounded-xl border border-[#E7CA66]/30 bg-[#111] mr-2"
-                activeOpacity={0.9}
-              >
-                <Text className="text-center text-white/80 font-semibold">
-                  Decline
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={onAccept}
-                disabled={!atBottom}
-                className={`flex-1 py-3 rounded-xl bg-[#E7CA66] ml-2 ${
-                  !atBottom ? "opacity-50" : ""
-                }`}
-                activeOpacity={0.9}
-              >
-                <Text className="text-center text-black font-bold">Accept</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              onPress={onAccept}
+              disabled={!atBottom}
+              activeOpacity={0.85}
+              style={{
+                flex: 1,
+                backgroundColor: C.primary,
+                borderRadius: cw(3.2),
+                paddingVertical: cw(3.8),
+                alignItems: "center",
+                opacity: atBottom ? 1 : 0.5,
+              }}
+            >
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>Accept</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </View>

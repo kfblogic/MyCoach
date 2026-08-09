@@ -1,6 +1,16 @@
+// components/customer/booking/TncAgreementCard.tsx — Figma_Customer/Home/Checkout*.png
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
+import { heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { svgIcon } from "@lib/icons";
+import CheckSvg from "@icons/check.svg";
+import ChevronRightSvg from "@icons/chevron-right.svg";
+
+const CheckIcon = svgIcon(CheckSvg);
+const ChevronRightIcon = svgIcon(ChevronRightSvg);
 
 type Props = {
   accepted: boolean;
@@ -9,35 +19,48 @@ type Props = {
 
 const TncAgreementCard: React.FC<Props> = ({ accepted, onPress }) => {
   return (
-    <View className="bg-[#1B1B1B] rounded-2xl p-4 border border-[#2C2C2C] mb-4">
-      <TouchableOpacity activeOpacity={0.85} onPress={onPress} className="flex-row items-center">
-        <View className="mr-3">
-          <Ionicons
-            name={accepted ? "checkbox" : "square-outline"}
-            size={24}
-            color={accepted ? "#E7CA66" : "#9CA3AF"}
-          />
-        </View>
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={onPress}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: C.surface,
+        borderRadius: cw(3.2),
+        paddingVertical: cw(3.4),
+        paddingHorizontal: cw(3.6),
+        marginBottom: hp("1.6%"),
+      }}
+    >
+      <View
+        style={{
+          width: cw(4.6),
+          height: cw(4.6),
+          borderRadius: cw(1),
+          borderWidth: 1,
+          borderColor: accepted ? C.primary : C.textSecondary,
+          backgroundColor: accepted ? C.primary : "transparent",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {accepted ? <CheckIcon size={cw(3.2)} color={C.bg} /> : null}
+      </View>
 
-        <View className="flex-1">
-          <Text className="text-white font-semibold text-sm">Saya menyetujui Terms & Conditions Booking</Text>
-          <Text className="text-gray-400 text-[11px] mt-0.5">
-            Tap untuk membaca T&C (wajib scroll sampai bawah untuk Accept).
-          </Text>
-        </View>
+      <Text
+        style={{
+          flex: 1,
+          fontFamily: F.body,
+          fontSize: cw(3.6),
+          color: C.textPrimary,
+          marginLeft: cw(3),
+        }}
+      >
+        I agree to the booking terms and conditions
+      </Text>
 
-        <Ionicons name="chevron-forward" size={18} color="#E7CA66" />
-      </TouchableOpacity>
-
-      {!accepted && (
-        <View className="mt-3 p-3 rounded-xl border border-[#E7CA66]/25 bg-[#E7CA66]/10">
-          <Text className="text-white/80 text-[11px] leading-4">
-            Persetujuan T&C wajib sebelum kamu bisa melakukan{" "}
-            <Text className="text-[#E7CA66] font-bold">Confirm Payment</Text>.
-          </Text>
-        </View>
-      )}
-    </View>
+      <ChevronRightIcon size={cw(4)} color={C.textSecondary} />
+    </TouchableOpacity>
   );
 };
 

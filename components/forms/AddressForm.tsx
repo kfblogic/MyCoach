@@ -38,6 +38,8 @@ export type LocationItem = {
   latitude: number;
   longitude: number;
   is_default?: boolean;
+  /** Catatan patokan ("Rumah warna biru") — Figma Choose Address. */
+  note?: string;
   updated_at?: string;
 };
 

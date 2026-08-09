@@ -160,6 +160,8 @@ const BookingTrainer: React.FC = () => {
   const [selectedPackage, setSelectedPackage] = useState<PackageInfo | null>(null);
 
   const [tncAccepted, setTncAccepted] = useState(params.skipTnc === "true");
+  // Catatan alamat untuk booking ini (Figma: field "Notes" di kartu alamat).
+  const [bookingNote, setBookingNote] = useState("");
   const [tncVisible, setTncVisible] = useState(false);
 
   const openTnc = () => setTncVisible(true);
@@ -508,8 +510,9 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const fromPackagePage = !!packageId;
 
-  const handleAddressPress = () =>
-    router.push({ pathname: "/customer/location-picker", params: { ...params, returnTo: "/customer/booking" } });
+  // Figma: kartu alamat membuka daftar alamat tersimpan (Choose Address).
+  // Route location-picker lama tidak pernah ada file-nya.
+  const handleAddressPress = () => router.push("/customer/address");
 
   const handleEditSessions = () => {
     if (!coachId) {
@@ -739,6 +742,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           return;
         }
 
+        // RPC paket punya signature tetap tanpa `notes`; catatan ditulis
+        // menyusul supaya tidak perlu mengubah fungsi DB yang sudah dipakai.
+        if (bookingNote.trim() && bookingId) {
+          await supabase.from("bookings").update({ notes: bookingNote.trim() }).eq("id", String(bookingId));
+        }
+
         // success
         await AsyncStorage.removeItem("booking_sessions");
         await AsyncStorage.removeItem("booking_members");
@@ -836,6 +845,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           service_category_id: resolvedServiceCategoryId,
           sessions: sessionsWithStatus,
           address: bookingAddress,
+          notes: bookingNote.trim() || null,
           booking_type: bookingMode,
           members: membersPayload,
         })
@@ -906,8 +916,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       >
         <AddressCard
           name={addressName}
-          phone={addressPhone}
           address={addressText}
+          savedNote={workoutLoc?.note ?? null}
+          note={bookingNote}
+          onChangeNote={setBookingNote}
           isFar={isFar === "true"}
           onPress={handleAddressPress}
         />
