@@ -1,528 +1,349 @@
-// package-sessions.tsx
-import React, { JSX, useCallback, useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  Image,
-  FlatList,
-  Pressable,
-  Platform,
-  useWindowDimensions,
-  RefreshControl,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+// app/customer/package-sessions/index.tsx — Figma_Customer/Home/Package Sessions.png
+import React, { useMemo, useState } from "react";
+import { View, Text, ScrollView, TouchableOpacity, RefreshControl, Modal, Image } from "react-native";
 import { router } from "expo-router";
-import { ChevronRightIcon } from "react-native-heroicons/solid";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { CategoryLoader } from "@ui/CategoryLoader";
+import { useCustomerPackageSessionsRealtime, type PackageSessionVM } from "@hooks/customer/useCustomerPackageSessionsRealtime";
+import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
+import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
-import HeaderActions from "@ui/BackChatHeader";
+import { heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { CategoryIcon, getCategoryAccent } from "@lib/icons/categoryIcon";
+import { svgIcon } from "@lib/icons";
+import PackageSessionSvg from "@icons/package-session.svg";
+import ChevronDownSvg from "@icons/chevron-down.svg";
+import UserSvg from "@icons/user.svg";
 
-import { ActivityIndicator } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage"; 
-import { useCustomerPackageSessionsRealtime, type PackageSessionVM } from "@hooks/customer/useCustomerPackageSessionsRealtime";
+const PackageSessionIcon = svgIcon(PackageSessionSvg);
+const ChevronDownIcon = svgIcon(ChevronDownSvg);
+const UserIcon = svgIcon(UserSvg);
 
-// palette
-const ACCENT_1 = C.primary;
-const ACCENT_2 = "#C7B058";
-const ACCENT_3 = "#C7B058";
+const H_PAD = cw(4.3);
+const TYPE_FILTERS = ["All Types", "Single", "Couple"] as const;
+type TypeFilter = (typeof TYPE_FILTERS)[number];
 
-type PackageSession = {
-  id: string;
-  sessions: number;
-  remaining: number;
-  coach: { id: string; name: string; avatar_url?: string | null };
-  training_name: string;
-  booking_type: "single" | "couple";
-  bought_at?: string;
-};
-
-
-function safeDateLabel(iso?: string) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  try {
-    return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
-  } catch {
-    return d.toLocaleDateString();
-  }
+function formatNextSession(date?: string | null, time?: string | null): string {
+  if (!date) return "-";
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return "-";
+  const dt = new Date(y, m - 1, d);
+  const label = dt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return time ? `${label} ${String(time).slice(0, 5).replace(":", ".")}` : label;
 }
 
-function initials(name: string) {
-  const s = String(name || "").trim();
-  if (!s) return "U";
-  const parts = s.split(/\s+/);
-  if (parts.length === 1) return (parts[0][0] || "U").toUpperCase();
-  return `${(parts[0][0] || "U").toUpperCase()}${(parts[1][0] || "U").toUpperCase()}`;
+/** Bar progres bersegmen — 1 segmen per sesi, terpakai = warna kategori. */
+function SessionProgress({ used, total, color }: { used: number; total: number; color: string }) {
+  const segments = Math.max(total, 1);
+  return (
+    <View style={{ flexDirection: "row", gap: cw(1.6), marginTop: cw(1.8) }}>
+      {Array.from({ length: segments }).map((_, i) => (
+        <View
+          key={i}
+          style={{
+            flex: 1,
+            height: 3,
+            borderRadius: 2,
+            backgroundColor: i < used ? color : C.border,
+          }}
+        />
+      ))}
+    </View>
+  );
 }
 
-type FilterTab = "all" | "single" | "couple";
+export default function PackageSessionsScreen() {
+  const headerTop = useHeaderContentTop();
+  const { packages: items, loading, reload } = useCustomerPackageSessionsRealtime();
+  const { upcoming } = useBookingsRealtime();
 
-export default function PackageSessionsPage(): JSX.Element {
-  const insets = useSafeAreaInsets();
-  const { width: W, height: H } = useWindowDimensions();
-
-  // data (ganti ke real data hook)
-  const { packages, loading: loadingPackages, reload: reloadPackages } = useCustomerPackageSessionsRealtime();
+  const [filter, setFilter] = useState<TypeFilter>("All Types");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const handleRefresh = async () => {
+
+  const totalRemaining = useMemo(
+    () => items.reduce((sum, p) => sum + Number(p.remaining ?? 0), 0),
+    [items]
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === "All Types") return items;
+    return items.filter((p) => p.booking_type === filter.toLowerCase());
+  }, [items, filter]);
+
+  /** Sesi terdekat per (trainer, kategori) dari booking yang akan datang. */
+  const nextSessionByKey = useMemo(() => {
+    const map = new Map<string, { date: string; time: string }>();
+    (upcoming ?? []).forEach((b: any) => {
+      const key = `${b.trainer_id}|${b.service_category_id ?? ""}`;
+      const sessions: any[] = Array.isArray(b.sessions) ? b.sessions : [];
+      sessions
+        .filter((s) => s?.date)
+        .forEach((s) => {
+          const prev = map.get(key);
+          const candidate = { date: String(s.date), time: String(s.time ?? "") };
+          if (!prev || `${candidate.date}${candidate.time}` < `${prev.date}${prev.time}`) {
+            map.set(key, candidate);
+          }
+        });
+    });
+    return map;
+  }, [upcoming]);
+
+  const onRefresh = async () => {
     setRefreshing(true);
-    try {
-      await reloadPackages?.();
-    } finally {
-      setRefreshing(false);
-    }
+    await reload();
+    setRefreshing(false);
   };
 
-  const [tab, setTab] = useState<FilterTab>("all");
-
-  // layout responsif (hp / tablet)
-  const MAX_W = 920;
-  const pagePad = 16;
-  const cardMaxW = Math.min(MAX_W, W - pagePad * 2);
-  const cardH = Math.max(104, Math.min(156, Math.round(W * 0.24)));
-
-  const visiblePackages = useMemo(() => {
-  const base = packages.filter((p) => p.booking_type === "single" || p.booking_type === "couple");
-
-  const filtered = tab === "all" ? base : base.filter((p) => p.booking_type === tab);
-
-  const sorted = [...filtered].sort((a, b) => {
-    const ad = a.bought_at ? new Date(a.bought_at).getTime() : 0;
-    const bd = b.bought_at ? new Date(b.bought_at).getTime() : 0;
-    return bd - ad;
-  });
-
-  return sorted;
-}, [packages, tab]);
-
-
-  const totalCount = useMemo(() => {
-  const base = packages.filter((p) => p.booking_type === "single" || p.booking_type === "couple");
-  return base.length;
-}, [packages]);
-
-
-  const handleOpenBooking = useCallback((pkg: PackageSessionVM ) => {
-  (async () => {
-    // ✅ bersihin anggota lama biar ga kebawa
-    try { await AsyncStorage.removeItem("booking_members"); } catch {}
-
-    // ✅ kalau couple, wajib invite member dulu
-    if (pkg.booking_type === "couple") {
+  const openBooking = async (item: PackageSessionVM) => {
+    await AsyncStorage.removeItem("booking_members");
+    if (item.booking_type === "couple") {
       router.push({
         pathname: "/customer/booking/invite-members",
-        params: {
-          packageId: pkg.id,
-          coachId: pkg.coach.id,
-          mode: "couple",
-        },
-      } as any);
+        params: { mode: "couple", coachId: item.coach.id, packageId: item.id },
+      });
       return;
     }
-
-    // ✅ single langsung ke checkout booking (pakai paket)
     router.push({
       pathname: "/customer/booking",
-      params: {
-        packageId: pkg.id,
-        coachId: pkg.coach.id,
-        mode: "single",
-      },
-    } as any);
-  })();
-}, []);
-
-
-  const Avatar = ({ name, url }: { name: string; url?: string }) => {
-    if (url) {
-      return (
-        <Image
-          source={{ uri: url }}
-          style={{
-            width: 52,
-            height: 52,
-            borderRadius: 18,
-            backgroundColor: "#222",
-            borderWidth: 1,
-            borderColor: C.border,
-          }}
-        />
-      );
-    }
-
-    return (
-      <View
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: 18,
-          backgroundColor: "rgba(255,255,255,0.06)",
-          borderWidth: 1,
-          borderColor: C.border,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Text style={{ color: "white", fontWeight: "800" }}>{initials(name)}</Text>
-      </View>
-    );
+      params: { coachId: item.coach.id, packageId: item.id, mode: "single" },
+    });
   };
-
-  const TabButton = ({ id, label }: { id: FilterTab; label: string }) => {
-    const active = tab === id;
-    return (
-      <Pressable
-        onPress={() => setTab(id)}
-        style={({ pressed }) => ({
-          paddingVertical: 10,
-          paddingHorizontal: 14,
-          borderRadius: 999,
-          flexDirection: "row",
-          alignItems: "center",
-          borderWidth: 1,
-          borderColor: active ? "rgba(231,202,102,0.55)" : "rgba(255,255,255,0.10)",
-          backgroundColor: active ? "rgba(231,202,102,0.16)" : "rgba(255,255,255,0.04)",
-          transform: [{ scale: pressed ? 0.98 : 1 }],
-        })}
-      >
-        <View
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: 999,
-            marginRight: 8,
-            backgroundColor: active ? ACCENT_1 : "rgba(255,255,255,0.25)",
-          }}
-        />
-        <Text
-          style={{
-            color: active ? "white" : "rgba(255,255,255,0.85)",
-            fontWeight: "700",
-            fontSize: 12,
-            letterSpacing: 0.2,
-          }}
-        >
-          {label}
-        </Text>
-      </Pressable>
-    );
-  };
-
-  const renderItem = ({ item }: { item: PackageSessionVM  }) => {
-    const isSingle = item.booking_type === "single";
-    const badgeBg = isSingle ? "rgba(231,202,102,0.16)" : "rgba(199,155,68,0.14)";
-    const badgeBorder = isSingle ? "rgba(231,202,102,0.26)" : "rgba(199,155,68,0.24)";
-    const badgeText = isSingle ? ACCENT_1 : ACCENT_2;
-
-    return (
-      <View style={{ paddingHorizontal: pagePad, marginBottom: 14 }}>
-        <Pressable
-          onPress={() => handleOpenBooking(item)}
-          style={({ pressed }) => ({
-            width: cardMaxW,
-            alignSelf: "center",
-            transform: [{ scale: pressed ? 0.985 : 1 }],
-          })}
-        >
-          {/* Outer shell (border glow) */}
-          <LinearGradient
-            colors={["rgba(231,202,102,0.20)", "rgba(255,255,255,0.04)", "rgba(0,0,0,0)"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{
-              borderRadius: 22,
-              padding: 1,
-            }}
-          >
-            {/* Card body */}
-            <View
-              style={{
-                height: cardH,
-                borderRadius: 22,
-                overflow: "hidden",
-                backgroundColor: Platform.OS === "android" ? "#101010" : "rgba(255,255,255,0.03)",
-                borderWidth: 1,
-                borderColor: C.border,
-                ...(Platform.OS === "ios"
-                  ? {
-                    shadowColor: "#000",
-                    shadowOpacity: 0.25,
-                    shadowRadius: 14,
-                    shadowOffset: { width: 0, height: 10 },
-                  }
-                  : { elevation: 6 }),
-              }}
-            >
-              {/* subtle top accent bar */}
-              <LinearGradient
-                colors={["rgba(231,202,102,0.16)", "rgba(231,202,102,0.00)"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: 52,
-                }}
-              />
-
-              <View
-                style={{
-                  flex: 1,
-                  padding: 14,
-                  flexDirection: "row",
-                  alignItems: "center",
-                }}
-              >
-                {/* Left: sessions badge */}
-                <View
-                  style={{
-                    width: Math.max(74, Math.min(92, Math.round(cardH * 0.62))),
-                    height: Math.max(74, Math.min(92, Math.round(cardH * 0.62))),
-                    borderRadius: 18,
-                    marginRight: 12,
-                    backgroundColor: "rgba(231,202,102,0.10)",
-                    borderWidth: 1,
-                    borderColor: "rgba(231,202,102,0.18)",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ color: ACCENT_1, fontSize: 22, fontWeight: "900", lineHeight: 26 }}>
-                    {item.remaining}
-                  </Text>
-                  <Text style={{ color: "rgba(255,255,255,0.70)", fontSize: 11, fontWeight: "800" }}>
-                    sisa
-                  </Text>
-                  <Text style={{ color: C.textMuted, fontSize: 10, marginTop: 4, fontWeight: "700" }}>
-                    dari {item.sessions}
-                  </Text>
-
-                </View>
-
-                {/* Middle */}
-                <View style={{ flex: 1, justifyContent: "center" }}>
-                  <View style={{ flexDirection: "row", alignItems: "center" }}>
-                    <Avatar name={item.coach.name} url={item.coach.avatar_url ? item.coach.avatar_url : "https://i.pravatar.cc/150?img=15"} />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <Text
-                        numberOfLines={1}
-                        style={{ color: "white", fontSize: 15, fontWeight: "800" }}
-                      >
-                        {item.coach.name}
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={{
-                          color: "rgba(255,255,255,0.78)",
-                          fontSize: 12,
-                          marginTop: 2,
-                          fontWeight: "600",
-                        }}
-                      >
-                        {item.training_name}
-                      </Text>
-
-                      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}>
-                        <View
-                          style={{
-                            paddingHorizontal: 10,
-                            paddingVertical: 6,
-                            borderRadius: 999,
-                            backgroundColor: badgeBg,
-                            borderWidth: 1,
-                            borderColor: badgeBorder,
-                          }}
-                        >
-                          <Text style={{ color: badgeText, fontWeight: "800", fontSize: 11 }}>
-                            {isSingle ? "Single" : "Couple"}
-                          </Text>
-                        </View>
-
-                        {!!item.bought_at && (
-                          <Text
-                            style={{
-                              marginLeft: 10,
-                              color: C.textMuted,
-                              fontSize: 11,
-                              fontWeight: "600",
-                            }}
-                            numberOfLines={1}
-                          >
-                            Dibeli: {safeDateLabel(item.bought_at)}
-                          </Text>
-                        )}
-                      </View>
-                    </View>
-                  </View>
-                </View>
-
-                {/* Right */}
-                <View style={{ width: 36, alignItems: "center", justifyContent: "center" }}>
-                  <ChevronRightIcon size={22} color={ACCENT_3} />
-                </View>
-              </View>
-            </View>
-          </LinearGradient>
-        </Pressable>
-      </View>
-
-    );
-  };
-
-  const LoadingState = () => (
-    <View style={{ paddingHorizontal: 22, paddingTop: 26 }}>
-      <View
-        style={{
-          borderRadius: 22,
-          padding: 18,
-          backgroundColor: C.surface,
-          borderWidth: 1,
-          borderColor: C.border,
-          alignItems: "center",
-        }}
-      >
-        <ActivityIndicator />
-        <Text style={{ color: "rgba(255,255,255,0.85)", fontWeight: "800", marginTop: 10 }}>
-          Memuat paket sesi...
-        </Text>
-        <Text style={{ color: C.textSecondary, marginTop: 6, fontSize: 12, textAlign: "center" }}>
-          Mohon tunggu sebentar.
-        </Text>
-      </View>
-    </View>
-  );
-
-
-  const ListHeader = () => (
-    <View style={{ paddingHorizontal: pagePad, paddingBottom: 10 }}>
-      {/* Title block */}
-      <View style={{ marginTop: 6, marginBottom: 14 }}>
-        <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: cw(6.4), letterSpacing: 0.5 }}>
-          PACKAGE SESSIONS
-        </Text>
-        <Text style={{ color: C.textSecondary, fontFamily: F.body, marginTop: cw(1.5), fontSize: cw(3.2), lineHeight: cw(4.8) }}>
-          Pilih paket untuk mulai booking. Paket hanya tersedia untuk Single / Couple.
-        </Text>
-
-        {loadingPackages && (
-          <Text style={{ color: C.textMuted, marginTop: 6, fontSize: 11 }}>
-            Sinkronisasi paket sesi...
-          </Text>
-        )}
-
-        {/* mini stats */}
-        <View style={{ flexDirection: "row", marginTop: 12, gap: 10 }}>
-          <View
-            style={{
-              flex: 1,
-              padding: 12,
-              borderRadius: 16,
-              backgroundColor: C.surface,
-              borderWidth: 1,
-              borderColor: C.border,
-            }}
-          >
-            <Text style={{ color: C.textSecondary, fontSize: 11, fontWeight: "700" }}>
-              Total Paket
-            </Text>
-            <Text style={{ color: "white", fontSize: 18, fontWeight: "900", marginTop: 4 }}>
-              {totalCount}
-            </Text>
-          </View>
-
-          <View
-            style={{
-              flex: 1,
-              padding: 12,
-              borderRadius: 16,
-              backgroundColor: "rgba(231,202,102,0.08)",
-              borderWidth: 1,
-              borderColor: "rgba(231,202,102,0.15)",
-            }}
-          >
-            <Text style={{ color: C.textSecondary, fontSize: 11, fontWeight: "700" }}>
-              Filter Aktif
-            </Text>
-            <Text style={{ color: "white", fontSize: 14, fontWeight: "900", marginTop: 6 }}>
-              {tab === "all" ? "Semua" : tab === "single" ? "Single" : "Couple"}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Tabs */}
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        <TabButton id="all" label="Semua" />
-        <TabButton id="single" label="Single" />
-        <TabButton id="couple" label="Couple" />
-      </View>
-    </View>
-  );
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ flex: 1, paddingTop: insets.top + 56, paddingBottom: Math.max(16, insets.bottom) }}>
-        <HeaderActions
-          backTo="/customer"
-          showChatDot={true}
-          onPressChat={() => router.push("/customer/message/CustomerChatList")}
-        />
+      <HeaderActions
+        backTo="/customer"
+        title="Package Sessions"
+        forceDark
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
+      />
 
-        <FlatList
-          data={visiblePackages}
-          keyExtractor={(i) => i.id}
-          renderItem={renderItem}
-          ListHeaderComponent={ListHeader}
-          contentContainerStyle={{
-            paddingBottom: 40,
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: H_PAD,
+          paddingTop: headerTop,
+          paddingBottom: TAB_BAR_SPACER_HEIGHT,
+        }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
+        }
+      >
+        <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary, lineHeight: cw(5) }}>
+          Choose package to start Bookings. Package only available for Single / Couple
+        </Text>
+
+        {/* KARTU RINGKASAN */}
+        <View style={{ backgroundColor: C.surface, borderRadius: cw(3.2), padding: cw(4.2), marginTop: hp("1.6%") }}>
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.7), color: C.textPrimary }}>Package Sessions</Text>
+
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(3) }}>
+            <PackageSessionIcon size={cw(9)} color={C.primary} />
+            <Text
+              style={{
+                fontFamily: F.heading,
+                fontSize: cw(10),
+                color: C.textPrimary,
+                marginLeft: cw(3),
+                letterSpacing: 0.5,
+              }}
+            >
+              {totalRemaining}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push("/customer/trainer?packageMode=1")}
+            style={{
+              alignSelf: "flex-end",
+              backgroundColor: C.primary,
+              borderRadius: cw(2.2),
+              paddingHorizontal: cw(5),
+              paddingVertical: cw(2.6),
+              marginTop: cw(3.4),
+            }}
+          >
+            <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.8), color: C.bg }}>Buy Package</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* FILTER TIPE */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setFilterOpen(true)}
+          style={{
+            alignSelf: "flex-end",
+            flexDirection: "row",
+            alignItems: "center",
+            gap: cw(2),
+            backgroundColor: C.surface,
+            borderRadius: cw(2.2),
+            paddingHorizontal: cw(3.4),
+            paddingVertical: cw(2.4),
+            marginTop: hp("2%"),
+            marginBottom: hp("1.6%"),
           }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
-          ListEmptyComponent={() =>
-            loadingPackages ? (
-              <LoadingState />
-            ) : (
-              <View style={{ paddingHorizontal: 22, paddingTop: 26 }}>
+        >
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.5), color: C.textPrimary }}>{filter}</Text>
+          <ChevronDownIcon size={cw(3.6)} color={C.textSecondary} />
+        </TouchableOpacity>
+
+        {loading && items.length === 0 ? (
+          <View style={{ paddingVertical: hp("6%") }}>
+            <CategoryLoader size={150} label="Memuat paket sesi…" />
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={{ alignItems: "center", marginTop: hp("6%") }}>
+            <Text style={{ fontFamily: F.body, fontSize: cw(3.5), color: C.textSecondary, textAlign: "center" }}>
+              No package sessions yet.
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => router.push("/customer/trainer?packageMode=1")}
+              style={{
+                borderWidth: 1,
+                borderColor: C.primary,
+                borderRadius: cw(2.6),
+                paddingHorizontal: cw(5),
+                paddingVertical: cw(3),
+                marginTop: hp("2%"),
+              }}
+            >
+              <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.6), color: C.primary }}>Find Coach</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          filtered.map((item) => {
+            const accent = getCategoryAccent(item.training_name);
+            const used = Math.max(0, item.sessions - item.remaining);
+            const next = nextSessionByKey.get(`${item.coach.id}|${item.service_category_id ?? ""}`);
+
+            return (
+              <TouchableOpacity
+                key={item.id}
+                activeOpacity={0.85}
+                onPress={() => openBooking(item)}
+                style={{
+                  backgroundColor: C.surface,
+                  borderRadius: cw(3.2),
+                  padding: cw(3.6),
+                  marginBottom: hp("1.4%"),
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <CategoryIcon name={item.training_name} size={cw(7.4)} />
+                  <Text
+                    numberOfLines={1}
+                    style={{ flex: 1, fontFamily: F.bodyMedium, fontSize: cw(4), color: accent.main, marginLeft: cw(2.6) }}
+                  >
+                    {item.training_name}
+                  </Text>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>
+                    {item.booking_type === "couple" ? "Couple" : "Single"}
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.6), marginLeft: cw(10) }}>
+                  {item.coach.avatar_url ? (
+                    <Image
+                      source={{ uri: item.coach.avatar_url }}
+                      style={{ width: cw(4), height: cw(4), borderRadius: cw(2) }}
+                    />
+                  ) : (
+                    <View
+                      style={{
+                        width: cw(4),
+                        height: cw(4),
+                        borderRadius: cw(2),
+                        backgroundColor: C.surfaceAlt,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <UserIcon size={cw(2.6)} color={C.textSecondary} />
+                    </View>
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary, marginLeft: cw(1.6) }}
+                  >
+                    {item.coach.name}
+                  </Text>
+                </View>
+
                 <View
                   style={{
-                    borderRadius: 22,
-                    padding: 18,
-                    backgroundColor: C.surface,
-                    borderWidth: 1,
-                    borderColor: C.border,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginTop: cw(1.6),
+                    marginLeft: cw(10),
                   }}
                 >
-                  <Text style={{ color: "white", fontWeight: "900", fontSize: 15 }}>
-                    Belum ada paket sesi
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary }}>Next Session</Text>
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>
+                    {formatNextSession(next?.date, next?.time)}
                   </Text>
-                  <Text style={{ color: C.textSecondary, marginTop: 6, fontSize: 12, lineHeight: 16 }}>
-                    Kamu belum punya paket sesi yang aktif. Silakan beli paket sesi terlebih dahulu.
-                  </Text>
-
-                  <Pressable
-                    onPress={() => router.push({ pathname: "/customer/trainer", params: { packageMode: "1" } })}
-                    style={({ pressed }) => ({
-                      marginTop: 14,
-                      borderRadius: 999,
-                      overflow: "hidden",
-                      transform: [{ scale: pressed ? 0.99 : 1 }],
-                    })}
-                  >
-                    <View style={{ paddingVertical: cw(3.4), alignItems: "center", backgroundColor: C.primary, borderRadius: 999 }}>
-                      <Text style={{ color: "#111", fontFamily: F.bodySemiBold, fontSize: cw(3.5) }}>
-                        Cari Coach & Beli Paket
-                      </Text>
-                    </View>
-                  </Pressable>
                 </View>
-              </View>
-            )}
-        />
-      </View>
+
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginTop: cw(3),
+                  }}
+                >
+                  <Text style={{ fontFamily: F.body, fontSize: cw(3.3), color: C.textSecondary }}>Session</Text>
+                  <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.textPrimary }}>
+                    {used} / {item.sessions}
+                  </Text>
+                </View>
+                <SessionProgress used={used} total={item.sessions} color={accent.main} />
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* Pilihan filter tipe */}
+      <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}>
+        <TouchableOpacity
+          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", paddingHorizontal: cw(12) }}
+          activeOpacity={1}
+          onPress={() => setFilterOpen(false)}
+        >
+          <View style={{ backgroundColor: C.surface, borderRadius: cw(3.2), paddingVertical: cw(2) }}>
+            {TYPE_FILTERS.map((option) => (
+              <TouchableOpacity
+                key={option}
+                activeOpacity={0.8}
+                onPress={() => {
+                  setFilter(option);
+                  setFilterOpen(false);
+                }}
+                style={{ paddingVertical: cw(3.4), paddingHorizontal: cw(4.4) }}
+              >
+                <Text
+                  style={{
+                    fontFamily: option === filter ? F.bodySemiBold : F.body,
+                    fontSize: cw(3.7),
+                    color: option === filter ? C.primary : C.textPrimary,
+                  }}
+                >
+                  {option}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }

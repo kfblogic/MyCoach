@@ -23,6 +23,8 @@ export type PackageSessionVM = {
   training_name: string;
   booking_type: string;
   bought_at?: string;
+  /** Dipakai layar Package Sessions untuk mencocokkan booking "Next Session". */
+  service_category_id: string | null;
 };
 
 const asText = (v: any) => (v == null ? "" : String(v));
@@ -75,6 +77,7 @@ export function useCustomerPackageSessionsRealtime() {
         training_name: "Training",
         booking_type: (r.booking_type === "couple" ? "couple" : "single"), // default cepat, nanti di-enrich
         bought_at: r.created_at,
+        service_category_id: r.service_category_id ? String(r.service_category_id) : null,
       }));
 
     setItems(fastVM);

@@ -19,14 +19,30 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { StarIcon, MagnifyingGlassIcon, UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon, CheckBadgeIcon } from "react-native-heroicons/solid";
-import { AdjustmentsHorizontalIcon, MapPinIcon } from "react-native-heroicons/outline";
+import { UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
+import { AdjustmentsHorizontalIcon } from "react-native-heroicons/outline";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
-import { CategoryIcon } from "@lib/icons/categoryIcon";
+import { CategoryIcon, getCategoryAccent } from "@lib/icons/categoryIcon";
 import { router, useLocalSearchParams } from "expo-router";
-import HeaderActions from "@ui/BackChatHeader";
+import { svgIcon } from "@lib/icons";
+import BackSvg from "@icons/back.svg";
+import ChatSvg from "@icons/chat.svg";
+import SearchSvg from "@icons/search.svg";
+import StarSvg from "@icons/star.svg";
+import VerifiedSvg from "@icons/verified.svg";
+import LocationSvg from "@icons/location.svg";
+import PackageSessionSvg from "@icons/package-session.svg";
+
+// Ikon Figma (assets/icons) — bukan padanan heroicons.
+const BackIcon = svgIcon(BackSvg);
+const ChatIcon = svgIcon(ChatSvg);
+const MagnifyingGlassIcon = svgIcon(SearchSvg);
+const StarIcon = svgIcon(StarSvg);
+const CheckBadgeIcon = svgIcon(VerifiedSvg);
+const MapPinIcon = svgIcon(LocationSvg);
+const PackageSessionIcon = svgIcon(PackageSessionSvg);
 import VideoCard from "@components/customer/VideoCard";
 import { useCoachVideoFeed } from "@hooks/customer/useCoachVideos";
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
@@ -552,36 +568,54 @@ export default function ListCoach() {
       colors={["#000000", "#1A1A1A", "#0D0D0D"]}
       style={{ flex: 1 }}
     >
-      <View className="flex-1 px-4 pt-32" style={{ position: "relative" }}>
-        <HeaderActions
-          backTo="back"
-          showChatDot={true}
-          onPressChat={() => router.push("/customer/message/CustomerChatList")}
-        />
-
-        {/* Search + filter (Figma: Search Result/Coach.png) */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            backgroundColor: C.surface,
-            borderRadius: cw(3),
-            paddingHorizontal: cw(4),
-            marginBottom: hp("1.6%"),
-          }}
-        >
-          <TextInput
-            value={localSearch}
-            onChangeText={handleSearchChange}
-            placeholder="Search Coach"
-            placeholderTextColor={C.placeholder}
-            style={{ flex: 1, color: C.textPrimary, fontFamily: F.body, fontSize: cw(3.4), paddingVertical: cw(3.2) }}
-          />
-          <TouchableOpacity onPress={() => setFiltersOpen((v) => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <AdjustmentsHorizontalIcon size={cw(4.8)} color={filtersOpen ? C.primary : C.textSecondary} />
+      <View style={{ flex: 1, paddingHorizontal: cw(4.3), paddingTop: insets.top + cw(2) }}>
+        {/* Header Figma: back + search bar sebaris + tombol chat squircle */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: cw(3), marginBottom: hp("2.4%") }}>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <BackIcon size={cw(5.5)} color={C.textPrimary} />
           </TouchableOpacity>
-          <View style={{ width: cw(3) }} />
-          <MagnifyingGlassIcon size={cw(4.8)} color={C.primary} />
+
+          <View
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: C.surface,
+              borderRadius: cw(3.2),
+              paddingHorizontal: cw(3.6),
+            }}
+          >
+            <TextInput
+              value={localSearch}
+              onChangeText={handleSearchChange}
+              placeholder="Search Coach"
+              placeholderTextColor={C.placeholder}
+              style={{ flex: 1, color: C.textPrimary, fontFamily: F.body, fontSize: cw(3.6), paddingVertical: cw(3) }}
+            />
+            <TouchableOpacity onPress={() => setFiltersOpen((v) => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <AdjustmentsHorizontalIcon size={cw(4.8)} color={filtersOpen ? C.primary : C.textSecondary} />
+            </TouchableOpacity>
+            <View style={{ width: cw(2.6) }} />
+            <MagnifyingGlassIcon size={cw(4.8)} color={C.primary} />
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push("/customer/message/CustomerChatList")}
+            style={{
+              width: cw(11.4),
+              height: cw(11.4),
+              borderRadius: 16,
+              backgroundColor: C.surface,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <ChatIcon size={cw(5.4)} color={C.primary} />
+          </TouchableOpacity>
         </View>
 
         {/* Chip kategori aktif */}
@@ -819,71 +853,86 @@ export default function ListCoach() {
                 onPress={() => handleSelectCoach(coach)}
                 style={{
                   flexDirection: "row",
-                  gap: wp("3%"),
+                  gap: cw(3.2),
                   backgroundColor: C.surface,
-                  borderRadius: cw(3.5),
-                  padding: cw(3.5),
+                  borderRadius: cw(3.2),
+                  padding: cw(3.2),
                   marginBottom: hp("1.6%"),
                 }}
               >
                 <Image
                   source={{ uri: coach.avatar_url || undefined }}
-                  style={{ width: wp("22%"), height: wp("22%"), borderRadius: cw(2.5), backgroundColor: C.surfaceAlt }}
+                  style={{ width: cw(26), height: cw(26), borderRadius: cw(2.2), backgroundColor: C.surfaceAlt }}
                 />
 
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
-                    <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(3.9), color: C.textPrimary }}>
+                    <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary }}>
                       {coach.name}
                     </Text>
-                    <CheckBadgeIcon size={cw(4)} color={C.primary} />
+                    <CheckBadgeIcon size={cw(4.2)} color={C.primary} />
                   </View>
 
-                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1) }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.4) }}>
                     <StarIcon size={cw(3.4)} color={C.primary} />
-                    <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary, marginLeft: cw(1) }}>
-                      {coach.rating?.toFixed(0) ?? "0"}
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary, marginLeft: cw(1.2) }}>
+                      {coach.rating ? coach.rating.toFixed(0) : "-"}
+                      <Text style={{ color: C.textSecondary }}> ({coach.review_count})</Text>
                     </Text>
                     <Text style={{ flex: 1 }} />
                     {coach.min_price ? (
-                      <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary }}>
+                      <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary }}>
                         Start from Rp {coach.min_price.toLocaleString("id-ID")}
                       </Text>
                     ) : null}
                   </View>
 
-                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.2) }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.4) }}>
                     <MapPinIcon size={cw(3.4)} color={C.textSecondary} />
-                    <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary, marginLeft: cw(1) }}>
+                    <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginLeft: cw(1.2) }}>
                       {typeof coach.distanceKm === "number" ? `${coach.distanceKm.toFixed(1)} km` : "-"}
                     </Text>
                     <Text style={{ flex: 1 }} />
                     {SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg)) ? (
-                      <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary }}>
-                        Package Session
-                      </Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.2) }}>
+                        <PackageSessionIcon size={cw(3.4)} color={C.primary} />
+                        <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary }}>
+                          Package Session
+                        </Text>
+                      </View>
                     ) : null}
                   </View>
 
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(1.5), marginTop: cw(2) }}>
-                    {(coach.categories ?? []).slice(0, 3).map((c: any) => (
-                      <View
-                        key={c.id}
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: cw(1),
-                          backgroundColor: C.surfaceAlt,
-                          borderRadius: cw(1.8),
-                          paddingHorizontal: cw(2),
-                          paddingVertical: cw(1),
-                        }}
-                      >
-                        <CategoryIcon name={c.name} size={cw(3.6)} />
-                        <Text style={{ fontFamily: F.body, fontSize: cw(2.6), color: C.textPrimary }}>{c.name}</Text>
-                      </View>
-                    ))}
-                  </View>
+                  {/* Chip kategori berwarna — bisa digeser kalau lebih dari muat */}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ marginTop: cw(2.2) }}
+                    contentContainerStyle={{ gap: cw(1.8) }}
+                  >
+                    {(coach.categories ?? []).map((c: any) => {
+                      const accent = getCategoryAccent(c.name);
+                      return (
+                        <View
+                          key={c.id}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: cw(1.2),
+                            backgroundColor: accent.surface,
+                            borderRadius: cw(2),
+                            paddingHorizontal: cw(2.4),
+                            paddingVertical: cw(1.4),
+                          }}
+                        >
+                          <CategoryIcon name={c.name} size={cw(3.8)} />
+                          <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(2.9), color: accent.main }}>
+                            {c.name}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
               </TouchableOpacity>
             ))}

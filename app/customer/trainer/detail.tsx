@@ -11,8 +11,21 @@ import {
   Linking,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { CheckBadgeIcon, StarIcon } from "react-native-heroicons/solid";
-import { ChatBubbleOvalLeftIcon, ClockIcon, DocumentTextIcon, MapPinIcon } from "react-native-heroicons/outline";
+import { svgIcon } from "@lib/icons";
+import VerifiedSvg from "@icons/verified.svg";
+import StarSvg from "@icons/star.svg";
+import ChatSvg from "@icons/chat.svg";
+import ClockSvg from "@icons/clock.svg";
+import CertificationSvg from "@icons/certification.svg";
+import LocationSvg from "@icons/location.svg";
+
+// Ikon Figma (assets/icons) menggantikan padanan heroicons di layar ini.
+const CheckBadgeIcon = svgIcon(VerifiedSvg);
+const StarIcon = svgIcon(StarSvg);
+const ChatBubbleOvalLeftIcon = svgIcon(ChatSvg);
+const ClockIcon = svgIcon(ClockSvg);
+const DocumentTextIcon = svgIcon(CertificationSvg);
+const MapPinIcon = svgIcon(LocationSvg);
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,7 +34,7 @@ import { CategoryLoader } from "@ui/CategoryLoader";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { useTranslation } from "@lib/i18n/useTranslation";
-import { CategoryIcon, hasCategoryIcon } from "@lib/icons/categoryIcon";
+import { CategoryIcon, hasCategoryIcon, getCategoryAccent } from "@lib/icons/categoryIcon";
 import { useCoachProfile } from "@hooks/useCoachProfile";
 import { getVideoPublicUrl } from "@lib/trainer/videoActions";
 import { getPhotoPublicUrl } from "@lib/trainer/photoActions";
@@ -106,7 +119,7 @@ export default function CoachProfileScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <HeaderActions backTo="back" title="Coach Profile" hideChat />
+      <HeaderActions backTo="back" title="Coach Profile" forceDark hideChat />
 
       <ScrollView
         contentContainerStyle={{
@@ -125,7 +138,7 @@ export default function CoachProfileScreen() {
         />
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginTop: hp("1.5%") }}>
-          <Text style={{ fontFamily: F.heading, fontSize: cw(6.5), color: C.textPrimary, letterSpacing: 0.5 }}>
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(5.6), color: C.textPrimary }}>
             {basics?.fullName}
           </Text>
           <CheckBadgeIcon size={cw(5)} color={C.primary} />
@@ -196,9 +209,14 @@ export default function CoachProfileScreen() {
           </>
         ) : null}
 
-        {/* Figma punya "See All" di sini, tapi layar daftar review khusus customer
-            belum ada — tombolnya dihilangkan daripada memasang aksi kosong. */}
-        <SectionHeader title={t("cCoach", "review")} />
+        <SectionHeader
+          title={t("cCoach", "review")}
+          onSeeAll={
+            reviews.length
+              ? () => router.push({ pathname: "/customer/trainer/reviews", params: { id: String(id) } })
+              : undefined
+          }
+        />
         {reviews.length === 0 ? (
           <Text style={{ fontFamily: F.body, fontSize: cw(3.1), color: C.textSecondary }}>{t("cCoach", "noReviews")}</Text>
         ) : (
@@ -234,8 +252,29 @@ export default function CoachProfileScreen() {
                   </Text>
                 ) : null}
                 {r.category_name ? (
-                  <View style={{ flexDirection: "row", marginTop: cw(2.5) }}>
-                    <Chip icon={<CategoryIcon name={r.category_name} size={cw(4.5)} />} label={r.category_name} />
+                  <View
+                    style={{
+                      alignSelf: "flex-start",
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: cw(1.2),
+                      backgroundColor: getCategoryAccent(r.category_name).surface,
+                      borderRadius: cw(2),
+                      paddingHorizontal: cw(2.4),
+                      paddingVertical: cw(1.2),
+                      marginTop: cw(2.5),
+                    }}
+                  >
+                    <CategoryIcon name={r.category_name} size={cw(3.8)} />
+                    <Text
+                      style={{
+                        fontFamily: F.body,
+                        fontSize: cw(2.9),
+                        color: getCategoryAccent(r.category_name).main,
+                      }}
+                    >
+                      {r.category_name}
+                    </Text>
                   </View>
                 ) : null}
               </View>
@@ -243,7 +282,14 @@ export default function CoachProfileScreen() {
           </ScrollView>
         )}
 
-        <SectionHeader title={`${services.length} Services`} />
+        <SectionHeader
+          title={`${services.length} Services`}
+          onSeeAll={
+            services.length > 3
+              ? () => router.push({ pathname: "/customer/trainer/services", params: { id: String(id) } })
+              : undefined
+          }
+        />
         {services.map((s) => (
           // Layar lama punya satu tombol "Book Now" yang memilih service termurah.
           // Figma tidak punya tombol itu — daftar Services-lah yang bisa ditap,
@@ -272,7 +318,15 @@ export default function CoachProfileScreen() {
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), flex: 1 }}>
                 <CategoryIcon name={s.categoryName} size={cw(7)} />
-                <Text numberOfLines={1} style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.textPrimary, flex: 1 }}>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: F.bodyMedium,
+                    fontSize: cw(3.9),
+                    color: getCategoryAccent(s.categoryName).main,
+                    flex: 1,
+                  }}
+                >
                   {s.categoryName}
                 </Text>
               </View>
@@ -280,15 +334,15 @@ export default function CoachProfileScreen() {
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: cw(1),
-                  backgroundColor: C.surfaceAlt,
-                  borderRadius: cw(1.5),
+                  gap: cw(1.2),
+                  backgroundColor: getCategoryAccent(s.categoryName).surface,
+                  borderRadius: cw(1.8),
                   paddingHorizontal: cw(2),
                   paddingVertical: cw(1),
                 }}
               >
-                <ClockIcon size={cw(3)} color={C.textSecondary} />
-                <Text style={{ fontFamily: F.body, fontSize: cw(2.7), color: C.textSecondary }}>
+                <ClockIcon size={cw(3.2)} color={getCategoryAccent(s.categoryName).main} />
+                <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: getCategoryAccent(s.categoryName).main }}>
                   {s.durationMinutes} m
                 </Text>
               </View>
