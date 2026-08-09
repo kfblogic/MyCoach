@@ -40,10 +40,12 @@ import LockSquareSvg from "@icons/lock-square.svg";
 import UserFigmaSvg from "@icons/user.svg";
 import BookmarkSvg from "@icons/bookmark.svg";
 import NotesSvg from "@icons/notes.svg";
-import ProfileCheckSvg from "@icons/profile-check.svg";
 import HelpSvg from "@icons/help.svg";
 import SessionPlanSvg from "@icons/session-plan.svg";
 import ChevronRightSvg from "@icons/chevron-right.svg";
+import LanguageSvg from "@icons/language.svg";
+import StarOutlineSvg from "@icons/star-outline.svg";
+import CrossSvg from "@icons/cross.svg";
 
 // Menu customer memakai ikon Figma (assets/icons), bukan heroicons.
 const CAssessmentIcon = svgIcon(AssesmentSvg);
@@ -53,10 +55,12 @@ const CPinIcon = svgIcon(LockSquareSvg);
 const CProfileSettingIcon = svgIcon(UserFigmaSvg);
 const CAddressIcon = svgIcon(BookmarkSvg);
 const CTransactionIcon = svgIcon(NotesSvg);
-const CVerifyIcon = svgIcon(ProfileCheckSvg);
 const CHelpIcon = svgIcon(HelpSvg);
 const CPolicyIcon = svgIcon(SessionPlanSvg);
 const CChevronIcon = svgIcon(ChevronRightSvg);
+const CLanguageIcon = svgIcon(LanguageSvg);
+const CRateIcon = svgIcon(StarOutlineSvg);
+const CDeactivateIcon = svgIcon(CrossSvg);
 
 /** Label section menu customer (Figma Profile.png: Activity / Personal / App). */
 function CustomerSectionLabel({
@@ -337,14 +341,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
             >
                 {/* PROFILE CARD */}
                 <View
-                    className="flex-row items-center justify-between rounded-2xl mb-8"
+                    className="flex-row items-center justify-between rounded-2xl"
                     style={{
-                        paddingVertical: hp(1.5),
+                        paddingVertical: hp(1),
                         paddingHorizontal: wp(4),
-                        // elevation: 5,
+                        // Figma: jarak kartu profil ke label section pertama rapat,
+                        // bukan celah kosong sebesar 8 satuan tailwind.
+                        marginBottom: hp(0.5),
                     }}
                 >
-                    <View className="flex-row items-center">
+                    <View className="flex-row items-center" style={{ flex: 1 }}>
                         <ExpoImage
                             source={avatarUrl ? { uri: avatarUrl } : require("@assets/avatar-placeholder.jpg")}
                             style={{
@@ -360,7 +366,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             placeholder={require("@assets/avatar-placeholder.jpg")}
                             transition={150}
                         />
-                        <View className="flex-col space-y-1 max-w-[70%]">
+                        <View className="flex-col space-y-1" style={{ flex: 1 }}>
                             {role === "trainer" ? (
                                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                                     {NameText}
@@ -440,16 +446,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         </View>
                     </View>
 
-                    {/* Figma "Profile.png": tidak ada tombol pencil di kartu nama trainer —
-                        edit profil dijangkau lewat menu "Profile Setting" di bawah. */}
-                    {role !== "trainer" && (
-                        <TouchableOpacity
-                            activeOpacity={0.7}
-                            onPress={() => router.push("/customer/profile/edit")}
-                        >
-                            <PencilIcon color="#ffff" size={isTablet ? wp(2.5) : wp(5)} />
-                        </TouchableOpacity>
-                    )}
+                    {/* Figma "Profile.png" (trainer & customer): tidak ada tombol pencil di
+                        kartu nama — edit profil dijangkau lewat menu "Profile Setting". */}
                 </View>
 
                 {role === "trainer" && user && (
@@ -610,13 +608,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 onPress={() => router.push("/customer/transactions")}
                                 chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
-                            <MenuItem
-                                icon={<CVerifyIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
-                                label={t("cProfile", "verificationData")}
-                                textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={() => router.push("/customer/profile/verify")}
-                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
-                            />
+                            {/* Verifikasi data DIHAPUS untuk customer: booking tidak lagi
+                                mensyaratkan verifikasi identitas (keputusan produk). Layar
+                                app/customer/profile/verify/* ikut dihapus. */}
 
                             <CustomerSectionLabel theme={theme} isTablet={isTablet}>{t("cProfile", "sectionApp")}</CustomerSectionLabel>
                             <MenuItem
@@ -634,14 +628,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<GlobeAltIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CLanguageIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={`${t("akun", "language")}: ${language === "en" ? "English" : "Bahasa Indonesia"}`}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/language")}
                                 chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
-                                icon={<HandThumbUpIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                icon={<CRateIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "rateApp")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/customer/rate-this-app")}
@@ -738,15 +732,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                     )}
 
                     <MenuItem
-                        icon={<ChevronRightIcon color="orange" size={0} />}
+                        icon={<CDeactivateIcon color="orange" size={isTablet ? wp(2.2) : wp(4.5)} />}
                         label={t("akun", "deactivateAccount")}
                         textColor="text-orange-400"
-                        chevron={
-                            <ChevronRightIcon
-                                color="orange"
-                                size={isTablet ? wp(2.2) : wp(4)}
-                            />
-                        }
+                        chevron={<CChevronIcon color="orange" size={isTablet ? wp(2.2) : wp(4)} />}
                         onPress={handleDeactivateAccount}
                     />
                     {/* Figma Profile.png: Logout punya ikon keluar sama seperti baris menu lain. */}
@@ -755,10 +744,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                         label={t("akun", "logout")}
                         textColor={role === "trainer" ? "text-white" : "text-red-500"}
                         chevron={
-                            <ChevronRightIcon
-                                color={role === "trainer" ? cardColors.subtext : "red"}
-                                size={isTablet ? wp(2.2) : wp(4)}
-                            />
+                            role === "trainer" ? (
+                                <ChevronRightIcon color={cardColors.subtext} size={isTablet ? wp(2.2) : wp(4)} />
+                            ) : (
+                                <CChevronIcon color="red" size={isTablet ? wp(2.2) : wp(4)} />
+                            )
                         }
                         onPress={handleLogout}
                     />

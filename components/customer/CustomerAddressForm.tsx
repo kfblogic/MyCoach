@@ -99,11 +99,16 @@ async function fetchPostalCodes(districtName: string): Promise<PostalItem[]> {
     const res = await fetch(`https://kodepos.vercel.app/search?q=${encodeURIComponent(clean)}`);
     const json = await res.json();
     if (json?.statusCode !== 200 || !Array.isArray(json.data)) return [];
+    // API mencocokkan kata kunci di semua kolom, jadi "Menteng" juga memulangkan
+    // kelurahan "Menteng Dalam" (kecamatan Tebet). Saring ke kecamatan yang dipilih.
+    const target = clean.toLowerCase();
     const seen = new Set<string>();
     const out: PostalItem[] = [];
     for (const item of json.data) {
       const code = String(item.code ?? "");
+      const itemDistrict = String(item.district ?? "").toLowerCase();
       if (!code || seen.has(code)) continue;
+      if (itemDistrict && itemDistrict !== target) continue;
       seen.add(code);
       out.push({ code, village: String(item.village ?? "") });
     }
@@ -491,13 +496,21 @@ function Breadcrumb({ text }: { text: string }) {
       }}
     >
       <Text numberOfLines={1} style={{ fontFamily: F.bodyMedium, fontSize: cw(3.5), color: C.primary }}>
-        {text}
+        {text.toUpperCase()}
       </Text>
     </View>
   );
 }
 
-function OptionRow({ label, onPress }: { label: string; onPress: () => void }) {
+function OptionRow({
+  label,
+  onPress,
+  uppercase,
+}: {
+  label: string;
+  onPress: () => void;
+  uppercase?: boolean;
+}) {
   return (
     <TouchableOpacity
       activeOpacity={0.85}
@@ -510,7 +523,10 @@ function OptionRow({ label, onPress }: { label: string; onPress: () => void }) {
         marginBottom: cw(2.4),
       }}
     >
-      <Text style={{ fontFamily: F.body, fontSize: cw(3.5), color: C.textPrimary }}>{label}</Text>
+      {/* Figma menulis nama wilayah kapital semua; kode pos biarkan apa adanya. */}
+      <Text style={{ fontFamily: F.body, fontSize: cw(3.5), color: C.textPrimary }}>
+        {uppercase ? label.toUpperCase() : label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -621,6 +637,7 @@ function RegionSheet({
                 <OptionRow
                   key={it.id}
                   label={it.name}
+                  uppercase
                   onPress={() =>
                     step === "province" ? onPickProvince(it) : step === "city" ? onPickCity(it) : onPickDistrict(it)
                   }
