@@ -21,6 +21,7 @@ import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import { hasPendingPinRequest, resolveCustomerPin } from "@lib/customer/pinGate";
+import { sendPinResetOtp, verifyPinResetOtp } from "@lib/auth/pinResetOtp";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { svgIcon } from "@lib/icons";
@@ -72,11 +73,12 @@ export default function CustomerPinScreen() {
     ]).start();
   }, [shake]);
 
-  const sendOtp = useCallback(async (mail: string) => {
-    const { error } = await supabase.auth.signInWithOtp({ email: mail });
-    if (error) {
-      logErrorToServer({ error, tag: "CustomerPin:sendOtp" });
-      showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa mengirim kode ke email kamu." });
+  // Kode dikirim edge function sendiri (Resend). supabase.auth.signInWithOtp
+  // memakai template Magic Link bawaan yang isinya TAUTAN, bukan 6 digit.
+  const sendOtp = useCallback(async (_mail: string) => {
+    const res = await sendPinResetOtp();
+    if (!res.ok) {
+      showAppAlert({ type: "error", title: "Gagal", message: res.message });
       return;
     }
     setCooldown(RESEND_SECONDS);
@@ -162,13 +164,27 @@ export default function CustomerPinScreen() {
         }
         setBusy(true);
         try {
-          const rpc = mode === "forgot" ? "customer_reset_pin" : "customer_set_pin";
-          const args = mode === "forgot" ? { p_new_pin: pin } : { p_old_pin: firstPinOld.current, p_new_pin: pin };
-          const { error } = await supabase.rpc(rpc, args as never);
-          if (error) {
-            logErrorToServer({ error, tag: "CustomerPin:setPin" });
-            fail(error.message);
-            return;
+          if (mode === "forgot") {
+            const res = await verifyPinResetOtp(otp, pin, "customer");
+            if (!res.ok) {
+              fail(res.message);
+              if (res.message.toLowerCase().includes("kode")) {
+                setOtp("");
+                setFirstPin("");
+                setStep("otp");
+              }
+              return;
+            }
+          } else {
+            const { error } = await supabase.rpc("customer_set_pin", {
+              p_old_pin: firstPinOld.current,
+              p_new_pin: pin,
+            });
+            if (error) {
+              logErrorToServer({ error, tag: "CustomerPin:setPin" });
+              fail(error.message);
+              return;
+            }
           }
           setValue("");
           setStep("success");
@@ -177,7 +193,7 @@ export default function CustomerPinScreen() {
         }
       }
     },
-    [busy, step, mode, firstPin, fail, t]
+    [busy, step, mode, firstPin, otp, fail, t]
   );
 
   const onChangeValue = useCallback(
@@ -191,21 +207,12 @@ export default function CustomerPinScreen() {
     [step, mode, submitPin]
   );
 
-  const verifyOtp = useCallback(async () => {
-    if (!email || otp.length !== OTP_LENGTH || busy) return;
-    setBusy(true);
-    try {
-      const { error } = await supabase.auth.verifyOtp({ email, token: otp, type: "email" });
-      if (error) {
-        setOtp("");
-        showAppAlert({ type: "error", title: "Kode salah", message: error.message });
-        return;
-      }
-      setStep("new");
-    } finally {
-      setBusy(false);
-    }
-  }, [email, otp, busy]);
+  // Kode diverifikasi bersamaan dengan penyetelan PIN baru di server, jadi di
+  // sini cukup lanjut ke langkah PIN baru.
+  const verifyOtp = useCallback(() => {
+    if (otp.length !== OTP_LENGTH || busy) return;
+    setStep("new");
+  }, [otp, busy]);
 
   const headerTitle =
     mode === "change" ? t("cPin", "changePin")

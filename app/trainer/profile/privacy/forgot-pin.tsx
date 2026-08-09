@@ -18,6 +18,7 @@ import { C } from "@components/auth/AuthTokens";
 import PinBoxInput from "@ui/PinBoxInput";
 import OtpInput from "@components/auth/OtpInput";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { sendPinResetOtp, verifyPinResetOtp } from "@lib/auth/pinResetOtp";
 
 const RESEND_SECONDS = 60;
 
@@ -38,17 +39,16 @@ export default function ForgotPin() {
     const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-    const sendOtp = async (targetEmail: string) => {
-        const { error } = await supabase.auth.signInWithOtp({
-            email: targetEmail,
-            options: { shouldCreateUser: false },
-        });
-        if (error) {
-            logErrorToServer({ error, tag: "ForgotPin:sendOtp" });
+    // Kode dikirim edge function sendiri (Resend), BUKAN supabase.auth.signInWithOtp:
+    // template Magic Link bawaan Supabase mengirim TAUTAN, bukan 6 digit, jadi layar
+    // ini dulu tidak pernah bisa diselesaikan (terbukti saat uji di device).
+    const sendOtp = async (_targetEmail: string) => {
+        const res = await sendPinResetOtp();
+        if (!res.ok) {
             showAppAlert({
                 type: "error",
                 title: "Error",
-                message: "Gagal mengirim kode verifikasi ke email kamu.",
+                message: res.message,
                 actions: [{ label: "OK", onPress: () => router.back() }],
             });
             return false;
@@ -95,20 +95,11 @@ export default function ForgotPin() {
 
     const verifyOtp = async (finalCode?: string) => {
         const token = finalCode ?? code;
-        if (!email || token.length !== 6) return;
-        setLoading(true);
-        try {
-            const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
-            if (error) {
-                logErrorToServer({ error, tag: "ForgotPin:verifyOtp" });
-                showAppAlert({ type: "error", title: "Kode Salah", message: "Kode verifikasi salah atau kadaluarsa." });
-                setCode("");
-                return;
-            }
-            setStep("new");
-        } finally {
-            setLoading(false);
-        }
+        if (token.length !== 6) return;
+        // Verifikasi kode dan penyetelan PIN baru terjadi sekali jalan di server
+        // (verify-pin-reset-otp), jadi di sini kodenya cukup disimpan dulu.
+        setCode(token);
+        setStep("new");
     };
 
     const submitNewPin = () => {
@@ -127,10 +118,15 @@ export default function ForgotPin() {
         }
         setLoading(true);
         try {
-            const { data, error } = await supabase.rpc("trainer_reset_pin", { p_new_pin: newPin });
-            if (error || !data) {
-                logErrorToServer({ error, tag: "ForgotPin:trainer_reset_pin" });
-                showAppAlert({ type: "error", title: "Error", message: "Gagal menyimpan PIN baru." });
+            const res = await verifyPinResetOtp(code, newPin, "trainer");
+            if (!res.ok) {
+                showAppAlert({ type: "error", title: "Gagal", message: res.message });
+                if (res.message.toLowerCase().includes("kode")) {
+                    setCode("");
+                    setConfirmPin("");
+                    setNewPin("");
+                    setStep("otp");
+                }
                 return;
             }
             setStep("success");
