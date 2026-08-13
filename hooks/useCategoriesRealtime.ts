@@ -14,11 +14,16 @@ export interface Category {
   id: string;
   name: string;
   image_url: string | null; // sudah berupa signed url kalau ada
+  /** Nama berkas SVG dari paket ikon yang ter-bundle (assets/icons). */
+  icon_key: string | null;
+  /** Public URL ikon unggahan admin. Menang atas icon_key. */
+  icon_url: string | null;
   group_id: string;
   price_per_session: number | null; // 👈 TAMBAHAN
 }
 
 const CATEGORY_BUCKET = "service-category-images";
+const CATEGORY_ICON_BUCKET = "category-icons";
 
 export function useCategoriesRealtime() {
   const [groups, setGroups] = useState<CategoryGroup[]>([]);
@@ -45,7 +50,7 @@ export function useCategoriesRealtime() {
 
       const { data: catRows, error: cErr } = await supabase
         .from("service_categories")
-        .select("id, name, image_url, group_id, price_per_session") // 👈 ambil juga price_per_session
+        .select("id, name, image_url, icon_key, icon_url, group_id, price_per_session")
         .order("name", { ascending: true });
 
       if (cErr) {
@@ -57,7 +62,17 @@ export function useCategoriesRealtime() {
       }
 
       const categoriesWithSigned = await Promise.all(
-        (catRows ?? []).map(async (c) => {
+        (catRows ?? []).map(async (raw) => {
+          // Bucket ikon kategori publik: cukup public URL, tanpa round-trip
+          // penandatanganan seperti bucket gambar kategori lama.
+          const c = {
+            ...raw,
+            icon_url: raw.icon_url
+              ? supabase.storage.from(CATEGORY_ICON_BUCKET).getPublicUrl(raw.icon_url).data
+                  .publicUrl
+              : null,
+          };
+
           if (c.image_url) {
             try {
               const signed = await getSignedUrl(c.image_url, CATEGORY_BUCKET);

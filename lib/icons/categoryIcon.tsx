@@ -1,4 +1,5 @@
 import React from "react";
+import { Image } from "react-native";
 import type { SvgProps } from "react-native-svg";
 
 import Aerobics from "@icons/zumba.svg";
@@ -158,4 +159,91 @@ export function CategoryIcon({
 }) {
   const Icon = getCategoryIcon(name);
   return <Icon width={size} height={size} />;
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Ikon dari database (Sprint 4 panel admin)
+ *
+ * Sebelum ini ikon kategori ditentukan lewat lookup NAMA di `BY_NAME` di atas,
+ * jadi kategori apa pun yang dibuat admin selalu jatuh ke badge "Others" —
+ * dan sudah ada drift nyata antara nama di DB dan nama di web.
+ *
+ * Sekarang `service_categories` menyimpan sendiri ikonnya:
+ *   icon_url (unggahan admin) -> icon_key (berkas paket) -> nama -> MoreSports
+ *
+ * `BY_NAME` sengaja dipertahankan sebagai lapisan ketiga: baris lama yang belum
+ * ter-backfill tetap tampil benar, dan aplikasi versi lama tidak rusak.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Berkas paket, dikunci pada NAMA BERKAS — bukan nama kategori. */
+const BY_KEY: Record<string, React.FC<SvgProps>> = {
+  athletics: Athletics,
+  bodybuilding: Bodybuilding,
+  combat: Combat,
+  cycling: Cycling,
+  diving: Diving,
+  fitness: Fitness,
+  football: Football,
+  golf: Golf,
+  hiking: Hiking,
+  "mental-coaching": MentalCoaching,
+  "more-sports": MoreSports,
+  "physio-exercise": PhysioExercise,
+  pilates: Pilates,
+  "postural-correction": PosturalCorrection,
+  racquet: Racquet,
+  "recovery-training": RecoveryTraining,
+  running: Running,
+  "self-defense": SelfDefense,
+  skiing: Skiing,
+  "sports-psychology": SportsPsychology,
+  swimming: Swimming,
+  yoga: Yoga,
+  zumba: Aerobics,
+};
+
+export interface CategoryIconSource {
+  name?: string | null;
+  icon_key?: string | null;
+  icon_url?: string | null;
+}
+
+export type ResolvedCategoryIcon =
+  | { kind: "svg"; Component: React.FC<SvgProps> }
+  | { kind: "image"; uri: string };
+
+export function resolveCategoryIcon(row?: CategoryIconSource | null): ResolvedCategoryIcon {
+  if (row?.icon_url) return { kind: "image", uri: row.icon_url };
+
+  const key = row?.icon_key?.trim();
+  if (key && BY_KEY[key]) return { kind: "svg", Component: BY_KEY[key] };
+
+  return { kind: "svg", Component: getCategoryIcon(row?.name) };
+}
+
+/**
+ * Badge kategori yang menerima baris DB apa adanya. Pakai ini untuk layar baru;
+ * `CategoryIcon` berbasis nama tetap hidup untuk layar lama.
+ */
+export function CategoryBadge({
+  category,
+  size = 44,
+}: {
+  category?: CategoryIconSource | null;
+  size?: number;
+}) {
+  const icon = resolveCategoryIcon(category);
+
+  if (icon.kind === "image") {
+    return (
+      <Image
+        source={{ uri: icon.uri }}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+        resizeMode="contain"
+      />
+    );
+  }
+
+  const Svg = icon.Component;
+  return <Svg width={size} height={size} />;
 }
