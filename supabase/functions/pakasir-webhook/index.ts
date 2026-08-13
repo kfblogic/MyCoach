@@ -133,7 +133,14 @@ Deno.serve(async (req) => {
     // ✅ tambahin package_session_id kalau kolomnya ada
     const { data: payment, error: payErr } = await supabase
       .from("payments")
-      .select("id, booking_id, package_session_id, customer_id, total_amount")
+      // JANGAN tambahkan kolom yang tidak dipakai. `payments` tidak punya
+      // customer_id, dan PostgREST menolak SELURUH permintaan kalau satu kolom
+      // tidak dikenal — bukan hanya kolom itu. Akibatnya webhook ini menyimpulkan
+      // "payment not found", membalas 200, dan Pakasir berhenti mencoba ulang:
+      // setiap pembayaran tersangkut pending_payment selamanya, tanpa satu pun
+      // pesan error. Customer pemilik pembayaran dicari lewat booking_id atau
+      // package_session_id kalau memang dibutuhkan.
+      .select("id, booking_id, package_session_id, total_amount")
       .eq("order_id", order_id)
       .maybeSingle();
 

@@ -741,7 +741,9 @@ begin
     return;
   end if;
 
-  v_types := v_types || 'admin_broadcast';
+  -- Literal tanpa tipe membuat Postgres memilih text||text dan mencoba mem-parse
+  -- array-nya sebagai teks: 'malformed array literal'. Cast-nya wajib.
+  v_types := v_types || 'admin_broadcast'::text;
 
   execute 'alter table public.notifications drop constraint notifications_type_check';
   execute format(
