@@ -139,7 +139,7 @@ export const customerDict = {
     sectionActivity: { en: "Activity", id: "Aktivitas" },
     sectionPersonal: { en: "Personal", id: "Pribadi" },
     sectionApp: { en: "App", id: "Aplikasi" },
-    healthAssessment: { en: "Health Assesment", id: "Penilaian Kesehatan" },
+    healthAssessment: { en: "Health Assessment", id: "Penilaian Kesehatan" },
     goalsSettings: { en: "Goals Settings", id: "Pengaturan Tujuan" },
     gymHub: { en: "Gym Hub", id: "Gym Hub" },
     changePin: { en: "Change PIN", id: "Ubah PIN" },

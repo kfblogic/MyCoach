@@ -147,7 +147,7 @@ export default function CustomerHealthAssessmentDetail() {
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-        <HeaderActions backTo="back" title="Health Assesment" hideChat forceDark />
+        <HeaderActions backTo="back" title="Health Assessment" hideChat forceDark />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <CategoryLoader label="Memuat detail…" />
         </View>
@@ -157,7 +157,7 @@ export default function CustomerHealthAssessmentDetail() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <HeaderActions backTo="back" title="Health Assesment" hideChat forceDark />
+      <HeaderActions backTo="back" title="Health Assessment" hideChat forceDark />
 
       <ScrollView
         contentContainerStyle={{ paddingTop: headerTop, paddingBottom: hp("3%") }}

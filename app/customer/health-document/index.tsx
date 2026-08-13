@@ -106,7 +106,7 @@ export default function CustomerHealthAssessmentList() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <HeaderActions backTo="back" title="Health Assesment" hideChat forceDark />
+      <HeaderActions backTo="back" title="Health Assessment" hideChat forceDark />
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>

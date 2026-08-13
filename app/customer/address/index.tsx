@@ -164,6 +164,29 @@ export default function CustomerAddressScreen() {
           <View style={{ paddingVertical: hp("6%") }}>
             <CategoryLoader size={150} label="Memuat alamat…" />
           </View>
+        ) : addresses.length === 0 ? (
+          // Tanpa ini layarnya hanya hitam kosong di bawah judul, dan tidak ada
+          // cara membedakan "belum punya alamat" dari "gagal memuat".
+          <View style={{ alignItems: "center", paddingVertical: hp("6%"), gap: cw(2) }}>
+            <BookmarkIcon size={cw(9)} color={C.textMuted} />
+            <Text
+              style={{ fontFamily: F.bodyMedium, fontSize: cw(3.9), color: C.textSecondary }}
+            >
+              Belum ada alamat tersimpan
+            </Text>
+            <Text
+              style={{
+                fontFamily: F.body,
+                fontSize: cw(3.3),
+                color: C.textMuted,
+                textAlign: "center",
+                lineHeight: cw(5),
+                maxWidth: cw(70),
+              }}
+            >
+              Tambahkan alamat supaya tidak perlu mengisinya lagi setiap memesan.
+            </Text>
+          </View>
         ) : (
           addresses.map((address) => {
             const note = (address.raw as any)?.note as string | undefined;
