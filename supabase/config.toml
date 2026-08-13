@@ -392,3 +392,9 @@ entrypoint = "./functions/confirm-package-payment/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/confirm-package-payment/*.html" ]
+
+[functions.admin-set-user-status]
+enabled = true
+verify_jwt = true
+import_map = "./functions/admin-set-user-status/deno.json"
+entrypoint = "./functions/admin-set-user-status/index.ts"
