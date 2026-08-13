@@ -25,6 +25,16 @@
 --   * notifications_type_check punya tiga definisi berbeda di repo, jadi
 --     daftarnya DIBACA dari database, bukan ditulis ulang dari tebakan
 --
+-- KALAU GAGAL: SQL Editor Supabase menjalankan satu run dalam SATU transaksi,
+-- jadi satu pernyataan yang ditolak membatalkan SELURUH berkas dan tidak ada
+-- satu pun perubahan yang tersimpan. Tiga titik yang paling mungkin ditolak
+-- izin — menulis ulang is_admin(), policy storage.objects, dan pembuatan bucket
+-- — sudah dibungkus penangkap error, jadi ketiganya hanya melaporkan lewat
+-- NOTICE dan sisa berkas tetap berjalan.
+--
+-- Baca panel Results/Logs setelah Run: setiap bagian yang dilewati menulis
+-- baris berawalan "LEWAT:".
+--
 -- Setelah selesai, jalankan pemeriksaan regresi RLS:
 --   cd Web-MyCoach && npm run rls-check
 --
@@ -46,21 +56,38 @@
 -- sekali-per-baris. Pada scan puluhan ribu baris itu beda antara cepat dan
 -- tidak terpakai.
 
-create or replace function public.is_admin()
-returns boolean
-language sql
-security definer
-stable
-set search_path = 'public', 'extensions'
-as $$
-  select coalesce(
-    (select p.is_admin from public.profiles p where p.id = auth.uid()),
-    false
-  );
-$$;
+-- Dibungkus penangkap error: `create or replace function` GAGAL kalau
+-- pemanggil bukan pemilik fungsi yang sudah ada. Kalau itu terjadi, fungsi
+-- lamanya dipakai apa adanya dan sisa berkas ini tetap berjalan — tanpa
+-- pembungkus ini satu penolakan izin membatalkan SELURUH migrasi.
+do $mig$
+begin
+  execute $fn$
+    create or replace function public.is_admin()
+    returns boolean
+    language sql
+    security definer
+    stable
+    set search_path = 'public', 'extensions'
+    as $body$
+      select coalesce(
+        (select p.is_admin from public.profiles p where p.id = auth.uid()),
+        false
+      );
+    $body$;
+  $fn$;
+  raise notice 'is_admin() ditulis ulang.';
+exception when others then
+  raise notice 'LEWAT: is_admin() tidak bisa ditulis ulang (%). Memakai definisi yang sudah ada.', sqlerrm;
+end $mig$;
 
-comment on function public.is_admin() is
-  'True bila pemanggil punya profiles.is_admin. Dipakai seluruh policy admin_*.';
+-- Kalau fungsinya belum ada sama sekali, sisa berkas ini tidak bisa jalan.
+do $mig$
+begin
+  if to_regprocedure('public.is_admin()') is null then
+    raise exception 'public.is_admin() tidak ada dan tidak bisa dibuat. Hentikan dan periksa hak akses.';
+  end if;
+end $mig$;
 
 
 -- =============================================================================
@@ -169,30 +196,31 @@ create index if not exists verifications_status_idx
 -- storage langsung hanya menghasilkan ciphertext sekaligus membuka jalur yang
 -- melewati pengecekan itu.
 
-drop policy if exists admin_read_certificate on storage.objects;
-create policy admin_read_certificate on storage.objects
-  for select to authenticated
-  using (bucket_id = 'certificate' and (select public.is_admin()));
-
-drop policy if exists admin_read_chat_images on storage.objects;
-create policy admin_read_chat_images on storage.objects
-  for select to authenticated
-  using (bucket_id = 'chat-images' and (select public.is_admin()));
-
-drop policy if exists admin_read_training_session_photos on storage.objects;
-create policy admin_read_training_session_photos on storage.objects
-  for select to authenticated
-  using (bucket_id = 'training-session-photos' and (select public.is_admin()));
-
-drop policy if exists admin_read_trainer_videos on storage.objects;
-create policy admin_read_trainer_videos on storage.objects
-  for select to authenticated
-  using (bucket_id = 'trainer-videos' and (select public.is_admin()));
-
-drop policy if exists admin_read_trainer_photos on storage.objects;
-create policy admin_read_trainer_photos on storage.objects
-  for select to authenticated
-  using (bucket_id = 'trainer-photos' and (select public.is_admin()));
+-- storage.objects sering dimiliki peran lain, dan membuat policy di sana bisa
+-- ditolak. Dibungkus supaya penolakan itu tidak membatalkan seluruh migrasi —
+-- panel tetap berfungsi, yang hilang hanya pratinjau berkas privat.
+do $mig$
+declare
+  b      text;
+  policy text;
+  buckets text[] := array[
+    'certificate', 'chat-images', 'training-session-photos',
+    'trainer-videos', 'trainer-photos'
+  ];
+begin
+  foreach b in array buckets loop
+    policy := 'admin_read_' || replace(b, '-', '_');
+    execute format('drop policy if exists %I on storage.objects', policy);
+    execute format(
+      'create policy %I on storage.objects for select to authenticated '
+      || 'using (bucket_id = %L and (select public.is_admin()))',
+      policy, b
+    );
+  end loop;
+  raise notice 'Policy baca storage admin dibuat untuk % bucket.', array_length(buckets, 1);
+exception when others then
+  raise notice 'LEWAT: policy storage tidak bisa dibuat (%). Pratinjau berkas privat di panel tidak akan tampil sampai ini dijalankan oleh peran yang berhak.', sqlerrm;
+end $mig$;
 
 
 -- =============================================================================
@@ -375,20 +403,29 @@ where c.name = v.name and c.icon_key is null;
 -- Bucket publik: ikon kategori tampil di beranda situs marketing dan di
 -- aplikasi sebelum login, jadi signed URL hanya menambah round-trip tanpa
 -- melindungi apa pun. Tidak ada data pribadi di sini.
-insert into storage.buckets (id, name, public)
-values ('category-icons', 'category-icons', true)
-on conflict (id) do nothing;
+-- Sama seperti bagian storage di atas: dibungkus supaya penolakan izin tidak
+-- membatalkan seluruh migrasi. Tanpa bucket ini, MEMILIH ikon dari paket tetap
+-- berfungsi penuh; yang belum bisa hanya MENGUNGGAH berkas ikon sendiri.
+do $mig$
+begin
+  insert into storage.buckets (id, name, public)
+  values ('category-icons', 'category-icons', true)
+  on conflict (id) do nothing;
 
-drop policy if exists category_icons_public_read on storage.objects;
-create policy category_icons_public_read on storage.objects
-  for select to anon, authenticated
-  using (bucket_id = 'category-icons');
+  execute 'drop policy if exists category_icons_public_read on storage.objects';
+  execute 'create policy category_icons_public_read on storage.objects '
+       || 'for select to anon, authenticated using (bucket_id = ''category-icons'')';
 
-drop policy if exists category_icons_admin_write on storage.objects;
-create policy category_icons_admin_write on storage.objects
-  for all to authenticated
-  using (bucket_id = 'category-icons' and (select public.is_admin()))
-  with check (bucket_id = 'category-icons' and (select public.is_admin()));
+  execute 'drop policy if exists category_icons_admin_write on storage.objects';
+  execute 'create policy category_icons_admin_write on storage.objects '
+       || 'for all to authenticated '
+       || 'using (bucket_id = ''category-icons'' and (select public.is_admin())) '
+       || 'with check (bucket_id = ''category-icons'' and (select public.is_admin()))';
+
+  raise notice 'Bucket category-icons siap.';
+exception when others then
+  raise notice 'LEWAT: bucket category-icons tidak bisa disiapkan (%). Memilih ikon dari paket tetap jalan; unggah berkas belum bisa.', sqlerrm;
+end $mig$;
 
 
 -- =============================================================================
