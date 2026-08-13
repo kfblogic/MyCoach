@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
+import { formatSessionDate } from "@lib/formatSessionDate";
 
 // ===== Helpers =====
 const todayStr = () => {
@@ -357,7 +358,7 @@ export function useTrainerCalendar() {
           role: "customer",
           type: "booking_confirmed",
           title: "Sesi Dikonfirmasi Trainer",
-          message: `Sesi ${sessionDate} ${normalizeHM(sessionTime)} telah dikonfirmasi trainer.`,
+          message: `Sesi ${formatSessionDate(sessionDate, normalizeHM(sessionTime))} telah dikonfirmasi trainer.`,
           data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
           is_read: false,
         });
@@ -395,7 +396,7 @@ export function useTrainerCalendar() {
           role: "customer",
           type: "booking_rejected",
           title: "Sesi Ditolak Trainer",
-          message: `Sesi ${sessionDate} ${normalizeHM(sessionTime)} tidak dapat diterima trainer.`,
+          message: `Sesi ${formatSessionDate(sessionDate, normalizeHM(sessionTime))} tidak dapat diterima trainer.`,
           data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
           is_read: false,
         });
@@ -530,7 +531,7 @@ export function useTrainerCalendar() {
         role: "customer",
         type: "canceled",
         title: "Sesi Dibatalkan Trainer",
-        message: `Sesi ${sessionDate} ${sessionTime} dibatalkan oleh trainer.`,
+        message: `Sesi ${formatSessionDate(sessionDate, normalizeHM(sessionTime))} dibatalkan oleh trainer.`,
         data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
         is_read: false,
       });
