@@ -12,6 +12,31 @@ alter table public.training_feedbacks
   add column if not exists hidden_at timestamptz,
   add column if not exists hidden_by uuid references auth.users(id);
 
+-- CATATAN: diperiksa langsung ke database, `trainer_video_comments` TERNYATA
+-- BELUM ADA — customer_video_feed.sql yang membuatnya belum pernah dijalankan.
+-- Dibuat di sini supaya moderasi komentar tidak menunggu berkas lain, dan tetap
+-- aman kalau berkas itu dijalankan belakangan.
+create table if not exists public.trainer_video_comments (
+  id         uuid primary key default gen_random_uuid(),
+  video_id   uuid not null references public.trainer_videos(id) on delete cascade,
+  author_id  uuid not null references auth.users(id) on delete cascade,
+  body       text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+
+alter table public.trainer_video_comments enable row level security;
+
+create index if not exists trainer_video_comments_video_idx
+  on public.trainer_video_comments (video_id, created_at desc);
+
+drop policy if exists trainer_video_comments_public_read on public.trainer_video_comments;
+create policy trainer_video_comments_public_read on public.trainer_video_comments
+  for select to authenticated using (true);
+
+drop policy if exists trainer_video_comments_own_write on public.trainer_video_comments;
+create policy trainer_video_comments_own_write on public.trainer_video_comments
+  for insert to authenticated with check (author_id = (select auth.uid()));
+
 alter table public.trainer_video_comments
   add column if not exists hidden_at timestamptz,
   add column if not exists hidden_by uuid references auth.users(id);

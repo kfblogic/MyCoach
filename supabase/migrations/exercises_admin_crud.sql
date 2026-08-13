@@ -3,6 +3,21 @@
 -- Tabel `exercises` dibuat dengan catatan eksplisit "managed manually via SQL
 -- (admin), not CRUD from app" — tidak ada satu pun policy tulis, jadi pustaka
 -- gerakan hanya bisa diubah lewat SQL editor. Panel admin sekarang mengelolanya.
+--
+-- CATATAN: diperiksa langsung ke database, tabel ini TERNYATA BELUM ADA sama
+-- sekali — exercise_library.sql memang ditandai belum di-apply di CLAUDE.md.
+-- Jadi berkas ini membuatnya lebih dulu, bukan sekadar menambahkan policy ke
+-- tabel yang diasumsikan sudah ada.
+
+create table if not exists public.exercises (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null,
+  muscle_groups text[] not null default '{}',
+  steps         jsonb not null default '[]'::jsonb,
+  created_at    timestamptz not null default now()
+);
+
+alter table public.exercises enable row level security;
 
 drop policy if exists admin_manage_exercises on public.exercises;
 create policy admin_manage_exercises on public.exercises
