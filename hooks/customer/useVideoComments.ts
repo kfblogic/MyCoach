@@ -27,6 +27,8 @@ export function useVideoComments(videoId?: string | null) {
       const { data, error } = await supabase
         .from("trainer_video_comments")
         .select("id, author_id, body, created_at")
+        // Komentar yang disembunyikan admin tetap tersimpan, tapi tidak tampil.
+        .is("hidden_at", null)
         .eq("video_id", videoId)
         .order("created_at", { ascending: false });
 

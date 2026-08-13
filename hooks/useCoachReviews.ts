@@ -37,6 +37,9 @@ export async function fetchCoachReviews(params: {
       "id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id, session_date, session_time",
       { count: "exact" }
     )
+    // Ulasan yang disembunyikan admin tidak dihapus (masih jadi bukti bila ada
+    // sengketa), tapi tidak ikut tampil.
+    .is("hidden_at", null)
     .eq("trainer_id", trainerId)
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);

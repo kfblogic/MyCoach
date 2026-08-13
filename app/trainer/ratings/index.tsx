@@ -36,6 +36,7 @@ export default function MyRatingsScreen() {
     const { data, error } = await supabase
       .from("training_feedbacks")
       .select("id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id")
+      .is("hidden_at", null)
       .eq("trainer_id", userId)
       .order("created_at", { ascending: false });
     if (error) { logErrorToServer({ error, tag: "MyRatingsScreen:load" }); setReviews([]); return; }

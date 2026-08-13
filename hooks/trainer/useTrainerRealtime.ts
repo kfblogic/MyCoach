@@ -209,6 +209,8 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       const { data: feedbackRows, error: fErr } = await supabase
         .from("training_feedbacks")
         .select("trainer_id, trainer_rating")
+        // Ulasan yang disembunyikan admin juga tidak boleh ikut menghitung rating.
+        .is("hidden_at", null)
         .in("trainer_id", trainerIds);
       if (fErr) {
         logErrorToServer({ error: fErr, tag: "useTrainerRealtime:load training_feedbacks" });
