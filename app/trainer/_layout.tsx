@@ -15,6 +15,7 @@ import * as Notifications from "expo-notifications";
 import { useTheme } from "@hooks/useTheme";
 import TrainerTabBar from "@components/trainer/TrainerTabBar";
 import AppLockGate from "@components/security/AppLockGate";
+import EventPopup from "@components/ui/EventPopup";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 
 export default function Layout() {
@@ -82,6 +83,7 @@ export default function Layout() {
               }}
             />
             <TrainerTabBar />
+            <EventPopup role="trainer" />
           </View>
           </AppLockGate>
         </SafeAreaProvider>
