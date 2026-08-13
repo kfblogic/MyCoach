@@ -17,6 +17,7 @@ import {
   queryWithFallback,
   isDegraded,
 } from "../lib/db/gracefulQuery.ts";
+import { formatChatTime } from "../lib/formatChatTime.ts";
 
 // ── blocksSlot ───────────────────────────────────────────────────────────────
 // Salah di sini artinya customer memesan jam yang sudah dipakai trainer, atau
@@ -141,4 +142,33 @@ test("count diteruskan untuk query berhitung", async () => {
     ok([])
   );
   assert.equal(res.count, 42);
+});
+
+// ── formatChatTime ───────────────────────────────────────────────────────────
+// Sebelumnya `toLocaleString()` tanpa argumen: format mengikuti locale
+// perangkat, jadi hasilnya berbeda-beda per pengguna dan tidak pernah cocok
+// dengan format tanggal di layar lain.
+
+const NOW = new Date("2026-08-14T12:00:00");
+
+test("pesan hari ini hanya menampilkan jam, tanpa detik", () => {
+  const s = formatChatTime("2026-08-14T09:05:00", NOW);
+  assert.match(s, /^\d{2}[.:]\d{2}$/, `dapat "${s}"`);
+});
+
+test("pesan tahun ini menampilkan tanggal dan bulan, tanpa tahun", () => {
+  const s = formatChatTime("2026-08-10T03:53:48", NOW);
+  assert.match(s, /10/);
+  assert.ok(!s.includes("2026"), `tahun tidak perlu di tahun berjalan: "${s}"`);
+});
+
+test("pesan tahun lalu menyertakan tahunnya", () => {
+  const s = formatChatTime("2025-12-31T23:00:00", NOW);
+  assert.match(s, /2025/, `dapat "${s}"`);
+});
+
+test("waktu kosong atau tidak valid tidak menghasilkan Invalid Date", () => {
+  for (const v of [null, undefined, "", "bukan tanggal"]) {
+    assert.equal(formatChatTime(v, NOW), "");
+  }
 });

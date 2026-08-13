@@ -20,6 +20,7 @@ type LoadOptions = {
 };
 
 import { hasActiveChatSessions } from "@lib/chat/activeChatSessions";
+import { formatChatTime } from "@lib/formatChatTime";
 
 export function useTrainerChatList() {
   const [chats, setChats] = useState<TrainerChatPreview[]>([]);
@@ -167,7 +168,7 @@ export function useTrainerChatList() {
 
           const lastAt = conv?.last_message_at as string | null;
           const lastTs = lastAt ? new Date(lastAt).getTime() : 0;
-          const lastTime = lastAt ? new Date(lastAt).toLocaleString() : "";
+          const lastTime = formatChatTime(lastAt);
 
           const online = statusMap.get(cid) ?? false;
           const unread = conv?.unread_for_trainer ?? 0;
