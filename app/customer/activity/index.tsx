@@ -1,33 +1,74 @@
 // app/customer/activity/index.tsx
+//
+// Layar ini ikut folder Figma Customer: dark-only token C/F, ikon dari paket
+// Figma (`@lib/icons`), dan header standar `HeaderActions`. Sebelumnya masih
+// memakai `useTheme()` + heroicons + emas legacy #E7CA66, satu-satunya layar
+// customer yang tertinggal dari rombak Figma.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, Modal,
   Pressable, ActivityIndicator, RefreshControl,
-  Animated, PanResponder, Dimensions, Image, TextInput,
+  Animated, PanResponder, useWindowDimensions, Image, TextInput,
+  KeyboardAvoidingView, Platform,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Calendar } from "react-native-calendars";
 import { router, useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  ClockIcon, CheckCircleIcon, ExclamationCircleIcon,
-  CalendarDaysIcon, PlayCircleIcon, XMarkIcon, PlusCircleIcon,
-  ChevronRightIcon, ArrowPathIcon, UserCircleIcon,
-  BellAlertIcon, StarIcon,
-  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, ChevronDownIcon,
-} from "react-native-heroicons/solid";
+  ClockIcon, CheckIcon, WarningIcon, CalendarIcon, PlayIconFigma,
+  CrossIcon, AddIcon, ChevronRightIcon, ChevronDownIcon,
+  NotificationIcon, StarIcon, PhotoIcon, TrashIconFigma,
+  BookingsCompleteIcon, FlashIcon, TrainingIcon, SendIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useBookingsRealtime, EnrichedBooking } from "@hooks/useBookingsRealtime";
 import { useNotifications } from "@hooks/useNotifications";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { showAppAlert } from "@components/ui/AppAlert";
-import { useTheme } from "@hooks/useTheme";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
+import { C, F } from "@components/auth/AuthTokens";
+import { cw } from "@lib/responsive";
 import { useTrainerAvailabilityRealtime } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 import { useTrainingSessionReportsRealtime, type TrainingSessionReport } from "@hooks/useTrainingSessionReportsRealtime";
 import { useProfile } from "@hooks/useProfile";
+import { blocksSlot } from "@lib/booking/slotConflict";
+
+// ─── Palet ────────────────────────────────────────────────────────────────────
+// Bentuknya sengaja meniru objek `colors` dari useTheme() supaya seluruh isi
+// layar bisa pindah ke token Figma tanpa mengubah tiap pemakaian satu per satu.
+// Pola yang sama dipakai GYM_PALETTE di Gym Hub.
+const P = {
+  bg: C.bg,
+  surface: C.surface,
+  surfaceAlt: C.surfaceAlt,
+  surfaceMuted: C.surfaceAlt,
+  border: C.border,
+  text: C.textPrimary,
+  subtext: C.textSecondary,
+  placeholder: C.textMuted,
+  input: C.surfaceAlt,
+} as const;
+
+// Aksen status memakai palet Accent Figma, bukan warna Tailwind acak.
+const ACCENT = {
+  gold: C.primary,
+  goldSurface: C.primarySurface,
+  green: "#2AC659",
+  greenSurface: "#1D2D22",
+  blue: "#499FE8",
+  blueSurface: "#202930",
+  purple: "#8D6AFF",
+  purpleSurface: "#272432",
+  orange: "#E0974D",
+  orangeSurface: "#2F2821",
+  red: "#E56D61",
+  redSurface: "#302423",
+  grey: "#808080",
+  greySurface: "#262626",
+} as const;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -153,103 +194,110 @@ function stepIndexFromFlow(flow: FlowStatus): number {
 }
 
 function FlowIndicator({ flow }: { flow: FlowStatus }) {
-  const { theme } = useTheme();
-  const isLight = theme === "light";
-  const inactiveDotBg = isLight ? "#F3F4F6" : "#1A1A1A";
-  const inactiveDotBorder = isLight ? "#D1D5DB" : "#333";
-  const inactiveConnector = isLight ? "#E5E7EB" : "#2A2A2A";
-  const inactiveStepNum = isLight ? "#9CA3AF" : "#555";
-  const inactiveLabel = isLight ? "#6B7280" : "#444";
-
-  if (flow === "cancelled") return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
-      <XMarkIcon size={14} color="#EF4444" />
-      <Text style={{ color: "#EF4444", fontSize: 11, fontWeight: "600" }}>Dibatalkan</Text>
-    </View>
-  );
+  if (flow === "cancelled")
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5), marginTop: cw(2.5) }}>
+        <CrossIcon size={cw(3.4)} color={ACCENT.red} />
+        <Text style={{ color: ACCENT.red, fontFamily: F.bodySemiBold, fontSize: cw(2.9) }}>Dibatalkan</Text>
+      </View>
+    );
 
   const activeStep = stepIndexFromFlow(flow);
+  const dot = cw(5.6);
   return (
-    <View style={{ marginTop: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        {FLOW_STEPS.map((step, i) => {
-          const isCurrent = i === Math.max(0, activeStep - 1);
-          const dotBg = activeStep > i ? "#22c55e20" : i === activeStep - 1 ? "#E7CA6620" : inactiveDotBg;
-          const dotBorder = activeStep > i ? "#22c55e" : isCurrent ? "#E7CA66" : inactiveDotBorder;
-          return (
-            <React.Fragment key={step.key}>
-              <View style={{ alignItems: "center" }}>
-                <View style={{
-                  width: 22, height: 22, borderRadius: 11,
-                  backgroundColor: dotBg,
-                  borderWidth: 1.5, borderColor: dotBorder,
-                  alignItems: "center", justifyContent: "center",
-                }}>
-                  {activeStep > i ? (
-                    <CheckCircleIcon size={12} color="#22c55e" />
-                  ) : (
-                    <Text style={{
-                      color: isCurrent ? "#E7CA66" : inactiveStepNum,
-                      fontSize: 9, fontWeight: "700",
-                    }}>{i + 1}</Text>
-                  )}
-                </View>
-                <Text style={{
-                  fontSize: 8,
-                  color: activeStep > i ? "#22c55e" : isCurrent ? "#E7CA66" : inactiveLabel,
-                  marginTop: 3, fontWeight: "600",
-                }}>{step.label}</Text>
+    <View style={{ marginTop: cw(3), flexDirection: "row", alignItems: "flex-start" }}>
+      {FLOW_STEPS.map((step, i) => {
+        const done = activeStep > i;
+        const isCurrent = i === Math.max(0, activeStep - 1);
+        const tone = done ? ACCENT.green : isCurrent ? ACCENT.gold : P.subtext;
+        return (
+          <React.Fragment key={step.key}>
+            <View style={{ alignItems: "center", width: cw(15) }}>
+              <View
+                style={{
+                  width: dot,
+                  height: dot,
+                  borderRadius: dot / 2,
+                  backgroundColor: done ? ACCENT.greenSurface : isCurrent ? ACCENT.goldSurface : C.surfaceAlt,
+                  borderWidth: 1.5,
+                  borderColor: done ? ACCENT.green : isCurrent ? ACCENT.gold : P.border,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {done ? (
+                  <CheckIcon size={cw(3)} color={ACCENT.green} />
+                ) : (
+                  <Text style={{ color: tone, fontFamily: F.bodySemiBold, fontSize: cw(2.4) }}>{i + 1}</Text>
+                )}
               </View>
-              {i < FLOW_STEPS.length - 1 && (
-                <View style={{
-                  flex: 1, height: 1.5,
-                  backgroundColor: activeStep > i + 1 ? "#22c55e" : inactiveConnector,
-                  marginBottom: 10, marginHorizontal: 2,
-                }} />
-              )}
-            </React.Fragment>
-          );
-        })}
-      </View>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: cw(2.3), color: tone, marginTop: cw(1), fontFamily: F.bodyMedium }}
+              >
+                {step.label}
+              </Text>
+            </View>
+            {i < FLOW_STEPS.length - 1 && (
+              <View
+                style={{
+                  flex: 1,
+                  height: 1.5,
+                  backgroundColor: activeStep > i + 1 ? ACCENT.green : P.border,
+                  marginTop: dot / 2,
+                }}
+              />
+            )}
+          </React.Fragment>
+        );
+      })}
     </View>
   );
 }
 
 // ─── Status Badge ─────────────────────────────────────────────────────────────
+const FLOW_CFG: Record<FlowStatus, { label: string; color: string; bg: string }> = {
+  pending_payment:      { label: "Menunggu Pembayaran", color: ACCENT.orange, bg: ACCENT.orangeSurface },
+  pending_confirmation: { label: "Menunggu Konfirmasi Trainer", color: ACCENT.orange, bg: ACCENT.orangeSurface },
+  upcoming_confirmed:   { label: "Terjadwal", color: ACCENT.green, bg: ACCENT.greenSurface },
+  ongoing_today:        { label: "Hari Ini", color: ACCENT.blue, bg: ACCENT.blueSurface },
+  in_progress:          { label: "Sedang Berlangsung", color: ACCENT.purple, bg: ACCENT.purpleSurface },
+  waiting_confirm:      { label: "Menunggu Konfirmasi Anda", color: ACCENT.gold, bg: ACCENT.goldSurface },
+  completed:            { label: "Selesai", color: ACCENT.green, bg: ACCENT.greenSurface },
+  cancelled:            { label: "Dibatalkan", color: ACCENT.red, bg: ACCENT.redSurface },
+};
+
 function StatusBadge({ flow }: { flow: FlowStatus }) {
-  const cfg: Record<FlowStatus, { label: string; color: string; bg: string }> = {
-    pending_payment:       { label: "Menunggu Pembayaran", color: "#F59E0B", bg: "#F59E0B15" },
-    pending_confirmation:  { label: "Menunggu Konfirmasi Trainer", color: "#F59E0B", bg: "#F59E0B15" },
-    upcoming_confirmed:    { label: "Dikonfirmasi — Terjadwal", color: "#22c55e", bg: "#22c55e15" },
-    ongoing_today:         { label: "Hari Ini", color: "#3b82f6", bg: "#3b82f615" },
-    in_progress:           { label: "Sedang Berlangsung", color: "#a855f7", bg: "#a855f715" },
-    waiting_confirm:       { label: "Menunggu Konfirmasi Anda", color: "#E7CA66", bg: "#E7CA6615" },
-    completed:             { label: "Selesai", color: "#10B981", bg: "#10B98115" },
-    cancelled:             { label: "Dibatalkan", color: "#EF4444", bg: "#EF444415" },
-  };
-  const c = cfg[flow];
+  const c = FLOW_CFG[flow];
   return (
-    <View style={{
-      alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 3,
-      borderRadius: 20, backgroundColor: c.bg,
-      borderWidth: 1, borderColor: c.color + "50",
-    }}>
-      <Text style={{ color: c.color, fontSize: 10, fontWeight: "700" }}>{c.label}</Text>
+    <View
+      style={{
+        alignSelf: "flex-start",
+        maxWidth: wp("38%"),
+        paddingHorizontal: cw(2.2),
+        paddingVertical: cw(1),
+        borderRadius: cw(1.8),
+        backgroundColor: c.bg,
+      }}
+    >
+      <Text numberOfLines={1} style={{ color: c.color, fontSize: cw(2.6), fontFamily: F.bodySemiBold }}>
+        {c.label}
+      </Text>
     </View>
   );
 }
 
 // ─── Per-session status info ───────────────────────────────────────────────────
-function sessionStatusInfo(status?: string): { label: string; color: string } {
+function sessionStatusInfo(status?: string): { label: string; color: string; bg: string } {
   switch (status) {
-    case "pending_confirmation": return { label: "Menunggu Konfirmasi", color: "#F59E0B" };
-    case "ongoing": return { label: "Hari Ini", color: "#3b82f6" };
-    case "in_progress": return { label: "Berlangsung", color: "#a855f7" };
-    case "waiting_customer_confirm": return { label: "Konfirmasi Anda", color: "#E7CA66" };
-    case "completed": return { label: "Selesai", color: "#10B981" };
+    case "pending_confirmation": return { label: "Menunggu Konfirmasi", color: ACCENT.orange, bg: ACCENT.orangeSurface };
+    case "ongoing": return { label: "Hari Ini", color: ACCENT.blue, bg: ACCENT.blueSurface };
+    case "in_progress": return { label: "Berlangsung", color: ACCENT.purple, bg: ACCENT.purpleSurface };
+    case "waiting_customer_confirm": return { label: "Konfirmasi Anda", color: ACCENT.gold, bg: ACCENT.goldSurface };
+    case "completed": return { label: "Selesai", color: ACCENT.green, bg: ACCENT.greenSurface };
     case "cancelled":
-    case "cancel_pending": return { label: "Dibatalkan", color: "#EF4444" };
-    default: return { label: "Terjadwal", color: "#22c55e" }; // upcoming / no-status
+    case "cancel_pending": return { label: "Dibatalkan", color: ACCENT.red, bg: ACCENT.redSurface };
+    default: return { label: "Terjadwal", color: ACCENT.green, bg: ACCENT.greenSurface }; // upcoming / no-status
   }
 }
 
@@ -265,7 +313,7 @@ function BookingCard({
   onAddSession: (booking: EnrichedBooking) => void;
   onTapSession: (booking: EnrichedBooking, session: Session) => void;
 }) {
-  const { colors } = useTheme();
+  const colors = P;
   const [expanded, setExpanded] = useState(false);
   const flow = deriveFlow(booking);
   const next = nextSession(booking.sessions as Session[]);
@@ -306,51 +354,50 @@ function BookingCard({
   };
 
   const actionColor: Partial<Record<FlowStatus, string>> = {
-    waiting_confirm: "#E7CA66",
-    ongoing_today: "#3b82f6",
-    in_progress: "#a855f7",
+    waiting_confirm: ACCENT.gold,
+    ongoing_today: ACCENT.blue,
+    in_progress: ACCENT.purple,
   };
+  const actionSurface: Partial<Record<FlowStatus, string>> = {
+    waiting_confirm: ACCENT.goldSurface,
+    ongoing_today: ACCENT.blueSurface,
+    in_progress: ACCENT.purpleSurface,
+  };
+
+  const accentBar =
+    flow === "waiting_confirm" ? ACCENT.gold
+      : flow === "in_progress" ? ACCENT.purple
+      : flow === "pending_confirmation" ? ACCENT.orange
+      : null;
+  const avatar = cw(8);
 
   return (
     <View style={{
-      backgroundColor: colors.surface, borderRadius: 20, marginBottom: 12,
-      borderWidth: 1,
-      borderColor: flow === "waiting_confirm" ? "#E7CA6640"
-        : flow === "in_progress" ? "#a855f740"
-        : flow === "pending_confirmation" ? "#F59E0B30"
-        : colors.border,
+      backgroundColor: colors.surface, borderRadius: cw(3.2), marginBottom: hp("1.4%"),
       overflow: "hidden",
     }}>
-      {/* Top accent bar */}
-      {flow === "waiting_confirm" && (
-        <View style={{ height: 3, backgroundColor: "#E7CA66" }} />
-      )}
-      {flow === "in_progress" && (
-        <View style={{ height: 3, backgroundColor: "#a855f7" }} />
-      )}
-      {flow === "pending_confirmation" && (
-        <View style={{ height: 3, backgroundColor: "#F59E0B" }} />
-      )}
+      {/* Garis aksen atas menandai kartu yang butuh perhatian */}
+      {accentBar && <View style={{ height: 3, backgroundColor: accentBar }} />}
 
-      <View style={{ padding: wp("4%") }}>
+      <View style={{ padding: cw(4) }}>
         {/* Header row */}
-        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
-          <View style={{ flex: 1, marginRight: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 3 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: cw(2) }}>
+          <View style={{ flex: 1, marginRight: cw(2) }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginBottom: cw(1) }}>
               <View style={{
-                width: 28, height: 28, borderRadius: 14,
-                backgroundColor: "#2A2110", borderWidth: 1, borderColor: "#E7CA6640",
+                width: avatar, height: avatar, borderRadius: avatar / 2,
+                backgroundColor: C.primarySurface,
                 alignItems: "center", justifyContent: "center",
               }}>
-                <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: 12 }}>
+                <Text style={{ color: C.primary, fontFamily: F.bodySemiBold, fontSize: cw(3.2) }}>
                   {booking.coach_name[0]?.toUpperCase() || "T"}
                 </Text>
               </View>
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: wp("3.8%") }} numberOfLines={1}>
+              <Text style={{ flex: 1, color: colors.text, fontFamily: F.bodySemiBold, fontSize: cw(3.6) }} numberOfLines={1}>
                 {booking.coach_name}
               </Text>
             </View>
-            <Text style={{ color: colors.subtext, fontSize: wp("3%") }} numberOfLines={1}>
+            <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(3) }} numberOfLines={1}>
               {booking.category_names[0] || "Personal Coaching"}
             </Text>
           </View>
@@ -362,24 +409,28 @@ function BookingCard({
 
         {/* Session info */}
         <View style={{
-          flexDirection: "row", justifyContent: "space-between",
-          marginTop: 12, paddingTop: 10,
+          flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+          marginTop: cw(3), paddingTop: cw(2.5), gap: cw(2),
           borderTopWidth: 1, borderTopColor: colors.border,
         }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-            <CalendarDaysIcon size={13} color="#888" />
-            <Text style={{ color: colors.subtext, fontSize: 11 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5), flex: 1 }}>
+            <CalendarIcon size={cw(3.6)} color={colors.subtext} />
+            <Text numberOfLines={1} style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.9), flex: 1 }}>
               {next ? `${formatDateID(next.date)} • ${normalizeHM(next.time)}` : "Tidak ada jadwal"}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text style={{ color: colors.placeholder, fontSize: 10 }}>{completedSessions}/{totalSessions} sesi</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
+            <Text style={{ color: colors.placeholder, fontFamily: F.body, fontSize: cw(2.7) }}>
+              {completedSessions}/{totalSessions} sesi
+            </Text>
             {pendingSessions > 0 && (
               <View style={{
-                backgroundColor: "#F59E0B20", paddingHorizontal: 6, paddingVertical: 1,
-                borderRadius: 8, borderWidth: 1, borderColor: "#F59E0B40",
+                backgroundColor: ACCENT.orangeSurface, paddingHorizontal: cw(1.8), paddingVertical: cw(0.6),
+                borderRadius: cw(1.4),
               }}>
-                <Text style={{ color: "#F59E0B", fontSize: 9 }}>+{pendingSessions} pending</Text>
+                <Text style={{ color: ACCENT.orange, fontFamily: F.bodySemiBold, fontSize: cw(2.4) }}>
+                  +{pendingSessions}
+                </Text>
               </View>
             )}
           </View>
@@ -390,66 +441,66 @@ function BookingCard({
           <TouchableOpacity
             onPress={() => setExpanded((v) => !v)}
             activeOpacity={0.7}
+            accessibilityRole="button"
             style={{
               flexDirection: "row", alignItems: "center", justifyContent: "center",
-              gap: 5, marginTop: 10,
-              paddingVertical: 7, borderRadius: 10,
+              gap: cw(1.5), marginTop: cw(2.5), minHeight: 40,
+              borderRadius: cw(2.4),
               backgroundColor: colors.surfaceMuted,
-              borderWidth: 1, borderColor: colors.border,
             }}
           >
-            <Text style={{ color: "#E7CA66", fontSize: 11, fontWeight: "600" }}>
+            <Text style={{ color: C.primary, fontFamily: F.bodySemiBold, fontSize: cw(2.9) }}>
               {expanded ? "Sembunyikan detail sesi" : `Lihat detail ${totalSessions} sesi`}
             </Text>
             {isMixed && !expanded && (
               <View style={{
-                paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6,
-                backgroundColor: "#F59E0B20",
+                paddingHorizontal: cw(1.6), paddingVertical: cw(0.5), borderRadius: cw(1.2),
+                backgroundColor: ACCENT.orangeSurface,
               }}>
-                <Text style={{ color: "#F59E0B", fontSize: 8, fontWeight: "700" }}>status campuran</Text>
+                <Text style={{ color: ACCENT.orange, fontFamily: F.bodySemiBold, fontSize: cw(2.3) }}>campuran</Text>
               </View>
             )}
             <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
-              <ChevronDownIcon size={13} color="#E7CA66" />
+              <ChevronDownIcon size={cw(3.4)} color={C.primary} />
             </View>
           </TouchableOpacity>
         )}
 
         {/* Detail sesi per-sesi dgn status masing-masing */}
         {expanded && totalSessions > 1 && (
-          <View style={{ marginTop: 8, gap: 6 }}>
+          <View style={{ marginTop: cw(2), gap: cw(1.5) }}>
             {sortedSessions.map((s, i) => {
               const info = sessionStatusInfo(s.status);
               return (
                 <TouchableOpacity
                   key={`${s.date}-${s.time}-${i}`}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
                   onPress={() => onTapSession(booking, s)}
                   style={{
                     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-                    paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10,
+                    paddingHorizontal: cw(2.5), minHeight: 44, gap: cw(2),
+                    borderRadius: cw(2.4),
                     backgroundColor: colors.surfaceMuted,
-                    borderWidth: 1, borderColor: colors.border,
                   }}
                 >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-                    <Text style={{ color: colors.placeholder, fontSize: 10, fontWeight: "700", width: 18 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5), flex: 1 }}>
+                    <Text style={{ color: colors.placeholder, fontFamily: F.bodySemiBold, fontSize: cw(2.6) }}>
                       {i + 1}.
                     </Text>
-                    <CalendarDaysIcon size={12} color={colors.subtext} />
-                    <Text style={{ color: colors.text, fontSize: 11 }} numberOfLines={1}>
+                    <CalendarIcon size={cw(3.2)} color={colors.subtext} />
+                    <Text numberOfLines={1} style={{ flex: 1, color: colors.text, fontFamily: F.body, fontSize: cw(2.9) }}>
                       {formatDateID(s.date)} • {normalizeHM(s.time)}
                     </Text>
                   </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
                     <View style={{
-                      paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20,
-                      backgroundColor: info.color + "18",
-                      borderWidth: 1, borderColor: info.color + "50",
+                      paddingHorizontal: cw(2), paddingVertical: cw(0.8), borderRadius: cw(1.6),
+                      backgroundColor: info.bg,
                     }}>
-                      <Text style={{ color: info.color, fontSize: 9, fontWeight: "700" }}>{info.label}</Text>
+                      <Text style={{ color: info.color, fontFamily: F.bodySemiBold, fontSize: cw(2.3) }}>{info.label}</Text>
                     </View>
-                    <ChevronRightIcon size={12} color={colors.subtext} />
+                    <ChevronRightIcon size={cw(3)} color={colors.subtext} />
                   </View>
                 </TouchableOpacity>
               );
@@ -458,23 +509,23 @@ function BookingCard({
         )}
 
         {/* Action buttons */}
-        <View style={{ marginTop: 12, gap: 8 }}>
+        <View style={{ marginTop: cw(3), gap: cw(2) }}>
           {actionLabel[flow] && (
             <TouchableOpacity
               onPress={() => onAction(booking, flow)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
               style={{
-                backgroundColor: (actionColor[flow] || "#E7CA66") + "18",
-                borderWidth: 1,
-                borderColor: (actionColor[flow] || "#E7CA66") + "60",
-                borderRadius: 12, padding: 12,
-                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                backgroundColor: actionSurface[flow] || C.primarySurface,
+                borderRadius: cw(2.6), minHeight: 48,
+                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: cw(2),
               }}
             >
-              {flow === "waiting_confirm" && <StarIcon size={14} color="#E7CA66" />}
-              {flow === "in_progress" && <PlayCircleIcon size={14} color="#a855f7" />}
+              {flow === "waiting_confirm" && <StarIcon size={cw(3.8)} color={ACCENT.gold} />}
+              {flow === "in_progress" && <PlayIconFigma size={cw(3.4)} color={ACCENT.purple} />}
               <Text style={{
-                color: actionColor[flow] || "#E7CA66",
-                fontWeight: "700", fontSize: wp("3.3%"),
+                color: actionColor[flow] || ACCENT.gold,
+                fontFamily: F.bodySemiBold, fontSize: cw(3.3),
               }}>{actionLabel[flow]}</Text>
             </TouchableOpacity>
           )}
@@ -482,15 +533,16 @@ function BookingCard({
           {showAddSession && (
             <TouchableOpacity
               onPress={() => onAddSession(booking)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
               style={{
-                borderWidth: 1, borderColor: "#E7CA6620",
-                borderRadius: 12, padding: 10,
-                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-                borderStyle: "dashed",
+                borderWidth: 1, borderColor: C.primary,
+                borderRadius: cw(2.6), minHeight: 44,
+                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: cw(2),
               }}
             >
-              <PlusCircleIcon size={14} color="#E7CA66" />
-              <Text style={{ color: "#E7CA66", fontWeight: "600", fontSize: wp("3%") }}>
+              <AddIcon size={cw(3.8)} color={C.primary} />
+              <Text style={{ color: C.primary, fontFamily: F.bodySemiBold, fontSize: cw(3.1) }}>
                 Tambah Sesi
               </Text>
             </TouchableOpacity>
@@ -502,8 +554,6 @@ function BookingCard({
 }
 
 // ─── Add Session Modal ────────────────────────────────────────────────────────
-const SCREEN_H = Dimensions.get("window").height;
-
 function AddSessionModal({
   visible,
   booking,
@@ -515,8 +565,11 @@ function AddSessionModal({
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const { theme, colors } = useTheme();
-  const isLight = theme === "light";
+  const colors = P;
+  const insets = useSafeAreaInsets();
+  // Tinggi layar dibaca reaktif (bukan Dimensions.get sekali saat modul dimuat)
+  // supaya sheet tetap benar setelah rotasi atau di mode layar terbagi.
+  const { height: SCREEN_H } = useWindowDimensions();
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedTime, setSelectedTime] = useState("");
   const [loading, setLoading] = useState(false);
@@ -532,7 +585,7 @@ function AddSessionModal({
     Animated.timing(translateY, { toValue: SCREEN_H, duration: 220, useNativeDriver: true }).start(() => {
       onClose();
     });
-  }, [translateY, onClose]);
+  }, [translateY, onClose, SCREEN_H]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -625,7 +678,7 @@ function AddSessionModal({
       m[selectedDate] = {
         ...(m[selectedDate] || {}),
         selected: true,
-        selectedColor: "#E7CA66",
+        selectedColor: C.primary,
         disableTouchEvent: false,
       };
     }
@@ -643,22 +696,24 @@ function AddSessionModal({
       setSlotsLoading(true);
       try {
         // 1) jam bentrok dari semua booking aktif trainer + sesi booking ini sendiri
+        // `bookings` tidak punya kolom `status`; status ada per-sesi di jsonb
+        // `sessions`. Menyaring kolom yang tidak ada membuat seluruh permintaan
+        // ditolak, jadi tidak ada satu pun jam bentrok yang terdeteksi.
         const { data } = await supabase
           .from("bookings")
-          .select("id, sessions, status")
-          .eq("trainer_id", booking.coach_id)
-          .in("status", ["ongoing", "upcoming"]);
+          .select("id, sessions")
+          .eq("trainer_id", booking.coach_id);
 
         const times: string[] = [];
         (data || []).forEach((b: any) => {
           const ss: any[] = Array.isArray(b.sessions) ? b.sessions : [];
           ss.forEach((s) => {
-            if (["cancelled", "cancel_pending", "completed"].includes(s?.status)) return;
+            if (!blocksSlot(s?.status)) return;
             if (s?.date === selectedDate && s?.time) times.push(normalizeHM(s.time));
           });
         });
         (booking.sessions || []).forEach((s: any) => {
-          if (["cancelled", "cancel_pending", "completed"].includes(s?.status)) return;
+          if (!blocksSlot(s?.status)) return;
           if (s?.date === selectedDate && s?.time) times.push(normalizeHM(s.time));
         });
         const busy = new Set(times);
@@ -738,64 +793,70 @@ function AddSessionModal({
   })();
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={closeSheet}>
-      <View style={{ flex: 1, backgroundColor: "#000000AA", justifyContent: "flex-end" }}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={closeSheet} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.66)", justifyContent: "flex-end" }}>
         <Pressable style={{ flex: 1 }} onPress={closeSheet} />
         <Animated.View
           style={{
             transform: [{ translateY }],
             backgroundColor: colors.surface,
-            borderTopLeftRadius: 28, borderTopRightRadius: 28,
-            borderTopWidth: 1, borderColor: "#E7CA6620",
+            borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6),
             maxHeight: SCREEN_H * 0.88,
-            paddingBottom: hp("3%"),
+            // Inset bawah wajib ditambahkan; tanpa ini tombol kirim tertimpa
+            // navigation bar Android / home indicator iOS.
+            paddingBottom: insets.bottom + cw(3),
           }}
         >
           {/* Drag handle (swipe down to close) */}
-          <View {...panResponder.panHandlers} style={{ paddingTop: 10, paddingBottom: 6, alignItems: "center" }}>
-            <View style={{ width: 44, height: 5, borderRadius: 3, backgroundColor: isLight ? "#D1D5DB" : "#444" }} />
+          <View {...panResponder.panHandlers} style={{ paddingTop: cw(2.5), paddingBottom: cw(1.5), alignItems: "center" }}>
+            <View style={{ width: cw(11), height: 5, borderRadius: 3, backgroundColor: P.border }} />
           </View>
 
-          <View style={{ paddingHorizontal: wp("6%") }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+          <View style={{ paddingHorizontal: cw(5) }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: cw(3.5), gap: cw(2) }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp("4.5%") }}>Tambah Sesi</Text>
-                <Text style={{ color: colors.subtext, fontSize: 11, marginTop: 2 }}>
+                <Text style={{ color: C.primary, fontFamily: F.bodySemiBold, fontSize: cw(4.4) }}>Tambah Sesi</Text>
+                <Text numberOfLines={1} style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.9), marginTop: 2 }}>
                   {booking?.coach_name} • {booking?.category_names[0] || "Gym"}
                 </Text>
               </View>
-              <Pressable onPress={closeSheet} style={{
-                width: 32, height: 32, borderRadius: 16,
-                backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center",
-              }}>
-                <XMarkIcon size={16} color={colors.subtext} />
+              <Pressable
+                onPress={closeSheet}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup"
+                hitSlop={8}
+                style={{
+                  width: cw(9), height: cw(9), borderRadius: cw(2.4),
+                  backgroundColor: colors.surfaceMuted, alignItems: "center", justifyContent: "center",
+                }}
+              >
+                <CrossIcon size={cw(4)} color={colors.subtext} />
               </Pressable>
             </View>
           </View>
 
           <ScrollView
-            style={{ paddingHorizontal: wp("6%") }}
+            style={{ paddingHorizontal: cw(5) }}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: hp("2%") }}
+            contentContainerStyle={{ paddingBottom: cw(4) }}
           >
             <View style={{
-              backgroundColor: isLight ? "#FFFBEB" : "#1A1000", borderRadius: 12, padding: 12,
-              borderWidth: 1, borderColor: "#F59E0B30", marginBottom: 18,
-              flexDirection: "row", gap: 8,
+              backgroundColor: ACCENT.orangeSurface, borderRadius: cw(2.6), padding: cw(3),
+              marginBottom: cw(4.5), flexDirection: "row", gap: cw(2), alignItems: "flex-start",
             }}>
-              <ExclamationCircleIcon size={16} color="#F59E0B" style={{ marginTop: 1 }} />
-              <Text style={{ color: isLight ? "#92400E" : "#FDE68A", fontSize: 11, flex: 1, lineHeight: 17 }}>
+              <WarningIcon size={cw(4)} color={ACCENT.orange} />
+              <Text style={{ color: ACCENT.orange, fontFamily: F.body, fontSize: cw(2.9), flex: 1, lineHeight: cw(4.4) }}>
                 Sesi tambahan akan menunggu konfirmasi trainer sebelum aktif.
               </Text>
             </View>
 
             {/* Kalender tanggal */}
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: wp("3.5%"), marginBottom: 8 }}>
+            <Text style={{ color: colors.text, fontFamily: F.bodySemiBold, fontSize: cw(3.5), marginBottom: cw(2) }}>
               Pilih Tanggal
             </Text>
             <View style={{
-              borderRadius: 16, overflow: "hidden", marginBottom: 18,
-              borderWidth: 1, borderColor: colors.border,
+              borderRadius: cw(3.2), overflow: "hidden", marginBottom: cw(4.5),
+              backgroundColor: colors.surfaceAlt,
             }}>
               <Calendar
                 minDate={todayISO}
@@ -805,44 +866,44 @@ function AddSessionModal({
                 }}
                 markedDates={markedDates}
                 theme={{
-                  calendarBackground: colors.surface,
+                  calendarBackground: colors.surfaceAlt,
                   dayTextColor: colors.text,
                   monthTextColor: colors.text,
-                  textDisabledColor: isLight ? "#D1D5DB" : "#3A3A3A",
-                  todayTextColor: "#E7CA66",
-                  selectedDayBackgroundColor: "#E7CA66",
+                  textDisabledColor: P.border,
+                  todayTextColor: C.primary,
+                  selectedDayBackgroundColor: C.primary,
                   selectedDayTextColor: "#111",
-                  arrowColor: "#E7CA66",
+                  arrowColor: C.primary,
                   textSectionTitleColor: colors.subtext,
                 }}
               />
             </View>
 
             {/* Slot waktu */}
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: wp("3.5%"), marginBottom: 8 }}>
+            <Text style={{ color: colors.text, fontFamily: F.bodySemiBold, fontSize: cw(3.5), marginBottom: cw(2) }}>
               Pilih Waktu
             </Text>
 
             {!selectedDate ? (
-              <Text style={{ color: colors.subtext, fontSize: 12, marginBottom: 8 }}>
+              <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(3), marginBottom: cw(2) }}>
                 Pilih tanggal dulu untuk melihat jam tersedia.
               </Text>
             ) : slotsLoading ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                <ActivityIndicator color="#E7CA66" size="small" />
-                <Text style={{ color: colors.subtext, fontSize: 12 }}>Memuat slot tersedia...</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginBottom: cw(2) }}>
+                <ActivityIndicator color={C.primary} size="small" />
+                <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(3) }}>Memuat slot tersedia...</Text>
               </View>
             ) : availableSlots.length === 0 ? (
               <View style={{
-                padding: 16, borderRadius: 12, borderWidth: 1, borderStyle: "dashed",
-                borderColor: colors.border, marginBottom: 8,
+                padding: cw(4), borderRadius: cw(2.6),
+                backgroundColor: colors.surfaceMuted, marginBottom: cw(2),
               }}>
-                <Text style={{ color: colors.subtext, fontSize: 12, textAlign: "center" }}>
+                <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(3), textAlign: "center" }}>
                   Tidak ada slot tersedia pada tanggal ini.
                 </Text>
               </View>
             ) : (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(2), marginBottom: cw(2) }}>
                 {availableSlots.map((hm) => {
                   const active = selectedTime === hm;
                   return (
@@ -850,18 +911,21 @@ function AddSessionModal({
                       key={hm}
                       onPress={() => setSelectedTime(hm)}
                       activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
                       style={{
-                        paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12,
-                        borderWidth: 1.5,
-                        borderColor: active ? "#E7CA66" : colors.border,
-                        backgroundColor: active ? "#E7CA6620" : colors.surfaceMuted,
-                        flexDirection: "row", alignItems: "center", gap: 5,
+                        paddingHorizontal: cw(4), minHeight: 44, justifyContent: "center",
+                        borderRadius: cw(2.4),
+                        borderWidth: 1,
+                        borderColor: active ? C.primary : "transparent",
+                        backgroundColor: active ? C.primarySurface : colors.surfaceMuted,
+                        flexDirection: "row", alignItems: "center", gap: cw(1.5),
                       }}
                     >
-                      <ClockIcon size={13} color={active ? "#E7CA66" : colors.subtext} />
+                      <ClockIcon size={cw(3.4)} color={active ? C.primary : colors.subtext} />
                       <Text style={{
-                        color: active ? "#E7CA66" : colors.text,
-                        fontSize: 13, fontWeight: active ? "700" : "500",
+                        color: active ? C.primary : colors.text,
+                        fontFamily: active ? F.bodySemiBold : F.body, fontSize: cw(3.3),
                       }}>{hm}</Text>
                     </TouchableOpacity>
                   );
@@ -873,18 +937,18 @@ function AddSessionModal({
               onPress={handleAdd}
               disabled={loading || !selectedDate || !selectedTime}
               activeOpacity={0.9}
-              style={{ borderRadius: 14, overflow: "hidden", marginTop: 16, opacity: (!selectedDate || !selectedTime) ? 0.5 : 1 }}
+              accessibilityRole="button"
+              style={{
+                borderRadius: cw(2.8), marginTop: cw(4), minHeight: 52,
+                flexDirection: "row", alignItems: "center", justifyContent: "center", gap: cw(2),
+                backgroundColor: C.primary,
+                opacity: !selectedDate || !selectedTime ? 0.4 : 1,
+              }}
             >
-              <LinearGradient
-                colors={loading ? ["#555", "#333"] : ["#E7CA66", "#C79B44"]}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                style={{ padding: 15, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
-              >
-                {loading ? <ActivityIndicator color="#fff" size="small" /> : <PlusCircleIcon size={18} color="#111" />}
-                <Text style={{ color: "#111", fontWeight: "800", fontSize: wp("3.8%") }}>
-                  {loading ? "Mengirim..." : "Kirim Permintaan Sesi"}
-                </Text>
-              </LinearGradient>
+              {loading ? <ActivityIndicator color="#111" size="small" /> : <SendIcon size={cw(4.2)} color="#111" />}
+              <Text style={{ color: "#111", fontFamily: F.bodySemiBold, fontSize: cw(3.6) }}>
+                {loading ? "Mengirim..." : "Kirim Permintaan Sesi"}
+              </Text>
             </TouchableOpacity>
           </ScrollView>
         </Animated.View>
@@ -894,17 +958,26 @@ function AddSessionModal({
 }
 
 // ─── Section Header ───────────────────────────────────────────────────────────
-function SectionHeader({ title, count, color = "#E7CA66" }: { title: string; count: number; color?: string }) {
-  const { colors } = useTheme();
+function SectionHeader({
+  title,
+  count,
+  color = C.primary,
+  surface = C.primarySurface,
+}: {
+  title: string;
+  count: number;
+  color?: string;
+  surface?: string;
+}) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, marginTop: 8 }}>
-      <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: color }} />
-      <Text style={{ color: colors.text, fontWeight: "800", fontSize: wp("4%") }}>{title}</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2), marginBottom: cw(3), marginTop: cw(2) }}>
+      <View style={{ width: 4, height: cw(4), borderRadius: 2, backgroundColor: color }} />
+      <Text style={{ color: P.text, fontFamily: F.bodySemiBold, fontSize: cw(4) }}>{title}</Text>
       <View style={{
-        paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10,
-        backgroundColor: color + "20",
+        paddingHorizontal: cw(2), paddingVertical: cw(0.6), borderRadius: cw(1.6),
+        backgroundColor: surface,
       }}>
-        <Text style={{ color, fontSize: 11, fontWeight: "700" }}>{count}</Text>
+        <Text style={{ color, fontFamily: F.bodySemiBold, fontSize: cw(2.8) }}>{count}</Text>
       </View>
     </View>
   );
@@ -912,8 +985,9 @@ function SectionHeader({ title, count, color = "#E7CA66" }: { title: string; cou
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function MyActivity() {
-  const { theme, colors } = useTheme();
-  const isLight = theme === "light";
+  const colors = P;
+  const headerTop = useHeaderContentTop();
+  const insets = useSafeAreaInsets();
   const { gymOnly } = useLocalSearchParams<{ gymOnly?: string }>();
   const isGymOnly = gymOnly === "true";
   const { bookings: allBookings, loading, reload } = useBookingsRealtime();
@@ -1004,104 +1078,86 @@ export default function MyActivity() {
     }
   };
 
+  const STATS = [
+    { label: "Total Sesi", value: totalSessions, color: ACCENT.gold, icon: TrainingIcon },
+    { label: "Selesai", value: completedSessions, color: ACCENT.green, icon: BookingsCompleteIcon },
+    { label: "Perlu Aksi", value: categorized.needsAction.length, color: ACCENT.purple, icon: FlashIcon },
+  ];
+
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: isLight ? "#FAFAFA" : "#0A0A0C" }}>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions
+        backTo="back"
+        forceDark
+        showChatDot={unreadCount > 0}
+        onPressChat={() => router.push("/customer/message/CustomerChatList")}
+      />
+
       <ScrollView
-        contentContainerStyle={{ paddingBottom: hp("5%") }}
+        contentContainerStyle={{
+          paddingHorizontal: cw(4.3),
+          paddingTop: headerTop,
+          paddingBottom: insets.bottom + cw(10),
+        }}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />
         }
       >
-        {/* ── Header ── */}
-        <LinearGradient
-          colors={isLight ? ["#FFFBEB", "#FFF3D6"] : ["#1A1500", "#0F0F0F"]}
-          style={{ paddingHorizontal: wp("5%"), paddingTop: hp("1.5%"), paddingBottom: hp("3%") }}
-        >
-          {/* Top bar: back + chat (simetris & responsif) */}
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: hp("2%") }}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.back()}
-              style={{
-                width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"),
-                alignItems: "center", justifyContent: "center",
-                backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border,
-              }}
-            >
-              <ArrowLeftIcon size={wp("5.5%")} color="#D6B24E" />
-            </TouchableOpacity>
+        {/* ── Judul + ringkasan ── */}
+        <Text style={{ color: P.text, fontFamily: F.heading, fontSize: cw(7.5), letterSpacing: 0.5 }}>
+          {isGymOnly ? "ACTIVITY GYM" : "MY ACTIVITY"}
+        </Text>
+        <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(3.1), marginTop: 2 }}>
+          {isGymOnly ? "Semua booking gym Anda" : "Pantau semua sesi pelatihan Anda"}
+        </Text>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => router.push("/customer/message/CustomerChatList")}
-              style={{
-                width: wp("11%"), height: wp("11%"), borderRadius: wp("5.5%"),
-                alignItems: "center", justifyContent: "center",
-                backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border,
-              }}
-            >
-              <ChatBubbleOvalLeftEllipsisIcon size={wp("5.5%")} color="#D6B24E" />
-              {unreadCount > 0 && (
-                <View style={{
-                  position: "absolute", top: wp("2.5%"), right: wp("2.5%"),
-                  width: wp("2.5%"), height: wp("2.5%"), borderRadius: wp("1.25%"),
-                  backgroundColor: "#EF4444",
-                }} />
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <Text style={{ color: "#C79B44", fontWeight: "800", fontSize: wp("7%") }}>
-            {isGymOnly ? "Activity Gym" : "My Activity"}
-          </Text>
-          <Text style={{ color: colors.subtext, fontSize: wp("3%"), marginTop: 4 }}>
-            {isGymOnly ? "Semua booking gym Anda" : "Pantau semua sesi pelatihan Anda"}
-          </Text>
-
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
-            {[
-              { label: "Total Sesi", value: totalSessions, color: "#E7CA66" },
-              { label: "Selesai", value: completedSessions, color: "#22c55e" },
-              { label: "Perlu Aksi", value: categorized.needsAction.length, color: "#a855f7" },
-            ].map((stat) => (
-              <View key={stat.label} style={{
-                flex: 1, backgroundColor: colors.surface, borderRadius: 14,
-                padding: 14, borderWidth: 1, borderColor: stat.color + "20",
-              }}>
-                <Text style={{ color: stat.color, fontWeight: "800", fontSize: wp("6%") }}>
+        <View style={{ flexDirection: "row", gap: cw(2.5), marginTop: hp("2%") }}>
+          {STATS.map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <View
+                key={stat.label}
+                style={{
+                  flex: 1,
+                  backgroundColor: colors.surface,
+                  borderRadius: cw(3.2),
+                  padding: cw(3.2),
+                }}
+              >
+                <Icon size={cw(4.4)} color={stat.color} />
+                <Text style={{ color: stat.color, fontFamily: F.bodySemiBold, fontSize: cw(5.6), marginTop: cw(1.5) }}>
                   {stat.value}
                 </Text>
-                <Text style={{ color: colors.subtext, fontSize: wp("2.8%"), marginTop: 2 }}>{stat.label}</Text>
+                <Text numberOfLines={1} style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.7) }}>
+                  {stat.label}
+                </Text>
               </View>
-            ))}
-          </View>
-        </LinearGradient>
+            );
+          })}
+        </View>
 
-        <View style={{ paddingHorizontal: wp("5%"), paddingTop: hp("2%") }}>
+        <View style={{ paddingTop: hp("2%") }}>
 
           {loading && !refreshing && (
-            <View style={{ alignItems: "center", padding: 40 }}>
-              <ActivityIndicator color="#E7CA66" size="large" />
-              <Text style={{ color: colors.subtext, marginTop: 12, fontSize: 13 }}>Memuat aktivitas...</Text>
+            <View style={{ alignItems: "center", paddingVertical: hp("6%") }}>
+              <ActivityIndicator color={C.primary} size="large" />
+              <Text style={{ color: colors.subtext, fontFamily: F.body, marginTop: cw(3), fontSize: cw(3.2) }}>
+                Memuat aktivitas...
+              </Text>
             </View>
           )}
 
           {/* ── Perlu Tindakan ── */}
           {categorized.needsAction.length > 0 && (
-            <View style={{ marginBottom: 8 }}>
-              <SectionHeader
-                title="Perlu Konfirmasi Anda"
-                count={categorized.needsAction.length}
-                color="#E7CA66"
-              />
+            <View style={{ marginBottom: cw(2) }}>
+              <SectionHeader title="Perlu Konfirmasi Anda" count={categorized.needsAction.length} />
               <View style={{
-                backgroundColor: "#1A1000", borderRadius: 16, padding: 14,
-                borderWidth: 1, borderColor: "#E7CA6625", marginBottom: 12,
-                flexDirection: "row", gap: 10,
+                backgroundColor: C.primarySurface, borderRadius: cw(3.2), padding: cw(3.5),
+                marginBottom: cw(3), flexDirection: "row", gap: cw(2.5), alignItems: "flex-start",
               }}>
-                <BellAlertIcon size={18} color="#E7CA66" />
-                <Text style={{ color: "#FDE68A", fontSize: 12, flex: 1, lineHeight: 18 }}>
+                <NotificationIcon size={cw(4.6)} color={C.primary} />
+                <Text style={{ color: C.primary, fontFamily: F.body, fontSize: cw(3), flex: 1, lineHeight: cw(4.6) }}>
                   Trainer sudah menyelesaikan sesi. Konfirmasi selesai dan beri feedback untuk melanjutkan.
                 </Text>
               </View>
@@ -1119,8 +1175,13 @@ export default function MyActivity() {
 
           {/* ── Sedang Berlangsung ── */}
           {categorized.active.length > 0 && (
-            <View style={{ marginBottom: 8 }}>
-              <SectionHeader title="Sedang Berlangsung" count={categorized.active.length} color="#a855f7" />
+            <View style={{ marginBottom: cw(2) }}>
+              <SectionHeader
+                title="Sedang Berlangsung"
+                count={categorized.active.length}
+                color={ACCENT.purple}
+                surface={ACCENT.purpleSurface}
+              />
               {categorized.active.map((b) => (
                 <BookingCard
                   key={b.id}
@@ -1135,8 +1196,13 @@ export default function MyActivity() {
 
           {/* ── Aktif & Terjadwal ── */}
           {categorized.pending.length > 0 && (
-            <View style={{ marginBottom: 8 }}>
-              <SectionHeader title="Aktif & Terjadwal" count={categorized.pending.length} color="#3b82f6" />
+            <View style={{ marginBottom: cw(2) }}>
+              <SectionHeader
+                title="Aktif & Terjadwal"
+                count={categorized.pending.length}
+                color={ACCENT.blue}
+                surface={ACCENT.blueSurface}
+              />
               {categorized.pending.map((b) => (
                 <BookingCard
                   key={b.id}
@@ -1151,8 +1217,13 @@ export default function MyActivity() {
 
           {/* ── Riwayat ── */}
           {categorized.history.length > 0 && (
-            <View style={{ marginBottom: 8 }}>
-              <SectionHeader title="Riwayat" count={categorized.history.length} color="#555" />
+            <View style={{ marginBottom: cw(2) }}>
+              <SectionHeader
+                title="Riwayat"
+                count={categorized.history.length}
+                color={ACCENT.grey}
+                surface={ACCENT.greySurface}
+              />
               {categorized.history.map((b) => (
                 <BookingCard
                   key={b.id}
@@ -1168,33 +1239,32 @@ export default function MyActivity() {
           {/* Empty state */}
           {!loading && bookings.length === 0 && (
             <View style={{
-              alignItems: "center", padding: hp("6%"),
-              borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1,
-              borderColor: colors.border, borderStyle: "dashed",
+              alignItems: "center", paddingVertical: hp("6%"), paddingHorizontal: cw(6),
+              borderRadius: cw(3.2), backgroundColor: colors.surface,
             }}>
               <View style={{
-                width: 72, height: 72, borderRadius: 36,
-                backgroundColor: isLight ? "#F3F4F6" : "#1A1A1A",
-                borderWidth: 1, borderColor: "#E7CA6630",
-                alignItems: "center", justifyContent: "center", marginBottom: 4,
+                width: cw(18), height: cw(18), borderRadius: cw(9),
+                backgroundColor: C.primarySurface,
+                alignItems: "center", justifyContent: "center",
               }}>
-                <CalendarDaysIcon size={36} color={isLight ? "#D1D5DB" : "#333"} />
+                <CalendarIcon size={cw(8)} color={C.primary} />
               </View>
-              <Text style={{ color: colors.subtext, fontSize: wp("4%"), fontWeight: "700", marginTop: 16 }}>
+              <Text style={{ color: P.text, fontFamily: F.bodySemiBold, fontSize: cw(4), marginTop: cw(4) }}>
                 Belum Ada Aktivitas
               </Text>
-              <Text style={{ color: colors.placeholder, fontSize: 12, textAlign: "center", marginTop: 8, lineHeight: 18 }}>
+              <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(3), textAlign: "center", marginTop: cw(2), lineHeight: cw(4.6) }}>
                 Booking sesi latihan gym pertama Anda untuk mulai.
               </Text>
               <TouchableOpacity
                 onPress={() => router.push("/customer/gym" as any)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
                 style={{
-                  marginTop: 20, backgroundColor: "#E7CA6620",
-                  borderWidth: 1, borderColor: "#E7CA6640",
-                  paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30,
+                  marginTop: cw(5), backgroundColor: C.primary,
+                  paddingHorizontal: cw(6), minHeight: 48, justifyContent: "center", borderRadius: cw(2.8),
                 }}
               >
-                <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 13 }}>
+                <Text style={{ color: "#111", fontFamily: F.bodySemiBold, fontSize: cw(3.3) }}>
                   Cari Trainer Gym
                 </Text>
               </TouchableOpacity>
@@ -1241,7 +1311,7 @@ export default function MyActivity() {
         onClose={() => setKendalaInfo(null)}
       />
 
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -1261,6 +1331,7 @@ function SessionDetailModal({
   onAjukanKendala: (info: DetailInfo) => void;
   onKonfirmasi: (info: DetailInfo) => void;
 }): React.ReactNode {
+  const insets = useSafeAreaInsets();
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [localPhotoUrl, setLocalPhotoUrl] = useState<string | null>(null);
   const isWaiting = info?.session.status === "waiting_customer_confirm";
@@ -1281,8 +1352,8 @@ function SessionDetailModal({
   }, [info?.report?.photo_path, info]);
 
   return (
-    <Modal visible={!!info} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={onClose}>
+    <Modal visible={!!info} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.66)" }} onPress={onClose}>
         {/* Photo viewer overlay — dalam Modal yang sama */}
         {localPhotoUrl ? (
           <Pressable
@@ -1290,35 +1361,50 @@ function SessionDetailModal({
             onPress={() => setLocalPhotoUrl(null)}
           >
             <Image source={{ uri: localPhotoUrl }} style={{ width: "100%", height: "70%" }} resizeMode="contain" />
-            <Text style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 16 }}>Tap untuk tutup</Text>
+            <Text style={{ color: "rgba(255,255,255,0.55)", fontFamily: F.body, fontSize: cw(3), marginTop: cw(4) }}>
+              Tap untuk tutup
+            </Text>
           </Pressable>
         ) : null}
         {info ? (() => {
           const { booking, session, report } = info;
           const sessionStatus = sessionStatusInfo(session.status);
           return <Pressable
-          style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "90%" }}
+          style={{
+            position: "absolute", bottom: 0, left: 0, right: 0,
+            backgroundColor: colors.surface,
+            borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6),
+            paddingHorizontal: cw(5), paddingTop: cw(5),
+            paddingBottom: insets.bottom + cw(4),
+            maxHeight: "88%",
+          }}
           onPress={(e) => e.stopPropagation()}
         >
           <ScrollView showsVerticalScrollIndicator={false}>
             {/* Header */}
-            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: cw(4), gap: cw(2) }}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>{info.booking.category_names?.[0] ?? "Detail Sesi"}</Text>
-                <Text style={{ color: colors.subtext, fontSize: 12, marginTop: 2 }}>{info.booking.coach_name} • {formatDateID(info.session.date)} {normalizeHM(info.session.time)}</Text>
+                <Text style={{ color: colors.text, fontFamily: F.bodySemiBold, fontSize: cw(4.2) }}>
+                  {info.booking.category_names?.[0] ?? "Detail Sesi"}
+                </Text>
+                <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(3), marginTop: 2 }}>
+                  {info.booking.coach_name} • {formatDateID(info.session.date)} {normalizeHM(info.session.time)}
+                </Text>
               </View>
-              <TouchableOpacity onPress={onClose}><XMarkIcon color={colors.subtext} size={22} /></TouchableOpacity>
+              <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Tutup">
+                <CrossIcon color={colors.subtext} size={cw(5.5)} />
+              </TouchableOpacity>
             </View>
 
             {/* Status badge */}
-            <View style={{ alignSelf: "flex-start", backgroundColor: sessionStatus.color + "18", borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: sessionStatus.color + "40", marginBottom: 16 }}>
-              <Text style={{ color: sessionStatus.color, fontSize: 11, fontWeight: "700" }}>{sessionStatus.label}</Text>
+            <View style={{ alignSelf: "flex-start", backgroundColor: sessionStatus.bg, borderRadius: cw(1.8), paddingHorizontal: cw(2.5), paddingVertical: cw(1), marginBottom: cw(4) }}>
+              <Text style={{ color: sessionStatus.color, fontFamily: F.bodySemiBold, fontSize: cw(2.8) }}>{sessionStatus.label}</Text>
             </View>
 
             {/* Info konfirmasi */}
             {isWaiting && (
-              <View style={{ backgroundColor: "#E7CA6612", borderRadius: 12, borderWidth: 1, borderColor: "#E7CA6630", padding: 12, marginBottom: 16 }}>
-                <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: 12 }}>
+              <View style={{ backgroundColor: C.primarySurface, borderRadius: cw(2.6), padding: cw(3), marginBottom: cw(4) }}>
+                <Text style={{ color: C.primary, fontFamily: F.bodyMedium, fontSize: cw(3), lineHeight: cw(4.6) }}>
                   {report ? "Periksa laporan dan bukti di bawah, lalu tekan Konfirmasi Selesai." : "Trainer telah menyelesaikan sesi. Konfirmasi untuk melanjutkan."}
                 </Text>
               </View>
@@ -1326,27 +1412,27 @@ function SessionDetailModal({
 
             {/* Laporan latihan */}
             {report ? (
-              <View style={{ backgroundColor: colors.surfaceAlt, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 16 }}>
-                <Text style={{ color: "#E7CA66", fontWeight: "900", fontSize: 14, marginBottom: 12 }}>Laporan Latihan</Text>
+              <View style={{ backgroundColor: colors.surfaceAlt, borderRadius: cw(3.2), padding: cw(4), marginBottom: cw(4) }}>
+                <Text style={{ color: C.primary, fontFamily: F.bodySemiBold, fontSize: cw(3.6), marginBottom: cw(3) }}>Laporan Latihan</Text>
 
-                <View style={{ flexDirection: "row", gap: 12, marginBottom: 12 }}>
+                <View style={{ flexDirection: "row", gap: cw(3), marginBottom: cw(3) }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.subtext, fontSize: 10 }}>Durasi</Text>
-                    <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16 }}>{report.duration_minutes ?? 0} mnt</Text>
+                    <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.7) }}>Durasi</Text>
+                    <Text style={{ color: colors.text, fontFamily: F.bodySemiBold, fontSize: cw(4.2) }}>{report.duration_minutes ?? 0} mnt</Text>
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.subtext, fontSize: 10 }}>Kalori</Text>
-                    <Text style={{ color: "#EF4444", fontWeight: "900", fontSize: 16 }}>{report.calories_burned ?? 0} kkal</Text>
+                    <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.7) }}>Kalori</Text>
+                    <Text style={{ color: ACCENT.red, fontFamily: F.bodySemiBold, fontSize: cw(4.2) }}>{report.calories_burned ?? 0} kkal</Text>
                   </View>
                 </View>
 
                 {(report.trainings as string[])?.length ? (
-                  <View style={{ marginBottom: 12 }}>
-                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 6 }}>Latihan yang dilakukan</Text>
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  <View style={{ marginBottom: cw(3) }}>
+                    <Text style={{ color: colors.subtext, fontFamily: F.bodySemiBold, fontSize: cw(2.9), marginBottom: cw(1.5) }}>Latihan yang dilakukan</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(1.5) }}>
                       {(report.trainings as string[]).map((t, i) => (
-                        <View key={i} style={{ backgroundColor: "#E7CA6616", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: "#E7CA6630" }}>
-                          <Text style={{ color: "#E7CA66", fontSize: 10, fontWeight: "700" }}>{t}</Text>
+                        <View key={i} style={{ backgroundColor: C.primarySurface, borderRadius: cw(1.6), paddingHorizontal: cw(2), paddingVertical: cw(0.8) }}>
+                          <Text style={{ color: C.primary, fontFamily: F.bodyMedium, fontSize: cw(2.7) }}>{t}</Text>
                         </View>
                       ))}
                     </View>
@@ -1354,29 +1440,29 @@ function SessionDetailModal({
                 ) : null}
 
                 {(report.needs as string[])?.length ? (
-                  <View style={{ marginBottom: 12 }}>
-                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 4 }}>Catatan trainer</Text>
+                  <View style={{ marginBottom: cw(3) }}>
+                    <Text style={{ color: colors.subtext, fontFamily: F.bodySemiBold, fontSize: cw(2.9), marginBottom: cw(1) }}>Catatan trainer</Text>
                     {(report.needs as string[]).map((n, i) => (
-                      <Text key={i} style={{ color: colors.text, fontSize: 11, lineHeight: 18 }}>- {n}</Text>
+                      <Text key={i} style={{ color: colors.text, fontFamily: F.body, fontSize: cw(2.9), lineHeight: cw(4.6) }}>- {n}</Text>
                     ))}
                   </View>
                 ) : null}
 
                 {report.feedback ? (
-                  <View style={{ borderLeftWidth: 3, borderLeftColor: "#E7CA66", paddingLeft: 10, marginBottom: 12 }}>
-                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 4 }}>Feedback trainer</Text>
-                    <Text style={{ color: colors.text, fontSize: 11, lineHeight: 18 }}>{report.feedback}</Text>
+                  <View style={{ borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: cw(2.5), marginBottom: cw(3) }}>
+                    <Text style={{ color: colors.subtext, fontFamily: F.bodySemiBold, fontSize: cw(2.9), marginBottom: cw(1) }}>Feedback trainer</Text>
+                    <Text style={{ color: colors.text, fontFamily: F.body, fontSize: cw(2.9), lineHeight: cw(4.6) }}>{report.feedback}</Text>
                   </View>
                 ) : null}
 
                 {/* Bukti foto */}
                 {photoUrls.length > 0 ? (
                   <View>
-                    <Text style={{ color: colors.subtext, fontWeight: "800", fontSize: 11, marginBottom: 8 }}>Bukti Pelatihan</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    <Text style={{ color: colors.subtext, fontFamily: F.bodySemiBold, fontSize: cw(2.9), marginBottom: cw(2) }}>Bukti Pelatihan</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: cw(2) }}>
                       {photoUrls.map((url, i) => (
                         <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => setLocalPhotoUrl(url)}>
-                          <Image source={{ uri: url }} style={{ width: 120, height: 120, borderRadius: 10 }} resizeMode="cover" />
+                          <Image source={{ uri: url }} style={{ width: cw(28), height: cw(28), borderRadius: cw(2.4) }} resizeMode="cover" />
                         </TouchableOpacity>
                       ))}
                     </ScrollView>
@@ -1386,23 +1472,25 @@ function SessionDetailModal({
             ) : null}
 
             {/* Tombol aksi */}
-            <View style={{ gap: 10 }}>
+            <View style={{ gap: cw(2.5) }}>
               {isWaiting ? (
                 <TouchableOpacity
                   onPress={() => onKonfirmasi(info)}
                   activeOpacity={0.9}
-                  style={{ backgroundColor: "#E7CA66", borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+                  accessibilityRole="button"
+                  style={{ backgroundColor: C.primary, borderRadius: cw(2.8), minHeight: 52, alignItems: "center", justifyContent: "center" }}
                 >
-                  <Text style={{ color: "#000", fontWeight: "900", fontSize: 13 }}>Konfirmasi Selesai</Text>
+                  <Text style={{ color: "#111", fontFamily: F.bodySemiBold, fontSize: cw(3.4) }}>Konfirmasi Selesai</Text>
                 </TouchableOpacity>
               ) : null}
               {isWaiting ? (
                 <TouchableOpacity
                   onPress={() => onAjukanKendala(info)}
                   activeOpacity={0.9}
-                  style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: "#EF444440", borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+                  accessibilityRole="button"
+                  style={{ backgroundColor: ACCENT.redSurface, borderRadius: cw(2.8), minHeight: 52, alignItems: "center", justifyContent: "center" }}
                 >
-                  <Text style={{ color: "#EF4444", fontWeight: "900", fontSize: 13 }}>Ajukan Kendala</Text>
+                  <Text style={{ color: ACCENT.red, fontFamily: F.bodySemiBold, fontSize: cw(3.4) }}>Ajukan Kendala</Text>
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
@@ -1413,9 +1501,13 @@ function SessionDetailModal({
                     params: { otherName: booking.coach_name, meRole: "customer", trainerId: booking.coach_id, conversationId: "" },
                   });
                 }}
-                style={{ backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+                activeOpacity={0.9}
+                accessibilityRole="button"
+                style={{ backgroundColor: colors.surfaceAlt, borderRadius: cw(2.8), minHeight: 52, alignItems: "center", justifyContent: "center" }}
               >
-                <Text style={{ color: "#E7CA66", fontWeight: "900", fontSize: 13 }}>Chat {booking.coach_name}</Text>
+                <Text numberOfLines={1} style={{ color: C.primary, fontFamily: F.bodySemiBold, fontSize: cw(3.4) }}>
+                  Chat {booking.coach_name}
+                </Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
@@ -1438,6 +1530,7 @@ function AjukanKendalaActivity({
   colors: any;
   onClose: () => void;
 }): React.ReactNode {
+  const insets = useSafeAreaInsets();
   const [description, setDescription] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -1505,16 +1598,29 @@ function AjukanKendalaActivity({
   };
 
   return (
-    <Modal visible={!!info} transparent animationType="slide" onRequestClose={() => { reset(); onClose(); }}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)" }} onPress={() => { reset(); onClose(); }}>
-        {info ? <Pressable
-          style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "90%" }}
+    <Modal visible={!!info} transparent animationType="slide" onRequestClose={() => { reset(); onClose(); }} statusBarTranslucent>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.66)" }} onPress={() => { reset(); onClose(); }}>
+        {info ? (
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}
+        >
+        <Pressable
+          style={{
+            backgroundColor: colors.surface,
+            borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6),
+            paddingHorizontal: cw(5), paddingTop: cw(5),
+            paddingBottom: insets.bottom + cw(4),
+            maxHeight: "100%",
+          }}
           onPress={(e) => e.stopPropagation()}
         >
-          <ScrollView showsVerticalScrollIndicator={false}>
-            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 16 }}>
-              <Text style={{ color: colors.text, fontWeight: "900", fontSize: 16, flex: 1 }}>Ajukan Kendala</Text>
-              <TouchableOpacity onPress={() => { reset(); onClose(); }}><XMarkIcon color={colors.subtext} size={22} /></TouchableOpacity>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: cw(4), gap: cw(2) }}>
+              <Text style={{ color: colors.text, fontFamily: F.bodySemiBold, fontSize: cw(4.2), flex: 1 }}>Ajukan Kendala</Text>
+              <TouchableOpacity onPress={() => { reset(); onClose(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Tutup">
+                <CrossIcon color={colors.subtext} size={cw(5.5)} />
+              </TouchableOpacity>
             </View>
 
             {[
@@ -1522,16 +1628,16 @@ function AjukanKendalaActivity({
               { label: "Trainer", value: info.booking.coach_name },
               { label: "Sesi", value: `${formatDateID(info.session.date)} • ${normalizeHM(info.session.time)}` },
             ].map((row, i) => (
-              <View key={i} style={{ marginBottom: 10 }}>
-                <Text style={{ color: colors.subtext, fontSize: 10, marginBottom: 4 }}>{row.label}</Text>
-                <View style={{ backgroundColor: colors.surfaceMuted, borderRadius: 10, padding: 10 }}>
-                  <Text style={{ color: colors.text, fontSize: 12, fontWeight: "600" }}>{row.value}</Text>
+              <View key={i} style={{ marginBottom: cw(2.5) }}>
+                <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.7), marginBottom: cw(1) }}>{row.label}</Text>
+                <View style={{ backgroundColor: colors.surfaceMuted, borderRadius: cw(2.4), padding: cw(2.5) }}>
+                  <Text style={{ color: colors.text, fontFamily: F.bodyMedium, fontSize: cw(3.1) }}>{row.value}</Text>
                 </View>
               </View>
             ))}
 
-            <View style={{ marginBottom: 14 }}>
-              <Text style={{ color: colors.subtext, fontSize: 10, marginBottom: 4 }}>Kendala *</Text>
+            <View style={{ marginBottom: cw(3.5) }}>
+              <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.7), marginBottom: cw(1) }}>Kendala *</Text>
               <TextInput
                 value={description}
                 onChangeText={setDescription}
@@ -1539,30 +1645,49 @@ function AjukanKendalaActivity({
                 numberOfLines={4}
                 placeholder="Ceritakan kendala yang dialami..."
                 placeholderTextColor={colors.placeholder}
-                style={{ backgroundColor: colors.input, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 10, color: colors.text, fontSize: 12, textAlignVertical: "top", minHeight: 100 }}
+                style={{
+                  backgroundColor: colors.input, borderRadius: cw(2.4),
+                  padding: cw(2.5), color: colors.text,
+                  fontFamily: F.body, fontSize: cw(3.1),
+                  textAlignVertical: "top", minHeight: hp("13%"),
+                }}
               />
             </View>
 
-            <View style={{ marginBottom: 16 }}>
-              <Text style={{ color: colors.subtext, fontSize: 10, marginBottom: 8 }}>Bukti Foto (maks 3)</Text>
-              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            <View style={{ marginBottom: cw(4) }}>
+              <Text style={{ color: colors.subtext, fontFamily: F.body, fontSize: cw(2.7), marginBottom: cw(2) }}>Bukti Foto (maks 3)</Text>
+              <View style={{ flexDirection: "row", gap: cw(2), flexWrap: "wrap" }}>
                 {photos.map((uri, i) => (
                   <View key={i} style={{ position: "relative" }}>
-                    <Image source={{ uri }} style={{ width: 80, height: 80, borderRadius: 8 }} />
+                    <Image source={{ uri }} style={{ width: cw(20), height: cw(20), borderRadius: cw(2) }} />
                     <TouchableOpacity
                       onPress={() => setPhotos((prev) => prev.filter((_, idx) => idx !== i))}
-                      style={{ position: "absolute", top: -6, right: -6, backgroundColor: "#EF4444", borderRadius: 10, width: 20, height: 20, alignItems: "center", justifyContent: "center" }}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Hapus foto"
+                      style={{
+                        position: "absolute", top: -cw(1.6), right: -cw(1.6),
+                        backgroundColor: ACCENT.red, borderRadius: cw(2.6),
+                        width: cw(5.2), height: cw(5.2), alignItems: "center", justifyContent: "center",
+                      }}
                     >
-                      <Text style={{ color: "#fff", fontSize: 12, fontWeight: "900" }}>×</Text>
+                      <TrashIconFigma size={cw(2.8)} color="#fff" />
                     </TouchableOpacity>
                   </View>
                 ))}
                 {photos.length < 3 && (
                   <TouchableOpacity
                     onPress={pickPhoto}
-                    style={{ width: 80, height: 80, borderRadius: 8, borderWidth: 1, borderColor: colors.border, borderStyle: "dashed", alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceMuted }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tambah foto"
+                    style={{
+                      width: cw(20), height: cw(20), borderRadius: cw(2),
+                      alignItems: "center", justifyContent: "center", gap: cw(1),
+                      backgroundColor: colors.surfaceMuted,
+                    }}
                   >
-                    <Text style={{ color: colors.subtext, fontSize: 24 }}>+</Text>
+                    <PhotoIcon size={cw(5.5)} color={colors.subtext} />
+                    <AddIcon size={cw(3.2)} color={colors.subtext} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -1571,12 +1696,20 @@ function AjukanKendalaActivity({
             <TouchableOpacity
               onPress={handleSubmit}
               disabled={submitting || !description.trim()}
-              style={{ backgroundColor: submitting || !description.trim() ? colors.border : "#EF4444", borderRadius: 14, paddingVertical: 14, alignItems: "center" }}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              style={{
+                backgroundColor: ACCENT.red, borderRadius: cw(2.8),
+                minHeight: 52, alignItems: "center", justifyContent: "center",
+                opacity: submitting || !description.trim() ? 0.4 : 1,
+              }}
             >
-              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontWeight: "900", fontSize: 13 }}>Kirim Kendala</Text>}
+              {submitting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontFamily: F.bodySemiBold, fontSize: cw(3.4) }}>Kirim Kendala</Text>}
             </TouchableOpacity>
           </ScrollView>
-        </Pressable> : null}
+        </Pressable>
+        </KeyboardAvoidingView>
+        ) : null}
       </Pressable>
     </Modal>
   );

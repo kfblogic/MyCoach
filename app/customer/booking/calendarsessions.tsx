@@ -15,9 +15,11 @@ const ChevronRightIcon = svgIcon(ChevronRightSvg);
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  PencilIcon, TrashIcon, PlusCircleIcon, CalendarDaysIcon, ClockIcon, CheckCircleIcon, ChevronDownIcon,
-} from "react-native-heroicons/solid";
+  EditIcon as PencilIcon, TrashIconFigma as TrashIcon, AddIcon as PlusCircleIcon,
+  CalendarIcon as CalendarDaysIcon, ClockIcon, CheckIcon as CheckCircleIcon, ChevronDownIcon,
+} from "@lib/icons";
 import { RESCHEDULE_SESSIONS_KEY, BOOKING_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
@@ -27,6 +29,7 @@ import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { formatSessionDate } from "@lib/formatSessionDate";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { blocksSlot } from "@lib/booking/slotConflict";
 
 // === Konstanta baru ===
 const ROLLING_DAYS = 90;       // disable tanggal di luar 90 hari ke depan
@@ -336,11 +339,14 @@ export default function CalendarSessionScreen() {
 
       try {
         // 1) Kumpulkan jam bentrok (DB + draft lokal kecuali yg sedang diedit)
+        // `bookings` tidak punya kolom `status` — status hidup per-sesi di dalam
+        // jsonb `sessions`. Menyaringnya di server membuat PostgREST menolak
+        // seluruh permintaan, jadi daftar bentrok selalu kosong dan customer
+        // bisa memilih jam yang sudah dipakai trainer.
         const { data, error } = await supabase
           .from("bookings")
-          .select("id, sessions, status")
-          .eq("trainer_id", trainerId)
-          .in("status", ["ongoing", "upcoming"]);
+          .select("id, sessions")
+          .eq("trainer_id", trainerId);
         if (error) {
           logErrorToServer({
             error: error,
@@ -350,8 +356,9 @@ export default function CalendarSessionScreen() {
         const times: string[] = [];
         (data || []).forEach((b: any) => {
           if (bookingId && b.id === bookingId) return;
-          const ss: { date: string; time: string }[] = Array.isArray(b.sessions) ? b.sessions : [];
+          const ss: { date: string; time: string; status?: string }[] = Array.isArray(b.sessions) ? b.sessions : [];
           ss.forEach((s) => {
+            if (!blocksSlot(s.status)) return;
             if (toISODate(s.date) === selectedDate) {
               const t = normalizeHM(s.time);
               if (t) times.push(t);
