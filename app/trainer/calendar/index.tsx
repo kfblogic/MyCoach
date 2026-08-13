@@ -97,6 +97,11 @@ export default function TrainerCalendarScreen() {
   const sessionsForSelectedDay = sessionsInMonth.byDate[selectedDate] ?? [];
 
   const dayLabel = new Date(selectedDate).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
+  // Format bulan yang sama dengan dayLabel di bawahnya, bukan angka mentah.
+  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+  });
 
   const weekDates = useMemo(() => {
     const base = new Date(year, month - 1, Number(selectedDate.split("-")[2]));
@@ -174,7 +179,10 @@ export default function TrainerCalendarScreen() {
 
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 8 }}>
         <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{month}/{year}</Text>
+          {/* Dulu "8/2026", padahal baris tepat di bawahnya menulis
+              "14 August 2026". Dua format bulan di satu layar, dan yang
+              numerik itu satu-satunya di seluruh aplikasi. */}
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{monthLabel}</Text>
           <Text style={{ color: "#E7CA66", fontSize: 13 }}>{sessionsInMonth.count} {t("calendar", "sessions")}</Text>
         </View>
         <View style={{ flexDirection: "row", gap: 16 }}>

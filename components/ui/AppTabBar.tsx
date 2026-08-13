@@ -7,6 +7,7 @@ import { useTheme } from "@hooks/useTheme";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import type { dict } from "@lib/i18n/dict";
 import { cw } from "@lib/responsive";
+import { useAppLocked } from "@components/security/AppLockGate";
 
 export const TAB_BAR_SPACER_HEIGHT = 150;
 
@@ -36,8 +37,16 @@ export default function AppTabBar({ tabs }: { tabs: AppTab[] }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
 
+  // Layar kunci PIN adalah View absolut ber-zIndex/elevation 999, bukan <Modal>
+  // (autofocus TextInput di dalam Modal sering diabaikan Android). Di perangkat,
+  // bar ini tetap TERCETAK DI ATAS overlay itu — terverifikasi lewat screenshot
+  // adb: label Home/Chat/Calendar/Bookings/Account terbaca penuh di atas layar
+  // "INPUT YOUR PIN". Menebak-nebak urutan lapis Android tidak akan andal, jadi
+  // bar-nya cukup tidak dirender selama terkunci.
+  const locked = useAppLocked();
+
   const isTabRoot = tabs.some((tab) => tab.match(pathname));
-  if (!isTabRoot) return null;
+  if (locked || !isTabRoot) return null;
 
   return (
     <SafeAreaView

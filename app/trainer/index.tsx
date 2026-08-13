@@ -231,7 +231,11 @@ export default function HomeScreen() {
         </View>
 
         {/* UPCOMING SESSIONS */}
-        <View style={{ marginHorizontal: wp(6), marginBottom: hp(2.5), borderRadius: wp(4), borderWidth: 1, borderColor: "#8D6AFF", padding: wp(4) }}>
+        {/* Dulu berbingkai "#8D6AFF". Ungu itu token Accent untuk kategori
+            Rehab & Corrective Training — dipakai di sini ia tidak menandakan
+            apa pun, dan jadi satu-satunya elemen ungu di layar yang seluruhnya
+            emas. Kartu Home lain memakai C.border; ikut mereka. */}
+        <View style={{ marginHorizontal: wp(6), marginBottom: hp(2.5), borderRadius: wp(4), borderWidth: 1, borderColor: C.border, padding: wp(4) }}>
           <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: cw(3.6), marginBottom: hp(1.2) }}>{t("home", "upcomingSessions")}</Text>
           {upcomingSession ? (() => {
             const catStyle = getGroupStyleByHash(upcomingSession.booking.category_id || upcomingSession.booking.category_name || upcomingSession.booking.id);
