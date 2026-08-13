@@ -8,6 +8,7 @@
 // yang baru diblokir tetap bisa memakai aplikasi sampai token kedaluwarsa.
 // auth.admin.signOut(userId, "global") mencabut refresh token-nya seketika.
 import { createClient } from "@supabase/supabase-js";
+import { notifyUser, type NotifyEvent } from "../_shared/notifyUser.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
 
     const { data: before, error: beforeErr } = await admin
       .from("profiles")
-      .select("id, email, role, account_status, status_reason, suspended_until")
+      .select("id, email, full_name, role, account_status, status_reason, suspended_until")
       .eq("id", body.user_id)
       .maybeSingle();
 
@@ -98,7 +99,7 @@ Deno.serve(async (req) => {
         suspended_until: status === "suspended" ? body.suspended_until ?? null : null,
       })
       .eq("id", body.user_id)
-      .select("id, email, role, account_status, status_reason, suspended_until")
+      .select("id, email, full_name, role, account_status, status_reason, suspended_until")
       .single();
 
     if (updateErr) return json({ error: updateErr.message }, 500);
@@ -125,7 +126,38 @@ Deno.serve(async (req) => {
     });
     if (auditErr) console.error("audit gagal:", auditErr.message);
 
-    return json({ ok: true, profile: after, signed_out: signedOut });
+    // ── 6. Beri tahu user ────────────────────────────────────────────────────
+    // Hanya untuk perubahan yang benar-benar dirasakan pemiliknya. Soft-delete
+    // sengaja tidak mengirim apa pun: akunnya sudah dianggap tidak ada, dan
+    // mengirim email ke sana lebih membingungkan daripada informatif.
+    const EVENT_BY_STATUS: Partial<Record<Status, NotifyEvent>> = {
+      blocked: "account_blocked",
+      suspended: "account_suspended",
+      active: "account_restored",
+    };
+    const event = EVENT_BY_STATUS[status];
+    let notify = { notified: false, emailed: false };
+
+    // Status yang tidak berubah tidak perlu diberitahukan lagi.
+    if (event && before.account_status !== status) {
+      notify = await notifyUser(admin, {
+        userId: body.user_id,
+        email: after.email ?? before.email ?? null,
+        role: after.role ?? null,
+        fullName: after.full_name ?? null,
+        event,
+        reason: body.reason ?? null,
+        extra:
+          status === "suspended" && after.suspended_until
+            ? `Penangguhan berlaku sampai ${new Date(after.suspended_until).toLocaleString("id-ID", {
+                dateStyle: "long",
+                timeStyle: "short",
+              })}.`
+            : null,
+      });
+    }
+
+    return json({ ok: true, profile: after, signed_out: signedOut, ...notify });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
   }

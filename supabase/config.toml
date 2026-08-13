@@ -398,3 +398,9 @@ enabled = true
 verify_jwt = true
 import_map = "./functions/admin-set-user-status/deno.json"
 entrypoint = "./functions/admin-set-user-status/index.ts"
+
+[functions.admin-review-verification]
+enabled = true
+verify_jwt = true
+import_map = "./functions/admin-review-verification/deno.json"
+entrypoint = "./functions/admin-review-verification/index.ts"
