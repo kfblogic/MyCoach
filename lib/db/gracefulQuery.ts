@@ -11,8 +11,8 @@
 //
 // Helper ini menjalankan query yang diinginkan, dan hanya kalau penolakannya
 // benar-benar soal skema, mengulangnya dengan versi tanpa kolom tersebut.
-import { logErrorToServer } from "@lib/errorLogger";
-
+// Sengaja tanpa impor apa pun. Modul ini murni logika, jadi bisa diuji langsung
+// oleh Node tanpa menyeret klien Supabase atau lingkungan React Native.
 interface QueryResult<T> {
   data: T | null;
   error: { code?: string; message?: string } | null;
@@ -51,12 +51,10 @@ export async function queryWithFallback<T>(
   if (!isMissingSchemaError(res.error)) return { ...res, degraded: false };
 
   degraded.add(key);
+  // Tidak dikirim ke error_log: kondisinya sudah diketahui dan disengaja
+  // (skema menyusul kode), dan setiap layar yang terkena akan mengulanginya
+  // ratusan kali. `scripts/schema-parity.mjs` yang melaporkannya secara utuh.
   console.warn(`[db] ${key}: kolom belum ada di database — query dijalankan tanpa kolom itu.`);
-  logErrorToServer({
-    error: res.error,
-    tag: "gracefulQuery:degraded",
-    extra: { key },
-  });
 
   const alt = await fallback();
   return { ...alt, degraded: true };
