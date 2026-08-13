@@ -10,6 +10,7 @@ import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
+import { queryWithFallback } from "@lib/db/gracefulQuery";
 
 type ReviewRow = {
   id: string;
@@ -33,12 +34,25 @@ export default function MyRatingsScreen() {
     // Sumber rating = training_feedbacks (diisi customer lewat layar Training Feedback saat
     // konfirmasi sesi selesai). Tabel trainer_reviews tidak pernah diisi alur mana pun,
     // jadi layar ini selalu kosong ketika membacanya.
-    const { data, error } = await supabase
-      .from("training_feedbacks")
-      .select("id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id")
-      .is("hidden_at", null)
-      .eq("trainer_id", userId)
-      .order("created_at", { ascending: false });
+    const COLS = "id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id";
+    // `hidden_at` baru ada setelah migrasi moderasi; tanpa jaring ini layar
+    // rating jadi kosong di database yang belum dimigrasi.
+    const { data, error } = await queryWithFallback<any[]>(
+      "training_feedbacks.hidden_at",
+      () =>
+        supabase
+          .from("training_feedbacks")
+          .select(COLS)
+          .is("hidden_at", null)
+          .eq("trainer_id", userId)
+          .order("created_at", { ascending: false }),
+      () =>
+        supabase
+          .from("training_feedbacks")
+          .select(COLS)
+          .eq("trainer_id", userId)
+          .order("created_at", { ascending: false })
+    );
     if (error) { logErrorToServer({ error, tag: "MyRatingsScreen:load" }); setReviews([]); return; }
 
     const rows = data ?? [];
