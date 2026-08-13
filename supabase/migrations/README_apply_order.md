@@ -11,6 +11,7 @@ Karena itu isinya dipecah jadi tujuh berkas yang dijalankan satu per satu:
 
 | Urutan | Berkas | Isi |
 |---|---|---|
+| 0 | `ADMIN_BAGIAN_0_KOLOM_HILANG.sql` | **jalankan paling dulu** — `customer.locations` + `payment_settings.topup_service_fee`, dua kolom yang sudah dipakai kode berjalan tapi tidak pernah ada di database |
 | 1 | `ADMIN_BAGIAN_1_FONDASI_DAN_HAK_AKSES.sql` | `is_admin()`, hak baca, hak tulis, akses storage |
 | 2 | `ADMIN_BAGIAN_2_STATUS_AKUN_DAN_AUDIT.sql` | kolom blokir/tangguh + tabel log audit |
 | 3 | `ADMIN_BAGIAN_3_IKON_KATEGORI.sql` | `icon_key`/`icon_url` + bucket `category-icons` |
