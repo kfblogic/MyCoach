@@ -1,7 +1,8 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, Modal, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { XMarkIcon, CreditCardIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { CrossIcon as XMarkIcon, BankIcon as CreditCardIcon } from "@lib/icons";
 import { getPublicUrl } from "@lib/getBucketUrl";
 
 type TrainingSessionReport = {

@@ -19,8 +19,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
-import { AdjustmentsHorizontalIcon } from "react-native-heroicons/outline";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import {
+  SingleIcon as UserIcon,
+  DoubleIcon as UsersIcon,
+  GroupIcon as UserGroupIcon,
+  CorporateIcon as BuildingOfficeIcon,
+  MoreIcon as AdjustmentsHorizontalIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";

@@ -27,7 +27,7 @@ export default function LanguageScreen() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <HeaderActions backTo="back" title="Language" hideChat forceDark />
       <ScrollView
-        contentContainerStyle={{ padding: cw(5), paddingBottom: hp("6%"), paddingTop: cw(16) }}
+        contentContainerStyle={{ padding: cw(5), paddingBottom: hp("6%"), paddingTop: cw(24) }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >

@@ -4,7 +4,7 @@
 // membaca daftar teks.
 import React from "react";
 import { View } from "react-native";
-import Svg, { Circle, Ellipse, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Ellipse, Path } from "react-native-svg";
 import type { MuscleId } from "@lib/workouts/exercises";
 
 const BASE = "rgba(239,211,106,0.14)";
@@ -62,15 +62,37 @@ const SHAPES: Record<MuscleId, { x: number; y: number; rx: number; ry: number }[
 
 const ALL = Object.keys(SHAPES) as MuscleId[];
 
+/**
+ * Siluet tubuh: bahu melebar, pinggang menyempit, paha mengecil ke betis —
+ * bentuk manusia, bukan tumpukan kotak. Batas koordinatnya sengaja dijaga sama
+ * dengan versi sebelumnya supaya letak sorotan otot di SHAPES tetap pas.
+ */
 function Silhouette({ cx }: { cx: number }) {
+  const torso =
+    `M ${cx - 15} 41` +
+    ` C ${cx - 16} 53, ${cx - 11} 59, ${cx - 10} 68` +
+    ` C ${cx - 9} 76, ${cx - 13} 79, ${cx - 13} 84` +
+    ` L ${cx + 13} 84` +
+    ` C ${cx + 13} 79, ${cx + 9} 76, ${cx + 10} 68` +
+    ` C ${cx + 11} 59, ${cx + 16} 53, ${cx + 15} 41 Z`;
+  const limb = (x1: number, y1: number, x2: number, y2: number, w: number) => (
+    <Path d={`M ${x1} ${y1} L ${x2} ${y2}`} fill="none" stroke={BASE} strokeWidth={w} strokeLinecap="round" />
+  );
   return (
     <>
-      <Circle cx={cx} cy={26} r="9" fill={BASE} />
-      <Rect x={cx - 14} y={38} width={28} height={44} rx={9} fill={BASE} />
-      <Rect x={cx - 20} y={40} width={7} height={34} rx={3.5} fill={BASE} />
-      <Rect x={cx + 13} y={40} width={7} height={34} rx={3.5} fill={BASE} />
-      <Rect x={cx - 12} y={80} width={10} height={62} rx={5} fill={BASE} />
-      <Rect x={cx + 2} y={80} width={10} height={62} rx={5} fill={BASE} />
+      <Circle cx={cx} cy={25} r="9" fill={BASE} />
+      {limb(cx, 32, cx, 40, 8)}
+      <Circle cx={cx - 15} cy={43} r="6" fill={BASE} />
+      <Circle cx={cx + 15} cy={43} r="6" fill={BASE} />
+      <Path d={torso} fill={BASE} />
+      {limb(cx - 17, 45, cx - 20, 76, 7)}
+      {limb(cx + 17, 45, cx + 20, 76, 7)}
+      {limb(cx - 7, 84, cx - 7, 116, 11)}
+      {limb(cx + 7, 84, cx + 7, 116, 11)}
+      {limb(cx - 7, 116, cx - 8, 143, 8)}
+      {limb(cx + 7, 116, cx + 8, 143, 8)}
+      <Ellipse cx={cx - 8} cy={147} rx="5.5" ry="3.5" fill={BASE} />
+      <Ellipse cx={cx + 8} cy={147} rx="5.5" ry="3.5" fill={BASE} />
     </>
   );
 }

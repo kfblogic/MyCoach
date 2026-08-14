@@ -3,7 +3,8 @@ import React, { useEffect, useState } from "react";
 import ChatScreen from "@components/ui/ChatScreen";
 import { View, Text, Image, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { BackIconFigma as ArrowLeftIcon } from "@lib/icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";

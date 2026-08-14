@@ -2,14 +2,15 @@ import React from "react";
 import { Linking, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  ChatBubbleLeftRightIcon,
+  ChatIcon as ChatBubbleLeftRightIcon,
   ChevronRightIcon,
-  CurrencyDollarIcon,
-  DocumentTextIcon,
-  GlobeAltIcon,
-  ShieldCheckIcon,
-} from "react-native-heroicons/solid";
+  CoinsIcon as CurrencyDollarIcon,
+  NotesIcon as DocumentTextIcon,
+  LanguageIcon as GlobeAltIcon,
+  VerifiedIcon as ShieldCheckIcon,
+} from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

@@ -5,7 +5,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@lib/supabase";
 import HeaderActions from "@ui/BackChatHeader";
-import { CheckCircleIcon, XCircleIcon, ClockIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { CheckIcon as CheckCircleIcon, CrossIcon as XCircleIcon, ClockIcon } from "@lib/icons";
 import { logErrorToServer } from "@lib/errorLogger";
 
 type PackageOrder = {

@@ -2,12 +2,13 @@ import React from "react";
 import { Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown } from "react-native-reanimated";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  CheckCircleIcon,
-  CurrencyDollarIcon,
-  ShieldCheckIcon,
-  XMarkIcon,
-} from "react-native-heroicons/solid";
+  CheckIcon as CheckCircleIcon,
+  CoinsIcon as CurrencyDollarIcon,
+  VerifiedIcon as ShieldCheckIcon,
+  CrossIcon as XMarkIcon,
+} from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

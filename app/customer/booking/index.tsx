@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, Modal, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronUpIcon, ChevronRightIcon, CreditCardIcon, PencilIcon, TrashIcon, PlusIcon } from "react-native-heroicons/outline";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { ChevronUpIcon, ChevronRightIcon, BankIcon as CreditCardIcon, EditIcon as PencilIcon, TrashIconFigma as TrashIcon, AddIcon as PlusIcon } from "@lib/icons";
 import { svgIcon } from "@lib/icons";
 import SearchSvg from "@icons/search.svg";
 import PackageSessionSvg from "@icons/package-session.svg";
 
 const MagnifyingGlassIcon = svgIcon(SearchSvg);
 const PackageSessionIcon = svgIcon(PackageSessionSvg);
-import { UserIcon, UsersIcon, UserGroupIcon, BuildingOfficeIcon } from "react-native-heroicons/solid";
+// Tipe sesi 1/2/grup/korporat punya padanan langsung di paket Figma.
+import { SingleIcon as UserIcon, DoubleIcon as UsersIcon, GroupIcon as UserGroupIcon, CorporateIcon as BuildingOfficeIcon } from "@lib/icons";
 import { formatSessionDate } from "@lib/formatSessionDate";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { C, F } from "@components/auth/AuthTokens";

@@ -195,3 +195,101 @@ di tab **Need Payment** dengan badge "Booking Confirmation"; trigger
 dua arah + read receipt; Goals Setting menulis `customer_health_profiles` dan
 langsung terbaca di Gym Hub ("Aktif, 1/5 bagian terisi"); slot Set Schedule
 diambil dari `trainer_availability` (interval 90 menit sesuai durasi layanan).
+
+---
+
+## Activity Gym, sapu ikon Figma, dan pustaka gerakan (dark-only + Lottie)
+
+### Activity Gym (`app/customer/activity/index.tsx`)
+
+Satu-satunya layar customer yang masih tertinggal dari rombak Figma: memakai
+`useTheme()` (light/dark), heroicons, dan emas legacy `#E7CA66`. Sekarang ikut
+folder Figma Customer seperti layar lain — dark-only token `C`/`F`, ikon paket
+Figma, `HeaderActions … forceDark`, dan skala `cw()`.
+
+Cara pindahnya sengaja lewat **palet shim** `P` di file itu: objek dengan bentuk
+yang sama seperti `colors` dari `useTheme()` (`surface`, `border`, `text`,
+`subtext`, `placeholder`, `input`, …) tapi isinya token `C`. Dengan begitu ~80
+pemakaian `colors.*` di seluruh file tidak perlu disentuh satu per satu. Pola
+yang sama dipakai `GYM_PALETTE` di Gym Hub. Warna status pindah dari warna
+Tailwind acak (`#22c55e`, `#a855f7`, `#F59E0B`, …) ke konstanta `ACCENT` yang
+memetakan palet Accent Figma (main + surface berpasangan).
+
+Perubahan lain di layar ini:
+- Header custom (dua tombol lingkaran di dalam `LinearGradient`) diganti
+  `HeaderActions` supaya panah back & tombol chat identik dengan layar lain.
+  Gradient header ikut dibuang; latar layar sekarang rata `C.bg`.
+- `Dimensions.get("window")` tingkat-modul (dievaluasi sekali saat bundel dimuat)
+  diganti `useWindowDimensions()` — sheet "Tambah Sesi" tadinya salah tinggi
+  setelah rotasi / di split-screen.
+- Semua sheet bawah menambahkan `useSafeAreaInsets().bottom` ke `paddingBottom`;
+  sebelumnya tombol kirim tertimpa navigation bar Android.
+- Sheet "Ajukan Kendala" dibungkus `KeyboardAvoidingView` (field kendala tadinya
+  ketutup keyboard), dan target sentuh baris/tombol dinaikkan ke ≥44dp.
+- Judul memakai Bebas Neue (`F.heading`), kartu statistik dapat ikon Figma
+  (`training`/`bookings-complete`/`flash`).
+
+### Sapu ikon Figma di area customer
+
+Seluruh layar & komponen customer pindah dari `react-native-heroicons` ke paket
+Figma lewat `@lib/icons`. Supaya diff-nya kecil dan tidak menyentuh JSX,
+polanya adalah **alias saat impor**:
+
+```ts
+import { CrossIcon as XMarkIcon, SearchIcon as MagnifyingGlassIcon } from "@lib/icons";
+```
+
+Kontrak propnya sama (`{size, color, style}`), jadi pemakaian di JSX tidak
+berubah. `svgIcon()` diperbaiki agar meneruskan `style` — sebelumnya tidak, dan
+setiap pemakaian yang memberi `marginTop`/`opacity` gagal dikompilasi.
+
+`lib/icons/index.tsx` diperluas: seluruh 113 ikon di
+`assets_Figma/Icon_Asset_My_Coach_ID/Coach` kini punya ekspor (sebelumnya baru
+sebagian). Tiga glyph baru digambar mengikuti gaya paket (viewBox 768, stroke
+`currentColor`, round cap) karena tidak ada padanannya: `pause.svg`,
+`restart.svg`, `warning.svg`.
+
+**Gap yang tersisa**: `ChartBarIcon` (grafik batang di `ActivityChart.tsx`)
+masih heroicons — paket Figma tidak punya glyph grafik. Pemetaan yang tidak
+persis tapi sengaja dipilih: Fire → `lighting.svg`, Bolt/Sparkles → `flash.svg`,
+Trophy → `finish-flag.svg`, CreditCard → `bank.svg`, CurrencyDollar →
+`coins.svg`, GlobeAlt → `language.svg`, Heart → `health.svg`,
+ShieldCheck/CheckBadge → `verified.svg`.
+
+### Pustaka gerakan: figur & Lottie
+
+`components/customer/ExerciseAnimation.tsx` ditulis ulang dari figur garis
+(stickman: `<Line>` + lingkaran kepala) menjadi karakter bervolume — batang
+tubuh melebar di bahu dan menyempit di pinggang, singlet + celana pendek,
+sepatu, rambut, bahu bulat, dan bayangan lantai.
+
+Bug penting yang ditemukan saat uji perangkat: geometri badan awalnya dihitung
+dari jarak **bahu kiri ke bahu kanan**. Pada pose tampak samping (push-up,
+plank, crunch, glute bridge, mountain climber) kedua bahu hampir menumpuk,
+sehingga badan ter-render setipis garis dan figurnya tidak terbaca. Sekarang
+lebar diukur **tegak lurus tulang belakang** (`mid(bahu) → mid(pinggul)`) dengan
+batas bawah = tebal dada dilihat dari samping.
+
+**Lag di daftar** berasal dari 9 figur yang beranimasi serentak; tiap tick
+`setInterval` me-render ulang seluruh pohon SVG. Sekarang thumbnail **diam** di
+fase 0.5 (titik terdalam gerakan, sekaligus paling informatif) dan sorot otot
+justru dinyalakan di thumbnail. Animasi hanya berjalan di layar pemutar
+(`app/customer/workouts/[exerciseId].tsx`), satu figur saja.
+
+`MuscleMap.tsx` ikut diperbaiki: siluet yang tadinya tumpukan `<Rect>` diganti
+path badan dengan pinggang menyempit + anggota badan mengecil. Koordinat di
+`SHAPES` sengaja tidak diubah supaya letak sorotan otot tetap pas.
+
+**Jalur animasi 3D (dipilih user, aset belum ada)**: `lottie-react-native`
+dipasang dan `ExerciseAnimation` sudah memutar Lottie bila gerakan itu punya
+aset — kalau tidak, jatuh ke figur vektor. Registrasinya di
+`lib/workouts/media.ts` (`require()` wajib literal karena Metro me-resolve aset
+saat bundling), file `.json` ditaruh di `assets/workouts/` (lihat README di
+folder itu untuk syarat lisensi/ukuran/loop). Belum ada satu pun file terpasang,
+jadi yang tampil sekarang masih figur vektor.
+
+> Catatan build: `lottie-react-native` butuh rebuild native. Build pertama gagal
+> dengan `does not contain a CMakeLists.txt file` untuk
+> `react_codegen_lottiereactnative` — `:app:configureCMakeDebug` berjalan sebelum
+> `:lottie-react-native:generateCodegenArtifactsFromSchema` selesai. Menjalankan
+> `npx expo run:android` sekali lagi menyelesaikannya.

@@ -13,15 +13,16 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { supabase } from "@lib/supabase";
 import HeaderActions from "@ui/BackChatHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ClipboardDocumentCheckIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { AssessmentIcon as ClipboardDocumentCheckIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import {
-  CheckCircleIcon,
-  XCircleIcon,
+  CheckIcon as CheckCircleIcon,
+  CrossIcon as XCircleIcon,
   ClockIcon,
-} from "react-native-heroicons/solid";
+} from "@lib/icons";
 
 type Booking = {
   id: string;

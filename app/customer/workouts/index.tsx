@@ -4,9 +4,9 @@
 // dengan sorotan otot yang bekerja. Tidak ada unggah video dan tidak ada file
 // besar yang harus diunduh.
 import React, { useMemo, useState } from "react";
-import { ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ScrollView, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
-import { MagnifyingGlassIcon } from "react-native-heroicons/outline";
+import { SearchIcon } from "@lib/icons";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import ExerciseAnimation from "@components/customer/ExerciseAnimation";
@@ -56,8 +56,24 @@ function LevelPill({
   );
 }
 
-function ExerciseCard({ ex, language }: { ex: Exercise; language: "en" | "id" }) {
-  const cardW = wp("43%");
+const LEVEL_ACCENT: Record<Exercise["level"], string> = {
+  beginner: "#2AC659",
+  intermediate: "#E0974D",
+  advanced: "#E56D61",
+};
+
+function ExerciseCard({
+  ex,
+  language,
+  width,
+  levelLabel,
+}: {
+  ex: Exercise;
+  language: "en" | "id";
+  width: number;
+  levelLabel: string;
+}) {
+  const accent = LEVEL_ACCENT[ex.level];
   return (
     <TouchableOpacity
       activeOpacity={0.85}
@@ -67,15 +83,26 @@ function ExerciseCard({ ex, language }: { ex: Exercise; language: "en" | "id" })
         router.push({ pathname: "/customer/workouts/[exerciseId]", params: { exerciseId: ex.id } })
       }
       style={{
-        width: cardW,
+        width,
         backgroundColor: C.surface,
         borderRadius: cw(3.4),
         overflow: "hidden",
-        marginBottom: cw(3.5),
       }}
     >
-      <View style={{ alignItems: "center", paddingTop: cw(2) }}>
-        <ExerciseAnimation exercise={ex} size={cardW * 0.78} showMuscles={false} />
+      {/* Panggung figur: latar sedikit lebih terang + garis lantai halus supaya
+          karakternya berdiri di atas sesuatu, bukan mengambang. */}
+      <View
+        style={{
+          alignItems: "center",
+          justifyContent: "flex-end",
+          backgroundColor: C.surfaceAlt,
+          paddingTop: cw(1.5),
+        }}
+      >
+        {/* Thumbnail sengaja DIAM (pose puncak gerakan). Sebelumnya 9 figur
+            beranimasi serentak dan tiap tick me-render ulang seluruh pohon SVG —
+            itu sumber lag di daftar. Animasi hanya jalan di layar pemutar. */}
+        <ExerciseAnimation exercise={ex} size={width * 0.82} playing={false} showMuscles />
       </View>
       <View style={{ padding: cw(3) }}>
         <Text numberOfLines={1} style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.5), color: C.textPrimary }}>
@@ -87,6 +114,18 @@ function ExerciseCard({ ex, language }: { ex: Exercise; language: "en" | "id" })
         >
           {ex.primary.map((m) => MUSCLE_LABEL[m][language]).join(" · ")}
         </Text>
+        <View
+          style={{
+            alignSelf: "flex-start",
+            marginTop: cw(2),
+            paddingHorizontal: cw(2.2),
+            paddingVertical: cw(0.8),
+            borderRadius: cw(1.6),
+            backgroundColor: accent + "22",
+          }}
+        >
+          <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(2.6), color: accent }}>{levelLabel}</Text>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -95,9 +134,17 @@ function ExerciseCard({ ex, language }: { ex: Exercise; language: "en" | "id" })
 export default function CustomerWorkoutLibrary() {
   const headerTop = useHeaderContentTop();
   const insets = useSafeAreaInsets();
+  const { width: winW } = useWindowDimensions();
   const { t, language } = useTranslation();
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<Level>("all");
+
+  // Grid ikut lebar layar: 2 kolom di ponsel, 3-4 di tablet/landscape, supaya
+  // kartunya tidak melar jadi setengah layar di perangkat besar.
+  const sidePad = wp("5%");
+  const gridGap = cw(3.5);
+  const cols = winW >= 1000 ? 4 : winW >= 700 ? 3 : 2;
+  const cardW = (winW - sidePad * 2 - gridGap * (cols - 1)) / cols;
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -112,8 +159,8 @@ export default function CustomerWorkoutLibrary() {
   }, [query, level, language]);
 
   return (
-    <View style={{ flex: 1 }}>
-      <HeaderActions backTo="back" title={t("cWorkout", "title")} hideChat />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions backTo="back" title={t("cWorkout", "title")} hideChat forceDark />
 
       <ScrollView
         contentContainerStyle={{
@@ -145,7 +192,7 @@ export default function CustomerWorkoutLibrary() {
             placeholderTextColor={C.textMuted}
             style={{ flex: 1, minHeight: 46, fontFamily: F.body, fontSize: cw(3.4), color: C.textPrimary }}
           />
-          <MagnifyingGlassIcon size={cw(5)} color={C.primary} />
+          <SearchIcon size={cw(5)} color={C.primary} />
         </View>
 
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: cw(2.5), marginTop: cw(3.5) }}>
@@ -163,12 +210,18 @@ export default function CustomerWorkoutLibrary() {
           style={{
             flexDirection: "row",
             flexWrap: "wrap",
-            justifyContent: "space-between",
+            gap: gridGap,
             marginTop: cw(4.5),
           }}
         >
           {rows.map((ex) => (
-            <ExerciseCard key={ex.id} ex={ex} language={language} />
+            <ExerciseCard
+              key={ex.id}
+              ex={ex}
+              language={language}
+              width={cardW}
+              levelLabel={t("cWorkout", ex.level as any)}
+            />
           ))}
         </View>
 

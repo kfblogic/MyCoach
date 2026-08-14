@@ -13,11 +13,12 @@ import { LinearGradient } from "expo-linear-gradient";
 import HeaderActions from "@components/ui/BackChatHeader";
 import { useLocalSearchParams, router } from "expo-router";
 import { showAppAlert } from "@components/ui/AppAlert";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  XMarkIcon,
-  UserPlusIcon,
-  UserCircleIcon,
-} from "react-native-heroicons/solid";
+  CrossIcon as XMarkIcon,
+  SessionMembersIcon as UserPlusIcon,
+  UserFigmaIcon as UserCircleIcon,
+} from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

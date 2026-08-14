@@ -201,6 +201,46 @@ Gym Hub dirombak dari section-scroll ke **home menu** dengan koordinat sebagai p
 - **Tambah Sesi** (biru `#3B82F6`) — hanya saat `upcoming`. Buka `TambahSesiModal` (bottom-sheet: `Calendar` react-native-calendars + chip slot dari `useTrainerAvailabilityRealtime`, lead-time 1 jam) → "Lanjut ke Pembayaran" navigate `/customer/booking?skipTnc=true`.
 - **Ajukan Kendala** (merah `#EF4444`, outline) — kecuali `cancelled`/`completed`. Buka `ComplaintModal` (bottom-sheet: info auto read-only di `surfaceMuted`, TextInput kendala, grid upload foto maks 3 dengan thumbnail + tombol hapus). Tombol "Pesan Ulang" lama dihapus.
 
+## Customer — Activity Gym & ikon Figma lintas layar
+
+- **`app/customer/activity/index.tsx` dark-only.** Layar ini memakai palet shim `P`
+  (bentuknya meniru `colors` dari `useTheme()`, isinya token `C`) plus konstanta
+  `ACCENT` yang memetakan palet Accent Figma berpasangan main+surface. Jangan
+  kembalikan ke `useTheme()`; sama seperti Gym Hub dan folder Home trainer, layar
+  ini dikunci gelap.
+- **Header & latar konsisten.** Setiap layar customer memakai `HeaderActions`
+  (panah back Figma polos, tombol chat squircle) dengan `forceDark`, dan container
+  terluarnya `{{ flex: 1, backgroundColor: C.bg }}`. Tidak ada lagi header custom
+  berisi dua tombol lingkaran di dalam gradient.
+- **Ikon.** Sumbernya `@lib/icons` (paket Figma
+  `assets_Figma/Icon_Asset_My_Coach_ID/Coach`), bukan `react-native-heroicons`.
+  Saat mengganti ikon di layar lama, impor dengan alias nama lama
+  (`import { CrossIcon as XMarkIcon } from "@lib/icons"`) supaya JSX tidak perlu
+  disentuh — kontrak propnya sama (`{size, color, style}`).
+  Glyph tambahan yang digambar mengikuti gaya paket: `pause.svg`, `restart.svg`,
+  `warning.svg`. Belum ada padanan Figma untuk grafik batang (`ChartBarIcon` di
+  `ActivityChart.tsx` masih heroicons).
+- **Responsif.** Ukuran font/ikon/padding memakai `cw()`, ritme vertikal `hp()`,
+  lebar kartu `wp()`. Target sentuh minimal 44dp. Sheet bawah wajib menambahkan
+  `useSafeAreaInsets().bottom` ke `paddingBottom`, dan tinggi layar dibaca lewat
+  `useWindowDimensions()` (bukan `Dimensions.get()` tingkat modul) supaya benar
+  setelah rotasi dan di split-screen.
+
+## Customer Home Workout (pustaka gerakan)
+
+- **Figur** (`components/customer/ExerciseAnimation.tsx`) berupa karakter
+  bervolume: batang tubuh melebar di bahu & menyempit di pinggang, singlet emas,
+  celana pendek, sepatu, rambut, bahu bulat, bayangan lantai. Lebar badan diukur
+  tegak lurus tulang belakang — bukan dari jarak bahu kiri-kanan — supaya pose
+  tampak samping (push-up, plank, crunch) tidak ter-render setipis garis.
+- **Thumbnail di daftar DIAM** pada fase 0.5 (titik terdalam gerakan) dengan
+  sorot otot menyala; animasi hanya berjalan di layar pemutar. Sembilan figur
+  beranimasi serentak membuat daftar nge-lag karena tiap tick me-render ulang
+  seluruh pohon SVG.
+- **Animasi 3D** dipasang lewat Lottie: taruh `.json` di `assets/workouts/` dan
+  daftarkan di `lib/workouts/media.ts`. Gerakan yang punya aset memakai Lottie,
+  sisanya tetap figur vektor.
+
 ## Trainer Exercise Library (baru)
 Fitur baru total (tabel `exercises`, lihat context-trainer.md), shared read-only library. List 2-kolom **tanpa foto** (kartu cuma nama+muscle group, sesuai Figma). Detail exercise: tiap step pakai **kotak placeholder ikon** (`TrainingIcon` gold di atas `C.primarySurface`, ukuran ~88x88) menggantikan foto asli — tidak ada foto latihan asli yang tersedia untuk di-seed, pola sama dengan foto stand-in di flow lain.
 

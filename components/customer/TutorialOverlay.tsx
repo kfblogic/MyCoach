@@ -9,14 +9,15 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  BoltIcon,
-  CalendarDaysIcon,
-  ChatBubbleLeftRightIcon,
+  FlashIcon as BoltIcon,
+  CalendarIcon as CalendarDaysIcon,
+  ChatIcon as ChatBubbleLeftRightIcon,
   GiftIcon,
-  MagnifyingGlassIcon,
-  ShieldCheckIcon,
-} from "react-native-heroicons/solid";
+  SearchIcon as MagnifyingGlassIcon,
+  VerifiedIcon as ShieldCheckIcon,
+} from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
