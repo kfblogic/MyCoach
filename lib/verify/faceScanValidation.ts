@@ -93,7 +93,8 @@ export async function validateFaceCapture(uri: string): Promise<FaceScanResult> 
   let faces: Awaited<ReturnType<typeof FaceDetection.detect>>;
   try {
     faces = await FaceDetection.detect(uri, { landmarkMode: "all", performanceMode: "accurate" });
-  } catch {
+  } catch (error) {
+    console.log(error);
     reasons.push("Gagal memproses foto untuk deteksi wajah. Coba ambil ulang.");
     return { ok: false, reasons };
   }

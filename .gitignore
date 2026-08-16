@@ -48,3 +48,6 @@ yarn-error.*
 
 # EAS token lokal (jangan pernah di-commit)
 .env.eas.local
+
+# MCP config lokal — berisi Supabase access token, jangan pernah di-commit
+.mcp.json
