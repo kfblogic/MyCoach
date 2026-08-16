@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
       // setiap pembayaran tersangkut pending_payment selamanya, tanpa satu pun
       // pesan error. Customer pemilik pembayaran dicari lewat booking_id atau
       // package_session_id kalau memang dibutuhkan.
-      .select("id, booking_id, package_session_id, total_amount")
+      .select("id, booking_id, package_session_id, total_amount, status")
       .eq("order_id", order_id)
       .maybeSingle();
 
@@ -241,6 +241,19 @@ Deno.serve(async (req) => {
     if (upPayErr) {
       console.log("Failed update payments", payment.id, upPayErr);
       return new Response("OK (DB update failed)", { status: 200 });
+    }
+
+    // ===== 3b) Notify trainer (booking bayar online) =====
+    // Booking dibuat SEBELUM customer bayar (lihat create-pakasir-payment), jadi
+    // notifikasi "Booking Baru" baru dikirim di sini — saat pembayaran benar-benar
+    // lunas — bukan saat row `bookings` dibuat. Guard `payment.status !== "paid"`
+    // (status SEBELUM update di atas) supaya webhook retry dari Pakasir tidak
+    // mengirim notifikasi dobel.
+    if (kind === "booking" && payment_status === "paid" && payment.status !== "paid" && payment.booking_id) {
+      const { error: notifyErr } = await supabase.rpc("notify_trainer_new_booking_for", {
+        p_booking_id: payment.booking_id,
+      });
+      if (notifyErr) console.log("Failed notify_trainer_new_booking_for", payment.booking_id, notifyErr);
     }
 
     // ===== 4) Handle TOP UP POIN =====
