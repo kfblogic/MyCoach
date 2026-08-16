@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -65,6 +66,19 @@ type PlaceResult = {
 
 const genId = () =>
   `${Date.now()}-${Math.floor(Math.random() * 999999).toString().padStart(6, "0")}`;
+
+/**
+ * POI (mis. nama gym) sering tidak punya road/house_number di Nominatim — fallback
+ * lama cuma memakai `p.title` (nama tempat) sehingga field Street jadi nama, bukan
+ * alamat. Ambil beberapa segmen pertama display_name (buang segmen nama tempat)
+ * supaya yang tersimpan tetap rincian alamat (jalan/kelurahan/kota), bukan nama.
+ */
+function detailFromAddress(p: PlaceResult): string {
+  const parts = p.address.split(",").map((s) => s.trim()).filter(Boolean);
+  const rest = parts[0] && parts[0].toLowerCase() === (p.title ?? "").trim().toLowerCase() ? parts.slice(1) : parts;
+  const detail = rest.slice(0, 3).join(", ");
+  return detail || p.title || p.address;
+}
 
 async function searchPlaces(query: string): Promise<PlaceResult[]> {
   const url =
@@ -166,7 +180,7 @@ export default function CustomerAddressForm({
   const applyPlace = (p: PlaceResult) => {
     setCoords({ latitude: p.latitude, longitude: p.longitude });
     const line = [p.road, p.houseNumber].filter(Boolean).join(" ");
-    setStreet(line || p.title || p.address);
+    setStreet(line || detailFromAddress(p));
     if (p.province) setProvince({ id: "", name: p.province.toUpperCase() });
     if (p.city) setCity({ id: "", name: p.city.toUpperCase() });
     if (p.district) setDistrict({ id: "", name: p.district.toUpperCase() });
@@ -454,32 +468,38 @@ function SheetShell({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
-        <View
-          style={{
-            backgroundColor: C.bg,
-            borderTopLeftRadius: cw(6),
-            borderTopRightRadius: cw(6),
-            paddingHorizontal: H_PAD,
-            paddingTop: cw(5),
-            paddingBottom: insets.bottom + cw(3),
-            maxHeight: hp("72%"),
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: cw(3), marginBottom: cw(4) }}>
-            {onBack ? (
-              <TouchableOpacity onPress={onBack} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <BackIcon size={cw(5)} color={C.textPrimary} />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
+          <View
+            style={{
+              backgroundColor: C.bg,
+              borderTopLeftRadius: cw(6),
+              borderTopRightRadius: cw(6),
+              paddingHorizontal: H_PAD,
+              paddingTop: cw(5),
+              paddingBottom: insets.bottom + cw(3),
+              maxHeight: hp("72%"),
+              flexShrink: 1,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: cw(3), marginBottom: cw(4), flexShrink: 0 }}>
+              {onBack ? (
+                <TouchableOpacity onPress={onBack} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <BackIcon size={cw(5)} color={C.textPrimary} />
+                </TouchableOpacity>
+              ) : null}
+              <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.6), color: C.textPrimary }}>{title}</Text>
+              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <CloseIcon size={cw(4.6)} color={C.textPrimary} />
               </TouchableOpacity>
-            ) : null}
-            <Text style={{ flex: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.6), color: C.textPrimary }}>{title}</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <CloseIcon size={cw(4.6)} color={C.textPrimary} />
-            </TouchableOpacity>
+            </View>
+            {children}
           </View>
-          {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -699,41 +719,49 @@ function SearchAddressSheet({
 
   return (
     <SheetShell visible={visible} title="Search Address" onClose={onClose}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          backgroundColor: C.surface,
-          borderRadius: cw(2.4),
-          paddingHorizontal: cw(4),
-          marginBottom: cw(3),
-        }}
-      >
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search your address"
-          placeholderTextColor={C.placeholder}
-          autoFocus
-          style={{ flex: 1, paddingVertical: cw(3.4), fontFamily: F.body, fontSize: cw(3.6), color: C.textPrimary }}
-        />
-        <SearchIcon size={cw(4.8)} color={C.primary} />
+      <View style={{ flexShrink: 0 }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            backgroundColor: C.surface,
+            borderRadius: cw(2.4),
+            paddingHorizontal: cw(4),
+            marginBottom: cw(3),
+          }}
+        >
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search your address"
+            placeholderTextColor={C.placeholder}
+            autoFocus
+            style={{ flex: 1, paddingVertical: cw(3.4), fontFamily: F.body, fontSize: cw(3.6), color: C.textPrimary }}
+          />
+          <SearchIcon size={cw(4.8)} color={C.primary} />
+        </View>
+
+        {loading ? <ActivityIndicator color={C.primary} style={{ marginVertical: cw(6) }} /> : null}
+        {error ? (
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.error, marginBottom: cw(3) }}>{error}</Text>
+        ) : null}
+        {!loading && !error && query.trim().length >= 3 && results.length === 0 ? (
+          <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary, marginVertical: cw(6) }}>
+            Alamat tidak ditemukan.
+          </Text>
+        ) : null}
       </View>
 
-      {loading ? <ActivityIndicator color={C.primary} style={{ marginVertical: cw(6) }} /> : null}
-      {error ? (
-        <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.error, marginBottom: cw(3) }}>{error}</Text>
-      ) : null}
-      {!loading && !error && query.trim().length >= 3 && results.length === 0 ? (
-        <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary, marginVertical: cw(6) }}>
-          Alamat tidak ditemukan.
-        </Text>
-      ) : null}
-
-      <ScrollView showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
-        {results.map((r) => (
+      <FlatList
+        data={results}
+        keyExtractor={(r) => r.id}
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={8}
+        windowSize={5}
+        renderItem={({ item: r }) => (
           <TouchableOpacity
-            key={r.id}
             activeOpacity={0.85}
             onPress={() => onPick(r)}
             style={{
@@ -753,8 +781,8 @@ function SearchAddressSheet({
               {r.address}
             </Text>
           </TouchableOpacity>
-        ))}
-      </ScrollView>
+        )}
+      />
     </SheetShell>
   );
 }
