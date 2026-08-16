@@ -15,7 +15,10 @@ import {
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Squares2X2Icon } from "react-native-heroicons/outline";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+// Kategori "Others" memakai glyph olahraga-lainnya dari paket Figma; `more.svg`
+// (tiga titik) terbaca sebagai menu overflow, bukan kategori.
+import { MoreSportsIcon as Squares2X2Icon } from "@lib/icons";
 import { svgIcon } from "@lib/icons";
 import { CategoryLoader, CategoryLoaderScreen } from "@ui/CategoryLoader";
 import BellSvg from "@icons/notification.svg";

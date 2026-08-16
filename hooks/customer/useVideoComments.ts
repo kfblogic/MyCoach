@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
+import { queryWithFallback, isMissingSchemaError } from "@lib/db/gracefulQuery";
 
 export type VideoComment = {
   id: string;
@@ -24,13 +25,29 @@ export function useVideoComments(videoId?: string | null) {
     if (!videoId) return;
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from("trainer_video_comments")
-        .select("id, author_id, body, created_at")
-        .eq("video_id", videoId)
-        .order("created_at", { ascending: false });
+      // Komentar yang disembunyikan admin tetap tersimpan, tapi tidak tampil.
+      // Tabel maupun kolomnya baru ada setelah migrasi moderasi; sebelum itu
+      // fitur komentar memang belum hidup, jadi daftar kosong sudah benar.
+      const { data, error } = await queryWithFallback<any[]>(
+        "trainer_video_comments.hidden_at",
+        () =>
+          supabase
+            .from("trainer_video_comments")
+            .select("id, author_id, body, created_at")
+            .is("hidden_at", null)
+            .eq("video_id", videoId)
+            .order("created_at", { ascending: false }),
+        () =>
+          supabase
+            .from("trainer_video_comments")
+            .select("id, author_id, body, created_at")
+            .eq("video_id", videoId)
+            .order("created_at", { ascending: false })
+      );
 
-      if (error) throw error;
+      // Tabelnya sendiri bisa belum ada — itu bukan kesalahan yang perlu
+      // dilempar ke layar, cukup daftar kosong.
+      if (error && !isMissingSchemaError(error)) throw error;
 
       const rows = data ?? [];
       const ids = Array.from(new Set(rows.map((r: any) => String(r.author_id))));

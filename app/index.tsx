@@ -7,6 +7,7 @@ import { AnimatedContainer, usePopIn } from "@ui/Ani";
 import { CategoryLoader } from "@ui/CategoryLoader";
 import { supabase } from "@lib/supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { guardAccountStatus } from "@lib/auth/accountStatus";
 
 type Role = "customer" | "trainer";
 
@@ -22,7 +23,11 @@ async function resolveBootPath(): Promise<string> {
 
   const uid = session.user.id;
 
-  // 2) ambil role dari profiles
+  // 2) akun diblokir/ditangguhkan/dihapus admin tidak boleh masuk ke panel
+  const blockedPath = await guardAccountStatus(uid);
+  if (blockedPath) return blockedPath;
+
+  // 3) ambil role dari profiles
   const { data: prof, error } = await supabase
     .from("profiles")
     .select("role")

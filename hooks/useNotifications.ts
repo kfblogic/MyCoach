@@ -12,7 +12,15 @@ export type NotificationType =
   | "booking_cancelled"
   | "training_done"
   | "pending_confirm_reminder"
-  | "new_booking_request";
+  | "new_booking_request"
+  // Pengumuman massal dari panel admin. Tidak tertaut booking, jadi layar
+  // notifikasi merendernya lewat jalur generik title + message.
+  | "admin_broadcast"
+  // Sengaja terbuka: `notifications.type` adalah CHECK di database, bukan enum
+  // Postgres, dan daftarnya sudah pernah berubah lewat tiga migration berbeda.
+  // Tanpa ini, satu tipe baru di server membuat layar notifikasi gagal
+  // mengetik, bukan sekadar kehilangan gaya khususnya.
+  | (string & {});
 
 export type NotificationRole = "trainer" | "customer";
 

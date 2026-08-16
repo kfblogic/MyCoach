@@ -10,6 +10,7 @@ export const sharedDict = {
     training: { en: "Training", id: "Latihan" },
     completedIn: { en: "Completed in", id: "Selesai dalam" },
     nextSession: { en: "Next Session", id: "Sesi Berikutnya" },
+    cancelledOn: { en: "Cancelled", id: "Dibatalkan" },
     session: { en: "Session", id: "Sesi" },
     andOneOther: { en: "and 1 other", id: "dan 1 lainnya" },
     andMore: { en: "and {n} more", id: "dan {n} lainnya" },

@@ -1,5 +1,5 @@
 // app/customer/health-document/index.tsx — Figma_Customer/Profile/Health Assesment.png
-// Ringkasan: 1 kartu "Active Asessment" + daftar "History". Detail lengkapnya
+// Ringkasan: 1 kartu "Active Assessment" + daftar "History". Detail lengkapnya
 // pindah ke [assessmentId].tsx (Health Assesment-1.png).
 import React, { useCallback, useState } from "react";
 import { Image, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
@@ -106,7 +106,7 @@ export default function CustomerHealthAssessmentList() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <HeaderActions backTo="back" title="Health Assesment" hideChat forceDark />
+      <HeaderActions backTo="back" title="Health Assessment" hideChat forceDark />
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
@@ -123,7 +123,7 @@ export default function CustomerHealthAssessmentList() {
           {active ? (
             <>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: cw(2) }}>
-                <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(4), color: C.textPrimary }}>Active Asessment</Text>
+                <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(4), color: C.textPrimary }}>Active Assessment</Text>
                 <View
                   style={{
                     backgroundColor: expired ? C.errorSurface : C.primarySurface,

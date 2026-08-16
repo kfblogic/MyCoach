@@ -16,6 +16,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { RFValue } from "react-native-responsive-fontsize";
 import { supabase } from "@lib/supabase";
 import { registerPushToken } from "@lib/auth/registerPushToken";
+import { guardAccountStatus } from "@lib/auth/accountStatus";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 import * as WebBrowser from "expo-web-browser";
@@ -71,6 +72,11 @@ export default function SignIn() {
 
     const { data: ures, error: uErr } = await supabase.auth.getUser();
     if (uErr || !ures.user) return "/sign-in";
+
+    // Blokir/suspend/hapus dari panel admin dicek sebelum role diselesaikan,
+    // supaya akun yang dimatikan tidak sempat masuk ke panel mana pun.
+    const blockedPath = await guardAccountStatus(userId);
+    if (blockedPath) return blockedPath;
 
     const user = ures.user;
     const meta: any = user.user_metadata || {};

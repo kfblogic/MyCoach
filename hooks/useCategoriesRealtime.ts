@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "my-coach/lib/getBucketUrl";
 import { logErrorToServer } from "@lib/errorLogger";
+import { queryWithFallback } from "@lib/db/gracefulQuery";
 
 export interface CategoryGroup {
   id: string;
@@ -14,11 +15,22 @@ export interface Category {
   id: string;
   name: string;
   image_url: string | null; // sudah berupa signed url kalau ada
+  /** Nama berkas SVG dari paket ikon yang ter-bundle (assets/icons). */
+  icon_key: string | null;
+  /** Public URL ikon unggahan admin. Menang atas icon_key. */
+  icon_url: string | null;
   group_id: string;
   price_per_session: number | null; // 👈 TAMBAHAN
 }
 
 const CATEGORY_BUCKET = "service-category-images";
+const CATEGORY_ICON_BUCKET = "category-icons";
+
+/** Baris mentah dari DB — kolom ikon hilang kalau migrasinya belum jalan. */
+type CategoryRow = Omit<Category, "icon_key" | "icon_url"> & {
+  icon_key?: string | null;
+  icon_url?: string | null;
+};
 
 export function useCategoriesRealtime() {
   const [groups, setGroups] = useState<CategoryGroup[]>([]);
@@ -43,10 +55,22 @@ export function useCategoriesRealtime() {
         return;
       }
 
-      const { data: catRows, error: cErr } = await supabase
-        .from("service_categories")
-        .select("id, name, image_url, group_id, price_per_session") // 👈 ambil juga price_per_session
-        .order("name", { ascending: true });
+      // Kolom ikon baru ada setelah migrasi service_categories_icon.sql. Tanpa
+      // jaring ini, database yang belum dimigrasi membuat seluruh daftar
+      // kategori kosong di aplikasi — bukan sekadar ikonnya yang hilang.
+      const { data: catRows, error: cErr } = await queryWithFallback<CategoryRow[]>(
+        "service_categories.icons",
+        () =>
+          supabase
+            .from("service_categories")
+            .select("id, name, image_url, icon_key, icon_url, group_id, price_per_session")
+            .order("name", { ascending: true }),
+        () =>
+          supabase
+            .from("service_categories")
+            .select("id, name, image_url, group_id, price_per_session")
+            .order("name", { ascending: true })
+      );
 
       if (cErr) {
         logErrorToServer({
@@ -57,7 +81,18 @@ export function useCategoriesRealtime() {
       }
 
       const categoriesWithSigned = await Promise.all(
-        (catRows ?? []).map(async (c) => {
+        (catRows ?? []).map(async (raw) => {
+          // Bucket ikon kategori publik: cukup public URL, tanpa round-trip
+          // penandatanganan seperti bucket gambar kategori lama.
+          const c: Category = {
+            ...raw,
+            icon_key: raw.icon_key ?? null,
+            icon_url: raw.icon_url
+              ? supabase.storage.from(CATEGORY_ICON_BUCKET).getPublicUrl(raw.icon_url).data
+                  .publicUrl
+              : null,
+          };
+
           if (c.image_url) {
             try {
               const signed = await getSignedUrl(c.image_url, CATEGORY_BUCKET);

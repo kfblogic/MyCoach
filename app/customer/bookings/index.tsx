@@ -71,7 +71,11 @@ function BookingCard({
   );
   const last = booking.sessions[booking.sessions.length - 1];
   const isDone = tab === "completed";
-  const shown = isDone ? last : next ?? booking.sessions[0];
+  // Booking batal tidak punya sesi berikutnya: `next` selalu undefined di sini,
+  // jadi tanpa cabang ini kartunya jatuh ke sesi pertama dan melabelinya
+  // "Sesi Berikutnya" — tanggal yang tidak akan pernah terjadi.
+  const isCancelled = tab === "cancelled";
+  const shown = isDone || isCancelled ? last : next ?? booking.sessions[0];
 
   const open = () => router.push(`/customer/booking-detail/${booking.id}` as never);
 
@@ -125,7 +129,11 @@ function BookingCard({
       {shown ? (
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(2.4) }}>
           <Text style={{ flex: 1, fontFamily: F.body, fontSize: cw(3), color: C.textSecondary }}>
-            {isDone ? t("common", "completedIn") : t("common", "nextSession")}
+            {isDone
+              ? t("common", "completedIn")
+              : isCancelled
+                ? t("common", "cancelledOn")
+                : t("common", "nextSession")}
           </Text>
           <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary }}>
             {formatSessionDate(shown.date, shown.time)}

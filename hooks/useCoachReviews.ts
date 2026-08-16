@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
+import { queryWithFallback } from "@lib/db/gracefulQuery";
 
 export type CoachReview = {
   id: string;
@@ -31,15 +32,31 @@ export async function fetchCoachReviews(params: {
 }): Promise<{ reviews: CoachReview[]; total: number }> {
   const { trainerId, limit = 10, offset = 0 } = params;
 
-  const { data, count, error } = await supabase
-    .from("training_feedbacks")
-    .select(
-      "id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id, session_date, session_time",
-      { count: "exact" }
-    )
-    .eq("trainer_id", trainerId)
-    .order("created_at", { ascending: false })
-    .range(offset, offset + limit - 1);
+  const COLS =
+    "id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id, session_date, session_time";
+
+  // Ulasan yang disembunyikan admin tidak dihapus (masih jadi bukti bila ada
+  // sengketa), tapi tidak ikut tampil. Kolom `hidden_at` baru ada setelah
+  // migrasi moderasi; sebelum itu tidak ada yang tersembunyi, jadi menjatuhkan
+  // filternya menghasilkan daftar yang sama benarnya.
+  const { data, count, error } = await queryWithFallback<any[]>(
+    "training_feedbacks.hidden_at",
+    () =>
+      supabase
+        .from("training_feedbacks")
+        .select(COLS, { count: "exact" })
+        .is("hidden_at", null)
+        .eq("trainer_id", trainerId)
+        .order("created_at", { ascending: false })
+        .range(offset, offset + limit - 1),
+    () =>
+      supabase
+        .from("training_feedbacks")
+        .select(COLS, { count: "exact" })
+        .eq("trainer_id", trainerId)
+        .order("created_at", { ascending: false })
+        .range(offset, offset + limit - 1)
+  );
 
   if (error) throw error;
 

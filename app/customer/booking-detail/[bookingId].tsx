@@ -4,8 +4,12 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BookmarkIcon, ChatBubbleOvalLeftIcon, ChevronDownIcon, PaperClipIcon, PencilIcon } from "react-native-heroicons/outline";
-import { CheckCircleIcon, StarIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import {
+  BookmarkIcon, ChatIcon as ChatBubbleOvalLeftIcon, ChevronDownIcon,
+  AttachmentIcon as PaperClipIcon, EditIcon as PencilIcon,
+  CheckIcon as CheckCircleIcon, StarIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
@@ -700,7 +704,7 @@ export default function CustomerBookingDetail() {
             }}
           >
             <Text numberOfLines={1} style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.bg }}>
-              View Health Assesment
+              View Health Assessment
             </Text>
           </TouchableOpacity>
         ) : null}

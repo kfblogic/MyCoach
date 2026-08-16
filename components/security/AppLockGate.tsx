@@ -6,7 +6,7 @@
 //
 // Anak-anaknya tetap ter-mount di balik overlay supaya state layar tidak hilang
 // setiap kali terkunci.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -50,6 +50,14 @@ const FORGOT_ROUTE: Record<Role, string> = {
   trainer: "/trainer/profile/privacy/forgot-pin",
   customer: "/customer/pin?mode=forgot",
 };
+
+/**
+ * True selama layar kunci menutupi app. Overlay-nya sebuah View absolut, jadi
+ * apa pun yang di-render lewat <Modal> akan muncul DI ATAS-nya — konsumen
+ * seperti pop-up event harus menahan diri selama masih terkunci.
+ */
+export const AppLockedContext = createContext(false);
+export const useAppLocked = () => useContext(AppLockedContext);
 
 export default function AppLockGate({
   role,
@@ -253,7 +261,9 @@ export default function AppLockGate({
         return false;
       }}
     >
-      {children}
+      <AppLockedContext.Provider value={locked && !onForgotRoute}>
+        {children}
+      </AppLockedContext.Provider>
 
       {/* Overlay absolut, BUKAN <Modal>: di Android autofocus TextInput di dalam
           Modal sering diabaikan sistem sehingga keyboard tidak pernah muncul. */}

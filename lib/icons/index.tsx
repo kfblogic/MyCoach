@@ -70,6 +70,7 @@ import StarSvg from "@icons/star.svg";
 import StarOutlineSvg from "@icons/star-outline.svg";
 import DoubleCheckSvg from "@icons/double-check.svg";
 import MoreSvg from "@icons/more.svg";
+import MoreSportsSvg from "@icons/more-sports.svg";
 
 import CrossSvg from "@icons/cross.svg";
 import LockSquareSvg from "@icons/lock-square.svg";
@@ -85,7 +86,47 @@ import UploadSvg from "@icons/upload.svg";
 import EditSvg from "@icons/edit.svg";
 import TrashSvg from "@icons/trash.svg";
 import ChevronDownSvg from "@icons/chevron-down.svg";
+import ChevronUpSvg from "@icons/chevron-up.svg";
+import ChevronLeftSvg from "@icons/chevron-left.svg";
+import ChevronRightSvg from "@icons/chevron-right.svg";
 import CameraSvg from "@icons/tabler-icon-camera.svg";
+
+import BackSvg from "@icons/back.svg";
+import BackspaceSvg from "@icons/backspace.svg";
+import CalendarSvg from "@icons/calendar-1.svg";
+import CalendarRangeSvg from "@icons/calendar-2.svg";
+import ClockSvg from "@icons/clock.svg";
+import NotificationSvg from "@icons/notification.svg";
+import AnnouncementSvg from "@icons/announcement.svg";
+import HomeSvg from "@icons/home.svg";
+import PhotoSvg from "@icons/photo.svg";
+import CopySvg from "@icons/copy.svg";
+import FlashSvg from "@icons/flash.svg";
+import HealthSvg from "@icons/health.svg";
+import BodyScanSvg from "@icons/body-scan.svg";
+import FinishFlagSvg from "@icons/finish-flag.svg";
+import SessionPlanSvg from "@icons/session-plan.svg";
+import PackageSessionSvg from "@icons/package-session.svg";
+import CoinsSvg from "@icons/coins.svg";
+import GiftSvg from "@icons/gift.svg";
+import RunSvg from "@icons/run.svg";
+import RunningSvg from "@icons/running.svg";
+import TreadmillSvg from "@icons/treadmill.svg";
+import ProfileCheckSvg from "@icons/profile-check.svg";
+import PinCheckSvg from "@icons/pin-check.svg";
+import TrainersSvg from "@icons/trainers-icon.svg";
+import MaleSvg from "@icons/male.svg";
+import FemaleSvg from "@icons/female.svg";
+import BookmarkSvg from "@icons/bookmark.svg";
+import LanguageSvg from "@icons/language.svg";
+import DownloadSvg from "@icons/download.svg";
+
+// Glyph di luar paket Figma, digambar mengikuti gaya paket (viewBox 768,
+// stroke currentColor, round cap) — dipakai pemutar gerakan & banner peringatan.
+import StartSvg from "@icons/start.svg";
+import PauseSvg from "@icons/pause.svg";
+import RestartSvg from "@icons/restart.svg";
+import WarningSvg from "@icons/warning.svg";
 
 // ── Adapter ───────────────────────────────────────────────────────────────────
 // Komponen hasil react-native-svg-transformer menerima width/height, sedangkan
@@ -93,8 +134,18 @@ import CameraSvg from "@icons/tabler-icon-camera.svg";
 // heroicons. Adapter ini menyatukan keduanya supaya ikon Figma bisa dipasang di
 // tempat yang sebelumnya memakai heroicons tanpa mengubah pemanggilnya.
 export function svgIcon(Comp: React.FC<SvgProps>) {
-  return function Icon({ size = 24, color }: { size?: number; color?: string }) {
-    return <Comp width={size} height={size} color={color} />;
+  return function Icon({
+    size = 24,
+    color,
+    style,
+  }: {
+    size?: number;
+    color?: string;
+    // heroicons menerima `style`, jadi ikon Figma harus menerimanya juga —
+    // tanpa ini setiap pemakaian yang memberi margin/opacity gagal dikompilasi.
+    style?: SvgProps["style"];
+  }) {
+    return <Comp width={size} height={size} color={color} style={style} />;
   };
 }
 
@@ -149,6 +200,7 @@ export const StarIcon = svgIcon(StarSvg);
 export const StarOutlineIcon = svgIcon(StarOutlineSvg);
 export const DoubleCheckIcon = svgIcon(DoubleCheckSvg);
 export const MoreIcon = svgIcon(MoreSvg);
+export const MoreSportsIcon = svgIcon(MoreSportsSvg);
 
 export const CrossIcon = svgIcon(CrossSvg);
 export const LockSquareIcon = svgIcon(LockSquareSvg);
@@ -164,4 +216,42 @@ export const UploadIcon = svgIcon(UploadSvg);
 export const EditIcon = svgIcon(EditSvg);
 export const TrashIconFigma = svgIcon(TrashSvg);
 export const ChevronDownIcon = svgIcon(ChevronDownSvg);
+export const ChevronUpIcon = svgIcon(ChevronUpSvg);
+export const ChevronLeftIcon = svgIcon(ChevronLeftSvg);
+export const ChevronRightIcon = svgIcon(ChevronRightSvg);
 export const CameraIconFigma = svgIcon(CameraSvg);
+
+export const BackIconFigma = svgIcon(BackSvg);
+export const BackspaceIcon = svgIcon(BackspaceSvg);
+export const CalendarIcon = svgIcon(CalendarSvg);
+export const CalendarRangeIcon = svgIcon(CalendarRangeSvg);
+export const ClockIcon = svgIcon(ClockSvg);
+export const NotificationIcon = svgIcon(NotificationSvg);
+export const AnnouncementIcon = svgIcon(AnnouncementSvg);
+export const HomeIcon = svgIcon(HomeSvg);
+export const PhotoIcon = svgIcon(PhotoSvg);
+export const CopyIcon = svgIcon(CopySvg);
+export const FlashIcon = svgIcon(FlashSvg);
+export const HealthIcon = svgIcon(HealthSvg);
+export const BodyScanIcon = svgIcon(BodyScanSvg);
+export const FinishFlagIcon = svgIcon(FinishFlagSvg);
+export const SessionPlanIcon = svgIcon(SessionPlanSvg);
+export const PackageSessionIcon = svgIcon(PackageSessionSvg);
+export const CoinsIcon = svgIcon(CoinsSvg);
+export const GiftIcon = svgIcon(GiftSvg);
+export const RunIcon = svgIcon(RunSvg);
+export const RunningIcon = svgIcon(RunningSvg);
+export const TreadmillIcon = svgIcon(TreadmillSvg);
+export const ProfileCheckIcon = svgIcon(ProfileCheckSvg);
+export const PinCheckIcon = svgIcon(PinCheckSvg);
+export const TrainersIcon = svgIcon(TrainersSvg);
+export const MaleIcon = svgIcon(MaleSvg);
+export const FemaleIcon = svgIcon(FemaleSvg);
+export const BookmarkIcon = svgIcon(BookmarkSvg);
+export const LanguageIcon = svgIcon(LanguageSvg);
+export const DownloadIcon = svgIcon(DownloadSvg);
+
+export const PlayIconFigma = svgIcon(StartSvg);
+export const PauseIconFigma = svgIcon(PauseSvg);
+export const RestartIcon = svgIcon(RestartSvg);
+export const WarningIcon = svgIcon(WarningSvg);

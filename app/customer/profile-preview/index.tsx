@@ -11,17 +11,18 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  IdentificationIcon,
-  ScaleIcon,
-  ArrowsUpDownIcon,
-  UsersIcon,
-  BookmarkSquareIcon,
-  CalendarDaysIcon,
-  XMarkIcon,
-  UserCircleIcon,
+  ProfileCheckIcon as IdentificationIcon,
+  BodyScaleIcon as ScaleIcon,
+  BodyScanIcon as ArrowsUpDownIcon,
+  GroupIcon as UsersIcon,
+  BookmarkIcon as BookmarkSquareIcon,
+  CalendarIcon as CalendarDaysIcon,
+  CrossIcon as XMarkIcon,
+  UserFigmaIcon as UserCircleIcon,
   ClockIcon,
-} from "react-native-heroicons/solid";
+} from "@lib/icons";
 
 import {
   widthPercentageToDP as wp,

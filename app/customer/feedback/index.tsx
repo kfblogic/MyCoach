@@ -10,7 +10,8 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { StarIcon, CheckCircleIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { StarIcon, CheckIcon as CheckCircleIcon } from "@lib/icons";
 import Animated, {
   FadeIn,
   FadeOut,

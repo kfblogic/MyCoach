@@ -31,6 +31,7 @@ import { loadTrainerVideos, getVideoPublicUrl, type TrainerVideo } from "@lib/tr
 import { loadTrainerPhotos, getPhotoPublicUrl, type TrainerPhoto } from "@lib/trainer/photoActions";
 import { getGroupStyle, getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
 import { logErrorToServer } from "@lib/errorLogger";
+import { queryWithFallback } from "@lib/db/gracefulQuery";
 
 const DEFAULT_AVATAR = "https://i.pravatar.cc/300?img=15";
 
@@ -122,12 +123,26 @@ export default function TrainerPreview() {
       // Sumber rating = training_feedbacks (diisi customer lewat layar Training Feedback saat
       // konfirmasi sesi selesai) — sama seperti My Ratings (app/trainer/ratings/index.tsx).
       // Tabel trainer_reviews tidak pernah diisi alur mana pun, selalu kosong kalau dibaca.
-      const { data, count, error } = await supabase
-        .from("training_feedbacks")
-        .select("id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id", { count: "exact" })
-        .eq("trainer_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(10);
+      const COLS = "id, trainer_rating, trainer_feedback, created_at, customer_id, booking_id";
+      // `hidden_at` baru ada setelah migrasi moderasi.
+      const { data, count, error } = await queryWithFallback<any[]>(
+        "training_feedbacks.hidden_at",
+        () =>
+          supabase
+            .from("training_feedbacks")
+            .select(COLS, { count: "exact" })
+            .is("hidden_at", null)
+            .eq("trainer_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(10),
+        () =>
+          supabase
+            .from("training_feedbacks")
+            .select(COLS, { count: "exact" })
+            .eq("trainer_id", user.id)
+            .order("created_at", { ascending: false })
+            .limit(10)
+      );
       if (error) throw error;
 
       setReviewCount(count ?? 0);

@@ -284,7 +284,7 @@ export default function CustomerPoints() {
   };
 
   const rateLabel = useMemo(
-    () => `1 points ≈ Rp ${CUSTOMER_POINT_IDR.toLocaleString("id-ID")}`,
+    () => `1 poin ≈ Rp ${CUSTOMER_POINT_IDR.toLocaleString("id-ID")}`,
     []
   );
 

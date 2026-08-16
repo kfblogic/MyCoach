@@ -10,13 +10,14 @@ import Animated, {
   Easing,
   FadeIn,
 } from "react-native-reanimated";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  BoltIcon,
+  FlashIcon as BoltIcon,
   ClockIcon,
-  MapPinIcon,
-  FireIcon,
-  UserIcon,
-} from "react-native-heroicons/solid";
+  LocationIcon as MapPinIcon,
+  LightingIcon as FireIcon,
+  UserFigmaIcon as UserIcon,
+} from "@lib/icons";
 
 export interface LiveTraining {
   id: number;

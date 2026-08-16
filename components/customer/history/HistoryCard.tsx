@@ -1,13 +1,14 @@
 import React from "react";
 import { View, Text, TouchableOpacity, Pressable } from "react-native";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  CheckBadgeIcon,
+  VerifiedIcon as CheckBadgeIcon,
   ClockIcon,
-  CalendarDaysIcon,
-  XMarkIcon,
-  CreditCardIcon,
-  ExclamationCircleIcon,
-} from "react-native-heroicons/solid";
+  CalendarIcon as CalendarDaysIcon,
+  CrossIcon as XMarkIcon,
+  BankIcon as CreditCardIcon,
+  WarningIcon as ExclamationCircleIcon,
+} from "@lib/icons";
 import { StatusGroup } from "@components/customer/history/historyTypes";
 
 type Props = {

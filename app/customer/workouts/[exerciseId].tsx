@@ -3,9 +3,9 @@
 // Semua digambar aplikasi, jadi bisa dipakai tanpa jaringan dan tidak ada file
 // video yang diunggah siapa pun.
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { PauseIcon, PlayIcon, ArrowPathIcon } from "react-native-heroicons/solid";
+import { PauseIconFigma, PlayIconFigma, RestartIcon } from "@lib/icons";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import ExerciseAnimation from "@components/customer/ExerciseAnimation";
@@ -20,7 +20,12 @@ export default function ExercisePlayer() {
   const { exerciseId } = useLocalSearchParams<{ exerciseId: string }>();
   const headerTop = useHeaderContentTop();
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
   const { t, language } = useTranslation();
+
+  // Panggung dibatasi lebar DAN tinggi layar: di tablet lebar 62% jadi raksasa,
+  // di layar pendek/landscape figurnya mendorong seluruh konten keluar layar.
+  const stageSize = Math.min(winW * 0.62, winH * 0.4, 420);
   const ex = useMemo(() => getExercise(exerciseId), [exerciseId]);
 
   const [playing, setPlaying] = useState(true);
@@ -48,8 +53,8 @@ export default function ExercisePlayer() {
 
   if (!ex) {
     return (
-      <View style={{ flex: 1 }}>
-        <HeaderActions backTo="back" title={t("cWorkout", "title")} hideChat />
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <HeaderActions backTo="back" title={t("cWorkout", "title")} hideChat forceDark />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: wp("8%") }}>
           <Text style={{ fontFamily: F.body, fontSize: cw(3.4), color: C.textSecondary, textAlign: "center" }}>
             {t("cWorkout", "notFound")}
@@ -71,8 +76,8 @@ export default function ExercisePlayer() {
   const progress = Math.min(1, rep / ex.reps);
 
   return (
-    <View style={{ flex: 1 }}>
-      <HeaderActions backTo="back" title={ex.name[language]} hideChat />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions backTo="back" title={ex.name[language]} hideChat forceDark />
 
       <ScrollView
         contentContainerStyle={{
@@ -91,7 +96,7 @@ export default function ExercisePlayer() {
             paddingVertical: cw(4),
           }}
         >
-          <ExerciseAnimation exercise={ex} size={wp("62%")} playing={playing && !done} />
+          <ExerciseAnimation exercise={ex} size={stageSize} playing={playing && !done} />
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: cw(3), marginTop: cw(2) }}>
             <TouchableOpacity
@@ -114,9 +119,9 @@ export default function ExercisePlayer() {
               }}
             >
               {playing && !done ? (
-                <PauseIcon size={cw(4.4)} color="#111" />
+                <PauseIconFigma size={cw(4.4)} color="#111" />
               ) : (
-                <PlayIcon size={cw(4.4)} color="#111" />
+                <PlayIconFigma size={cw(4.4)} color="#111" />
               )}
               <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: "#111" }}>
                 {done ? t("cWorkout", "restart") : playing ? t("cWorkout", "pause") : t("cWorkout", "play")}
@@ -140,7 +145,7 @@ export default function ExercisePlayer() {
                 borderColor: C.border,
               }}
             >
-              <ArrowPathIcon size={cw(4.4)} color={C.primary} />
+              <RestartIcon size={cw(4.4)} color={C.primary} />
             </TouchableOpacity>
           </View>
         </View>

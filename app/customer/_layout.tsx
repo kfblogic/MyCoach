@@ -8,6 +8,7 @@ import { CopilotProvider } from "react-native-copilot";
 import * as Notifications from "expo-notifications";
 import { useTheme } from "@hooks/useTheme";
 import CustomerTabBar from "@components/customer/CustomerTabBar";
+import EventPopup from "@components/ui/EventPopup";
 
 export const unstable_settings = {
   initialRouteName: "index",
@@ -60,6 +61,7 @@ export default function CustomerLayout() {
             {/* Rendered once here so the bar survives navigation; it hides
                 itself on any route that is not a tab root. */}
             <CustomerTabBar />
+            <EventPopup role="customer" />
           </View>
         </SafeAreaProvider>
       </Protected>

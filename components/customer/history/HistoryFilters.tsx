@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, TextInput } from "react-native";
-import { MagnifyingGlassIcon, CalendarIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { SearchIcon as MagnifyingGlassIcon, CalendarIcon } from "@lib/icons";
 
 type Props = {
   search: string;

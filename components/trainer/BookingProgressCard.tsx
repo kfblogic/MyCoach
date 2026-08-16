@@ -7,6 +7,7 @@ import { getCategoryAccent, getCategoryIcon, hasCategoryIcon } from "@lib/icons/
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 import { sessionProgress, ProgressBar } from "@ui/BookingProgress";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { formatSessionDate } from "@lib/formatSessionDate";
 
 type T = ReturnType<typeof useTranslation>["t"];
 
@@ -47,6 +48,12 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
   const nextSession = booking.sessions.find(
     (s) => (s.status ?? "").toLowerCase() !== "completed" && (s.status ?? "").toLowerCase() !== "cancelled"
   );
+  // Untuk booking selesai maupun batal, sesi yang relevan adalah yang terakhir
+  // — bukan sesi aktif berikutnya, yang memang tidak ada.
+  const isClosed = booking.status_group === "completed" || booking.status_group === "cancelled";
+  const shownSession = isClosed
+    ? booking.sessions[booking.sessions.length - 1] ?? nextSession
+    : nextSession;
   // "Booking Confirmation" = belum ada satu pun sesi yang dikonfirmasi.
   // Begitu sebagian sudah dikonfirmasi, badge berubah jadi "Pending Confirmation"
   // (sesuai 2 varian badge di Figma) — bukan tetap merah "Booking Confirmation".
@@ -94,10 +101,23 @@ export default function BookingProgressCard({ booking, colors, isReschedulePendi
       </View>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={{ color: colors.subtext, fontSize: 12 }}>
-          {booking.status_group === "completed" ? t("common", "completedIn") : t("common", "nextSession")}
+          {/* Booking batal tidak punya sesi berikutnya: `nextSession` selalu
+              kosong, jadi kartunya jatuh ke first_date dan tetap melabelinya
+              "Sesi Berikutnya" — tanggal yang tidak akan pernah terjadi.
+              Cacat yang sama sudah diperbaiki di kartu booking customer. */}
+          {booking.status_group === "completed"
+            ? t("common", "completedIn")
+            : booking.status_group === "cancelled"
+              ? t("common", "cancelledOn")
+              : t("common", "nextSession")}
         </Text>
         <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600" }}>
-          {nextSession ? `${nextSession.date} ${nextSession.time}` : booking.first_date ?? "-"}
+          {/* Dulu "2026-08-12 09:30" — ISO mentah, satu-satunya di aplikasi. */}
+          {shownSession
+            ? formatSessionDate(shownSession.date, shownSession.time)
+            : booking.first_date
+              ? formatSessionDate(booking.first_date, "")
+              : "-"}
         </Text>
       </View>
 

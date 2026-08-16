@@ -12,12 +12,13 @@ import {
   RefreshControl,
 } from "react-native";
 import { router } from "expo-router";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
   GiftIcon,
-  SparklesIcon,
-  FireIcon,
+  FlashIcon as SparklesIcon,
+  LightingIcon as FireIcon,
   StarIcon,
-} from "react-native-heroicons/solid";
+} from "@lib/icons";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   widthPercentageToDP as wp,

@@ -4,6 +4,7 @@ import { supabase } from "@lib/supabase";
 // Dipakai di seluruh cabang error di bawah; sebelumnya tidak pernah di-import
 // sehingga setiap kegagalan query melempar ReferenceError, bukan tercatat.
 import { logErrorToServer } from "@lib/errorLogger";
+import { queryWithFallback } from "@lib/db/gracefulQuery";
 
 export interface TrainerCategoryInfo {
   id: string;
@@ -206,10 +207,23 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       // === review (training_feedbacks) ===
       // Rating & jumlah review dihitung dari feedback asli, bukan kolom
       // `trainer.rating` yang tidak dijaga trigger apa pun.
-      const { data: feedbackRows, error: fErr } = await supabase
-        .from("training_feedbacks")
-        .select("trainer_id, trainer_rating")
-        .in("trainer_id", trainerIds);
+      // Ulasan yang disembunyikan admin juga tidak boleh ikut menghitung rating.
+      // Sebelum migrasi moderasi kolomnya belum ada — dan tanpa jaring ini
+      // seluruh daftar trainer kehilangan rating sekaligus.
+      const { data: feedbackRows, error: fErr } = await queryWithFallback<any[]>(
+        "training_feedbacks.hidden_at",
+        () =>
+          supabase
+            .from("training_feedbacks")
+            .select("trainer_id, trainer_rating")
+            .is("hidden_at", null)
+            .in("trainer_id", trainerIds),
+        () =>
+          supabase
+            .from("training_feedbacks")
+            .select("trainer_id, trainer_rating")
+            .in("trainer_id", trainerIds)
+      );
       if (fErr) {
         logErrorToServer({ error: fErr, tag: "useTrainerRealtime:load training_feedbacks" });
       }

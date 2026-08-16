@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@lib/supabase";
+import { queryWithFallback } from "@lib/db/gracefulQuery";
 
 export function usePaymentSettings(
   defaultTaxRate = 0.037,
@@ -14,12 +15,31 @@ export function usePaymentSettings(
   useEffect(() => {
     const load = async () => {
       try {
-        const { data, error } = await supabase
-          .from("payment_settings")
-          .select("tax, service_fee, topup_service_fee")
-          .order("id", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+        // topup_service_fee baru ada setelah ADMIN_BAGIAN_0. Tanpa jaring ini
+        // satu kolom hilang membatalkan SELURUH permintaan, jadi tax dan
+        // service_fee ikut jatuh ke bawaan kode — checkout menagih angka yang
+        // berbeda dari yang diatur admin, diam-diam.
+        const { data, error } = await queryWithFallback<{
+          tax?: number | null;
+          service_fee?: number | null;
+          topup_service_fee?: number | null;
+        }>(
+          "payment_settings.topup_service_fee",
+          () =>
+            supabase
+              .from("payment_settings")
+              .select("tax, service_fee, topup_service_fee")
+              .order("id", { ascending: false })
+              .limit(1)
+              .maybeSingle(),
+          () =>
+            supabase
+              .from("payment_settings")
+              .select("tax, service_fee")
+              .order("id", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+        );
 
         if (error) return;
 

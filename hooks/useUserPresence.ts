@@ -2,6 +2,11 @@
 import { useEffect, useRef } from "react";
 import { AppState, AppStateStatus } from "react-native";
 import { supabase } from "@lib/supabase";
+// Dipakai di tujuh jalur error di bawah tapi tidak pernah diimpor: setiap
+// kegagalan presence justru melempar ReferenceError dari dalam blok catch-nya
+// sendiri, jadi errornya tidak pernah sampai ke server dan malah jadi
+// unhandled rejection tiap 60 detik.
+import { logErrorToServer } from "@lib/errorLogger";
 
 export function useUserPresence() {
   const appState = useRef<AppStateStatus>(AppState.currentState);
@@ -125,7 +130,6 @@ export function useUserPresence() {
         }
 
         if (event === "SIGNED_OUT") {
-          const uid = userIdRef.current;
           stopHeartbeat();
           userIdRef.current = null;
         }

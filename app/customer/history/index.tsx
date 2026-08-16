@@ -13,7 +13,8 @@ import {
   RefreshControl
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { MagnifyingGlassIcon, CalendarIcon, XMarkIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { SearchIcon as MagnifyingGlassIcon, CalendarIcon, CrossIcon as XMarkIcon } from "@lib/icons";
 import { Calendar } from "react-native-calendars";
 import HeaderActions from "@ui/BackChatHeader";
 import { SafeAreaView } from "react-native-safe-area-context";

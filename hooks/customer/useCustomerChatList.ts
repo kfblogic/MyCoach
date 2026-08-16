@@ -20,6 +20,7 @@ type LoadOptions = {
 };
 
 import { hasActiveChatSessions } from "@lib/chat/activeChatSessions";
+import { formatChatTime } from "@lib/formatChatTime";
 
 export function useCustomerChatList() {
   const [chats, setChats] = useState<CustomerChatPreview[]>([]);
@@ -166,7 +167,7 @@ export function useCustomerChatList() {
 
           const lastAt = conv?.last_message_at as string | null;
           const lastTs = lastAt ? new Date(lastAt).getTime() : 0;
-          const lastTime = lastAt ? new Date(lastAt).toLocaleString() : "";
+          const lastTime = formatChatTime(lastAt);
 
           const online = statusMap.get(tid) ?? false;
           const unread = conv?.unread_for_customer ?? 0;

@@ -18,25 +18,28 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+// Ikon paket Figma (`assets_Figma/Icon_Asset_My_Coach_ID/Coach`) menggantikan
+// heroicons. Nama lama dipertahankan sebagai alias supaya pemakaian di JSX
+// tidak perlu diubah satu per satu — kontrak propnya sama ({size, color}).
 import {
-  ArrowLeftIcon,
-  ArrowPathIcon,
-  BellAlertIcon,
-  BoltIcon,
-  CalendarDaysIcon,
-  CheckCircleIcon,
+  BackIconFigma as ArrowLeftIcon,
+  RestartIcon as ArrowPathIcon,
+  NotificationIcon as BellAlertIcon,
+  FlashIcon as BoltIcon,
+  CalendarIcon as CalendarDaysIcon,
+  CheckIcon as CheckCircleIcon,
   ChevronRightIcon,
-  ClipboardDocumentListIcon,
+  TodoIcon as ClipboardDocumentListIcon,
   ClockIcon,
-  FireIcon,
-  HeartIcon,
-  MagnifyingGlassIcon,
-  MapPinIcon,
-  PlayCircleIcon,
+  LightingIcon as FireIcon,
+  HealthIcon as HeartIcon,
+  SearchIcon as MagnifyingGlassIcon,
+  LocationIcon as MapPinIcon,
+  PlayIconFigma as PlayCircleIcon,
   StarIcon,
-  UserGroupIcon,
-  XMarkIcon,
-} from "react-native-heroicons/solid";
+  GroupIcon as UserGroupIcon,
+  CrossIcon as XMarkIcon,
+} from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

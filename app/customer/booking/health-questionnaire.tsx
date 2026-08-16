@@ -17,13 +17,14 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
-  ArrowLeftIcon,
-  ExclamationTriangleIcon,
-  CheckCircleIcon,
-  HeartIcon,
-  ClipboardDocumentListIcon,
-} from "react-native-heroicons/solid";
+  BackIconFigma as ArrowLeftIcon,
+  WarningIcon as ExclamationTriangleIcon,
+  CheckIcon as CheckCircleIcon,
+  HealthIcon as HeartIcon,
+  TodoIcon as ClipboardDocumentListIcon,
+} from "@lib/icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // ─── PAR-Q ────────────────────────────────────────────────────────────────────

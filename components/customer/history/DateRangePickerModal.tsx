@@ -1,6 +1,7 @@
 import React from "react";
 import { Modal, View, Text, TouchableOpacity } from "react-native";
-import { XMarkIcon } from "react-native-heroicons/solid";
+// Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
+import { CrossIcon as XMarkIcon } from "@lib/icons";
 import { Calendar } from "react-native-calendars";
 import { buildRangeMarks } from "@components/customer/history/historyTypes";
 
