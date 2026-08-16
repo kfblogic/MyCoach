@@ -562,3 +562,90 @@ Bug ditemukan & diperbaiki: `components/trainer/BookingProgressCard.tsx` selalu
 memakai `getGroupStyleByHash` sehingga kategori dikenal seperti "Fitness"
 tampil hijau berikon peta; sekarang memakai badge + warna aksen resmi
 (`getCategoryIcon`/`getCategoryAccent`), hash hanya untuk nama tak dikenal.
+
+## Service Setting — harga per tipe sesi (Single/Couple/Group/Corporate)
+
+Sebelumnya 1 kategori cuma punya 1 harga flat (`trainer_specializations.price`),
+dipakai untuk semua tipe booking — checkout cuma mengalikan harga single dengan
+jumlah peserta (couple/group/corporate). Sekarang trainer bisa set harga
+**berbeda per tipe sesi**, begitu juga Package Sessions.
+
+- **Kolom baru** `trainer_availability.prices_by_type` (jsonb, mis.
+  `{"single":150000,"couple":250000}`, key = booking_type huruf kecil) —
+  migration `supabase/migrations/trainer_price_per_booking_type.sql`
+  (**belum di-apply, user perlu jalankan manual** / lewat MCP Supabase).
+  `trainer_specializations.price` (kolom lama) TETAP ada, sekarang berarti
+  "mulai dari" = MIN antar tipe — dipakai apa adanya oleh kartu list trainer
+  (`useTrainerRealtime.ts`) & fallback lama, tidak perlu diubah.
+- **`session_packages`** (kolom lama, masih jsonb array) tiap entrinya sekarang
+  dapat field `type` (`{type, sessions, price}`) — baris lama tanpa `type`
+  dianggap `"single"` oleh semua pembaca (backward-compatible, tidak perlu
+  migrasi data).
+- **`components/trainer/specialist/AddEditServiceModal.tsx`** (Add/Edit
+  Service): section "Regular Sessions" sekarang render 1 field harga per tipe
+  sesi yang dicentang di SESSION TYPES (bukan 1 field global), dan "Package
+  Sessions" render blok tier terpisah per tipe (masing-masing capped ke
+  `sessions * harga-tipe-itu`, sama seperti sebelumnya tapi per tipe). Hook
+  baru `hooks/useSessionPackagesByType.ts` (paralel ke `hooks/useSessionPackages.ts`
+  lama, TIDAK menggantikannya — lihat poin di bawah).
+- **Layar `app/trainer/availability/index.tsx` (lama)** — field "Harga per
+  Sesi" & `PackageSessionsSection` **dihapus** dari layar ini (diganti catatan
+  info yang mengarahkan ke Service Setting) supaya tidak ada 2 layar yang bisa
+  menimpa harga per-tipe balik jadi flat. Nilai `session_packages`/
+  `prices_by_type` yang sudah ada dipertahankan apa adanya saat trainer
+  menyimpan jadwal hari/jam dari layar ini. Akibatnya `hooks/useSessionPackages.ts`
+  & `components/trainer/availability/PackageSessionSection.tsx` (komponen)
+  sekarang **tidak dipakai lagi di mana pun** — sengaja tidak dihapus (dead
+  code kecil, risiko rendah, bisa dibersihkan kapan saja).
+- **Checkout (`app/customer/booking/index.tsx`)**: fetch tambahan
+  `trainer_availability.prices_by_type` untuk kategori terpilih; subtotal
+  sekarang `sessions.length * harga-tipe-aktif` — **perkalian jumlah peserta
+  DIHAPUS** (harga Group/Corporate sekarang harga penuh yang trainer atur
+  sendiri untuk tipe itu, bukan harga single dikali kepala). Tier paket
+  (`packageTiers`) di-dedupe per `(sessions, type)` dan difilter ke
+  `bookingMode` aktif — hardcode "couple × 2" untuk tampilan tier & `buyTierPrice`
+  dihapus.
+- **RPC `complete_booking_session`** (kredit income/poin trainer saat sesi
+  selesai): lookup harga sekarang 3 tingkat — (1) `prices_by_type` sesuai
+  `bookings.booking_type` sesi itu, (2) fallback `trainer_specializations.price`
+  (flat lama), (3) fallback `service_categories.price_per_session`.
+- **Edge function `create-pakasir-package-payment`** (pembayaran beli paket,
+  sumber kebenaran harga server-side): `getPricePerSessionForType()` baru
+  (coba `prices_by_type` dulu, fallback ke logic flat lama), tier paket
+  dicocokkan by `(sessions, type)` bukan cuma `sessions`, dan hardcode
+  `multiplier = couple?2:1` **dihapus** (harga sudah langsung per tipe).
+- **Scope yang SENGAJA tidak diubah**: pembelian Package Sessions (checkout)
+  tetap terkunci ke Single & Couple saja (`customer_package_session.booking_type`
+  cuma terima `"single"|"couple"`, RPC `consume_package_session_and_create_booking`
+  idem) — ini limitasi infra lama, bukan baru. Trainer TETAP bisa mengisi harga
+  paket untuk Group/Corporate di Service Setting (tersimpan), tapi belum ada
+  jalur beli-nya di checkout — kalau nanti mau dibuka, perlu perluasan terpisah
+  ke `customer_package_session`/RPC paket, bukan bagian sesi ini.
+
+## Service Setting — layanan trainer tidak lagi butuh persetujuan admin (buat & hapus)
+
+`lib/trainer/specializationActions.ts` (`insertTrainerSpecialization`, satu-satunya
+titik insert `trainer_specializations` — dipakai Service Setting DAN Service
+Settings overlay di wizard signup trainer) sekarang insert langsung dengan
+`status: "approved"` (dulu `"pending"`, nunggu admin menyetujui lewat antrean
+`my-coach-website/src/admin/specializations/index.tsx`). Layanan baru langsung
+tampil ke customer & bisa langsung di-booking, tanpa jeda menunggu admin.
+
+**Hapus layanan** (`requestDeleteService` di `app/trainer/specializations/index.tsx`)
+ikut diubah setelahnya: dulu `UPDATE status='pending_delete'` lalu nunggu admin
+`DELETE` beneran lewat antrean; sekarang trainer langsung `DELETE` row-nya
+sendiri (dialog konfirmasi tetap ada, cuma bahasanya diubah — bukan lagi
+"diajukan ke admin"). Kedua alur (buat & hapus) sekarang sama-sama tanpa admin.
+
+- **RLS `trainer_specializations` sudah mengizinkan** trainer insert dengan
+  status apa pun DAN delete row miliknya sendiri (`with_check`/`qual` cuma cek
+  `trainer_id = auth.uid()`, tidak mengunci ke status tertentu) — jadi
+  perubahan ini murni di sisi klien, tidak perlu migration/policy baru.
+- **`my-coach-website`** (project terpisah, `../my-coach-website/`) tidak
+  pernah insert/delete `trainer_specializations` sendiri (cuma baca & moderasi
+  lewat halaman admin) — jadi tidak ada titik lain yang perlu diubah di sana.
+  Halaman `src/admin/specializations/index.tsx` (tab "Menunggu Verifikasi" &
+  "Permintaan Hapus") **dipertahankan** untuk sisa backlog lama & jaring
+  pengaman kalau ada baris `pending`/`pending_delete` muncul lagi, tapi default
+  tab dipindah ke "Verified" (satu-satunya tab yang biasanya berisi data)
+  supaya admin tidak buka halaman ke tab yang sekarang selalu kosong.

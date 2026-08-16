@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
-import { supabase } from "@lib/supabase";
+import { View, Text, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions from "@components/ui/BackChatHeader";
@@ -13,24 +12,20 @@ import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 import { useTrainerAvailabilityRealtime, type AvailabilityRow } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 
-import PackageSessionsSection from "@components/trainer/availability/PackageSessionSection";
 import CategorySelect from "@components/trainer/availability/CategorySelect";
 import ChipsMultiSelect from "@components/trainer/availability/ChipsMultiSelect";
 import TimeRangePicker from "@components/trainer/availability/TimeRangePicker";
 import AvailabilityCard from "@components/trainer/availability/AvailabilityCard";
 
-import { useSessionPackages } from "@hooks/useSessionPackages";
 import {
   daysList,
   dayLabelToInt,
   mapAvailabilityToOpenWorks,
   buildCategoryOptions,
-  getPerSessionPrice,
   toHHMM,
   type OpenWork,
 } from "@lib/trainerAvailabilityUtils";
 import { useTheme } from "@hooks/useTheme";
-import { formatRupiahInput, rupiahInputToNumber } from "@utils/formatRupiah";
 
 
 const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
@@ -65,19 +60,6 @@ const TrainerAvailabilityScreen: React.FC = () => {
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
 
-  const perSessionPrice = useMemo(
-    () => getPerSessionPrice(specs as any[], selectedCategoryId),
-    [specs, selectedCategoryId]
-  );
-
-  // Harga per-sesi sebelumnya cuma bisa diisi sekali waktu "Add Service" — tidak ada cara edit
-  // lagi sesudahnya (gap vs Figma "Edit Service.png" yang punya field "Price per session").
-  // Diisi ulang tiap kali kategori berganti supaya selalu mencerminkan harga tersimpan saat ini.
-  const [priceText, setPriceText] = useState("");
-  React.useEffect(() => {
-    setPriceText(perSessionPrice != null ? formatRupiahInput(String(perSessionPrice)) : "");
-  }, [selectedCategoryId, perSessionPrice]);
-
   const openWorks: OpenWork[] = useMemo(
     () => mapAvailabilityToOpenWorks((availabilityItems || []) as AvailabilityRow[], categoryLabelMap),
     [availabilityItems, categoryLabelMap]
@@ -102,8 +84,6 @@ const TrainerAvailabilityScreen: React.FC = () => {
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(60);
 
-  const sessionPackages = useSessionPackages({ selectedCategoryId, perSessionPrice });
-
   // deep-link dari Service Setting ("Edit") — flag saja di sini, diterapkan setelah handleEdit didefinisikan di bawah
   const appliedCategoryParamRef = React.useRef(false);
 
@@ -119,8 +99,6 @@ const TrainerAvailabilityScreen: React.FC = () => {
     setEndTime(e);
     setEditingId(null);
     setDurationMinutes(60);
-    setPriceText("");
-    sessionPackages.reset();
   };
 
   const handleSave = async () => {
@@ -128,9 +106,6 @@ const TrainerAvailabilityScreen: React.FC = () => {
     if (!selectedCategoryId) return showAppAlert({ type: "warning", title: "Peringatan", message: "Pilih kategori layanan terlebih dahulu." });
     if (selectedDays.length === 0) return showAppAlert({ type: "warning", title: "Peringatan", message: "Pilih minimal 1 hari." });
     if (selectedBookings.length === 0) return showAppAlert({ type: "warning", title: "Peringatan", message: "Pilih minimal 1 tipe booking." });
-
-    const built = sessionPackages.validateAndBuild();
-    if (!built.ok) return showAppAlert({ type: "error", title: built.title || "Error", message: built.message || "Terjadi kesalahan." });
 
     const start = toHHMM(startTime) + ":00";
     const end = toHHMM(endTime) + ":00";
@@ -141,21 +116,12 @@ const TrainerAvailabilityScreen: React.FC = () => {
     if (dur <= 0) return showAppAlert({ type: "error", title: "Waktu tidak valid", message: "Jam selesai harus lebih besar dari jam mulai." });
     if (dur < 30) return showAppAlert({ type: "error", title: "Terlalu pendek", message: "Durasi minimal 30 menit." });
 
-    const priceNum = rupiahInputToNumber(priceText);
-    if (!priceNum || priceNum <= 0) {
-      return showAppAlert({ type: "error", title: "Harga tidak valid", message: "Isi harga per sesi terlebih dahulu." });
-    }
+    // Harga per sesi & Package Sessions sekarang diatur per tipe booking di Service
+    // Setting (AddEditServiceModal) — layar ini cuma jadwal hari/jam, jadi nilai
+    // yang sudah tersimpan (kalau ada baris existing) dipertahankan apa adanya.
+    const existingRow = editingId ? availabilityItems.find((r) => r.id === editingId) : undefined;
 
     try {
-      if (priceNum !== perSessionPrice) {
-        const spec = specs.find((s) => s.category_id === selectedCategoryId);
-        if (spec) {
-          const { error: priceErr } = await supabase.from("trainer_specializations").update({ price: priceNum }).eq("id", spec.id);
-          if (priceErr) throw priceErr;
-          await reloadSpecs?.();
-        }
-      }
-
       await upsert({
         id: editingId ?? undefined,
         trainer_id: userId,
@@ -164,7 +130,8 @@ const TrainerAvailabilityScreen: React.FC = () => {
         start_time: start,
         end_time: end,
         booking_types: selectedBookings,
-        session_packages: sessionPackages.enabled ? built.payload || [] : [],
+        session_packages: (existingRow?.session_packages as any) ?? [],
+        prices_by_type: existingRow?.prices_by_type ?? {},
         session_duration_minutes: durationMinutes,
       } as any);
 
@@ -193,9 +160,6 @@ const TrainerAvailabilityScreen: React.FC = () => {
 
   setStartTime(s);
   setEndTime(e);
-
-  sessionPackages.applyEditToSessionPackages(item.serviceCategoryId, item.sessionPackages);
-
 };
 
   // deep-link dari Service Setting ("Edit") — prefill kategori + jadwal existing sekali saat data sudah termuat
@@ -336,41 +300,12 @@ const TrainerAvailabilityScreen: React.FC = () => {
             </View>
           </View>
 
-          <View style={{ marginBottom: hp(2.5) }}>
-            <Text className={`${isLight ? "text-gray-700" : "text-gray-300"} font-semibold mb-2`}>
-              Harga per Sesi
+          <View style={{ marginBottom: hp(2.5), padding: 12, borderRadius: 14, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}>
+            <Text style={{ color: colors.subtext, fontSize: 13, lineHeight: 19 }}>
+              Harga per sesi & Package Sessions sekarang diatur per tipe booking di menu{" "}
+              <Text style={{ color: "#E7CA66", fontWeight: "700" }}>Service Setting</Text>.
             </Text>
-            <View
-              style={{
-                flexDirection: "row", alignItems: "center",
-                borderWidth: 1.2, borderRadius: 14, paddingHorizontal: wp(4), paddingVertical: hp(0.2),
-                backgroundColor: colors.surfaceMuted, borderColor: colors.border,
-              }}
-            >
-              <TextInput
-                value={priceText}
-                onChangeText={(t) => setPriceText(formatRupiahInput(t))}
-                placeholder="Rp 200.000"
-                placeholderTextColor={colors.placeholder}
-                keyboardType="number-pad"
-                style={{ flex: 1, color: colors.text, paddingVertical: hp(1.4), fontSize: wp(4) }}
-              />
-            </View>
           </View>
-
-          <PackageSessionsSection
-            selectedCategoryId={selectedCategoryId}
-            perSessionPrice={perSessionPrice}
-            enabled={sessionPackages.enabled}
-            onToggleEnabled={() => {
-              if (!sessionPackages.canEnable) return showAppAlert({ type: "warning", title: "Pilih kategori dulu", message: "Paket sesi baru bisa diaktifkan setelah kategori layanan dipilih." });
-              sessionPackages.setEnabled(!sessionPackages.enabled);
-            }}
-            selectedCounts={sessionPackages.selectedCounts}
-            onToggleCount={(sessions: number) => sessionPackages.toggleCount(sessions)}
-            priceInputs={sessionPackages.priceInputs}
-            onChangePrice={(sessions: number, text: string) => sessionPackages.setPrice(sessions, text)}
-          />
 
           <ChipsMultiSelect title="Pilih Hari" items={daysList} value={selectedDays} onChange={setSelectedDays} />
 

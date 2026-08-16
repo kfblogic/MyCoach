@@ -3,8 +3,14 @@
 // AddServiceModal (4-step lama) dan pemakaian layar Availability sebagai "Edit Service". Field
 // hari/jam SENGAJA tidak ada di sini (keputusan user) — jadwal hari/jam tetap diatur lewat
 // Calendar > More > Set Availability.
+//
+// Harga per tipe sesi (Single/Couple/Group/Corporate): tiap tipe yang dicentang di SESSION
+// TYPES punya field harga sendiri (`trainer_availability.prices_by_type`), begitu juga Package
+// Sessions (`session_packages[].type`). `trainer_specializations.price` (kolom lama) tetap
+// ditulis sebagai MIN antar tipe — dipakai sebagai harga "mulai dari" di kartu list trainer &
+// checkout (lihat useTrainerRealtime.ts, app/customer/booking/index.tsx).
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, Modal, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Switch } from "react-native";
+import { View, Text, Modal, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Switch, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { ArrowLeftIcon } from "react-native-heroicons/solid";
@@ -15,9 +21,9 @@ import { formatRupiah, formatRupiahInput, rupiahInputToNumber } from "@utils/for
 import { showAppAlert } from "@components/ui/AppAlert";
 import type { CategoryGroup } from "@hooks/useCategoriesRealtime";
 import type { CertItem } from "@lib/trainer/certificateActions";
-import type { AvailabilityRow, SessionPackage } from "@hooks/trainer/useTrainerAvailabilityRealtime";
+import type { AvailabilityRow, SessionPackage, BookingTypeKey, PricesByType } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
-import { useSessionPackages } from "@hooks/useSessionPackages";
+import { useSessionPackagesByType } from "@hooks/useSessionPackagesByType";
 
 const BOOKING_TYPES = [
   { key: "Single", label: "Single", subtitle: "For 1 people" },
@@ -28,6 +34,8 @@ const BOOKING_TYPES = [
 
 const DURATIONS = [30, 60, 90];
 const PACKAGE_OPTIONS = [5, 10, 15, 20, 30] as const;
+
+const toTypeKey = (bookingType: string): BookingTypeKey => bookingType.toLowerCase() as BookingTypeKey;
 
 type Props = {
   visible: boolean;
@@ -42,6 +50,7 @@ type Props = {
     categoryId: string;
     certificate: CertItem | null;
     price: number;
+    pricesByType: PricesByType;
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: SessionPackage[];
@@ -51,6 +60,7 @@ type Props = {
     availabilityId: string | null;
     categoryId: string;
     price: number;
+    pricesByType: PricesByType;
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: SessionPackage[];
@@ -87,26 +97,55 @@ export default function AddEditServiceModal({
   const [bookingTypes, setBookingTypes] = useState<string[]>([]);
   const [duration, setDuration] = useState<number>(60);
   const [regularEnabled, setRegularEnabled] = useState(true);
-  const [priceInput, setPriceInput] = useState("");
+  const [priceInputsByType, setPriceInputsByType] = useState<Partial<Record<BookingTypeKey, string>>>({});
 
-  const priceNum = rupiahInputToNumber(priceInput);
-  const packages = useSessionPackages({ selectedCategoryId: categoryId, perSessionPrice: regularEnabled ? priceNum : null });
+  const activeTypeKeys = useMemo(() => bookingTypes.map(toTypeKey), [bookingTypes]);
+
+  const pricesNumByType = useMemo(() => {
+    const out: Partial<Record<BookingTypeKey, number>> = {};
+    activeTypeKeys.forEach((key) => {
+      const n = rupiahInputToNumber(priceInputsByType[key] || "");
+      if (n > 0) out[key] = n;
+    });
+    return out;
+  }, [priceInputsByType, activeTypeKeys]);
+
+  const packages = useSessionPackagesByType({
+    selectedCategoryId: categoryId,
+    activeTypes: activeTypeKeys,
+    perSessionPriceByType: regularEnabled ? pricesNumByType : {},
+  });
 
   useEffect(() => {
     if (!visible) return;
     if (editing) {
       setCategoryId(editing.categoryId);
-      setBookingTypes(existingAvailability?.booking_types ?? editing.bookingTypes ?? []);
+      const types = existingAvailability?.booking_types ?? editing.bookingTypes ?? [];
+      setBookingTypes(types);
       setDuration(existingAvailability?.session_duration_minutes ?? editing.durationMinutes ?? 60);
       setRegularEnabled((editing.price ?? 0) > 0);
-      setPriceInput(editing.price ? formatRupiahInput(String(editing.price)) : "");
+
+      const seeded: Partial<Record<BookingTypeKey, string>> = {};
+      const stored = existingAvailability?.prices_by_type ?? {};
+      types.forEach((t) => {
+        const key = toTypeKey(t);
+        const p = stored[key];
+        if (typeof p === "number" && p > 0) seeded[key] = formatRupiahInput(String(p));
+      });
+      // Baris lama (sebelum fitur ini) belum punya prices_by_type — pakai harga flat
+      // lama sebagai seed tiap tipe supaya trainer tidak mulai dari kosong.
+      if (Object.keys(seeded).length === 0 && editing.price) {
+        types.forEach((t) => { seeded[toTypeKey(t)] = formatRupiahInput(String(editing.price)); });
+      }
+      setPriceInputsByType(seeded);
+
       packages.applyEditToSessionPackages(editing.categoryId, existingAvailability?.session_packages as SessionPackage[] | undefined);
     } else {
       setCategoryId(null);
       setBookingTypes([]);
       setDuration(60);
       setRegularEnabled(true);
-      setPriceInput("");
+      setPriceInputsByType({});
       packages.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,10 +160,12 @@ export default function AddEditServiceModal({
     return null;
   }, [allCategoriesFlat, categoryId]);
 
-  const nextPackageOption = PACKAGE_OPTIONS.find((n) => !packages.selectedCounts.includes(n));
-
   const toggleBookingType = (key: string) => {
     setBookingTypes((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const setTypePrice = (key: BookingTypeKey, text: string) => {
+    setPriceInputsByType((prev) => ({ ...prev, [key]: text }));
   };
 
   const handleSave = async () => {
@@ -136,9 +177,12 @@ export default function AddEditServiceModal({
       showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Pilih minimal 1 tipe sesi." });
       return;
     }
-    if (regularEnabled && (!priceNum || priceNum <= 0)) {
-      showAppAlert({ type: "warning", title: "Harga tidak valid", message: "Isi harga per sesi terlebih dahulu." });
-      return;
+    if (regularEnabled) {
+      const missing = activeTypeKeys.find((key) => !((pricesNumByType[key] ?? 0) > 0));
+      if (missing) {
+        showAppAlert({ type: "warning", title: "Harga tidak valid", message: "Isi harga per sesi untuk setiap tipe sesi yang dipilih." });
+        return;
+      }
     }
 
     const built = packages.validateAndBuild();
@@ -147,7 +191,9 @@ export default function AddEditServiceModal({
       return;
     }
 
-    const finalPrice = regularEnabled ? priceNum : 0;
+    const pricesByType: PricesByType = regularEnabled ? pricesNumByType : {};
+    const priceValues = Object.values(pricesByType).filter((v): v is number => typeof v === "number" && v > 0);
+    const finalPrice = priceValues.length ? Math.min(...priceValues) : 0;
 
     if (isEdit && editing) {
       await onSubmitEdit({
@@ -155,6 +201,7 @@ export default function AddEditServiceModal({
         availabilityId: existingAvailability?.id ?? null,
         categoryId,
         price: finalPrice,
+        pricesByType,
         bookingTypes,
         durationMinutes: duration,
         sessionPackages: built.payload || [],
@@ -167,6 +214,7 @@ export default function AddEditServiceModal({
       categoryId,
       certificate: matchingCert,
       price: finalPrice,
+      pricesByType,
       bookingTypes,
       durationMinutes: duration,
       sessionPackages: built.payload || [],
@@ -175,6 +223,7 @@ export default function AddEditServiceModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <View style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: wp(3), paddingHorizontal: wp(5), paddingTop: hp(7), paddingBottom: hp(2) }}>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -336,18 +385,29 @@ export default function AddEditServiceModal({
           </TouchableOpacity>
           {regularEnabled && (
             <View style={{ marginBottom: hp(2) }}>
-              <Text style={{ color: C.textSecondary, marginBottom: 6, fontSize: wp(3.2) }}>Price per session</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surfaceAlt, borderRadius: 12, paddingHorizontal: 12 }}>
-                <Text style={{ color: C.textSecondary, fontSize: wp(3.6), marginRight: 8 }}>Rp</Text>
-                <TextInput
-                  value={priceInput.replace(/^Rp\s*/, "")}
-                  onChangeText={(t) => setPriceInput(formatRupiahInput(t))}
-                  keyboardType="numeric"
-                  placeholder="0"
-                  placeholderTextColor={C.placeholder}
-                  style={{ flex: 1, paddingVertical: 12, color: C.textPrimary, fontSize: wp(3.6) }}
-                />
-              </View>
+              {bookingTypes.length === 0 ? (
+                <Text style={{ color: C.textMuted, fontSize: wp(3.1) }}>Pilih tipe sesi di atas dulu untuk mengatur harganya.</Text>
+              ) : (
+                BOOKING_TYPES.filter((bt) => bookingTypes.includes(bt.key)).map((bt) => {
+                  const typeKey = toTypeKey(bt.key);
+                  return (
+                    <View key={bt.key} style={{ marginBottom: 12 }}>
+                      <Text style={{ color: C.textSecondary, marginBottom: 6, fontSize: wp(3.2) }}>Price per session — {bt.label}</Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surfaceAlt, borderRadius: 12, paddingHorizontal: 12 }}>
+                        <Text style={{ color: C.textSecondary, fontSize: wp(3.6), marginRight: 8 }}>Rp</Text>
+                        <TextInput
+                          value={(priceInputsByType[typeKey] || "").replace(/^Rp\s*/, "")}
+                          onChangeText={(t) => setTypePrice(typeKey, formatRupiahInput(t))}
+                          keyboardType="numeric"
+                          placeholder="0"
+                          placeholderTextColor={C.placeholder}
+                          style={{ flex: 1, paddingVertical: 12, color: C.textPrimary, fontSize: wp(3.6) }}
+                        />
+                      </View>
+                    </View>
+                  );
+                })
+              )}
             </View>
           )}
 
@@ -372,59 +432,76 @@ export default function AddEditServiceModal({
 
           {packages.enabled && (
             <View style={{ marginBottom: hp(3) }}>
-              {!priceNum ? (
-                <Text style={{ color: C.textMuted, fontSize: wp(3.1), marginBottom: 10 }}>Isi harga per sesi (Regular Sessions) dulu untuk mengatur harga paket.</Text>
+              {!regularEnabled ? (
+                <Text style={{ color: C.textMuted, fontSize: wp(3.1), marginBottom: 10 }}>Aktifkan Regular Sessions & isi harga per sesi dulu untuk mengatur harga paket.</Text>
               ) : (
-                <>
-                  {packages.selectedCounts.map((sessions, idx) => {
-                    const max = sessions * priceNum;
-                    const v = (packages.priceInputs[sessions] || "").replace(/^Rp\s*/, "");
-                    return (
-                      <View key={sessions} style={{ marginBottom: 14 }}>
-                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                          <Text style={{ color: C.textSecondary, fontSize: wp(3.3) }}>{sessions} Session</Text>
-                          {idx > 0 && (
-                            <TouchableOpacity onPress={() => packages.toggleCount(sessions)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                              <TrashIcon size={15} color={C.error} />
+                BOOKING_TYPES.filter((bt) => bookingTypes.includes(bt.key)).map((bt) => {
+                  const typeKey = toTypeKey(bt.key);
+                  const pps = pricesNumByType[typeKey] ?? 0;
+                  const typeState = packages.getTypeState(typeKey);
+                  const nextPackageOption = PACKAGE_OPTIONS.find((n) => !typeState.selectedCounts.includes(n));
+
+                  return (
+                    <View key={bt.key} style={{ marginBottom: hp(2.5) }}>
+                      <Text style={{ color: C.textPrimary, fontWeight: "600", fontSize: wp(3.4), marginBottom: 8 }}>{bt.label}</Text>
+
+                      {!pps ? (
+                        <Text style={{ color: C.textMuted, fontSize: wp(3.1), marginBottom: 10 }}>Isi harga per sesi {bt.label} dulu untuk mengatur harga paketnya.</Text>
+                      ) : (
+                        <>
+                          {typeState.selectedCounts.map((sessions, idx) => {
+                            const max = sessions * pps;
+                            const v = (typeState.priceInputs[sessions] || "").replace(/^Rp\s*/, "");
+                            return (
+                              <View key={sessions} style={{ marginBottom: 14 }}>
+                                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                                  <Text style={{ color: C.textSecondary, fontSize: wp(3.3) }}>{sessions} Session</Text>
+                                  {idx > 0 && (
+                                    <TouchableOpacity onPress={() => packages.toggleCount(typeKey, sessions)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                      <TrashIcon size={15} color={C.error} />
+                                    </TouchableOpacity>
+                                  )}
+                                </View>
+                                <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surfaceAlt, borderRadius: 12, paddingHorizontal: 12 }}>
+                                  <Text style={{ color: C.textSecondary, fontSize: wp(3.6), marginRight: 8 }}>Rp</Text>
+                                  <TextInput
+                                    value={v}
+                                    onChangeText={(t) => packages.setPrice(typeKey, sessions, formatRupiahInput(t))}
+                                    keyboardType="numeric"
+                                    placeholder="0"
+                                    placeholderTextColor={C.placeholder}
+                                    style={{ flex: 1, paddingVertical: 12, color: C.textPrimary, fontSize: wp(3.6) }}
+                                  />
+                                </View>
+                                <Text style={{ color: C.textMuted, fontSize: wp(2.6), marginTop: 4 }}>Maks: {formatRupiah(max)}</Text>
+                              </View>
+                            );
+                          })}
+
+                          {nextPackageOption && (
+                            <TouchableOpacity
+                              onPress={() => packages.toggleCount(typeKey, nextPackageOption)}
+                              activeOpacity={0.85}
+                              style={{
+                                alignSelf: "flex-end",
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 6,
+                                borderWidth: 1,
+                                borderColor: C.primary,
+                                borderRadius: 10,
+                                paddingHorizontal: 12,
+                                paddingVertical: 8,
+                              }}
+                            >
+                              <Text style={{ color: C.primary, fontWeight: "700", fontSize: wp(3.1) }}>+ {nextPackageOption} Session</Text>
                             </TouchableOpacity>
                           )}
-                        </View>
-                        <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.surfaceAlt, borderRadius: 12, paddingHorizontal: 12 }}>
-                          <Text style={{ color: C.textSecondary, fontSize: wp(3.6), marginRight: 8 }}>Rp</Text>
-                          <TextInput
-                            value={v}
-                            onChangeText={(t) => packages.setPrice(sessions, formatRupiahInput(t))}
-                            keyboardType="numeric"
-                            placeholder="0"
-                            placeholderTextColor={C.placeholder}
-                            style={{ flex: 1, paddingVertical: 12, color: C.textPrimary, fontSize: wp(3.6) }}
-                          />
-                        </View>
-                        <Text style={{ color: C.textMuted, fontSize: wp(2.6), marginTop: 4 }}>Maks: {formatRupiah(max)}</Text>
-                      </View>
-                    );
-                  })}
-
-                  {nextPackageOption && (
-                    <TouchableOpacity
-                      onPress={() => packages.toggleCount(nextPackageOption)}
-                      activeOpacity={0.85}
-                      style={{
-                        alignSelf: "flex-end",
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 6,
-                        borderWidth: 1,
-                        borderColor: C.primary,
-                        borderRadius: 10,
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                      }}
-                    >
-                      <Text style={{ color: C.primary, fontWeight: "700", fontSize: wp(3.1) }}>+ {nextPackageOption} Session</Text>
-                    </TouchableOpacity>
-                  )}
-                </>
+                        </>
+                      )}
+                    </View>
+                  );
+                })
               )}
             </View>
           )}
@@ -439,6 +516,7 @@ export default function AddEditServiceModal({
           </TouchableOpacity>
         </View>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

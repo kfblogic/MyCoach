@@ -167,6 +167,7 @@ const BookingTrainer: React.FC = () => {
   const [pointsNeeded, setPointsNeeded] = useState(0);
 
   const [pricePerSession, setPricePerSession] = useState<number>(pricePerSessionFallback);
+  const [pricesByType, setPricesByType] = useState<Partial<Record<BookingModeKey, number>>>({});
 
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [paymentVisible, setPaymentVisible] = useState(false);
@@ -175,7 +176,7 @@ const BookingTrainer: React.FC = () => {
 
   // Tier paket yang dijual coach (Figma Checkout-1.png). Dibeli langsung dari
   // layar ini, bukan lewat halaman "Beli Paket Sesi" terpisah.
-  const [packageTiers, setPackageTiers] = useState<{ sessions: number; price: number | null }[]>([]);
+  const [packageTiers, setPackageTiers] = useState<{ sessions: number; type: BookingModeKey; price: number | null }[]>([]);
   const [selectedTier, setSelectedTier] = useState<number | null>(
     params.selectedPackage ? Number(params.selectedPackage) : null
   );
@@ -219,6 +220,8 @@ const BookingTrainer: React.FC = () => {
 
 
   // Tier paket coach (trainer_availability.session_packages) untuk mode Package.
+  // Sejak harga per tipe booking: tiap tier punya `type` sendiri (single/couple/dst) —
+  // dedupe per (sessions, type), bukan cuma per sessions.
   useEffect(() => {
     const loadTiers = async () => {
       if (!coachId) {
@@ -241,22 +244,25 @@ const BookingTrainer: React.FC = () => {
         : data;
       const source = rows.length ? rows : data;
 
-      const merged = new Map<number, number | null>();
+      const merged = new Map<string, { sessions: number; type: BookingModeKey; price: number | null }>();
       source.forEach((row: any) => {
         (Array.isArray(row.session_packages) ? row.session_packages : []).forEach((p: any) => {
           const sessions = Number(typeof p === "object" ? p?.sessions ?? p?.count : p);
           if (!Number.isFinite(sessions) || sessions <= 0) return;
+          // Baris lama (sebelum harga per tipe) tidak punya `type` — anggap "single".
+          const type = (typeof p === "object" && p?.type ? String(p.type).toLowerCase() : "single") as BookingModeKey;
           const rawPrice = typeof p === "object" ? p?.price ?? p?.total_price ?? null : null;
           const price = Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null;
-          const prev = merged.get(sessions);
-          if (prev == null || (price != null && price < prev)) merged.set(sessions, price);
+          const key = `${type}:${sessions}`;
+          const prev = merged.get(key);
+          if (!prev || (price != null && (prev.price == null || price < prev.price))) {
+            merged.set(key, { sessions, type, price });
+          }
         });
       });
 
       setPackageTiers(
-        Array.from(merged.entries())
-          .map(([sessions, price]) => ({ sessions, price }))
-          .sort((a, b) => a.sessions - b.sessions)
+        Array.from(merged.values()).sort((a, b) => a.sessions - b.sessions)
       );
     };
 
@@ -529,6 +535,22 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         }
         setPricePerSession(activePrice);
 
+        // Harga per tipe booking (Single/Couple/Group/Corporate) — kalau trainer
+        // sudah set harga per tipe, dipakai menggantikan `activePrice` flat di atas
+        // (lihat useMemo `pricesByTypeMap`/`pricePerSession` computed value di bawah).
+        if (serviceCategoryId) {
+          const { data: availRow } = await supabase
+            .from("trainer_availability")
+            .select("prices_by_type")
+            .eq("trainer_id", coachId)
+            .eq("service_category_id", String(serviceCategoryId))
+            .maybeSingle();
+          const raw = availRow?.prices_by_type;
+          setPricesByType(raw && typeof raw === "object" ? raw : {});
+        } else {
+          setPricesByType({});
+        }
+
         const categories = Array.from(
           new Set(approved.map((s: any) => s.service_categories.name as string))
         );
@@ -547,17 +569,21 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     })();
   }, [coachId, serviceCategoryId]);
 
+  // Harga per tipe booking (kalau trainer sudah set) menggantikan harga flat +
+  // perkalian jumlah peserta lama — harga Group/Corporate sekarang harga penuh
+  // yang trainer atur sendiri untuk tipe itu, bukan harga single dikali kepala.
+  const effectivePricePerSession = pricesByType[bookingMode] || pricePerSession || pricePerSessionFallback;
+
   useEffect(() => {
     if (!sessions.length) {
       setSubtotal(0);
       setPointsNeeded(0);
       return;
     }
-    const perSession = pricePerSession || pricePerSessionFallback;
-    const rawSubtotal = sessions.length * perSession * participantCount;
+    const rawSubtotal = sessions.length * effectivePricePerSession;
     setSubtotal(rawSubtotal);
-    setPointsNeeded(Math.floor((sessions.length * perSession) / 100));
-  }, [sessions, pricePerSession, participantCount]);
+    setPointsNeeded(Math.floor((sessions.length * effectivePricePerSession) / 100));
+  }, [sessions, effectivePricePerSession]);
 
   const labelMode = (mode: BookingModeKey) => {
     if (mode === "single") return "Single";
@@ -572,11 +598,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
   /** Mode paket tanpa paket aktif = sedang membeli tier di layar ini. */
   const isBuyingPackage = isPackagePay && !packageId;
 
+  // Harga tier sekarang langsung per tipe booking (session_packages[].type) —
+  // tidak ada lagi perkalian ×2 hardcode untuk couple.
   const buyTierPrice = useMemo(() => {
     if (!isBuyingPackage || !selectedTier) return 0;
-    const tier = packageTiers.find((t) => t.sessions === selectedTier);
-    const base = tier?.price ?? 0;
-    return base * (bookingMode === "couple" ? 2 : 1);
+    const tier = packageTiers.find((t) => t.sessions === selectedTier && t.type === bookingMode);
+    return tier?.price ?? 0;
   }, [isBuyingPackage, selectedTier, packageTiers, bookingMode]);
 
   const effectiveSubtotal = isBuyingPackage ? buyTierPrice : subtotal;
@@ -1170,17 +1197,19 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         </View>
 
         {/* Tier paket (Figma Checkout-1.png) — hanya saat mode Package dan
-            customer belum memakai paket yang sudah dibeli. */}
-        {payMode === "package" && !packageId && packageTiers.length > 0 ? (
+            customer belum memakai paket yang sudah dibeli. Difilter ke tier tipe
+            booking yang sedang aktif — harga tiap tipe sekarang berdiri sendiri
+            (trainer set langsung), bukan hasil kali couple×2. */}
+        {payMode === "package" && !packageId && packageTiers.some((t) => t.type === bookingMode) ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             style={{ marginBottom: hp("1.6%") }}
             contentContainerStyle={{ gap: cw(2.6) }}
           >
-            {packageTiers.map((tier) => {
+            {packageTiers.filter((t) => t.type === bookingMode).map((tier) => {
               const active = selectedTier === tier.sessions;
-              const price = tier.price != null ? tier.price * (bookingMode === "couple" ? 2 : 1) : null;
+              const price = tier.price;
               return (
                 <TouchableOpacity
                   key={tier.sessions}

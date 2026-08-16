@@ -10,11 +10,13 @@ export async function insertTrainerSpecialization(payload: {
   certificate: SpecializationCertificate;
   price: number;
 }) {
+  // Layanan trainer tidak lagi butuh persetujuan admin — langsung "approved" saat
+  // dibuat (dulu "pending", nunggu diverifikasi lewat antrean admin di my-coach-website).
   const { error } = await supabase.from("trainer_specializations").insert({
     trainer_id: payload.trainerId,
     category_id: payload.categoryId,
     certificate: payload.certificate,
-    status: "pending",
+    status: "approved",
     price: payload.price,
   });
   if (error) throw error;

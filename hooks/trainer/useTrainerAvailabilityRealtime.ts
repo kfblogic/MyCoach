@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 
-export type SessionPackage = { sessions: number; price: number };
+export type BookingTypeKey = "single" | "couple" | "group" | "corporate";
+/** `type` = booking_type huruf kecil. Baris lama tanpa `type` dianggap "single" oleh pembaca. */
+export type SessionPackage = { type?: BookingTypeKey; sessions: number; price: number };
+export type PricesByType = Partial<Record<BookingTypeKey, number>>;
 
 export type AvailabilityRow = {
   id: string;
@@ -14,6 +17,7 @@ export type AvailabilityRow = {
   end_time: string;
   booking_types?: string[] | null;
   session_packages?: SessionPackage[] | any;
+  prices_by_type?: PricesByType | null;
   session_duration_minutes?: number | null;
   created_at?: string;
   updated_at?: string;
@@ -28,6 +32,7 @@ type UpsertPayload = {
   end_time: string;
   booking_types?: string[];
   session_packages?: SessionPackage[];
+  prices_by_type?: PricesByType;
   session_duration_minutes?: number;
 };
 
@@ -45,6 +50,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       ? r.booking_types.map((t: any) => String(t))
       : [],
     session_packages: r.session_packages ?? [],
+    prices_by_type: r.prices_by_type && typeof r.prices_by_type === "object" ? r.prices_by_type : {},
   });
 
   const load = useCallback(async (tid: string) => {
@@ -53,7 +59,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       const { data, error } = await supabase
         .from("trainer_availability")
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, session_duration_minutes, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, prices_by_type, session_duration_minutes, created_at, updated_at"
         )
         .eq("trainer_id", tid)
         .order("created_at", { ascending: true });
@@ -122,6 +128,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
       end_time: row.end_time,
       booking_types: row.booking_types ?? [],
       session_packages: row.session_packages ?? [], // ✅ NEW
+      prices_by_type: row.prices_by_type ?? {},
       session_duration_minutes: row.session_duration_minutes ?? 60,
       updated_at: new Date().toISOString(),
     };
@@ -132,7 +139,7 @@ export function useTrainerAvailabilityRealtime(trainerId?: string) {
         .update(payload)
         .eq("id", row.id)
         .select(
-          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, session_duration_minutes, created_at, updated_at"
+          "id, trainer_id, service_category_id, days, start_time, end_time, booking_types, session_packages, prices_by_type, session_duration_minutes, created_at, updated_at"
         )
         .single();
 

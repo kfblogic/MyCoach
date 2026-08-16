@@ -131,7 +131,7 @@ const SpecializationScreen: React.FC = () => {
       showAppAlert({
         type: "warning",
         title: "Hapus Jasa",
-        message: `Ajukan hapus jasa "${target?.category ?? "ini"}"? Permintaan akan diproses admin dan tidak bisa dibatalkan setelah dikirim.`,
+        message: `Hapus jasa "${target?.category ?? "ini"}"? Tindakan ini tidak bisa dibatalkan.`,
         actions: [
           { label: "Batal", style: "cancel", onPress: () => res(false) },
           { label: "Hapus", style: "destructive", onPress: () => res(true) },
@@ -140,17 +140,20 @@ const SpecializationScreen: React.FC = () => {
     );
     if (!ok) return;
     try {
-      const { error } = await supabase.from("trainer_specializations").update({ status: "pending_delete" }).eq("id", id);
+      // Langsung dihapus — tidak lagi lewat status "pending_delete" + antrean
+      // persetujuan admin (sama seperti pembuatan layanan, sudah tidak butuh
+      // admin sejak perubahan status insert jadi "approved").
+      const { error } = await supabase.from("trainer_specializations").delete().eq("id", id);
       if (error) {
         logErrorToServer({ error, tag: "spesialist:deleteService(error delete)" });
-        showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat mengajukan hapus jasa." });
+        showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat menghapus jasa." });
         return;
       }
       reloadSpecs();
-      showAppAlert({ type: "success", title: "Permintaan hapus dikirim", message: "Jasa pelatihan akan dihapus setelah diverifikasi admin." });
+      showAppAlert({ type: "success", title: "Berhasil", message: "Jasa pelatihan berhasil dihapus." });
     } catch (err) {
       logErrorToServer({ error: err, tag: "spesialist:deleteService(error request delete)" });
-      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat mengajukan hapus." });
+      showAppAlert({ type: "error", title: "Error", message: "Terjadi kesalahan saat menghapus jasa." });
     }
   };
 
@@ -163,6 +166,7 @@ const SpecializationScreen: React.FC = () => {
     categoryId: string;
     certificate: any;
     price: number;
+    pricesByType: Record<string, number>;
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: any[];
@@ -187,6 +191,7 @@ const SpecializationScreen: React.FC = () => {
         end_time: "21:00",
         booking_types: payload.bookingTypes,
         session_packages: payload.sessionPackages,
+        prices_by_type: payload.pricesByType,
         session_duration_minutes: payload.durationMinutes,
       } as any);
       closeServiceModal();
@@ -206,6 +211,7 @@ const SpecializationScreen: React.FC = () => {
     availabilityId: string | null;
     categoryId: string;
     price: number;
+    pricesByType: Record<string, number>;
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: any[];
@@ -226,6 +232,7 @@ const SpecializationScreen: React.FC = () => {
         end_time: existingRow?.end_time ?? "21:00",
         booking_types: payload.bookingTypes,
         session_packages: payload.sessionPackages,
+        prices_by_type: payload.pricesByType,
         session_duration_minutes: payload.durationMinutes,
       } as any);
 

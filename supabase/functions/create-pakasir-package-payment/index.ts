@@ -56,30 +56,31 @@ function normalizeBookingType(input: any): BookingType {
   return s === "couple" ? "couple" : "single";
 }
 
-function normalizeSessionPackages(input: any): { sessions: number; price?: number | null }[] {
+function normalizeSessionPackages(input: any): { sessions: number; type: BookingType; price?: number | null }[] {
   if (!Array.isArray(input)) return [];
-  const out: { sessions: number; price?: number | null }[] = [];
+  const out: { sessions: number; type: BookingType; price?: number | null }[] = [];
 
   for (const p of input) {
     if (!p) continue;
 
-    // number: 5
+    // number: 5 (baris lama tanpa type — anggap "single")
     if (typeof p === "number") {
-      out.push({ sessions: p, price: null });
+      out.push({ sessions: p, type: "single", price: null });
       continue;
     }
 
     // string: "5" / "5 sesi"
     if (typeof p === "string") {
       const n = parseInt(p.replace(/[^0-9]/g, ""), 10);
-      if (!isNaN(n)) out.push({ sessions: n, price: null });
+      if (!isNaN(n)) out.push({ sessions: n, type: "single", price: null });
       continue;
     }
 
-    // object: { sessions: 5, price: 600000 }
+    // object: { type: "couple", sessions: 5, price: 600000 }
     if (typeof p === "object") {
       const sRaw = (p as any).sessions ?? (p as any).count ?? (p as any).qty ?? (p as any).session_count;
       const priceRaw = (p as any).price ?? (p as any).total_price ?? (p as any).amount ?? (p as any).total;
+      const type: BookingType = normalizeBookingType((p as any).type);
 
       const sessions =
         typeof sRaw === "number"
@@ -95,19 +96,20 @@ function normalizeSessionPackages(input: any): { sessions: number; price?: numbe
             ? parseInt(String(priceRaw).replace(/[^0-9]/g, ""), 10)
             : null;
 
-      if (Number.isFinite(sessions) && sessions > 0) out.push({ sessions, price });
+      if (Number.isFinite(sessions) && sessions > 0) out.push({ sessions, type, price });
     }
   }
 
-  // dedupe by sessions (keep cheapest price if multiple)
-  const m = new Map<number, { sessions: number; price?: number | null }>();
+  // dedupe by (type, sessions) — keep cheapest price if multiple
+  const m = new Map<string, { sessions: number; type: BookingType; price?: number | null }>();
   for (const it of out) {
-    const prev = m.get(it.sessions);
-    if (!prev) m.set(it.sessions, it);
+    const key = `${it.type}:${it.sessions}`;
+    const prev = m.get(key);
+    if (!prev) m.set(key, it);
     else {
       const prevP = Number(prev.price ?? Infinity);
       const curP = Number(it.price ?? Infinity);
-      if (curP < prevP) m.set(it.sessions, it);
+      if (curP < prevP) m.set(key, it);
     }
   }
 
@@ -130,6 +132,31 @@ async function loadPaymentSettings() {
     taxRate: toNumber(data.tax, DEFAULT_TAX_RATE),
     serviceFee: toNumber(data.service_fee, DEFAULT_SERVICE_FEE),
   };
+}
+
+/**
+ * Harga per sesi untuk tipe booking tertentu — coba `trainer_availability.prices_by_type`
+ * dulu (harga per tipe, fitur baru), baru fallback ke `getPricePerSession` (flat/lama).
+ */
+async function getPricePerSessionForType(
+  trainerId: string,
+  serviceCategoryId: string | null | undefined,
+  bookingType: BookingType
+) {
+  if (serviceCategoryId) {
+    const { data: row } = await supabase
+      .from("trainer_availability")
+      .select("prices_by_type")
+      .eq("trainer_id", trainerId)
+      .eq("service_category_id", serviceCategoryId)
+      .maybeSingle();
+
+    const raw = row?.prices_by_type;
+    const typed = raw && typeof raw === "object" ? toNumber((raw as any)[bookingType], 0) : 0;
+    if (typed > 0) return typed;
+  }
+
+  return getPricePerSession(trainerId, serviceCategoryId ?? null);
 }
 
 async function getPricePerSession(trainerId: string, serviceCategoryId?: string | null) {
@@ -180,8 +207,9 @@ async function resolveBasePackagePrice(args: {
   trainerId: string;
   serviceCategoryId?: string | null;
   packageSessions: number;
+  bookingType: BookingType;
 }) {
-  const { trainerId, serviceCategoryId, packageSessions } = args;
+  const { trainerId, serviceCategoryId, packageSessions, bookingType } = args;
 
   // ambil availability rows
   const { data: rows, error } = await supabase
@@ -191,7 +219,7 @@ async function resolveBasePackagePrice(args: {
 
   if (error) {
     // fallback ke pps
-    const pps = await getPricePerSession(trainerId, serviceCategoryId ?? null);
+    const pps = await getPricePerSessionForType(trainerId, serviceCategoryId ?? null, bookingType);
     return { basePackagePrice: pps * packageSessions, from: "pps_fallback" as const, availabilityRows: [] as any[] };
   }
 
@@ -212,16 +240,16 @@ async function resolveBasePackagePrice(args: {
 
   const normalized = normalizeSessionPackages(merged);
 
-  // cari package match
-  const match = normalized.find((p) => Number(p.sessions) === Number(packageSessions));
+  // cari package match — sessions DAN tipe booking harus sama (harga per tipe)
+  const match = normalized.find((p) => Number(p.sessions) === Number(packageSessions) && p.type === bookingType);
   const fromDb = match && typeof match.price === "number" && match.price > 0 ? match.price : 0;
 
   if (fromDb > 0) {
     return { basePackagePrice: fromDb, from: "session_packages" as const, availabilityRows: sourceRows };
   }
 
-  // fallback ke price per session
-  const pps = await getPricePerSession(trainerId, serviceCategoryId ?? null);
+  // fallback ke price per session (tipe booking yang sama)
+  const pps = await getPricePerSessionForType(trainerId, serviceCategoryId ?? null, bookingType);
   return { basePackagePrice: pps * packageSessions, from: "pps_fallback" as const, availabilityRows: sourceRows };
 }
 
@@ -255,8 +283,6 @@ Deno.serve(async (req) => {
     if (!package_sessions || typeof package_sessions !== "number" || package_sessions <= 0) {
       return json({ error: "package_sessions wajib dan harus > 0" }, 400);
     }
-
-    const multiplier = booking_type === "couple" ? 2 : 1;
 
     // ====== (opsional tapi sesuai requirement) Reuse pending CPS yang sama ======
     // cari cps pending terakhir untuk kombinasi ini (biar user ga spam bikin banyak row)
@@ -303,6 +329,7 @@ Deno.serve(async (req) => {
       trainerId: trainer_id,
       serviceCategoryId: service_category_id,
       packageSessions: package_sessions,
+      bookingType: booking_type,
     });
 
     // kalau couple, pastikan coach memang buka "Couple"
@@ -318,7 +345,9 @@ Deno.serve(async (req) => {
     const { taxRate, serviceFee } = await loadPaymentSettings();
 
     // ====== compute server-side amounts ======
-    const subtotal = Math.round(basePackagePrice * multiplier); // couple x2
+    // Harga sudah langsung per tipe booking (session_packages[].type /
+    // prices_by_type) — tidak ada lagi perkalian ×2 hardcode untuk couple.
+    const subtotal = Math.round(basePackagePrice);
     const tax = Math.round((subtotal * taxRate) / 100);
     const service_fee = Math.round(serviceFee);
     const total = subtotal + tax + service_fee;
@@ -396,7 +425,6 @@ Deno.serve(async (req) => {
 
         // optional: balikkan breakdown biar UI bisa sync
         booking_type,
-        multiplier,
         computed: { subtotal, tax, service_fee, total, taxRate, price_source: from },
       },
       200
