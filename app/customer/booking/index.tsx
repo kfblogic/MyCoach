@@ -1537,7 +1537,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
         <TouchableOpacity
           activeOpacity={0.9}
-          disabled={processing || buyingPackage || !tncAccepted || (isBuyingPackage && !selectedTier)}
+          disabled={
+            processing ||
+            buyingPackage ||
+            !tncAccepted ||
+            (isBuyingPackage ? !selectedTier : sessions.length === 0)
+          }
           onPress={handleConfirmPayment}
           style={{
             backgroundColor: C.primary,
@@ -1545,7 +1550,12 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             paddingVertical: cw(4),
             alignItems: "center",
             opacity:
-              processing || buyingPackage || !tncAccepted || (isBuyingPackage && !selectedTier) ? 0.5 : 1,
+              processing ||
+              buyingPackage ||
+              !tncAccepted ||
+              (isBuyingPackage ? !selectedTier : sessions.length === 0)
+                ? 0.5
+                : 1,
           }}
         >
           <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4), color: C.bg }}>
