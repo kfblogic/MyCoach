@@ -1,16 +1,16 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, RefreshControl } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import HeaderActions from "@components/ui/BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "@components/ui/BackChatHeader";
 import { showAppAlert } from "@components/ui/AppAlert";
-import { ArrowLeftIcon, LockClosedIcon } from "react-native-heroicons/solid";
+import { LockClosedIcon } from "react-native-heroicons/solid";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { useSpecializationsRealtime } from "@hooks/useSpecializationsRealtime";
 import { useTrainerAvailabilityRealtime, type AvailabilityRow } from "@hooks/trainer/useTrainerAvailabilityRealtime";
+import { logErrorToServer } from "@lib/errorLogger";
 
 import CategorySelect from "@components/trainer/availability/CategorySelect";
 import ChipsMultiSelect from "@components/trainer/availability/ChipsMultiSelect";
@@ -25,7 +25,6 @@ import {
   toHHMM,
   type OpenWork,
 } from "@lib/trainerAvailabilityUtils";
-import { useTheme } from "@hooks/useTheme";
 import { C } from "@components/auth/AuthTokens";
 
 
@@ -33,8 +32,7 @@ const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
 const durationOptions = [30, 60, 90];
 
 const TrainerAvailabilityScreen: React.FC = () => {
-  const { theme, colors } = useTheme();
-  const isLight = theme === "light";
+  const headerTop = useHeaderContentTop();
   const { categoryId: categoryIdParam } = useLocalSearchParams<{ categoryId?: string }>();
   const {userId, loading} = useAuthUserId();
   const { status: verifStatus, loading: verifLoading } = useVerificationStatus();
@@ -203,58 +201,40 @@ const TrainerAvailabilityScreen: React.FC = () => {
 
   if (!verifLoading && verifStatus !== "approved") {
     return (
-      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => router.push("/trainer")}
-            style={{ width: wp(11), height: wp(11), borderRadius: wp(5.5), alignItems: "center", justifyContent: "center", backgroundColor: colors.iconSurface, borderWidth: 1, borderColor: colors.border }}
-          >
-            <ArrowLeftIcon size={wp(5.5)} color="#D6B24E" />
-          </TouchableOpacity>
-          <Text style={{ color: "#E7CA66", fontWeight: "800", fontSize: wp(5.5), marginLeft: 12 }}>Availability</Text>
-        </View>
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}>
-          <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", backgroundColor: "#F59E0B18", borderWidth: 1, borderColor: "#F59E0B40", marginBottom: 16 }}>
-            <LockClosedIcon size={32} color="#F59E0B" />
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+        <HeaderActions backTo="/trainer" title="Availability" hideChat forceDark />
+        <View style={{ flex: 1, paddingTop: headerTop, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 }}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", backgroundColor: "#2F2821", borderWidth: 1, borderColor: "#E0974D40", marginBottom: 16 }}>
+            <LockClosedIcon size={32} color="#E0974D" />
           </View>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 16, textAlign: "center" }}>Butuh Verifikasi</Text>
-          <Text style={{ color: colors.subtext, fontSize: 13, textAlign: "center", marginTop: 8, lineHeight: 19 }}>
+          <Text style={{ color: C.textPrimary, fontWeight: "800", fontSize: 16, textAlign: "center" }}>Butuh Verifikasi</Text>
+          <Text style={{ color: C.textSecondary, fontSize: 13, textAlign: "center", marginTop: 8, lineHeight: 19 }}>
             Selesaikan verifikasi akun trainer untuk mengatur ketersediaan jadwal.
           </Text>
           <TouchableOpacity
             onPress={() => router.push("/trainer/profile/verify")}
-            style={{ marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30, backgroundColor: "#E7CA66" }}
+            style={{ marginTop: 20, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 30, backgroundColor: C.primary }}
           >
-            <Text style={{ color: "#111", fontWeight: "800", fontSize: 13 }}>Verifikasi Sekarang</Text>
+            <Text style={{ color: C.bg, fontWeight: "800", fontSize: 13 }}>Verifikasi Sekarang</Text>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </View>
     );
   }
 
   return (
-    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
-      <HeaderActions backTo="/trainer" showChatDot={true} onPressChat={() => router.push("/trainer/message/TrainerChatList")} />
-
-      <Text className="text-center text-[#E7CA66] font-bold text-3xl mb-6 pt-[28px] tracking-wide">
-        Trainer Availability
-      </Text>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions backTo="/trainer" title="Availability" hideChat forceDark />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 60 }}
+        contentContainerStyle={{ paddingTop: headerTop, paddingHorizontal: wp(5), paddingBottom: 60 }}
         scrollEnabled={!timePickerOpen}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={C.primary} colors={[C.primary]} />}
       >
         <View
-          className="p-5 rounded-2xl mb-6 border shadow-2xl"
-          style={{
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-            shadowColor: colors.shadow,
-            shadowOpacity: isLight ? 0.15 : 0.35,
-          }}
+          className="p-5 rounded-2xl mb-6 border"
+          style={{ backgroundColor: C.surface, borderColor: C.border }}
         >
           <CategorySelect
             label="Pilih Kategori Layanan"
@@ -273,7 +253,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
           />
 
           <View style={{ marginTop: hp(2) }}>
-            <Text className={`${isLight ? "text-gray-700" : "text-gray-300"} font-semibold mb-2`}>
+            <Text style={{ color: C.textSecondary, fontWeight: "600", marginBottom: 8 }}>
               Durasi per Sesi
             </Text>
             <View style={{ flexDirection: "row", gap: 10 }}>
@@ -290,21 +270,21 @@ const TrainerAvailabilityScreen: React.FC = () => {
                       borderRadius: 14,
                       alignItems: "center",
                       borderWidth: 1.2,
-                      backgroundColor: selected ? "rgba(231,202,102,0.12)" : colors.surfaceMuted,
-                      borderColor: selected ? "#E7CA66" : colors.border,
+                      backgroundColor: selected ? C.primarySurface : C.surfaceAlt,
+                      borderColor: selected ? C.primary : C.border,
                     }}
                   >
-                    <Text style={{ color: selected ? "#E7CA66" : colors.text, fontWeight: "600" }}>{d} min</Text>
+                    <Text style={{ color: selected ? C.primary : C.textPrimary, fontWeight: "600" }}>{d} min</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
           </View>
 
-          <View style={{ marginBottom: hp(2.5), padding: 12, borderRadius: 14, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}>
-            <Text style={{ color: colors.subtext, fontSize: 13, lineHeight: 19 }}>
+          <View style={{ marginTop: hp(2.5), marginBottom: hp(2.5), padding: 12, borderRadius: 14, backgroundColor: C.surfaceAlt, borderWidth: 1, borderColor: C.border }}>
+            <Text style={{ color: C.textSecondary, fontSize: 13, lineHeight: 19 }}>
               Harga per sesi & Package Sessions sekarang diatur per tipe booking di menu{" "}
-              <Text style={{ color: "#E7CA66", fontWeight: "700" }}>Service Setting</Text>.
+              <Text style={{ color: C.primary, fontWeight: "700" }}>Service Setting</Text>.
             </Text>
           </View>
 
@@ -318,24 +298,21 @@ const TrainerAvailabilityScreen: React.FC = () => {
             onOpenChange={setTimePickerOpen}
           />
 
-          <TouchableOpacity onPress={handleSave} className="mt-7" activeOpacity={0.9}>
-            <LinearGradient
-              colors={["#E7CA66", "#C3923A", "#B8860B"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{ borderRadius: 9999, paddingVertical: 14, alignItems: "center", justifyContent: "center" }}
-            >
-              <Text className="text-black font-bold text-lg tracking-wide">{editingId ? "Perbarui Jadwal" : "Simpan Jadwal"}</Text>
-            </LinearGradient>
+          <TouchableOpacity
+            onPress={handleSave}
+            activeOpacity={0.9}
+            style={{ marginTop: 28, borderRadius: 999, paddingVertical: 14, alignItems: "center", justifyContent: "center", backgroundColor: C.primary }}
+          >
+            <Text style={{ color: C.bg, fontWeight: "700", fontSize: 17 }}>{editingId ? "Perbarui Jadwal" : "Simpan Jadwal"}</Text>
           </TouchableOpacity>
         </View>
 
-        <Text className="text-[#E7CA66] font-semibold text-xl mb-3">Jadwal Anda</Text>
+        <Text style={{ color: C.primary, fontWeight: "600", fontSize: 20, marginBottom: 12 }}>Jadwal Anda</Text>
 
         {availLoading ? (
-          <Text className="text-center mt-4" style={{ color: colors.subtext }}>Memuat jadwal…</Text>
+          <Text style={{ textAlign: "center", marginTop: 16, color: C.textSecondary }}>Memuat jadwal…</Text>
         ) : openWorks.length === 0 ? (
-          <Text className="text-center mt-4" style={{ color: colors.subtext }}>Belum ada jadwal.</Text>
+          <Text style={{ textAlign: "center", marginTop: 16, color: C.textSecondary }}>Belum ada jadwal.</Text>
         ) : (
           openWorks.map((item) => (
             <AvailabilityCard
@@ -347,7 +324,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
           ))
         )}
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 };
 

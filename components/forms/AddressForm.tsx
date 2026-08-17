@@ -16,7 +16,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 import { showAppAlert } from "@components/ui/AppAlert";
 
 type Role = "trainer" | "customer";
@@ -382,21 +382,19 @@ const AddressForm: React.FC<Props> = ({
   onCancel,
 }) => {
   const mapRef = useRef<MapView | null>(null);
-  const { theme, colors } = useTheme();
-  const isLight = theme === "light";
-  const titleClass = isLight ? "text-[#0a0a0a]" : "text-neutral-50";
-  const bodyClass = isLight ? "text-gray-700" : "text-neutral-300";
-  const subtextClass = isLight ? "text-gray-600" : "text-neutral-400";
-  const valueClass = isLight ? "text-gray-900" : "text-neutral-100";
-  const placeholderClass = isLight ? "text-gray-500" : "text-neutral-500";
+  const titleClass = "text-white";
+  const bodyClass = "text-neutral-300";
+  const subtextClass = "text-neutral-400";
+  const valueClass = "text-neutral-100";
+  const placeholderClass = "text-neutral-500";
   const inputStyle = {
-    backgroundColor: colors.input,
-    borderColor: colors.border,
-    color: colors.text,
+    backgroundColor: C.surfaceAlt,
+    borderColor: C.border,
+    color: C.textPrimary,
   };
   const panelStyle = {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: C.surface,
+    borderColor: C.border,
   };
   const geoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1021,51 +1019,48 @@ const AddressForm: React.FC<Props> = ({
       )
     : modalData;
 
-  const title = mode === "create" ? "Tambah Alamat Baru" : "Edit Alamat";
-
   return (
     <View className="flex-1">
       <View className="px-4 pt-3 pb-2">
-        <Text className={`text-xl font-semibold ${titleClass}`}>{title}</Text>
-        <Text className={`mt-1 text-[11px] ${subtextClass}`}>
+        <Text className={`text-[11px] ${subtextClass}`}>
           Geser peta untuk memilih titik. Wilayah akan terisi otomatis berdasarkan posisi pin, atau pilih manual dari daftar.
         </Text>
       </View>
 
       <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: hp(6) }} keyboardShouldPersistTaps="handled">
         <View className="px-4 mt-2">
-          <Text className="text-[#E7CA66] mb-1 text-[11px] font-semibold">Label Alamat</Text>
+          <Text className="mb-1 text-[11px] font-semibold" style={{ color: C.primary }}>Label Alamat</Text>
           <TextInput
             value={label}
             onChangeText={setLabel}
             placeholder="Rumah, Kantor, Studio, dll."
-            placeholderTextColor={colors.placeholder}
+            placeholderTextColor={C.placeholder}
             className="px-3.5 py-3 rounded-2xl border text-[12px]"
             style={inputStyle}
           />
         </View>
 
         <View className="px-4 mt-3">
-          <Text className="text-[#E7CA66] mb-1 text-[11px] font-semibold">Nomor Telepon</Text>
+          <Text className="mb-1 text-[11px] font-semibold" style={{ color: C.primary }}>Nomor Telepon</Text>
           <TextInput
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
             placeholder="08xxxxxxxxxx"
-            placeholderTextColor={colors.placeholder}
+            placeholderTextColor={C.placeholder}
             className="px-3.5 py-3 rounded-2xl border text-[12px]"
             style={inputStyle}
           />
         </View>
 
         <View className="px-4 mt-3">
-          <Text className="text-[#E7CA66] mb-1 text-[11px] font-semibold">Cari Wilayah (opsional)</Text>
+          <Text className="mb-1 text-[11px] font-semibold" style={{ color: C.primary }}>Cari Wilayah (opsional)</Text>
           <View className="relative">
             <TextInput
               value={searchText}
               onChangeText={setSearchText}
               placeholder="Ketik nama provinsi/kab/kec/kel..."
-              placeholderTextColor={colors.placeholder}
+              placeholderTextColor={C.placeholder}
               className="px-3.5 py-3 rounded-2xl border text-[12px]"
               style={inputStyle}
               onFocus={() => {
@@ -1163,13 +1158,13 @@ const AddressForm: React.FC<Props> = ({
         </View>
 
         <View className="px-4 mt-3">
-          <Text className="text-[#E7CA66] mb-1 text-[11px] font-semibold">Alamat Lengkap</Text>
+          <Text className="mb-1 text-[11px] font-semibold" style={{ color: C.primary }}>Alamat Lengkap</Text>
           <TextInput
             value={address}
             onChangeText={setAddress}
             multiline
             placeholder="Nama jalan, nomor rumah, blok, patokan, dsb."
-            placeholderTextColor={colors.placeholder}
+            placeholderTextColor={C.placeholder}
             className="px-3.5 py-3 rounded-2xl border text-[12px] min-h-[80px]"
             style={inputStyle}
             textAlignVertical="top"
@@ -1177,7 +1172,7 @@ const AddressForm: React.FC<Props> = ({
         </View>
 
         <View className="px-4 mt-4">
-          <View className="rounded-3xl border overflow-hidden" style={{ borderColor: colors.border }}>
+          <View className="rounded-3xl border overflow-hidden" style={{ borderColor: C.border }}>
             <MapView
               ref={(ref) => {
                 mapRef.current = ref;
@@ -1193,12 +1188,12 @@ const AddressForm: React.FC<Props> = ({
 
             {(resolvingPin || pinHint) && (
               <View className="absolute left-3 top-3 right-3">
-                <View className="border rounded-2xl px-3 py-2" style={{ backgroundColor: isLight ? "rgba(255,255,255,0.92)" : "rgba(0,0,0,0.8)", borderColor: colors.border }}>
+                <View className="border rounded-2xl px-3 py-2" style={{ backgroundColor: "rgba(0,0,0,0.8)", borderColor: C.border }}>
                   {pinHint ? (
-                    <Text className="text-[10px] text-[#E7CA66]">{pinHint}</Text>
+                    <Text className="text-[10px] text-[#EFD36A]">{pinHint}</Text>
                   ) : (
                     <View className="flex-row items-center">
-                      <ActivityIndicator color="#E7CA66" />
+                      <ActivityIndicator color="#EFD36A" />
                       <Text className={`text-[10px] ${bodyClass} ml-2`}>Mendeteksi alamat dari pin...</Text>
                     </View>
                   )}
@@ -1207,8 +1202,8 @@ const AddressForm: React.FC<Props> = ({
             )}
 
             <View pointerEvents="none" className="absolute left-1/2 top-1/2 -ml-4 -mt-8 items-center">
-              <View className="bg-black/90 p-1.5 rounded-full border border-[#E7CA66] shadow-lg">
-                <MapPinIcon color="#E7CA66" size={wp(6)} />
+              <View className="bg-black/90 p-1.5 rounded-full border border-[#EFD36A] shadow-lg">
+                <MapPinIcon color="#EFD36A" size={wp(6)} />
               </View>
             </View>
 
@@ -1216,14 +1211,14 @@ const AddressForm: React.FC<Props> = ({
               onPress={recenterToDevice}
               className="absolute right-3 bottom-3 p-2 rounded-full bg-black/85 border border-neutral-700"
             >
-              <ArrowPathIcon color="#E7CA66" size={18} />
+              <ArrowPathIcon color="#EFD36A" size={18} />
             </TouchableOpacity>
           </View>
         </View>
 
         <View className="px-4 mt-3">
           <View className="border rounded-2xl px-3 py-2.5" style={panelStyle}>
-            <Text className="text-[#E7CA66] text-[10px] font-semibold mb-1">Ringkasan Lokasi</Text>
+            <Text className="text-[#EFD36A] text-[10px] font-semibold mb-1">Ringkasan Lokasi</Text>
             <Text className={`text-[10px] ${bodyClass}`}>
               {villageName
                 ? `${villageName}, ${districtName}, ${regencyName}, ${provinceName}`
@@ -1243,7 +1238,7 @@ const AddressForm: React.FC<Props> = ({
           <TouchableOpacity
             onPress={() => setMakeDefault((v) => !v)}
             activeOpacity={0.8}
-            className={`w-5 h-5 mr-2 rounded-md border ${makeDefault ? "bg-[#E7CA66] border-[#E7CA66]" : "border-neutral-600"
+            className={`w-5 h-5 mr-2 rounded-md border ${makeDefault ? "bg-[#EFD36A] border-[#EFD36A]" : "border-neutral-600"
               } items-center justify-center`}
           >
             {makeDefault && <CheckIcon size={14} color="#111111" />}
@@ -1259,7 +1254,7 @@ const AddressForm: React.FC<Props> = ({
             style={{ borderRadius: 16, overflow: "hidden" }}
           >
             <LinearGradient
-              colors={saving ? ["#555", "#333"] : ["#E7CA66", "#C79B44"]}
+              colors={saving ? ["#555", "#333"] : ["#EFD36A", "#C7B058"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={{
@@ -1284,7 +1279,7 @@ const AddressForm: React.FC<Props> = ({
             activeOpacity={0.7}
             style={{ paddingVertical: hp(1.4), alignItems: "center" }}
           >
-            <Text style={{ color: colors.subtext, fontSize: wp(3.4), fontWeight: "600" }}>Batal</Text>
+            <Text style={{ color: C.textSecondary, fontSize: wp(3.4), fontWeight: "600" }}>Batal</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -1295,7 +1290,7 @@ const AddressForm: React.FC<Props> = ({
             {/* Modal header */}
             <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
               <View style={{ flex: 1 }}>
-                <Text className="text-[#E7CA66] font-bold text-[14px]">
+                <Text className="text-[#EFD36A] font-bold text-[14px]">
                   {modalType === "province"
                     ? "Pilih Provinsi"
                     : modalType === "regency"
@@ -1305,7 +1300,7 @@ const AddressForm: React.FC<Props> = ({
                         : "Pilih Kelurahan/Desa"}
                 </Text>
                 {filteredModalData.length !== modalData.length && (
-                  <Text style={{ color: colors.subtext, fontSize: 10, marginTop: 2 }}>
+                  <Text style={{ color: C.textSecondary, fontSize: 10, marginTop: 2 }}>
                     {filteredModalData.length} dari {modalData.length} hasil
                   </Text>
                 )}
@@ -1314,11 +1309,11 @@ const AddressForm: React.FC<Props> = ({
                 onPress={closeModal}
                 style={{
                   width: 30, height: 30, borderRadius: 15,
-                  backgroundColor: colors.surfaceMuted,
+                  backgroundColor: C.surfaceAlt,
                   alignItems: "center", justifyContent: "center",
                 }}
               >
-                <XMarkIcon color="#E7CA66" size={16} />
+                <XMarkIcon color="#EFD36A" size={16} />
               </TouchableOpacity>
             </View>
 
@@ -1327,15 +1322,15 @@ const AddressForm: React.FC<Props> = ({
               value={modalSearch}
               onChangeText={setModalSearch}
               placeholder="Cari..."
-              placeholderTextColor={colors.placeholder}
+              placeholderTextColor={C.placeholder}
               style={{
-                backgroundColor: colors.input,
+                backgroundColor: C.surfaceAlt,
                 borderWidth: 1,
-                borderColor: colors.border,
+                borderColor: C.border,
                 borderRadius: 12,
                 paddingHorizontal: 12,
                 paddingVertical: 8,
-                color: colors.text,
+                color: C.textPrimary,
                 fontSize: wp(3.2),
                 marginBottom: 8,
               }}
@@ -1344,7 +1339,7 @@ const AddressForm: React.FC<Props> = ({
             <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
               {filteredModalData.length === 0 ? (
                 <View style={{ padding: 20, alignItems: "center" }}>
-                  <Text style={{ color: colors.subtext, fontSize: 12 }}>Tidak ada hasil.</Text>
+                  <Text style={{ color: C.textSecondary, fontSize: 12 }}>Tidak ada hasil.</Text>
                 </View>
               ) : (
                 filteredModalData.map((item) => (
@@ -1352,7 +1347,7 @@ const AddressForm: React.FC<Props> = ({
                     key={item.code}
                     style={{
                       paddingVertical: 10, paddingHorizontal: 4,
-                      borderBottomWidth: 1, borderBottomColor: colors.border,
+                      borderBottomWidth: 1, borderBottomColor: C.border,
                     }}
                     onPress={() => {
                       if (modalType === "province") handleSelectProvince(item as Province);
@@ -1361,7 +1356,7 @@ const AddressForm: React.FC<Props> = ({
                       else if (modalType === "village") handleSelectVillage(item as Village);
                     }}
                   >
-                    <Text style={{ color: colors.text, fontSize: wp(3.2) }}>{item.name}</Text>
+                    <Text style={{ color: C.textPrimary, fontSize: wp(3.2) }}>{item.name}</Text>
                   </TouchableOpacity>
                 ))
               )}
@@ -1372,10 +1367,10 @@ const AddressForm: React.FC<Props> = ({
               style={{
                 marginTop: 10, paddingVertical: 10, borderRadius: 12,
                 borderWidth: 1, alignItems: "center",
-                backgroundColor: colors.surfaceMuted, borderColor: colors.border,
+                backgroundColor: C.surfaceAlt, borderColor: C.border,
               }}
             >
-              <Text className="text-[#E7CA66] font-semibold text-[11px]">Tutup</Text>
+              <Text className="text-[#EFD36A] font-semibold text-[11px]">Tutup</Text>
             </TouchableOpacity>
           </View>
         </View>

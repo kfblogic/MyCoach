@@ -1,13 +1,15 @@
 // app/trainer/address/index.tsx
 import React, { useCallback, useState } from "react";
+import { View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import GradientPage from "@ui/GradientPage";
-import BackHeader from "@ui/BackHeader";
+import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import AddressList from "@ui/ListAddress";
 import { useTrainerLocations } from "@hooks/trainer/useTrainerLocations";
+import { C } from "@components/auth/AuthTokens";
 
 const TrainerAddressScreen = () => {
   const router = useRouter();
+  const headerTop = useHeaderContentTop();
   const { addresses, loading, setDefaultAddress, deleteAddress, reload } = useTrainerLocations();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -47,21 +49,23 @@ const TrainerAddressScreen = () => {
   };
 
   return (
-    <GradientPage>
-      <BackHeader title="Alamat Saya" backTo="back" />
-      <AddressList
-        title="Alamat Saya"
-        role="trainer"
-        loading={loading}
-        initialAddresses={addresses}
-        onAdd={handleAdd}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
-        onSelect={handleSelectAddress}
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
-      />
-    </GradientPage>
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <HeaderActions backTo="/trainer/profile" title="Alamat Saya" hideChat forceDark />
+      <View style={{ flex: 1, paddingTop: headerTop }}>
+        <AddressList
+          title="Alamat Saya"
+          role="trainer"
+          loading={loading}
+          initialAddresses={addresses}
+          onAdd={handleAdd}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onSelect={handleSelectAddress}
+          refreshing={refreshing}
+          onRefresh={handleRefresh}
+        />
+      </View>
+    </View>
   );
 };
 
