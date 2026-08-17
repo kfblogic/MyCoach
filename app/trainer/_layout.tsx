@@ -40,10 +40,12 @@ export default function Layout() {
             conversationId: String(data.conversationId || ""),
           },
         });
-      } else if (data?.type === "pending_confirm_reminder" && data?.booking_id) {
-        goToBookingDetail(String(data.booking_id), "");
       } else if (data?.booking_id) {
-        router.push({ pathname: "/trainer/history", params: { openBookingId: String(data.booking_id) } });
+        // new_booking_request, pending_confirm_reminder, booking_cancelled, dst —
+        // semua notifikasi bertautan booking diarahkan ke detail booking-nya
+        // (bukan lagi /trainer/history lama). Booking yang sudah cancelled
+        // dibawa goToBookingDetail ke layar cancelled full-screen-nya sendiri.
+        goToBookingDetail(String(data.booking_id), data?.type === "booking_cancelled" ? "cancelled" : "");
       } else {
         router.push("/trainer/notification");
       }
