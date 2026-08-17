@@ -19,6 +19,7 @@ import VideoCard, { formatViews } from "@components/customer/VideoCard";
 import { CategoryLoader } from "@ui/CategoryLoader";
 import { useCoachVideo } from "@hooks/customer/useCoachVideos";
 import { useVideoComments } from "@hooks/customer/useVideoComments";
+import { useVideoLikes } from "@hooks/customer/useVideoLikes";
 import { getVideoPublicUrl, incrementVideoView } from "@lib/trainer/videoActions";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
@@ -29,26 +30,16 @@ import SendSvg from "@icons/send.svg";
 import StarSvg from "@icons/star.svg";
 import ChevronRightSvg from "@icons/chevron-right.svg";
 import UploadSvg from "@icons/upload.svg";
+import HeartSvg from "@icons/heart.svg";
 
 const BackIcon = svgIcon(BackSvg);
 const SendIcon = svgIcon(SendSvg);
 const StarIcon = svgIcon(StarSvg);
 const ChevronRightIcon = svgIcon(ChevronRightSvg);
 const ShareIcon = svgIcon(UploadSvg);
+const HeartIcon = svgIcon(HeartSvg);
 
 const H_PAD = cw(4.3);
-
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hours ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days} days ago`;
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
 
 function formatPublished(iso: string): string {
   const d = new Date(iso);
@@ -63,6 +54,7 @@ export default function VideoPlayerScreen() {
 
   const { video, related, loading } = useCoachVideo(videoId);
   const { comments, postComment, sending } = useVideoComments(videoId);
+  const { liked, count: likeCount, busy: likeBusy, toggle: toggleLike } = useVideoLikes(videoId);
 
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState("");
@@ -154,26 +146,40 @@ export default function VideoPlayerScreen() {
                 {formatViews(video.views)}   {formatPublished(video.created_at)}
               </Text>
 
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() =>
-                  Share.share({
-                    message: `${video.title}\n${sourceUri}`,
-                  })
-                }
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: cw(1.6),
-                  backgroundColor: C.primary,
-                  borderRadius: cw(2),
-                  paddingHorizontal: cw(3.2),
-                  paddingVertical: cw(1.8),
-                }}
-              >
-                <ShareIcon size={cw(3.6)} color={C.bg} />
-                <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.3), color: C.bg }}>Share</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.4) }}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={likeBusy}
+                  onPress={toggleLike}
+                  style={{ flexDirection: "row", alignItems: "center", gap: cw(1.4) }}
+                >
+                  <HeartIcon size={cw(5.2)} color={liked ? C.error : C.textSecondary} />
+                  <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.3), color: liked ? C.error : C.textSecondary }}>
+                    {likeCount}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() =>
+                    Share.share({
+                      message: `${video.title}\n${sourceUri}`,
+                    })
+                  }
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: cw(1.6),
+                    backgroundColor: C.primary,
+                    borderRadius: cw(2),
+                    paddingHorizontal: cw(3.2),
+                    paddingVertical: cw(1.8),
+                  }}
+                >
+                  <ShareIcon size={cw(3.6)} color={C.bg} />
+                  <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.3), color: C.bg }}>Share</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* KARTU COACH */}
@@ -240,7 +246,7 @@ export default function VideoPlayerScreen() {
                         {comment.author_name}
                       </Text>
                       <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textMuted, marginLeft: cw(2) }}>
-                        {timeAgo(comment.created_at)}
+                        {formatPublished(comment.created_at)}
                       </Text>
                     </View>
                     <Text

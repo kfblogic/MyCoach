@@ -87,7 +87,6 @@ import GymLocationSvg from "@icons/location.svg";
 import GymAssessmentSvg from "@icons/assesment.svg";
 import GymGoalsSvg from "@icons/goals.svg";
 import GymHealthSvg from "@icons/health.svg";
-import GymTrainingSvg from "@icons/training.svg";
 import GymSearchSvg from "@icons/search.svg";
 import GymNotesSvg from "@icons/notes.svg";
 import GymBookingSvg from "@icons/booking.svg";
@@ -2545,7 +2544,6 @@ const GymLocationIcon = svgIcon(GymLocationSvg);
 const GymAssessmentIcon = svgIcon(GymAssessmentSvg);
 const GymGoalsIcon = svgIcon(GymGoalsSvg);
 const GymHealthIcon = svgIcon(GymHealthSvg);
-const GymTrainingIcon = svgIcon(GymTrainingSvg);
 const GymSearchIcon = svgIcon(GymSearchSvg);
 const GymNotesIcon = svgIcon(GymNotesSvg);
 const GymBookingIcon = svgIcon(GymBookingSvg);
@@ -2677,7 +2675,10 @@ export default function GymHub(): React.ReactNode {
   useFocusEffect(
     useCallback(() => {
       void loadHealthAndLocation();
-    }, [loadHealthAndLocation]),
+      // Fallback ringan kalau realtime channel booking sempat tidak nyampe
+      // (mis. konfirmasi trainer terjadi saat app di background).
+      void reloadBookings();
+    }, [loadHealthAndLocation, reloadBookings]),
   );
 
   const onRefresh = useCallback(async (): Promise<void> => {
@@ -3368,13 +3369,6 @@ export default function GymHub(): React.ReactNode {
                       workoutName: activeLocation?.placeName ?? "",
                     },
                   }),
-              },
-              {
-                key: "workouts",
-                label: "Pustaka Latihan",
-                desc: "Animasi gerakan",
-                Icon: GymTrainingIcon,
-                onPress: () => router.push("/customer/workouts" as any),
               },
             ].map((m) => (
               <TouchableOpacity
