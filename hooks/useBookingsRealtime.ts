@@ -253,25 +253,35 @@ export function useBookingsRealtime() {
   useEffect(() => {
     load();
 
-    // Realtime channel: dengarkan semua perubahan bookings milik user
-    const channelName = `rt-customer-bookings-${Math.random()}`;
-    const ch = supabase
-      .channel(channelName)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "bookings" },
-        // muat ulang agar join ke profiles/specs juga ikut update
-        () => load()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "payments" },
-        () => load()
-      )
-      .subscribe();
+    // Realtime channel: filter bookings=customer_id supaya tidak ikut kebanjiran
+    // perubahan booking customer lain (dulu tanpa filter -> dengar SEMUA baris).
+    let ch: ReturnType<typeof supabase.channel> | null = null;
+    let cancelled = false;
+
+    (async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      const userId = auth.user?.id;
+      if (!userId || cancelled) return;
+
+      ch = supabase
+        .channel(`rt-customer-bookings-${userId}-${Math.random()}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "bookings", filter: `customer_id=eq.${userId}` },
+          // muat ulang agar join ke profiles/specs juga ikut update
+          () => load()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "payments" },
+          () => load()
+        )
+        .subscribe();
+    })();
 
     return () => {
-      supabase.removeChannel(ch);
+      cancelled = true;
+      if (ch) supabase.removeChannel(ch);
     };
   }, [load]);
 

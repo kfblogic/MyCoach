@@ -18,6 +18,8 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
+import * as Location from "expo-location";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
 
@@ -92,6 +94,35 @@ async function searchPlaces(query: string): Promise<PlaceResult[]> {
   });
 }
 
+/** Reverse geocode Nominatim (gratis, tanpa API key) — dipakai saat pin digeser/di-tap/GPS. */
+async function reverseGeocode(lat: number, lng: number): Promise<PlaceResult | null> {
+  try {
+    const url =
+      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}` +
+      "&format=json&addressdetails=1&accept-language=id";
+    const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
+    const r = await res.json();
+    if (!r?.address) return null;
+    const a = r.address as Record<string, string>;
+    return {
+      id: String(r.place_id ?? `${lat},${lng}`),
+      title: a.road || String(r.display_name ?? "").split(",")[0] || "Lokasi",
+      address: String(r.display_name ?? ""),
+      latitude: lat,
+      longitude: lng,
+      road: a.road,
+      houseNumber: a.house_number,
+      province: a.state,
+      city: a.city || a.county || a.municipality,
+      district: a.city_district || a.suburb || a.municipality,
+      village: a.village || a.hamlet || a.quarter || a.suburb,
+      postcode: a.postcode,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Kode pos per kecamatan — kodepos.vercel.app dicari per nama kecamatan lalu difilter. */
 async function fetchPostalCodes(districtName: string): Promise<PostalItem[]> {
   const clean = districtName.replace(/^kecamatan\s+/i, "").trim();
@@ -157,6 +188,8 @@ export default function CustomerAddressForm({
   const [searchOpen, setSearchOpen] = useState(false);
   const [streetOpen, setStreetOpen] = useState(false);
   const [regionStep, setRegionStep] = useState<Step | null>(null);
+  const [locatingUser, setLocatingUser] = useState(false);
+  const [resolvingPin, setResolvingPin] = useState(false);
 
   const regionSummary = useMemo(() => {
     const parts = [province?.name, city?.name, district?.name, postal?.code].filter(Boolean);
@@ -172,6 +205,33 @@ export default function CustomerAddressForm({
     if (p.district) setDistrict({ id: "", name: p.district.toUpperCase() });
     if (p.postcode) setPostal({ code: p.postcode, village: p.village ?? "" });
     setSearchOpen(false);
+  };
+
+  // Pin digeser/di-tap di peta -> update titik + reverse-geocode isi ulang field
+  // wilayah supaya alamat detail tetap sinkron dgn koordinat yang benar-benar dipilih.
+  const onPinMove = async (lat: number, lng: number) => {
+    setCoords({ latitude: lat, longitude: lng });
+    setResolvingPin(true);
+    const place = await reverseGeocode(lat, lng);
+    setResolvingPin(false);
+    if (place) applyPlace(place);
+  };
+
+  const useMyLocation = async () => {
+    try {
+      setLocatingUser(true);
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        showAppAlert({ type: "warning", title: "Izin lokasi ditolak", message: "Aktifkan izin lokasi di pengaturan aplikasi." });
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      await onPinMove(pos.coords.latitude, pos.coords.longitude);
+    } catch (e: any) {
+      showAppAlert({ type: "error", title: "Gagal ambil lokasi", message: e?.message || "Coba lagi." });
+    } finally {
+      setLocatingUser(false);
+    }
   };
 
   const composed = useCallback(
@@ -295,6 +355,76 @@ export default function CustomerAddressForm({
             </Text>
             <SearchIcon size={cw(4.8)} color={C.primary} />
           </TouchableOpacity>
+
+          {/* Peta titik lokasi — geser pin atau tap peta utk pas-kan titik,
+              lengkap dgn reverse-geocode gratis (Nominatim) supaya alamat detail
+              ikut ter-update sesuai titik yang benar-benar dipilih. */}
+          {coords ? (
+            <View
+              style={{
+                marginTop: hp("1.6%"),
+                borderRadius: cw(3.2),
+                overflow: "hidden",
+                borderWidth: 1,
+                borderColor: C.border,
+              }}
+            >
+              <MapView
+                style={{ height: hp("22%") }}
+                provider={PROVIDER_GOOGLE}
+                region={{ latitude: coords.latitude, longitude: coords.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+                onPress={(e) => onPinMove(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
+              >
+                <Marker
+                  coordinate={coords}
+                  draggable
+                  onDragEnd={(e) => onPinMove(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}
+                />
+              </MapView>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: cw(2),
+                  paddingHorizontal: cw(3.5),
+                  paddingVertical: cw(2.4),
+                  backgroundColor: C.surface,
+                }}
+              >
+                <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.body, fontSize: cw(2.9), color: C.textSecondary }}>
+                  {resolvingPin ? "Mendeteksi alamat..." : `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`}
+                </Text>
+                <TouchableOpacity
+                  onPress={useMyLocation}
+                  disabled={locatingUser}
+                  style={{ flexDirection: "row", alignItems: "center", gap: cw(1.2) }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  {locatingUser ? (
+                    <ActivityIndicator size="small" color={C.primary} />
+                  ) : (
+                    <PinIcon size={cw(4)} color={C.primary} />
+                  )}
+                  <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3.1), color: C.primary }}>Lokasi Saya</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={useMyLocation}
+              disabled={locatingUser}
+              style={{ ...fieldStyle, marginTop: hp("1.6%"), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: cw(2) }}
+            >
+              {locatingUser ? (
+                <ActivityIndicator size="small" color={C.primary} />
+              ) : (
+                <PinIcon size={cw(4.4)} color={C.primary} />
+              )}
+              <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.6), color: C.primary }}>Gunakan Lokasi Saya</Text>
+            </TouchableOpacity>
+          )}
 
           <Text
             style={{

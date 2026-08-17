@@ -27,6 +27,7 @@ import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
 import { useMaintenanceGate } from "@hooks/useMaintenanceGate";
 import AppAlertHost, { showAppAlert } from "@components/ui/AppAlert";
 import { ThemeProvider, useTheme } from "@lib/ThemeContext";
+import { checkForOtaUpdate } from "@lib/otaUpdate";
 
 function RootLayoutContent() {
   const { colors } = useTheme();
@@ -99,6 +100,12 @@ export default function Layout() {
     OpenSauceOne_500Medium,
     OpenSauceOne_600SemiBold,
   });
+
+  // OTA update (EAS Update) — bug fix JS/bundle bisa nyampe ke user tanpa
+  // lewat review Play Store/App Store, cukup `eas update --branch <channel>`.
+  useEffect(() => {
+    void checkForOtaUpdate();
+  }, []);
 
   useEffect(() => {
     const detachRefresh = attachRefreshTokenPersistence();

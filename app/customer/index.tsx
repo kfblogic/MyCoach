@@ -12,7 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 // Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
@@ -281,6 +281,15 @@ export default function CustomerHome() {
   React.useEffect(() => {
     void loadPoints();
   }, [loadPoints]);
+
+  // Fallback ringan: realtime channel bisa saja tidak nyampe (mis. app baru
+  // resume dari background) -> tarik ulang status booking tiap Home kebuka,
+  // biar status "Menunggu Trainer"/"Upcoming" selalu sesuai DB terkini.
+  useFocusEffect(
+    React.useCallback(() => {
+      void reloadBookings();
+    }, [reloadBookings])
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

@@ -176,6 +176,10 @@ const BookingTrainer: React.FC = () => {
   // Tier paket yang dijual coach (Figma Checkout-1.png). Dibeli langsung dari
   // layar ini, bukan lewat halaman "Beli Paket Sesi" terpisah.
   const [packageTiers, setPackageTiers] = useState<{ sessions: number; price: number | null }[]>([]);
+  // Tipe sesi & Reguler yang benar-benar diaktifkan trainer utk kategori ini
+  // (trainer_availability.booking_types + trainer_specializations.price>0).
+  const [allowedTypes, setAllowedTypes] = useState<BookingModeKey[]>(["single", "couple", "group", "corporate"]);
+  const [regularAvailable, setRegularAvailable] = useState(true);
   const [selectedTier, setSelectedTier] = useState<number | null>(
     params.selectedPackage ? Number(params.selectedPackage) : null
   );
@@ -217,6 +221,23 @@ const BookingTrainer: React.FC = () => {
     }
   }, [bookingMode, payMode]);
 
+  // Trainer cuma jual Package Sessions utk kategori ini -> jangan default ke
+  // tab Reguler yang sebenarnya tidak dijual.
+  useEffect(() => {
+    if (!regularAvailable && payMode === "online" && (canUsePackage || packageTiers.length > 0)) {
+      setPayMode("package");
+    }
+  }, [regularAvailable, packageTiers.length]);
+
+  // Tipe sesi aktif harus salah satu yang benar-benar dijual trainer utk
+  // kategori ini (trainer_availability.booking_types).
+  useEffect(() => {
+    if (allowedTypes.length && !allowedTypes.includes(bookingMode)) {
+      handleChangeBookingMode(allowedTypes[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowedTypes]);
+
 
   // Tier paket coach (trainer_availability.session_packages) untuk mode Package.
   useEffect(() => {
@@ -228,11 +249,12 @@ const BookingTrainer: React.FC = () => {
 
       const { data, error } = await supabase
         .from("trainer_availability")
-        .select("service_category_id, session_packages")
+        .select("service_category_id, session_packages, booking_types")
         .eq("trainer_id", String(coachId));
 
       if (error || !data?.length) {
         setPackageTiers([]);
+        setAllowedTypes(["single", "couple", "group", "corporate"]);
         return;
       }
 
@@ -242,6 +264,7 @@ const BookingTrainer: React.FC = () => {
       const source = rows.length ? rows : data;
 
       const merged = new Map<number, number | null>();
+      const typesSet = new Set<BookingModeKey>();
       source.forEach((row: any) => {
         (Array.isArray(row.session_packages) ? row.session_packages : []).forEach((p: any) => {
           const sessions = Number(typeof p === "object" ? p?.sessions ?? p?.count : p);
@@ -251,6 +274,10 @@ const BookingTrainer: React.FC = () => {
           const prev = merged.get(sessions);
           if (prev == null || (price != null && price < prev)) merged.set(sessions, price);
         });
+        (Array.isArray(row.booking_types) ? row.booking_types : []).forEach((t: any) => {
+          const key = String(t).toLowerCase();
+          if (["single", "couple", "group", "corporate"].includes(key)) typesSet.add(key as BookingModeKey);
+        });
       });
 
       setPackageTiers(
@@ -258,6 +285,8 @@ const BookingTrainer: React.FC = () => {
           .map(([sessions, price]) => ({ sessions, price }))
           .sort((a, b) => a.sessions - b.sessions)
       );
+      // Trainer belum set booking_types (data lama) → jangan kunci semua tipe.
+      setAllowedTypes(typesSet.size ? Array.from(typesSet) : ["single", "couple", "group", "corporate"]);
     };
 
     loadTiers();
@@ -526,6 +555,11 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         if (serviceCategoryId) {
           const match = approved.find((s: any) => s.service_categories?.id === serviceCategoryId);
           if (match?.price && typeof match.price === "number") activePrice = match.price;
+          // Regular Sessions dianggap tidak dijual trainer kalau price=0 (lihat
+          // AddEditServiceModal: regularEnabled false -> price disimpan 0).
+          setRegularAvailable(typeof match?.price === "number" ? match.price > 0 : true);
+        } else {
+          setRegularAvailable(true);
         }
         setPricePerSession(activePrice);
 
@@ -1139,7 +1173,9 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             // Mode paket tetap bisa dipilih walau belum punya paket: tier di
             // bawahnya dipakai untuk membeli (Figma Checkout-1.png).
             const disabled =
-              opt.key === "package" ? !canUsePackage && packageTiers.length === 0 : fromPackagePage;
+              opt.key === "package"
+                ? !canUsePackage && packageTiers.length === 0
+                : fromPackagePage || !regularAvailable;
             return (
               <TouchableOpacity
                 key={opt.key}
@@ -1226,7 +1262,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             Session Type
           </Text>
 
-          {SESSION_TYPES.map((t) => {
+          {SESSION_TYPES.filter((t) => allowedTypes.includes(t.key)).map((t) => {
             const active = bookingMode === t.key;
             const disabled = payMode === "package" && t.key !== "single" && t.key !== "couple";
             return (
