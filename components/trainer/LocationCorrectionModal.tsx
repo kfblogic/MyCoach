@@ -39,14 +39,19 @@ export default function LocationCorrectionModal({
   const insets = useSafeAreaInsets();
   const [coords, setCoords] = useState({ latitude: initialLat, longitude: initialLng });
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Reset ke titik awal tiap modal dibuka ulang (booking/lokasi beda).
   React.useEffect(() => {
-    if (visible) setCoords({ latitude: initialLat, longitude: initialLng });
+    if (visible) {
+      setCoords({ latitude: initialLat, longitude: initialLng });
+      setSaveError(null);
+    }
   }, [visible, initialLat, initialLng]);
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError(null);
     try {
       const result = await saveLocationCorrection({
         customerId,
@@ -56,7 +61,10 @@ export default function LocationCorrectionModal({
         correctedLng: coords.longitude,
       });
       if (!result.ok) {
-        showAppAlert({ type: "error", title: "Gagal Menyimpan", message: result.error });
+        // Error ditampilkan inline (bukan showAppAlert) — modal ini mau tetap
+        // kebuka biar bisa retry, dan showAppAlert = <Modal> terpisah yang di
+        // iOS gak akan muncul kalau ditumpuk di atas <Modal> ini yang masih visible.
+        setSaveError(result.error);
         return;
       }
       onSaved(coords.latitude, coords.longitude);
@@ -100,6 +108,12 @@ export default function LocationCorrectionModal({
           <Text style={{ paddingHorizontal: cw(4.3), fontFamily: F.body, fontSize: cw(3), color: C.textMuted, marginTop: cw(2) }}>
             {coords.latitude.toFixed(6)}, {coords.longitude.toFixed(6)}
           </Text>
+
+          {saveError ? (
+            <Text style={{ paddingHorizontal: cw(4.3), fontFamily: F.body, fontSize: cw(3.1), color: C.error, marginTop: cw(2) }}>
+              Gagal menyimpan: {saveError}
+            </Text>
+          ) : null}
 
           <View style={{ flexDirection: "row", gap: cw(2.6), paddingHorizontal: cw(4.3), marginTop: cw(4) }}>
             <TouchableOpacity
