@@ -24,6 +24,56 @@ export type OpenWork = {
   durationMinutes: number;
 };
 
+// === "buka sekarang" — dipakai search/discovery customer (useTrainerRealtime,
+// useCoachProfile) supaya trainer/service yang di luar jam operasional tetap
+// terlihat (tidak hilang dari list) tapi ditandai tidak bisa dibooking sekarang.
+const jsDayToIntMon1Sun7 = (jsDay: number) => ((jsDay + 6) % 7) + 1; // 0..6 -> 1..7 (Senin=1)
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+const toMin = (hhmm?: string | null) => {
+  if (!hhmm) return NaN;
+  const parts = hhmm.split(":").map((x) => Number(x));
+  const h = parts[0] ?? 0;
+  const m = parts[1] ?? 0;
+  return h * 60 + m;
+};
+
+const isWithinTimeRange = (start: string, end: string, current: string) => {
+  const s = toMin(start);
+  const e = toMin(end);
+  const c = toMin(current);
+  if (Number.isNaN(s) || Number.isNaN(e) || Number.isNaN(c)) return false;
+  if (s <= e) return c >= s && c < e; // normal 08:00-17:00
+  return c >= s || c < e; // overnight 22:00-02:00
+};
+
+export type OpenNowRow = {
+  days: number[] | null;
+  start_time: string;
+  end_time: string;
+  service_category_id?: string | null;
+};
+
+/**
+ * true kalau ADA baris availability (opsional dibatasi ke categoryIds tertentu)
+ * yang hari+jamnya mencakup waktu sekarang. categoryIds null/kosong = cek semua
+ * baris (dipakai untuk "trainer buka di kategori manapun").
+ */
+export const isOpenNow = (rows: OpenNowRow[], categoryIds?: (string | null)[] | null): boolean => {
+  const now = new Date();
+  const todayInt = jsDayToIntMon1Sun7(now.getDay());
+  const nowHHMM = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+
+  const idSet = categoryIds && categoryIds.length ? new Set(categoryIds.map((id) => String(id))) : null;
+  const relevant = idSet
+    ? rows.filter((r) => r.service_category_id != null && idSet.has(String(r.service_category_id)))
+    : rows;
+
+  return relevant.some(
+    (r) => Array.isArray(r.days) && r.days.includes(todayInt) && isWithinTimeRange(r.start_time, r.end_time, nowHHMM)
+  );
+};
+
 export const buildCategoryOptions = (specs: any[]): { options: CategoryOption[]; labelMap: Map<string, string> } => {
   const map = new Map<string, string>();
 

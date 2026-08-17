@@ -889,7 +889,7 @@ export default function ListCoach() {
                       </Text>
                       <Text style={{ flex: 1 }} />
                       {coach.min_price ? (
-                        <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary }}>
+                        <Text numberOfLines={1} style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary }}>
                           Start from Rp {coach.min_price.toLocaleString("id-ID")}
                         </Text>
                       ) : null}
@@ -901,7 +901,11 @@ export default function ListCoach() {
                         {typeof coach.distanceKm === "number" ? `${coach.distanceKm.toFixed(1)} km` : "-"}
                       </Text>
                       <Text style={{ flex: 1 }} />
-                      {SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg)) ? (
+                      {coach.isOpenNow === false ? (
+                        <View style={{ backgroundColor: C.errorSurface, borderRadius: cw(1.6), paddingHorizontal: cw(2), paddingVertical: cw(0.6) }}>
+                          <Text style={{ fontFamily: F.body, fontSize: cw(2.6), color: C.error }}>Tutup Sekarang</Text>
+                        </View>
+                      ) : SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg)) ? (
                         <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.2) }}>
                           <PackageSessionIcon size={cw(3.4)} color={C.primary} />
                           <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary }}>

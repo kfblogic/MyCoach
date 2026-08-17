@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { CategoryLoader } from "@ui/CategoryLoader";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { useTranslation } from "@lib/i18n/useTranslation";
@@ -297,7 +298,15 @@ export default function CoachProfileScreen() {
           <TouchableOpacity
             key={s.id}
             activeOpacity={0.85}
-            onPress={() =>
+            onPress={() => {
+              if (!s.isOpenNow) {
+                showAppAlert({
+                  type: "info",
+                  title: "Sedang Tidak Tersedia",
+                  message: `Layanan ${s.categoryName} sedang di luar jam operasional trainer ini. Coba lagi nanti.`,
+                });
+                return;
+              }
               router.push({
                 pathname: "/customer/booking",
                 params: {
@@ -306,13 +315,14 @@ export default function CoachProfileScreen() {
                   serviceCategoryName: s.categoryName,
                   serviceDuration: String(s.durationMinutes),
                 },
-              })
-            }
+              });
+            }}
             style={{
               backgroundColor: C.surface,
               borderRadius: cw(3),
               padding: cw(3.5),
               marginBottom: hp("1.2%"),
+              opacity: s.isOpenNow ? 1 : 0.5,
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -353,6 +363,11 @@ export default function CoachProfileScreen() {
             {s.bookingTypes.length ? (
               <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: C.textMuted, marginTop: cw(1) }}>
                 {s.bookingTypes.join(", ")}
+              </Text>
+            ) : null}
+            {!s.isOpenNow ? (
+              <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(2.8), color: C.error, marginTop: cw(1) }}>
+                Tidak tersedia sekarang
               </Text>
             ) : null}
           </TouchableOpacity>

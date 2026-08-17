@@ -5,6 +5,7 @@ import { supabase } from "@lib/supabase";
 // sehingga setiap kegagalan query melempar ReferenceError, bukan tercatat.
 import { logErrorToServer } from "@lib/errorLogger";
 import { queryWithFallback } from "@lib/db/gracefulQuery";
+import { isOpenNow as computeIsOpenNow } from "@lib/trainerAvailabilityUtils";
 
 export interface TrainerCategoryInfo {
   id: string;
@@ -31,6 +32,8 @@ export interface Trainer {
   created_at: string;
   locations: TrainerLocation[];
   distanceKm?: number | null;
+  /** true kalau ada jadwal availability yang mencakup hari+jam sekarang (lihat opts.categoryId/categoryName). */
+  isOpenNow?: boolean;
   /** Jumlah review (training_feedbacks) — Figma menampilkan "★ 5 (1)". */
   review_count: number;
   booking_types?: string[];
@@ -79,28 +82,6 @@ const distanceKm = (
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
   return R * c;
-};
-
-// === helpers: day & time "now" ===
-const jsDayToIntMon1Sun7 = (jsDay: number) => ((jsDay + 6) % 7) + 1; // 0..6 -> 1..7 (Mon=1)
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
-// Terima "HH:mm" ATAU "HH:mm:ss"
-const toMin = (hhmm?: string | null) => {
-  if (!hhmm) return NaN;
-  const parts = hhmm.split(":").map((x) => Number(x));
-  const h = parts[0] ?? 0;
-  const m = parts[1] ?? 0;
-  return h * 60 + m;
-};
-
-const isWithin = (start: string, end: string, current: string) => {
-  const s = toMin(start);
-  const e = toMin(end);
-  const c = toMin(current);
-  if (Number.isNaN(s) || Number.isNaN(e) || Number.isNaN(c)) return false;
-  if (s <= e) return c >= s && c < e; // normal 08:00-17:00
-  return c >= s || c < e;             // overnight 22:00-02:00
 };
 
 export function useTrainerRealtime(opts?: UseTrainerOptions) {
@@ -490,6 +471,25 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       }
     }
 
+    // buka sekarang — TIDAK menyembunyikan trainer (bisa saja dibooking untuk
+    // hari lain), cuma menandai `isOpenNow` supaya UI bisa menonaktifkan
+    // tap/booking untuk kategori yang lagi di luar jam operasional.
+    result = result.map((coach) => {
+      const rows = availabilityByTrainer[coach.id] ?? [];
+
+      let categoryIds: string[] | null = null;
+      if (opts?.categoryId) {
+        categoryIds = [opts.categoryId];
+      } else if (opts?.categoryName) {
+        const cname = opts.categoryName.toLowerCase();
+        categoryIds = coach.categories
+          .filter((c) => c.name.toLowerCase().includes(cname))
+          .map((c) => c.id);
+      }
+
+      return { ...coach, isOpenNow: computeIsOpenNow(rows, categoryIds) };
+    });
+
     // radius filter
     if (opts?.centerLocation && opts?.maxDistanceKm) {
       const { latitude: clat, longitude: clon } = opts.centerLocation;
@@ -501,19 +501,19 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
             return { ...coach, distanceKm: null };
           }
 
-          const min = coach.locations.reduce((acc, loc) => {
-            const d = distanceKm(
-              clat,
-              clon,
-              loc.latitude,
-              loc.longitude
-            );
-            return d < acc ? d : acc;
-          }, Number.POSITIVE_INFINITY);
+          // Jarak dihitung dari lokasi default trainer (fallback lokasi pertama
+          // kalau belum ada yang ditandai default) — BUKAN lokasi terdekat di
+          // antara semua lokasi tersimpan. Sebelumnya pakai MIN semua lokasi,
+          // jadi mengganti alamat default jadi lebih jauh tidak mengubah jarak
+          // yang tampil selama masih ada lokasi lain yang lebih dekat.
+          const primaryLoc =
+            coach.locations.find((loc) => loc.is_default) ?? coach.locations[0];
+
+          const d = distanceKm(clat, clon, primaryLoc.latitude, primaryLoc.longitude);
 
           return {
             ...coach,
-            distanceKm: Number.isFinite(min) ? min : null,
+            distanceKm: Number.isFinite(d) ? d : null,
           };
         })
         .filter(
@@ -530,6 +530,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
     return result;
   }, [
     trainers,
+    availabilityByTrainer,
     opts?.categoryId,
     opts?.categoryName,
     opts?.search,
