@@ -42,6 +42,7 @@ import {
 } from "@hooks/useTrainingSessionReportsRealtime";
 
 import { getPublicUrl } from "@lib/getBucketUrl";
+import { C } from "@components/auth/AuthTokens";
 
 type StatusType = "completed";
 
@@ -212,7 +213,7 @@ export default function CustomerProfilePreview() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       <View className="flex-1 pt-2">

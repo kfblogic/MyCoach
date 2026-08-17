@@ -231,7 +231,7 @@ export default function TrainerPreview() {
   const headerTop = useHeaderContentTop();
 
   return (
-    <LinearGradient colors={[C.bg, C.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]}>
       <HeaderActions backTo="/trainer/profile" title="Coach Profile" hideChat forceDark />
 
       <ScrollView

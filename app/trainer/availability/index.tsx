@@ -26,6 +26,7 @@ import {
   type OpenWork,
 } from "@lib/trainerAvailabilityUtils";
 import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 
 
 const bookingTypes = ["Single", "Couple", "Group", "Corporate"];
@@ -202,7 +203,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
 
   if (!verifLoading && verifStatus !== "approved") {
     return (
-      <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           <TouchableOpacity
             activeOpacity={0.8}
@@ -233,7 +234,7 @@ const TrainerAvailabilityScreen: React.FC = () => {
   }
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingTop: hp(5), paddingHorizontal: wp(5) }}>
       <HeaderActions backTo="/trainer" showChatDot={true} onPressChat={() => router.push("/trainer/message/TrainerChatList")} />
 
       <Text className="text-center text-[#E7CA66] font-bold text-3xl mb-6 pt-[28px] tracking-wide">

@@ -30,6 +30,7 @@ import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 import {
   CertItem,
   CERT_BUCKET,
@@ -398,9 +399,7 @@ export default function CertificationScreen() {
   ========================= */
   return (
     <LinearGradient
-      colors={colors.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       <KeyboardAvoidingView

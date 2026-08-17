@@ -25,6 +25,8 @@ export type TrainerHistoryBooking = {
   total_amount: number;
   created_at: string;
   final_evaluation_submitted_at: string | null;
+
+  address: { name?: string; address?: string; latitude?: number; longitude?: number } | null;
 };
 
 // ===== helpers =====
@@ -115,7 +117,7 @@ export function useTrainerBookingsRealtime() {
       const { data: bRows, error: bErr } = await supabase
         .from("bookings")
         .select(
-          "id, customer_id, trainer_id, service_category_id, sessions, created_at, final_evaluation_submitted_at, members, booking_type, members"
+          "id, customer_id, trainer_id, service_category_id, sessions, address, created_at, final_evaluation_submitted_at, members, booking_type, members"
         )
         .eq("trainer_id", userId)
         .order("created_at", { ascending: false });
@@ -259,6 +261,8 @@ export function useTrainerBookingsRealtime() {
           members: b.members ?? null,
           booking_type: b.booking_type ?? "single",
           total_participants: (b.members?.member_ids?.length ?? 0) || 1,
+
+          address: b.address ?? null,
         };
       });
 

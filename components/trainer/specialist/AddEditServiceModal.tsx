@@ -67,6 +67,10 @@ type Props = {
   }) => Promise<void>;
   onDelete?: (id: string) => void;
   onToggleActive?: (id: string, next: boolean) => void;
+  /** Kategori yang sudah punya layanan — dikunci dari daftar Add (harus lewat Edit). */
+  usedCategoryIds?: Set<string>;
+  /** Dipanggil saat trainer memilih "Edit Layanan Ini" dari disclaimer kategori dobel. */
+  onEditExisting?: (categoryId: string) => void;
 };
 
 export default function AddEditServiceModal({
@@ -82,6 +86,8 @@ export default function AddEditServiceModal({
   onSubmitEdit,
   onDelete,
   onToggleActive,
+  usedCategoryIds,
+  onEditExisting,
 }: Props) {
   const insets = useSafeAreaInsets();
   const isEdit = !!editing;
@@ -292,16 +298,51 @@ export default function AddEditServiceModal({
               {categoryOpen && !isEdit && (
                 <ScrollView style={{ maxHeight: hp(26), marginBottom: hp(2.5) }} nestedScrollEnabled>
                   {eligibleGroups.flatMap((g) =>
-                    g.categories.map((c: any) => (
-                      <TouchableOpacity
-                        key={c.id}
-                        onPress={() => { setCategoryId(c.id); setCategoryOpen(false); }}
-                        style={{ padding: 12, borderRadius: 12, marginBottom: 4, backgroundColor: categoryId === c.id ? C.primarySurface : C.surface }}
-                      >
-                        <Text style={{ color: C.textPrimary, fontSize: wp(3.4) }}>{c.name}</Text>
-                        <Text style={{ color: C.textMuted, fontSize: wp(2.8), marginTop: 2 }}>{g.name}</Text>
-                      </TouchableOpacity>
-                    ))
+                    g.categories.map((c: any) => {
+                      const alreadyUsed = usedCategoryIds?.has(c.id) ?? false;
+                      return (
+                        <TouchableOpacity
+                          key={c.id}
+                          onPress={() => {
+                            if (alreadyUsed) {
+                              setCategoryOpen(false);
+                              showAppAlert({
+                                type: "info",
+                                title: "Kategori Sudah Terdaftar",
+                                message: `Kamu sudah punya layanan untuk kategori "${c.name}". Tambah tipe sesi (mis. Couple) atau ubah Package Sessions dilakukan lewat Edit, bukan membuat layanan baru untuk kategori yang sama.`,
+                                actions: [
+                                  { label: "Nanti", style: "cancel" },
+                                  { label: "Edit Layanan Ini", onPress: () => { onClose(); onEditExisting?.(c.id); } },
+                                ],
+                              });
+                              return;
+                            }
+                            setCategoryId(c.id);
+                            setCategoryOpen(false);
+                          }}
+                          style={{
+                            padding: 12,
+                            borderRadius: 12,
+                            marginBottom: 4,
+                            backgroundColor: categoryId === c.id ? C.primarySurface : C.surface,
+                            opacity: alreadyUsed ? 0.55 : 1,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <View>
+                            <Text style={{ color: C.textPrimary, fontSize: wp(3.4) }}>{c.name}</Text>
+                            <Text style={{ color: C.textMuted, fontSize: wp(2.8), marginTop: 2 }}>{g.name}</Text>
+                          </View>
+                          {alreadyUsed && (
+                            <View style={{ backgroundColor: C.surfaceAlt, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
+                              <Text style={{ color: C.textSecondary, fontSize: wp(2.6), fontWeight: "600" }}>Sudah Ditambahkan</Text>
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })
                   )}
                 </ScrollView>
               )}

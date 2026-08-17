@@ -263,7 +263,7 @@ if (!uErr && uRow) {
   if (loading) {
     return (
       <LinearGradient
-        colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+        colors={[C.bg, C.bg]}
         style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
       >
         <ActivityIndicator color="#E7CA66" />
@@ -274,7 +274,7 @@ if (!uErr && uRow) {
 
   if (!booking) {
     return (
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
         <View className="flex-1 items-center justify-center px-6">
           <XCircleIcon color="#f87171" size={40} />
@@ -318,7 +318,7 @@ const total = isPackagePayment || isZeroInternal ? 0 : (payment?.total_amount ??
   // memakai tampilan rinci di bawah karena di situ user butuh detail VA.
   if (isSuccess) {
     return (
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         <SafeAreaView style={{ flex: 1, justifyContent: "center", paddingHorizontal: wp("7%") }}>
           <View style={{ alignItems: "center" }}>
             <ClipboardDocumentCheckIcon size={cw(20)} color={C.primary} />
@@ -392,7 +392,7 @@ const total = isPackagePayment || isZeroInternal ? 0 : (payment?.total_amount ??
   }
 
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <HeaderActions
         backTo="/customer"
         showChatDot={true}

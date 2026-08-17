@@ -14,6 +14,8 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
 import { formatSessionDate } from "@lib/formatSessionDate";
+import { C } from "@components/auth/AuthTokens";
+import { openMapsNavigation } from "@lib/openMapsNavigation";
 
 type SessionRow = { date: string; time: string; status?: string };
 
@@ -23,7 +25,7 @@ type CancelledBooking = {
   categoryName: string;
   durationMinutes: number;
   bookingType: string;
-  address: { name?: string; address?: string } | null;
+  address: { name?: string; address?: string; latitude?: number; longitude?: number } | null;
   sessions: SessionRow[];
   totalAmount: number;
   participants: Participant[];
@@ -105,7 +107,7 @@ export default function CancelledBookingDetail() {
   }, [loadData]);
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: wp("5%"), paddingTop: hp("1%") }}>
           <TouchableOpacity
@@ -154,6 +156,15 @@ export default function CancelledBookingDetail() {
                     <MapPinIcon size={14} color={colors.subtext} />
                     <Text style={{ color: colors.subtext, fontSize: 12 }}>{data.address.name}</Text>
                   </View>
+                )}
+                {data.address.latitude != null && data.address.longitude != null && (
+                  <TouchableOpacity
+                    onPress={() => openMapsNavigation(data.address!.latitude!, data.address!.longitude!, data.address!.name)}
+                    style={{ alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#E7CA6620" }}
+                  >
+                    <MapPinIcon size={13} color="#E7CA66" />
+                    <Text style={{ color: "#E7CA66", fontSize: 12, fontWeight: "700" }}>Buka di Maps</Text>
+                  </TouchableOpacity>
                 )}
               </View>
             )}

@@ -182,20 +182,20 @@ function CategoryPickerModal(props: {
                   </View>
 
                   <View style={{ flex: 1 }}>
-  <Text className="text-white font-semibold text-[14px]" numberOfLines={1}>
-    {cat.name}
-  </Text>
+                    <Text className="text-white font-semibold text-[14px]" numberOfLines={1}>
+                      {cat.name}
+                    </Text>
 
-  {typeof cat.startFrom === "number" ? (
-    <Text className="text-[#F8D64E] text-[11px] mt-0.5 font-semibold">
-      Start from Rp {cat.startFrom.toLocaleString("id-ID")}
-    </Text>
-  ) : (
-    <Text className="text-gray-500 text-[11px] mt-0.5">
-      Tap untuk pilih kategori ini
-    </Text>
-  )}
-</View>
+                    {typeof cat.startFrom === "number" ? (
+                      <Text className="text-[#F8D64E] text-[11px] mt-0.5 font-semibold">
+                        Start from Rp {cat.startFrom.toLocaleString("id-ID")}
+                      </Text>
+                    ) : (
+                      <Text className="text-gray-500 text-[11px] mt-0.5">
+                        Tap untuk pilih kategori ini
+                      </Text>
+                    )}
+                  </View>
 
 
                   <View className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 items-center justify-center">
@@ -273,31 +273,31 @@ export default function ListCoach() {
   const [catModalCats, setCatModalCats] = useState<CategoryPick[]>([]);
 
   const openCategoryModal = (coach: any) => {
-  const cats = Array.isArray(coach?.categories) ? coach.categories : [];
-  const priceMap = (coach?.category_min_prices ?? {}) as Record<string, number | null>;
+    const cats = Array.isArray(coach?.categories) ? coach.categories : [];
+    const priceMap = (coach?.category_min_prices ?? {}) as Record<string, number | null>;
 
-  setCatModalCoach(coach);
-  setCatModalCats(
-    cats
-      .filter((c: any) => c?.id && c?.name)
-      .map((c: any) => {
-        const id = String(c.id);
-        return {
-          id,
-          name: String(c.name),
-          startFrom: typeof priceMap[id] === "number" ? priceMap[id] : null,
-        };
-      })
-      // optional: sort by cheapest first
-      .sort((a: { startFrom: any; }, b: { startFrom: any; }) => {
-        const ap = typeof a.startFrom === "number" ? a.startFrom : Number.POSITIVE_INFINITY;
-        const bp = typeof b.startFrom === "number" ? b.startFrom : Number.POSITIVE_INFINITY;
-        return ap - bp;
-      })
-  );
+    setCatModalCoach(coach);
+    setCatModalCats(
+      cats
+        .filter((c: any) => c?.id && c?.name)
+        .map((c: any) => {
+          const id = String(c.id);
+          return {
+            id,
+            name: String(c.name),
+            startFrom: typeof priceMap[id] === "number" ? priceMap[id] : null,
+          };
+        })
+        // optional: sort by cheapest first
+        .sort((a: { startFrom: any; }, b: { startFrom: any; }) => {
+          const ap = typeof a.startFrom === "number" ? a.startFrom : Number.POSITIVE_INFINITY;
+          const bp = typeof b.startFrom === "number" ? b.startFrom : Number.POSITIVE_INFINITY;
+          return ap - bp;
+        })
+    );
 
-  setCatModalVisible(true);
-};
+    setCatModalVisible(true);
+  };
 
   const closeCategoryModal = () => {
     setCatModalVisible(false);
@@ -531,29 +531,29 @@ export default function ListCoach() {
   });
 
   const handleSelectCoach = (coach: any) => {
-  const cats = Array.isArray(coach?.categories) ? coach.categories : [];
-  const hasManyCats = cats.length > 1;
+    const cats = Array.isArray(coach?.categories) ? coach.categories : [];
+    const hasManyCats = cats.length > 1;
 
-  const usingPackageFilter =
-    sessionFilterEnabled && (bookingMode === "single" || bookingMode === "couple");
+    const usingPackageFilter =
+      sessionFilterEnabled && (bookingMode === "single" || bookingMode === "couple");
 
-  // ✅ modal hanya muncul saat filter paket sesi ON
-  // dan coach punya > 1 category, dan user belum mengunci params.categoryId
-  if (usingPackageFilter && hasManyCats && !params.categoryId) {
-    openCategoryModal(coach);
-    return;
-  }
+    // ✅ modal hanya muncul saat filter paket sesi ON
+    // dan coach punya > 1 category, dan user belum mengunci params.categoryId
+    if (usingPackageFilter && hasManyCats && !params.categoryId) {
+      openCategoryModal(coach);
+      return;
+    }
 
-  // ✅ kalau filter paket sesi ON tapi coach cuma punya 1 category
-  // dan params.categoryId kosong -> auto pakai category itu (biar flow package-session tetap bawa category)
-  if (usingPackageFilter && !params.categoryId && cats.length === 1) {
-    proceedSelectCoach(coach, { id: String(cats[0].id), name: String(cats[0].name) });
-    return;
-  }
+    // ✅ kalau filter paket sesi ON tapi coach cuma punya 1 category
+    // dan params.categoryId kosong -> auto pakai category itu (biar flow package-session tetap bawa category)
+    if (usingPackageFilter && !params.categoryId && cats.length === 1) {
+      proceedSelectCoach(coach, { id: String(cats[0].id), name: String(cats[0].name) });
+      return;
+    }
 
-  // default
-  proceedSelectCoach(coach, null);
-};
+    // default
+    proceedSelectCoach(coach, null);
+  };
 
 
 
@@ -573,7 +573,7 @@ export default function ListCoach() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1A1A1A", "#0D0D0D"]}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       <View style={{ flex: 1, paddingHorizontal: cw(4.3), paddingTop: insets.top + cw(2) }}>
@@ -838,113 +838,113 @@ export default function ListCoach() {
             )}
           </ScrollView>
         ) : (
-        /* LIST COACH */
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          className="flex-1"
-          contentContainerStyle={{ paddingBottom: bottomSpace }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
-        >
-          {loading && (
-            <Text className="text-gray-400 text-sm mb-2">Loading...</Text>
-          )}
+          /* LIST COACH */
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            className="flex-1"
+            contentContainerStyle={{ paddingBottom: bottomSpace }}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#E7CA66" colors={["#E7CA66"]} />}
+          >
+            {loading && (
+              <Text className="text-gray-400 text-sm mb-2">Loading...</Text>
+            )}
 
-          {!loading && finalCoaches.length === 0 && (
-            <Text className="text-gray-500 text-sm">Tidak ada coach.</Text>
-          )}
+            {!loading && finalCoaches.length === 0 && (
+              <Text className="text-gray-500 text-sm">Tidak ada coach.</Text>
+            )}
 
-          {!loading &&
-            finalCoaches.map((coach) => (
-              <TouchableOpacity
-                key={coach.id}
-                activeOpacity={0.85}
-                onPress={() => handleSelectCoach(coach)}
-                style={{
-                  flexDirection: "row",
-                  gap: cw(3.2),
-                  backgroundColor: C.surface,
-                  borderRadius: cw(3.2),
-                  padding: cw(3.2),
-                  marginBottom: hp("1.6%"),
-                }}
-              >
-                <Image
-                  source={{ uri: coach.avatar_url || undefined }}
-                  style={{ width: cw(26), height: cw(26), borderRadius: cw(2.2), backgroundColor: C.surfaceAlt }}
-                />
+            {!loading &&
+              finalCoaches.map((coach) => (
+                <TouchableOpacity
+                  key={coach.id}
+                  activeOpacity={0.85}
+                  onPress={() => handleSelectCoach(coach)}
+                  style={{
+                    flexDirection: "row",
+                    gap: cw(3.2),
+                    backgroundColor: C.surface,
+                    borderRadius: cw(3.2),
+                    padding: cw(3.2),
+                    marginBottom: hp("1.6%"),
+                  }}
+                >
+                  <Image
+                    source={{ uri: coach.avatar_url || undefined }}
+                    style={{ width: cw(26), height: cw(26), borderRadius: cw(2.2), backgroundColor: C.surfaceAlt }}
+                  />
 
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
-                    <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary }}>
-                      {coach.name}
-                    </Text>
-                    <CheckBadgeIcon size={cw(4.2)} color={C.primary} />
-                  </View>
-
-                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.4) }}>
-                    <StarIcon size={cw(3.4)} color={C.primary} />
-                    <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary, marginLeft: cw(1.2) }}>
-                      {coach.rating ? coach.rating.toFixed(0) : "-"}
-                      <Text style={{ color: C.textSecondary }}> ({coach.review_count})</Text>
-                    </Text>
-                    <Text style={{ flex: 1 }} />
-                    {coach.min_price ? (
-                      <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary }}>
-                        Start from Rp {coach.min_price.toLocaleString("id-ID")}
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.5) }}>
+                      <Text numberOfLines={1} style={{ flexShrink: 1, fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary }}>
+                        {coach.name}
                       </Text>
-                    ) : null}
-                  </View>
+                      <CheckBadgeIcon size={cw(4.2)} color={C.primary} />
+                    </View>
 
-                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.4) }}>
-                    <MapPinIcon size={cw(3.4)} color={C.textSecondary} />
-                    <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginLeft: cw(1.2) }}>
-                      {typeof coach.distanceKm === "number" ? `${coach.distanceKm.toFixed(1)} km` : "-"}
-                    </Text>
-                    <Text style={{ flex: 1 }} />
-                    {SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg)) ? (
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.2) }}>
-                        <PackageSessionIcon size={cw(3.4)} color={C.primary} />
-                        <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary }}>
-                          Package Session
+                    <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.4) }}>
+                      <StarIcon size={cw(3.4)} color={C.primary} />
+                      <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textPrimary, marginLeft: cw(1.2) }}>
+                        {coach.rating ? coach.rating.toFixed(0) : "-"}
+                        <Text style={{ color: C.textSecondary }}> ({coach.review_count})</Text>
+                      </Text>
+                      <Text style={{ flex: 1 }} />
+                      {coach.min_price ? (
+                        <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary }}>
+                          Start from Rp {coach.min_price.toLocaleString("id-ID")}
                         </Text>
-                      </View>
-                    ) : null}
-                  </View>
+                      ) : null}
+                    </View>
 
-                  {/* Chip kategori berwarna — bisa digeser kalau lebih dari muat */}
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    style={{ marginTop: cw(2.2) }}
-                    contentContainerStyle={{ gap: cw(1.8) }}
-                  >
-                    {(coach.categories ?? []).map((c: any) => {
-                      const accent = getCategoryAccent(c.name);
-                      return (
-                        <View
-                          key={c.id}
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: cw(1.2),
-                            backgroundColor: accent.surface,
-                            borderRadius: cw(2),
-                            paddingHorizontal: cw(2.4),
-                            paddingVertical: cw(1.4),
-                          }}
-                        >
-                          <CategoryIcon name={c.name} size={cw(3.8)} />
-                          <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(2.9), color: accent.main }}>
-                            {c.name}
+                    <View style={{ flexDirection: "row", alignItems: "center", marginTop: cw(1.4) }}>
+                      <MapPinIcon size={cw(3.4)} color={C.textSecondary} />
+                      <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginLeft: cw(1.2) }}>
+                        {typeof coach.distanceKm === "number" ? `${coach.distanceKm.toFixed(1)} km` : "-"}
+                      </Text>
+                      <Text style={{ flex: 1 }} />
+                      {SESSION_PACKAGES.some((pkg) => coachHasSessionPackage(coach, pkg)) ? (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: cw(1.2) }}>
+                          <PackageSessionIcon size={cw(3.4)} color={C.primary} />
+                          <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textPrimary }}>
+                            Package Session
                           </Text>
                         </View>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              </TouchableOpacity>
-            ))}
-        </ScrollView>
+                      ) : null}
+                    </View>
+
+                    {/* Chip kategori berwarna — bisa digeser kalau lebih dari muat */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      style={{ marginTop: cw(2.2) }}
+                      contentContainerStyle={{ gap: cw(1.8) }}
+                    >
+                      {(coach.categories ?? []).map((c: any) => {
+                        const accent = getCategoryAccent(c.name);
+                        return (
+                          <View
+                            key={c.id}
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: cw(1.2),
+                              backgroundColor: accent.surface,
+                              borderRadius: cw(2),
+                              paddingHorizontal: cw(2.4),
+                              paddingVertical: cw(1.4),
+                            }}
+                          >
+                            <CategoryIcon name={c.name} size={cw(3.8)} />
+                            <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(2.9), color: accent.main }}>
+                              {c.name}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                </TouchableOpacity>
+              ))}
+          </ScrollView>
         )}
 
         <CategoryPickerModal

@@ -20,6 +20,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { useTheme } from "@hooks/useTheme";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { C } from "@components/auth/AuthTokens";
 
 function Section({
   icon, title, expanded, onToggle, colors, children,
@@ -123,7 +124,7 @@ export default function FinalEvaluationScreen() {
   };
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         {loading ? (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>

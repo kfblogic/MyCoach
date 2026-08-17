@@ -6,7 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Protected } from "@lib/guards";
 import { CopilotProvider } from "react-native-copilot";
 import * as Notifications from "expo-notifications";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 import CustomerTabBar from "@components/customer/CustomerTabBar";
 import EventPopup from "@components/ui/EventPopup";
 
@@ -15,8 +15,6 @@ export const unstable_settings = {
 };
 
 export default function CustomerLayout() {
-  const { colors } = useTheme();
-
   useEffect(() => {
     const responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data;
@@ -42,13 +40,8 @@ export default function CustomerLayout() {
     <CopilotProvider>
       <Protected requiredRole="customer" redirectOnDeny="/sign-in">
         <SafeAreaProvider>
-          <View style={{ flex: 1, backgroundColor: colors.bg }}>
-            <LinearGradient
-              colors={colors.gradient}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
+          <View style={{ flex: 1, backgroundColor: C.bg }}>
+            <LinearGradient colors={[C.bg, C.bg]} style={StyleSheet.absoluteFill} />
             <Stack
               screenOptions={{
                 headerShown: false,

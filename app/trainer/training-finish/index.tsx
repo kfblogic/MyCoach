@@ -35,6 +35,7 @@ import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
 import ShareNotesModal, { type NoteParticipant } from "./ShareNotesModal";
+import { C } from "@components/auth/AuthTokens";
 
 const TRAINING_REPORT_BUCKET = "training-session-photos"; // ganti sesuai bucket kamu
 
@@ -369,7 +370,7 @@ export default function TrainingFinishScreen() {
 
   return (
     <LinearGradient
-      colors={colors.gradient}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1, position: "relative" }}
     >
       <SafeAreaView className="flex-1">

@@ -10,6 +10,7 @@ import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { supabase } from "@lib/supabase";
 import { formatLastSeenAt } from "@lib/formatLastSeenAt";
+import { C } from "@components/auth/AuthTokens";
 
 type Props = { title?: string; backTo?: string };
 
@@ -154,7 +155,7 @@ const CustomerChat: React.FC<Props> = () => {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       {/* Header Coach */}

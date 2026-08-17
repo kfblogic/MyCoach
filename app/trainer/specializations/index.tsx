@@ -19,7 +19,7 @@ import type { TrainerServiceView } from "@components/trainer/specialist/types";
 import TrainerServiceCard from "@components/trainer/specialist/TrainerServiceCard";
 import TrainerServiceEmptyState from "@components/trainer/specialist/TrainerServiceEmptyState";
 import AddEditServiceModal from "@components/trainer/specialist/AddEditServiceModal";
-import { insertTrainerSpecialization } from "@lib/trainer/specializationActions";
+import { insertTrainerSpecialization, DuplicateCategoryError } from "@lib/trainer/specializationActions";
 import { useTranslation } from "@lib/i18n/useTranslation";
 
 const buildServices = (
@@ -107,6 +107,10 @@ const SpecializationScreen: React.FC = () => {
     () => buildServices(specItems as any[], groups, availabilityByCategory),
     [specItems, groups, availabilityByCategory]
   );
+
+  // Satu kategori cuma boleh punya 1 layanan — dipakai AddEditServiceModal utk
+  // mengunci kategori yang sudah ada dari daftar Add (harus lewat Edit).
+  const usedCategoryIds = useMemo(() => new Set(services.map((s) => s.categoryId)), [services]);
 
   const filteredServices = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -199,6 +203,17 @@ const SpecializationScreen: React.FC = () => {
       reloadCerts();
       reloadAvailability();
     } catch (err) {
+      if (err instanceof DuplicateCategoryError) {
+        closeServiceModal();
+        showAppAlert({
+          type: "warning",
+          title: "Kategori Sudah Terdaftar",
+          message:
+            "Layanan untuk kategori ini sudah kamu buat sebelumnya. Untuk menambah tipe sesi atau mengubah paket, silakan buka Edit pada layanan yang sudah ada — bukan membuat entri baru.",
+          actions: [{ label: "Mengerti" }],
+        });
+        return;
+      }
       logErrorToServer({ error: err, tag: "spesialist:submitAdd" });
       showAppAlert({ type: "error", title: "Gagal", message: "Gagal menyimpan jasa. Coba lagi." });
     } finally {
@@ -336,6 +351,14 @@ const SpecializationScreen: React.FC = () => {
         editing={editingService}
         existingAvailability={editingAvailabilityRow}
         saving={saving}
+        usedCategoryIds={usedCategoryIds}
+        onEditExisting={(categoryId) => {
+          const target = services.find((s) => s.categoryId === categoryId);
+          if (target) {
+            setEditingService(target);
+            setModalVisible(true);
+          }
+        }}
         onSubmitAdd={submitAdd}
         onSubmitEdit={submitEdit}
         onDelete={(id) => { closeServiceModal(); requestDeleteService(id); }}

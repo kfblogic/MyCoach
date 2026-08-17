@@ -22,6 +22,7 @@ import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { C } from "@components/auth/AuthTokens";
 
 const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
   onCloseModal,
@@ -332,7 +333,7 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1, paddingHorizontal: 20, paddingTop: 60 }}
     >
       <KeyboardAvoidingView

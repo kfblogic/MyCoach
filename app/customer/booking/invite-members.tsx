@@ -25,6 +25,7 @@ import {
 } from "react-native-responsive-screen";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
+import { C } from "@components/auth/AuthTokens";
 
 const BOOKING_TYPE = {
   couple: { title: "Couple", min: 1, max: 2 },
@@ -239,7 +240,7 @@ export default function InviteMembers() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       <View style={{ flex: 1, paddingHorizontal: wp(4), paddingTop: hp(12) }}>

@@ -276,9 +276,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
     return (
         <LinearGradient
-            colors={cardColors.gradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            colors={[C.bg, C.bg]}
             style={{ flex: 1 }}
         >
             {/* HEADER — trainer: Akun sekarang tab-root (sejajar CHAT/CALENDAR/BOOKINGS), judul besar tanpa tombol back */}

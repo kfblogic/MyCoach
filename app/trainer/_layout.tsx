@@ -12,7 +12,7 @@ import { attachEnsureRoleOnSignIn } from "@lib/auth/on-auth-bootstrap";
 import { useUserPresence } from "@hooks/useUserPresence";
 import { CopilotProvider } from "react-native-copilot";
 import * as Notifications from "expo-notifications";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 import TrainerTabBar from "@components/trainer/TrainerTabBar";
 import AppLockGate from "@components/security/AppLockGate";
 import EventPopup from "@components/ui/EventPopup";
@@ -21,7 +21,6 @@ import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 export default function Layout() {
   useUserPresence();
   const [loaded] = useFonts({ Moul_400Regular });
-  const { colors } = useTheme();
 
   useEffect(() => {
     // Pasang kedua listener, dan detach saat unmount
@@ -66,13 +65,8 @@ export default function Layout() {
           {/* Semua area trainer dikunci PIN: setelah login, setiap app dibuka lagi,
               dan setelah 2 menit tanpa interaksi. */}
           <AppLockGate role="trainer">
-          <View style={{ flex: 1, backgroundColor: colors.bg }}>
-            <LinearGradient
-              colors={colors.gradient}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
+          <View style={{ flex: 1, backgroundColor: C.bg }}>
+            <LinearGradient colors={[C.bg, C.bg]} style={StyleSheet.absoluteFill} />
             <Stack
               screenOptions={{
                 headerShown: false,

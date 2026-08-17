@@ -22,6 +22,7 @@ import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
+import { getCorrectedCoords } from "@lib/customer/locationCorrections";
 import { requireCustomerPin } from "@lib/customer/pinGate";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
 import BookingTncModal from "@components/modal/BookingTncModal";
@@ -176,7 +177,7 @@ const BookingTrainer: React.FC = () => {
 
   // Tier paket yang dijual coach (Figma Checkout-1.png). Dibeli langsung dari
   // layar ini, bukan lewat halaman "Beli Paket Sesi" terpisah.
-  const [packageTiers, setPackageTiers] = useState<{ sessions: number; price: number | null }[]>([]);
+  const [packageTiers, setPackageTiers] = useState<{ sessions: number; type: BookingModeKey; price: number | null }[]>([]);
   // Tipe sesi & Reguler yang benar-benar diaktifkan trainer utk kategori ini
   // (trainer_availability.booking_types + trainer_specializations.price>0).
   const [allowedTypes, setAllowedTypes] = useState<BookingModeKey[]>(["single", "couple", "group", "corporate"]);
@@ -266,7 +267,9 @@ const BookingTrainer: React.FC = () => {
         : data;
       const source = rows.length ? rows : data;
 
-      const merged = new Map<number, number | null>();
+      // Dedupe per (sessions, type) — bukan cuma per sessions — supaya tier Single
+      // dan Couple dengan jumlah sesi sama tidak saling menimpa satu sama lain.
+      const merged = new Map<string, { sessions: number; type: BookingModeKey; price: number | null }>();
       const typesSet = new Set<BookingModeKey>();
       source.forEach((row: any) => {
         (Array.isArray(row.session_packages) ? row.session_packages : []).forEach((p: any) => {
@@ -276,8 +279,11 @@ const BookingTrainer: React.FC = () => {
           const type = (typeof p === "object" && p?.type ? String(p.type).toLowerCase() : "single") as BookingModeKey;
           const rawPrice = typeof p === "object" ? p?.price ?? p?.total_price ?? null : null;
           const price = Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : null;
-          const prev = merged.get(sessions);
-          if (prev == null || (price != null && price < prev)) merged.set(sessions, price);
+          const key = `${type}:${sessions}`;
+          const prev = merged.get(key);
+          if (!prev || (price != null && (prev.price == null || price < prev.price))) {
+            merged.set(key, { sessions, type, price });
+          }
         });
         (Array.isArray(row.booking_types) ? row.booking_types : []).forEach((t: any) => {
           const key = String(t).toLowerCase();
@@ -938,6 +944,11 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
         setProcessing(true);
 
+        // Kalau trainer pernah koreksi titik ini (kunjungan sebelumnya), pakai
+        // titik yang sudah dikoreksi — lebih akurat dari titik mentah GPS/search.
+        const corrected1 = await getCorrectedCoords(user.id, bookingAddress.latitude, bookingAddress.longitude);
+        const finalBookingAddress = corrected1 ? { ...bookingAddress, ...corrected1 } : bookingAddress;
+
         const membersPayload =
           bookingMode === "single"
             ? null
@@ -963,7 +974,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             p_trainer_id: coach.id,
             p_service_category_id: resolvedServiceCategoryId,
             p_sessions: sessionsWithStatus,
-            p_address: bookingAddress,
+            p_address: finalBookingAddress,
             p_booking_type: bookingMode,
             p_members: membersPayload ?? null,
           }
@@ -1071,6 +1082,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             total_participants: participantCount,
           };
 
+      // Kalau trainer pernah koreksi titik ini (kunjungan sebelumnya), pakai
+      // titik yang sudah dikoreksi — lebih akurat dari titik mentah GPS/search.
+      const corrected2 = await getCorrectedCoords(user.id, bookingAddress.latitude, bookingAddress.longitude);
+      const finalBookingAddress = corrected2 ? { ...bookingAddress, ...corrected2 } : bookingAddress;
 
       // Sessions mulai dengan pending_confirmation, trainer harus konfirmasi dulu
       const sessionsWithStatus = (sessions as Session[]).map((s) => ({
@@ -1085,7 +1100,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           trainer_id: coach.id,
           service_category_id: resolvedServiceCategoryId,
           sessions: sessionsWithStatus,
-          address: bookingAddress,
+          address: finalBookingAddress,
           notes: bookingNote.trim() || null,
           booking_type: bookingMode,
           members: membersPayload,
@@ -1141,7 +1156,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     : "Tap to choose your training address";
 
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <HeaderActions
         backTo={"back"}
         title="Checkout"

@@ -23,6 +23,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 
 interface TutorialStep {
   icon: React.ComponentType<{ size?: number; color?: string }>;
@@ -156,11 +157,7 @@ export default function TutorialOverlay({ onComplete }: Props): React.ReactNode 
           return (
             <LinearGradient
               key={step.title}
-              colors={
-                theme === "light"
-                  ? ["#FFFFFF", "#F7F7F7", "#EFEFEF"]
-                  : ["#000000", "#141414", "#0D0D0D"]
-              }
+              colors={[C.bg, C.bg]}
               style={{
                 width,
                 height,

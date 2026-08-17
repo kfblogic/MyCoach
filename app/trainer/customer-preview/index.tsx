@@ -12,6 +12,7 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import BackHeader from "@ui/BackHeader";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 
 type Profile = {
   id: string;
@@ -124,7 +125,7 @@ export default function TrainerCustomerPreview() {
 
   if (loading) {
     return (
-      <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         <SafeAreaView style={{ flex: 1, justifyContent: "center", alignItems: "center" }} edges={["bottom", "left", "right"]}>
           <ActivityIndicator color="#E7CA66" size="large" />
         </SafeAreaView>
@@ -134,7 +135,7 @@ export default function TrainerCustomerPreview() {
 
   if (!profile) {
     return (
-      <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         <SafeAreaView style={{ flex: 1 }} edges={["bottom", "left", "right"]}>
           <BackHeader title="Profil Customer" backTo="back" />
           <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
@@ -146,7 +147,7 @@ export default function TrainerCustomerPreview() {
   }
 
   return (
-    <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }} edges={["bottom", "left", "right"]}>
         <BackHeader title="Profil Customer" backTo="back" />
 

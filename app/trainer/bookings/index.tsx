@@ -8,6 +8,7 @@ import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
 import BookingProgressCard from "@components/trainer/BookingProgressCard";
 import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { C } from "@components/auth/AuthTokens";
 
 type Tab = "active" | "completed" | "cancelled";
 
@@ -32,7 +33,7 @@ export default function TrainerBookingsScreen() {
   }, [bookings, tab]);
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingTop: 50 }}>
       <Text style={{ color: colors.text, fontSize: 26, fontWeight: "800", paddingHorizontal: 20, marginBottom: 16 }}>
         {t("bookings", "title").toUpperCase()}
       </Text>

@@ -26,11 +26,11 @@ import { useUserPresence } from "@hooks/useUserPresence";
 import FullScreenMaintenanceModal from "@components/modal/MaintenanceModal";
 import { useMaintenanceGate } from "@hooks/useMaintenanceGate";
 import AppAlertHost, { showAppAlert } from "@components/ui/AppAlert";
-import { ThemeProvider, useTheme } from "@lib/ThemeContext";
+import { ThemeProvider } from "@lib/ThemeContext";
 import { checkForOtaUpdate } from "@lib/otaUpdate";
+import { C } from "@components/auth/AuthTokens";
 
 function RootLayoutContent() {
-  const { colors } = useTheme();
   const {
     maintenanceVisible,
     maintenancePayload,
@@ -52,13 +52,8 @@ function RootLayoutContent() {
   }, []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <LinearGradient
-        colors={colors.gradient}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={StyleSheet.absoluteFill} />
 
       <Stack
         screenOptions={{

@@ -18,6 +18,7 @@ import { SearchIcon as MagnifyingGlassIcon, CalendarIcon, CrossIcon as XMarkIcon
 import { Calendar } from "react-native-calendars";
 import HeaderActions from "@ui/BackChatHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { C } from "@components/auth/AuthTokens";
 import { RESCHEDULE_SESSIONS_KEY } from "@lib/bookingStorageKeys";
 import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
@@ -637,7 +638,7 @@ const CustomerHistory: React.FC = () => {
         onPressChat={() => router.push("/customer/message/CustomerChatList")}
       />
 
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1, padding: 16 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, padding: 16 }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
           <Text className="text-[#E7CA66] font-extrabold text-2xl mt-2 mb-8 text-center">
             Training History

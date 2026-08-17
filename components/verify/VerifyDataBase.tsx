@@ -28,6 +28,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { AnimatedContainer, useFadeSlide } from "@ui/Ani";
 import { GradientButton } from "@ui/GradientButton";
+import { C } from "@components/auth/AuthTokens";
 import { useServerDraft, DraftShape } from "@lib/verify/useServerDraft";
 import { useVerifyStore } from "@lib/verify/verify-store";
 import { useTheme } from "@hooks/useTheme";
@@ -296,10 +297,7 @@ export default function VerifyDataBase({
       className="flex-1"
       style={{ paddingTop: Platform.OS === "android" ? hp(2) : 0 }}
     >
-      <LinearGradient
-        colors={colors.gradient}
-        style={{ ...StyleSheet.absoluteFillObject }}
-      />
+      <LinearGradient colors={[C.bg, C.bg]} style={{ ...StyleSheet.absoluteFillObject }} />
 
       {/* Header */}
       <View

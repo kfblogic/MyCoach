@@ -2,8 +2,9 @@ import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, Modal, Image } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 // Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
-import { CrossIcon as XMarkIcon, BankIcon as CreditCardIcon } from "@lib/icons";
+import { CrossIcon as XMarkIcon, BankIcon as CreditCardIcon, LocationIcon as MapPinIcon } from "@lib/icons";
 import { getPublicUrl } from "@lib/getBucketUrl";
+import { openMapsNavigation } from "@lib/openMapsNavigation";
 
 type TrainingSessionReport = {
   booking_id: string;
@@ -144,6 +145,39 @@ const SessionDetailModal: React.FC<Props> = ({
 
             {item && (
               <>
+                {item.booking?.address?.latitude && item.booking?.address?.longitude ? (
+                  <View className="mt-1 mb-3 bg-[#161616] rounded-2xl border border-[#E7CA66]/15 p-3">
+                    <View className="flex-row items-start gap-2">
+                      <MapPinIcon size={16} color="#E7CA66" />
+                      <View className="flex-1">
+                        <Text className="text-white text-xs font-semibold" numberOfLines={1}>
+                          {item.booking.address.name || "Lokasi Latihan"}
+                        </Text>
+                        {item.booking.address.address ? (
+                          <Text className="text-gray-400 text-[11px] mt-0.5" numberOfLines={2}>
+                            {item.booking.address.address}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() =>
+                        openMapsNavigation(
+                          item.booking.address.latitude,
+                          item.booking.address.longitude,
+                          item.booking.address.name
+                        )
+                      }
+                      activeOpacity={0.85}
+                      className="mt-2 self-end flex-row items-center gap-1.5 rounded-lg px-3 py-2"
+                      style={{ backgroundColor: "#E7CA6620" }}
+                    >
+                      <MapPinIcon size={13} color="#E7CA66" />
+                      <Text className="text-[#E7CA66] text-[11px] font-semibold">Buka di Maps</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
                 {item.times.length > 1 && (
                   <View className="mt-1 mb-3">
                     <Text className="text-[#E7CA66] text-[13px] font-semibold mb-2">Pilih sesi (jam)</Text>

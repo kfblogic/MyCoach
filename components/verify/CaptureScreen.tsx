@@ -13,6 +13,7 @@ import { logErrorToServer } from "@lib/errorLogger";
 import VerifyProgressBar from "@components/verify/VerifyProgressBar";
 import KtpCameraCapture from "@components/verify/KtpCameraCapture";
 import FaceCameraCapture from "@components/verify/FaceCameraCapture";
+import { C } from "@components/auth/AuthTokens";
 
 type Props = {
   title: string;
@@ -173,7 +174,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
   }
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1 }} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       {/* Header — panah polos tanpa lingkaran (pola header standar) */}
       <View className="absolute top-2 left-0 right-0" style={{ zIndex: 10 }}>
         <View className="flex-row items-center" style={{ paddingHorizontal: wp(6), paddingTop: hp(7) }}>

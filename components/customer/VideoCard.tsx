@@ -8,7 +8,7 @@ import { router } from "expo-router";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { getCategoryAccent } from "@lib/icons/categoryIcon";
-import { getVideoPublicUrl, type PublicVideo } from "@lib/trainer/videoActions";
+import { getVideoPublicUrl, formatVideoDate, type PublicVideo } from "@lib/trainer/videoActions";
 
 export function formatViews(v: number | null | undefined): string {
   const n = Number(v ?? 0);
@@ -85,6 +85,10 @@ export default function VideoCard({ video, width }: { video: PublicVideo; width?
         style={{ fontFamily: F.body, fontSize: cw(3.7), color: C.textPrimary, marginTop: cw(1), lineHeight: cw(5) }}
       >
         {video.title}
+      </Text>
+
+      <Text style={{ fontFamily: F.body, fontSize: cw(2.7), color: C.textMuted, marginTop: cw(0.6) }}>
+        {formatVideoDate(video.created_at)}
       </Text>
     </TouchableOpacity>
   );

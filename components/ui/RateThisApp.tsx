@@ -18,6 +18,7 @@ import {
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { C } from "@components/auth/AuthTokens";
 
 interface RateThisAppProps {
   title?: string;
@@ -107,9 +108,7 @@ const RateThisApp: React.FC<RateThisAppProps> = ({
 
   return (
     <LinearGradient
-      colors={colors.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1, paddingTop: 2 }}
     >
       <KeyboardAvoidingView

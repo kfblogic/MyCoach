@@ -8,6 +8,7 @@ import { CategoryLoader } from "@ui/CategoryLoader";
 import { supabase } from "@lib/supabase";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { guardAccountStatus } from "@lib/auth/accountStatus";
+import { C } from "@components/auth/AuthTokens";
 
 type Role = "customer" | "trainer";
 
@@ -77,8 +78,7 @@ export default function Splash() {
 
   return (
     <LinearGradient
-      colors={["#1C1708", "#0A0A0A", "#000000"]}
-      locations={[0, 0.55, 1]}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
     >
       <AnimatedContainer style={pop}>

@@ -12,6 +12,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { C } from "@components/auth/AuthTokens";
 import {
   MagnifyingGlassIcon, CalendarIcon, XMarkIcon,
   ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
@@ -611,7 +612,7 @@ const TrainerHistory: React.FC = () => {
   if (!verifLoading && verifStatus !== "approved") {
     return (
       <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
-        <LinearGradient colors={colors.gradient} style={{ flex: 1, padding: 16 }}>
+        <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, padding: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, marginBottom: 18 }}>
             <TouchableOpacity
               activeOpacity={0.8}
@@ -644,7 +645,7 @@ const TrainerHistory: React.FC = () => {
 
   return (
     <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
-      <LinearGradient colors={colors.gradient} style={{ flex: 1, padding: 16 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, padding: 16 }}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
           {/* Inline header (back + title + chat) */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, marginBottom: 18 }}>

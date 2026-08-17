@@ -11,6 +11,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { C } from "@components/auth/AuthTokens";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -281,10 +282,7 @@ const ChatListScreen: React.FC<{ role: Role }> = ({ role }) => {
 
   return (
     <SafeAreaView className="flex-1" style={{ backgroundColor: colors.bg }}>
-      <LinearGradient
-        colors={colors.gradient}
-        style={{ flex: 1 }}
-      >
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         {/* Header — kedua role kini tab-root, jadi judul besar tanpa tombol back
             (Figma_Customer/Chat/Chat.png sama polanya dengan sisi trainer). */}
         <View className="px-4 pt-4 pb-4">

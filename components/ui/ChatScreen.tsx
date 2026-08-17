@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
+import { C } from "@components/auth/AuthTokens";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -1288,7 +1289,7 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-        <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+        <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
           {/* Messages */}
           <FlatList
             ref={flatRef}
