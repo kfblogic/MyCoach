@@ -23,6 +23,16 @@ const OTP_TTL_MINUTES = 10;
 const MAX_SENDS = 3;
 const RATE_WINDOW_MINUTES = 15;
 
+/**
+ * Safety net anti-banned: semua OTP keluar dari SATU device GOWA (WhatsApp Web
+ * multi-device unofficial). WhatsApp mem-flag akun yang mengirim terlalu
+ * banyak pesan dalam waktu singkat sebagai spam/bot dan bisa langsung
+ * logout/restrict device-nya (sudah pernah terjadi). Limit ini lintas-nomor
+ * (global), beda dengan rate limit per-nomor di atas.
+ */
+const DEVICE_MAX_SENDS_PER_MINUTE = 8;
+const DEVICE_RATE_WINDOW_MINUTES = 1;
+
 const supabase = createClient(SUPABASE_URL!, SERVICE_ROLE_KEY!, {
   auth: { persistSession: false },
 });
@@ -92,6 +102,28 @@ Deno.serve(async (req) => {
   if ((count ?? 0) >= MAX_SENDS) {
     return json(
       { error: `Terlalu banyak permintaan kode. Coba lagi dalam ${RATE_WINDOW_MINUTES} menit.` },
+      429
+    );
+  }
+
+  // Rate limit global per device GOWA (lintas nomor) — safety net anti-banned.
+  const deviceSince = new Date(
+    Date.now() - DEVICE_RATE_WINDOW_MINUTES * 60 * 1000
+  ).toISOString();
+  const { count: deviceCount, error: deviceCountErr } = await supabase
+    .from("phone_verifications")
+    .select("id", { count: "exact", head: true })
+    .gte("created_at", deviceSince);
+
+  if (deviceCountErr) {
+    console.error("device rate count error", deviceCountErr);
+    return json({ error: "Gagal memeriksa batas pengiriman." }, 500);
+  }
+  if ((deviceCount ?? 0) >= DEVICE_MAX_SENDS_PER_MINUTE) {
+    // Fail-closed dengan status khusus supaya klien bisa retry singkat, bukan
+    // dianggap error permanen.
+    return json(
+      { error: "Sistem sedang sibuk mengirim kode lain. Coba lagi sebentar." },
       429
     );
   }
