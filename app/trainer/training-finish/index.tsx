@@ -20,7 +20,6 @@ import {
   ArrowLeftIcon,
   PlusIcon,
   CameraIcon,
-  PhotoIcon,
   ChatBubbleLeftEllipsisIcon,
   FireIcon,
   ClockIcon,
@@ -34,6 +33,7 @@ import { GradientButton } from "@ui/GradientButton";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { logErrorToServer } from "@lib/errorLogger";
 import ShareNotesModal, { type NoteParticipant } from "./ShareNotesModal";
 
 const TRAINING_REPORT_BUCKET = "training-session-photos"; // ganti sesuai bucket kamu
@@ -135,21 +135,6 @@ export default function TrainingFinishScreen() {
     if (!inputNeed.trim()) return;
     setNeedsList([...needsList, inputNeed.trim()]);
     setInputNeed("");
-  };
-
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      quality: 0.8,
-    });
-
-    if (!result.canceled) {
-      setPhotos((prev) => [
-        ...prev,
-        ...result.assets.map((a) => a.uri),
-      ]);
-    }
   };
 
   const takePhoto = async () => {
@@ -336,21 +321,17 @@ export default function TrainingFinishScreen() {
           .eq("id", bookingId);
       }
 
-      // 6) Notifikasi ke customer
-      await supabase.from("notifications").insert({
-        user_id: customerId,
-        role: "customer",
-        type: "training_done",
-        title: "Pelatihan Selesai — Konfirmasi Diperlukan",
-        message: "Trainer telah menyelesaikan sesi. Silakan konfirmasi dan beri feedback.",
-        data: {
-          booking_id: bookingId,
-          trainer_id: trainerId,
-          session_date: date,
-          session_time: normalizedStart,
-        },
-        is_read: false,
-      }).then(undefined, () => {});
+      // 6) Notifikasi + push ke customer. Insert langsung ke tabel `notifications`
+      // dari client cuma bikin baris in-app — send_expo_push() di-lock-down dan
+      // tidak boleh dipanggil langsung dari client, jadi push wajib lewat RPC ini.
+      const { error: notifyErr } = await supabase.rpc("notify_customer_training_done", {
+        p_booking_id: bookingId,
+        p_session_date: date,
+        p_session_time: normalizedStart,
+      });
+      if (notifyErr) {
+        logErrorToServer({ error: notifyErr, tag: "TrainingFinish:notify_customer_training_done" });
+      }
 
       setShareParticipants(participants);
       setNotesSession({ bookingId: bookingId as string, date, time: normalizedStart, trainerId });
@@ -634,16 +615,6 @@ export default function TrainingFinishScreen() {
                       </Text>
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                      onPress={pickImage}
-                      className="flex-1 bg-[#0D0D0D] border border-[#E7CA66]/30 rounded-3xl py-7 items-center"
-                    >
-                      <PhotoIcon size={wp(8)} color="#E7CA66" />
-                      <Text className="text-gray-400 mt-2" style={{ fontSize: wp(3.2) }}>
-                        Unggah Foto
-                      </Text>
-                    </TouchableOpacity>
-
                   </View>
                 ) : (
                   <>
@@ -692,19 +663,6 @@ export default function TrainingFinishScreen() {
                           style={{ fontSize: wp(3.1) }}
                         >
                           Tambah Foto Kamera
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        onPress={pickImage}
-                        className="flex-1 bg-[#0D0D0D] border border-[#E7CA66]/30 rounded-3xl py-4 items-center"
-                      >
-                        <PhotoIcon size={wp(6)} color="#E7CA66" />
-                        <Text
-                          className="text-gray-400 mt-1"
-                          style={{ fontSize: wp(3.1) }}
-                        >
-                          Tambah dari Galeri
                         </Text>
                       </TouchableOpacity>
                     </View>
