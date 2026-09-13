@@ -5,8 +5,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Protected } from "@lib/guards";
 import { CopilotProvider } from "react-native-copilot";
-import * as Notifications from "expo-notifications";
+import { Notifications } from "@lib/notifications/safeNotifications";
 import { C } from "@components/auth/AuthTokens";
+import { useTheme } from "@hooks/useTheme";
 import CustomerTabBar from "@components/customer/CustomerTabBar";
 import EventPopup from "@components/ui/EventPopup";
 
@@ -16,7 +17,7 @@ export const unstable_settings = {
 
 export default function CustomerLayout() {
   useEffect(() => {
-    const responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
+    const responseListener = Notifications.addNotificationResponseReceivedListener((response: any) => {
       const data = response.notification.request.content.data;
       if (data?.type === "chat" && data?.trainerId) {
         router.push({
