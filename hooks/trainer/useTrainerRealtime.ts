@@ -5,6 +5,7 @@ import { supabase } from "@lib/supabase";
 // sehingga setiap kegagalan query melempar ReferenceError, bukan tercatat.
 import { logErrorToServer } from "@lib/errorLogger";
 import { queryWithFallback } from "@lib/db/gracefulQuery";
+import { fetchActiveScheduleBlocks, isTrainerCurrentlyBlocked } from "@lib/booking/scheduleBlocks";
 
 export interface TrainerCategoryInfo {
   id: string;
@@ -192,6 +193,10 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
         (verifRows ?? []).map((v: any) => String(v.user_id))
       );
 
+      // === schedule blocks: sembunyikan trainer yang SEDANG Block Time /
+      // Vacation / Pause New Bookings dari pencarian customer ===
+      const blocksByTrainer = await fetchActiveScheduleBlocks(trainerIds);
+
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
         .from("trainer_availability")
@@ -349,6 +354,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       // (Versi lama fail-open sehingga trainer belum terverifikasi ikut tampil ke customer.)
       const mapped: Trainer[] = (trainerRows ?? [])
         .filter((t: any) => approvedTrainerIds.has(String(t.id)))
+        .filter((t: any) => !isTrainerCurrentlyBlocked(blocksByTrainer[String(t.id)]))
         .map((t: any) => {
         const profile = profilesById.get(t.id);
         const specs = specsByTrainer.get(t.id) ?? [];
@@ -450,6 +456,11 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "training_feedbacks" },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trainer_schedule_blocks" },
         () => load()
       )
       .subscribe();

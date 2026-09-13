@@ -21,6 +21,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
+import { fetchActiveScheduleBlocks, isSlotBlocked, isTrainerCurrentlyBlocked } from "@lib/booking/scheduleBlocks";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 import { requireCustomerPin } from "@lib/customer/pinGate";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
@@ -681,6 +682,19 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
   const validateSessionsOrThrow = async (trainer_id: string, ss: { date: string; time: string }[]) => {
     const now = new Date();
+
+    // Guard kedua: kalau trainer set Block Time / Vacation / Pause New
+    // Bookings SETELAH customer buka layar calendarsessions (cache slot jadi
+    // stale), tetap tolak di sini sebelum booking benar-benar dibuat.
+    const blocks = (await fetchActiveScheduleBlocks([trainer_id]))[trainer_id];
+    if (isTrainerCurrentlyBlocked(blocks, now)) {
+      throw new Error("Coach sedang tidak menerima booking baru saat ini.");
+    }
+    for (const s of ss) {
+      if (isSlotBlocked(blocks, s.date, normalizeHM(s.time))) {
+        throw new Error(`Sesi ${s.date} ${normalizeHM(s.time)} sedang di-block oleh coach.`);
+      }
+    }
 
     for (const s of ss) {
       const hm = normalizeHM(s.time);

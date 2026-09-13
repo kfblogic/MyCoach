@@ -30,6 +30,12 @@ import { cw } from "@lib/responsive";
 import { formatSessionDate } from "@lib/formatSessionDate";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { blocksSlot } from "@lib/booking/slotConflict";
+import {
+  fetchActiveScheduleBlocks,
+  isSlotBlocked,
+  isTrainerCurrentlyBlocked,
+  type ScheduleBlockRow,
+} from "@lib/booking/scheduleBlocks";
 
 // === Konstanta baru ===
 const ROLLING_DAYS = 90;       // disable tanggal di luar 90 hari ke depan
@@ -91,6 +97,20 @@ export default function CalendarSessionScreen() {
 
   const { items: rawAvailability, reload: reloadAvailability } = useTrainerAvailabilityRealtime(trainerId || undefined);
   const availability = rawAvailability as Avail[];
+
+  // Block Time / Vacation Mode / Pause New Bookings trainer ini — sesi di
+  // dalam jendela block_time/vacation dicoret dari slot, dan selama trainer
+  // sedang di-block (kind apapun) seluruh alur booking ditutup.
+  const [scheduleBlocks, setScheduleBlocks] = useState<ScheduleBlockRow[]>([]);
+  useEffect(() => {
+    if (!trainerId) { setScheduleBlocks([]); return; }
+    let active = true;
+    fetchActiveScheduleBlocks([trainerId]).then((map) => {
+      if (active) setScheduleBlocks(map[trainerId] ?? []);
+    });
+    return () => { active = false; };
+  }, [trainerId]);
+  const trainerBookingPaused = isTrainerCurrentlyBlocked(scheduleBlocks);
 
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
@@ -332,6 +352,14 @@ export default function CalendarSessionScreen() {
         setSlotsLoading(false);
         return;
       }
+      if (isTrainerCurrentlyBlocked(scheduleBlocks)) {
+        // Trainer sedang Block Time / Vacation / Pause New Bookings — jangan
+        // terima booking baru sama sekali selama jendela itu aktif.
+        setAvailableSlots([]);
+        setAllSlots([]);
+        setSlotsLoading(false);
+        return;
+      }
 
       // naikkan seq agar kalkulasi lama tidak boleh commit
       const mySeq = ++calcSeqRef.current;
@@ -385,8 +413,9 @@ export default function CalendarSessionScreen() {
           buildSlots(w.start_time, w.end_time, slotMinutesFor(w))
         );
 
-        // 3) Filter busy + lead-time
+        // 3) Filter busy + block_time/vacation trainer + lead-time
         all = all.filter((hm) => !busySet.has(hm));
+        all = all.filter((hm) => !isSlotBlocked(scheduleBlocks, selectedDate, hm));
         const now = new Date();
         const slotsLeadOk = all.filter((hm) => {
           const { h, m } = parseHM(hm);
@@ -417,7 +446,7 @@ export default function CalendarSessionScreen() {
     };
 
     run();
-  }, [selectedDate, trainerId, availability, serviceCategoryId, sessions, editingIndex, bookingId]);
+  }, [selectedDate, trainerId, availability, serviceCategoryId, sessions, editingIndex, bookingId, scheduleBlocks]);
 
   // + Saat pilih hari: kosongkan slots seketika supaya tidak ada “bayangan” jadwal lama
   const handleDayPress = (day: any) => {
@@ -560,6 +589,9 @@ export default function CalendarSessionScreen() {
     if (!selectedDate) return null;
     if (slotsLoading) {
       return <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginTop: cw(2) }}>Calculating slots…</Text>;
+    }
+    if (trainerBookingPaused) {
+      return <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.error, marginTop: cw(2) }}>Coach sedang tidak menerima booking baru saat ini.</Text>;
     }
     if (allSlots.length === 0) {
       return <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textSecondary, marginTop: cw(2) }}>No slots on this date.</Text>;
