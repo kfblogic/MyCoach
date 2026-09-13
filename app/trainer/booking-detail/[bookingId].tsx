@@ -359,10 +359,10 @@ export default function BookingDetailScreen() {
       showAppAlert({
         type: "warning",
         title: "Batalkan Sesi",
-        message: `Batalkan sesi ${s.date} pukul ${normalizeHM(s.time)}?`,
+        message: `Ajukan pembatalan sesi ${s.date} pukul ${normalizeHM(s.time)}? Customer perlu menyetujui dulu sebelum sesi ini benar-benar batal.`,
         actions: [
           { label: "Tidak", style: "cancel", onPress: () => res(false) },
-          { label: "Batalkan", style: "destructive", onPress: () => res(true) },
+          { label: "Ajukan Pembatalan", style: "destructive", onPress: () => res(true) },
         ],
       })
     );
@@ -370,8 +370,8 @@ export default function BookingDetailScreen() {
     setActionLoading(true);
     const res = await cancelWithin1Hour(bookingId, s.date, s.time);
     setActionLoading(false);
-    if (!res.ok) { showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa membatalkan." }); return; }
-    showAppAlert({ type: "success", title: "Sesi Dibatalkan", message: "Customer sudah diberitahu." });
+    if (!res.ok) { showAppAlert({ type: "error", title: "Gagal", message: res.error || "Tidak bisa mengajukan pembatalan." }); return; }
+    showAppAlert({ type: "success", title: "Menunggu Persetujuan", message: "Customer sudah diberitahu dan perlu menyetujui pembatalan ini." });
     loadAll();
   };
 
@@ -571,6 +571,11 @@ export default function BookingDetailScreen() {
                         <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
                           <View style={{ flex: 1 }}>
                             <Text style={{ color: colors.subtext, fontSize: 11 }}>{s.date} {normalizeHM(s.time)}</Text>
+                            {st === "cancel_pending" ? (
+                              <Text style={{ color: "#E56D61", fontSize: 11.5, fontWeight: "700", marginTop: 2 }}>
+                                Menunggu persetujuan pembatalan dari customer
+                              </Text>
+                            ) : null}
                             {!!sessionPlansMap[key] ? (
                               <Text style={{ color: colors.text, fontSize: 13, fontWeight: "600", marginTop: 2 }}>{sessionPlansMap[key]}</Text>
                             ) : st === "pending_confirmation" ? null : (

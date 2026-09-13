@@ -18,7 +18,7 @@ export type ReschedulableSession = { date: string; time: string; status?: string
  */
 export function canRescheduleSession(s: ReschedulableSession, now: Date = new Date()): boolean {
   const status = (s.status ?? "").toLowerCase();
-  if (["completed", "cancelled", "ongoing", "in_progress"].includes(status)) return false;
+  if (["completed", "cancelled", "ongoing", "in_progress", "cancel_pending"].includes(status)) return false;
 
   const hm = s.time.length >= 5 ? s.time.slice(0, 5) : "00:00";
   const start = new Date(`${s.date}T${hm}:00`);

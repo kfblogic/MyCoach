@@ -26,7 +26,7 @@ import { formatSessionDate } from "@lib/formatSessionDate";
 import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
 import { MIN_RESCHEDULE_LEAD_HOURS, canRescheduleSession } from "@lib/customer/rescheduleRules";
 
-type SessionRow = { date: string; time: string; status?: string };
+type SessionRow = { date: string; time: string; status?: string; cancel_requested_by?: string };
 
 type Detail = {
   id: string;
@@ -90,6 +90,45 @@ export default function CustomerBookingDetail() {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [detail?.id, t]
+  );
+
+  /** Merespons permintaan pembatalan sesi yang diajukan trainer. */
+  const respondCancelRequest = useCallback(
+    async (sess: { date: string; time: string }, approve: boolean) => {
+      const ok = await new Promise<boolean>((res) =>
+        showAppAlert({
+          type: "warning",
+          title: approve ? "Setujui Pembatalan" : "Tolak Pembatalan",
+          message: approve
+            ? "Sesi ini akan dibatalkan. Lanjutkan?"
+            : "Sesi akan tetap berjalan seperti semula. Lanjutkan?",
+          actions: [
+            { label: "Batal", style: "cancel", onPress: () => res(false) },
+            { label: "Ya", style: approve ? "destructive" : "default", onPress: () => res(true) },
+          ],
+        })
+      );
+      if (!ok) return;
+
+      const { error } = await supabase.rpc("respond_cancel_request", {
+        p_booking_id: detail?.id,
+        p_date: sess.date,
+        p_time: sess.time.slice(0, 5),
+        p_approve: approve,
+      });
+      if (error) {
+        showAppAlert({ type: "error", title: "Gagal", message: error.message });
+        return;
+      }
+      showAppAlert({
+        type: "success",
+        title: approve ? "Sesi Dibatalkan" : "Pembatalan Ditolak",
+        message: approve ? "Trainer sudah diberitahu." : "Sesi tetap berjalan, trainer sudah diberitahu.",
+      });
+      load(true);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [detail?.id]
   );
 
   const load = useCallback(
@@ -422,7 +461,9 @@ export default function CustomerBookingDetail() {
                   {(() => {
                     const st = (s.status ?? "").toLowerCase();
                     const badge =
-                      st === "waiting_customer_confirm"
+                      st === "cancel_pending"
+                        ? { label: "Trainer meminta pembatalan sesi ini", color: C.error }
+                        : st === "waiting_customer_confirm"
                         ? { label: t("cBookingDetail", "waitingYourConfirm"), color: C.primary }
                         : st === "in_progress"
                           ? { label: t("cBookingDetail", "inProgress"), color: C.success }
@@ -445,6 +486,38 @@ export default function CustomerBookingDetail() {
                       </Text>
                     );
                   })()}
+
+                  {(s.status ?? "").toLowerCase() === "cancel_pending" && s.cancel_requested_by === "trainer" ? (
+                    <View style={{ flexDirection: "row", gap: cw(2.5), marginTop: cw(3) }}>
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => respondCancelRequest(s, false)}
+                        style={{
+                          flex: 1,
+                          borderRadius: cw(2.4),
+                          paddingVertical: cw(3),
+                          alignItems: "center",
+                          borderWidth: 1,
+                          borderColor: C.border,
+                        }}
+                      >
+                        <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>Tolak</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => respondCancelRequest(s, true)}
+                        style={{
+                          flex: 1,
+                          borderRadius: cw(2.4),
+                          paddingVertical: cw(3),
+                          alignItems: "center",
+                          backgroundColor: C.error,
+                        }}
+                      >
+                        <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: "#fff" }}>Setujui Pembatalan</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
 
                   {canRescheduleSession(s) ? (
                     <TouchableOpacity

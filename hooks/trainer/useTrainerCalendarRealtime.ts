@@ -493,6 +493,10 @@ export function useTrainerCalendar() {
     return { ok: true };
   }, []);
 
+  // Trainer TIDAK bisa lagi langsung membatalkan sesi — sesi masuk
+  // `cancel_pending` dan menunggu persetujuan customer (RPC
+  // `respond_cancel_request`). Aturan lead-time & guard status ditegakkan di
+  // server (RPC), guard client di sini cuma untuk gagal-cepat di UI.
   const cancelWithin1Hour = useCallback(async (bookingId: string, sessionDate: string, sessionTime: string) => {
     const sessionDT = toDateTime(sessionDate, sessionTime);
     const now = new Date();
@@ -501,42 +505,12 @@ export function useTrainerCalendar() {
       return { ok: false, error: "Pembatalan hanya dapat dilakukan lebih dari 1 jam sebelum pelatihan" };
     }
 
-    const { data: auth } = await supabase.auth.getUser();
-    const trainerId = auth.user?.id;
-    if (!trainerId) return { ok: false, error: "Not authenticated" };
-
-    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId);
-    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
-
-    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
-    const normTime = normalizeHM(sessionTime);
-    const newSessions = sessions.map((s) =>
-      s.date === sessionDate && normalizeHM(s.time) === normTime ? { ...s, status: "cancelled" } : s
-    );
-
-    const { error } = await supabase
-      .from("bookings")
-      .update({
-        sessions: newSessions,
-        notes: `Dibatalkan trainer pada ${new Date().toISOString()}`,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", bookingId);
+    const { error } = await supabase.rpc("request_cancel_booking_session", {
+      p_booking_id: bookingId,
+      p_date: sessionDate,
+      p_time: normalizeHM(sessionTime),
+    });
     if (error) return { ok: false, error: error.message };
-
-    if (booking.customer_id) {
-      try {
-      await supabase.from("notifications").insert({
-        user_id: booking.customer_id,
-        role: "customer",
-        type: "canceled",
-        title: "Sesi Dibatalkan Trainer",
-        message: `Sesi ${formatSessionDate(sessionDate, normalizeHM(sessionTime))} dibatalkan oleh trainer.`,
-        data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
-        is_read: false,
-      });
-      } catch (_) {}
-    }
     return { ok: true };
   }, []);
 
@@ -575,41 +549,11 @@ export function useTrainerCalendar() {
     return { ok: true };
   }, []);
 
-  const requestCancel = useCallback(async (bookingId: string) => {
-    const { data: auth } = await supabase.auth.getUser();
-    const trainerId = auth.user?.id;
-    if (!trainerId) return { ok: false, error: "Not authenticated" };
-
-    const { booking, fetchError } = await fetchBookingForTrainer(bookingId, trainerId, "sessions");
-    if (fetchError || !booking) return { ok: false, error: fetchError ?? "Booking not found" };
-
-    const sessions: Session[] = Array.isArray(booking.sessions) ? booking.sessions : [];
-    const newSessions = sessions.map((s) => {
-      const st = s.status ?? "upcoming";
-      if (["completed", "cancelled"].includes(st)) return s;
-      return { ...s, status: "cancel_pending" };
-    });
-
-    const { error } = await supabase
-      .from("bookings")
-      .update({
-        sessions: newSessions,
-        notes: `Cancel diminta trainer pada ${new Date().toISOString()}`,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", bookingId)
-      .eq("trainer_id", trainerId);
-
-    if (error) return { ok: false, error: error.message };
-    return { ok: true };
-  }, []);
-
   return {
     rows,
     markedDates,
     loading,
     reload: load,
-    requestCancel,
     confirmBooking,
     confirmSession,
     rejectSession,
