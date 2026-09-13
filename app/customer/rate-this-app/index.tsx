@@ -2,14 +2,13 @@ import React from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import BackHeader from "@ui/BackHeader";
 import RateThisApp from "@ui/RateThisApp";
+import { C } from "@components/auth/AuthTokens";
 
 export default function CustomerRateThisAppPage() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       <BackHeader title="Rate This App" backTo="/customer/profile" />

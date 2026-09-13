@@ -25,6 +25,7 @@ import {
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
 import BackHeader from "@ui/BackHeader";
+import { C } from "@components/auth/AuthTokens";
 import { supabase } from "@lib/supabase";
 import { useProfile } from "@hooks/useProfile";
 import { PaymentWebviewModal  } from "@components/modal/PaymentWebviewModal";
@@ -71,9 +72,7 @@ interface ModalWrapperProps {
 const ModalWrapper: React.FC<ModalWrapperProps> = ({ children }) => (
   <View className="flex-1 bg-black/60 justify-center items-center px-6">
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      colors={[C.bg, C.bg]}
       style={{
         width: "94%",
         padding: 2,
@@ -342,9 +341,7 @@ export default function PackagePage(): JSX.Element {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       <BackHeader title="Session Pack" backTo="/customer" />

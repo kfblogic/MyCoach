@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import TimeWheelPickerModal from "./TimeWheelPickerModal";
 import { toHHMM } from "@lib/trainerAvailabilityUtils";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 
 type Props = {
   startTime: Date;
@@ -14,7 +14,6 @@ type Props = {
 
 export default function TimeRangePicker(props: Props) {
   const { startTime, endTime, onChangeStart, onChangeEnd, onOpenChange } = props;
-  const { colors } = useTheme();
 
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<"start" | "end">("start");
@@ -35,27 +34,27 @@ export default function TimeRangePicker(props: Props) {
 
   return (
     <View>
-      <Text className="text-[#E7CA66] mt-6 mb-2 font-semibold text-lg">Rentang Waktu</Text>
+      <Text style={{ color: C.primary, marginTop: 24, marginBottom: 8, fontWeight: "600", fontSize: 18 }}>Rentang Waktu</Text>
 
       <View className="flex-row justify-between mt-2">
         <TouchableOpacity
           onPress={() => openFor("start")}
           className="flex-1 rounded-2xl py-4 mr-2 border items-center"
-          style={{ backgroundColor: colors.input, borderColor: colors.border }}
+          style={{ backgroundColor: C.surfaceAlt, borderColor: C.border }}
           activeOpacity={0.9}
         >
-          <Text className="text-[11px]" style={{ color: colors.subtext }}>Mulai</Text>
-          <Text className="text-[#E7CA66] text-lg font-semibold">{toHHMM(startTime)}</Text>
+          <Text style={{ fontSize: 11, color: C.textSecondary }}>Mulai</Text>
+          <Text style={{ color: C.primary, fontSize: 18, fontWeight: "600" }}>{toHHMM(startTime)}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => openFor("end")}
           className="flex-1 rounded-2xl py-4 ml-2 border items-center"
-          style={{ backgroundColor: colors.input, borderColor: colors.border }}
+          style={{ backgroundColor: C.surfaceAlt, borderColor: C.border }}
           activeOpacity={0.9}
         >
-          <Text className="text-[11px]" style={{ color: colors.subtext }}>Selesai</Text>
-          <Text className="text-[#E7CA66] text-lg font-semibold">{toHHMM(endTime)}</Text>
+          <Text style={{ fontSize: 11, color: C.textSecondary }}>Selesai</Text>
+          <Text style={{ color: C.primary, fontSize: 18, fontWeight: "600" }}>{toHHMM(endTime)}</Text>
         </TouchableOpacity>
       </View>
 

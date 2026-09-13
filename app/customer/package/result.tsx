@@ -8,6 +8,7 @@ import HeaderActions from "@ui/BackChatHeader";
 // Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import { CheckIcon as CheckCircleIcon, CrossIcon as XCircleIcon, ClockIcon } from "@lib/icons";
 import { logErrorToServer } from "@lib/errorLogger";
+import { C } from "@components/auth/AuthTokens";
 
 type PackageOrder = {
   id: string;
@@ -203,7 +204,7 @@ export default function PackageResult() {
   if (loading) {
     return (
       <LinearGradient
-        colors={["#000000", "#1C1B1B", "#0D0D0D"]}
+        colors={[C.bg, C.bg]}
         style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
       >
         <ActivityIndicator color="#E7CA66" />
@@ -214,7 +215,7 @@ export default function PackageResult() {
 
   if (!order) {
     return (
-      <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
         <View className="flex-1 items-center justify-center px-6">
           <XCircleIcon color="#f87171" size={40} />
@@ -241,7 +242,7 @@ export default function PackageResult() {
   const total = payment?.total_amount ?? order.total_amount ?? subtotal + tax + fee;
 
   return (
-    <LinearGradient colors={["#000000", "#1C1B1B", "#0D0D0D"]} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <HeaderActions backTo="/customer" showChatDot={false} onPressChat={() => router.push("/customer/message/CustomerChatList")} />
       <ScrollView
         showsVerticalScrollIndicator={false}

@@ -26,6 +26,7 @@ import * as WebBrowser from "expo-web-browser";
 import { parseSupabaseAuthUrl } from "@lib/auth/parseSupabaseAuthUrl";
 import { detectBiometricKind, kindToLabel } from "@lib/auth/biometric-kind";
 import { ensureRoleRecord } from "@lib/profile";
+import { C } from "@components/auth/AuthTokens";
 import * as SecureStore from "expo-secure-store";
 import Svg, { Path } from "react-native-svg";
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -1055,7 +1056,7 @@ export default function Login() {
 
 
   return (
-    <LinearGradient colors={themeColors.gradient} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         {/* Floating Theme Toggle Row */}
         <View className="w-full flex-row justify-end px-6 pt-2">

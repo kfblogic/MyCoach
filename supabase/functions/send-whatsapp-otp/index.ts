@@ -1,30 +1,37 @@
 // supabase/functions/send-whatsapp-otp/index.ts
-// Kirim kode OTP 6 digit lewat WhatsApp Cloud API RESMI (Meta).
+// Kirim kode OTP 6 digit lewat GOWA (go-whatsapp-web-multidevice), self-hosted
+// gateway WhatsApp yang jalan di server sendiri (Docker, https://gowa.vextech.digital).
 //
-// Kenapa Cloud API dan bukan library WhatsApp tidak resmi (Baileys/whatsapp-web):
-// yang tidak resmi melanggar ToS WhatsApp dan nomor pengirimnya cepat diblokir —
-// justru risiko yang ingin dihindari. Cloud API-nya sendiri gratis dipakai;
-// pesan kategori "authentication" ke Indonesia berbayar per pesan sesuai tarif Meta.
+// Kenapa GOWA dan bukan WhatsApp Cloud API resmi Meta:
+// GOWA pakai WhatsApp Web multi-device (unofficial), gratis tanpa biaya per pesan,
+// tapi berisiko nomor pengirim diblokir WhatsApp kalau volume/pola pengiriman
+// mencurigakan. Pastikan device GOWA (lihat GET /app/status) berstatus
+// is_connected=true & is_logged_in=true sebelum pakai di production.
 //
 // Secret yang harus diisi (Supabase → Edge Functions → Secrets):
-//   WHATSAPP_TOKEN            token permanen System User milik WhatsApp Business
-//   WHATSAPP_PHONE_NUMBER_ID  id nomor pengirim dari Meta
-//   WHATSAPP_OTP_TEMPLATE     nama template authentication (default: "otp_verification")
-//   WHATSAPP_TEMPLATE_LANG    kode bahasa template (default: "id")
+//   GOWA_BASE_URL     base URL server GOWA, contoh: https://gowa.vextech.digital
+//   GOWA_BASIC_AUTH   kredensial basic auth GOWA, format "username:password"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-const WHATSAPP_TOKEN = Deno.env.get("WHATSAPP_TOKEN");
-const PHONE_NUMBER_ID = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
-const TEMPLATE = Deno.env.get("WHATSAPP_OTP_TEMPLATE") ?? "otp_verification";
-const TEMPLATE_LANG = Deno.env.get("WHATSAPP_TEMPLATE_LANG") ?? "id";
-const GRAPH_VERSION = "v22.0";
+const GOWA_BASE_URL = Deno.env.get("GOWA_BASE_URL");
+const GOWA_BASIC_AUTH = Deno.env.get("GOWA_BASIC_AUTH");
 
 const OTP_TTL_MINUTES = 10;
 /** Maksimal pengiriman per nomor dalam jendela waktu di bawah. */
 const MAX_SENDS = 3;
 const RATE_WINDOW_MINUTES = 15;
+
+/**
+ * Safety net anti-banned: semua OTP keluar dari SATU device GOWA (WhatsApp Web
+ * multi-device unofficial). WhatsApp mem-flag akun yang mengirim terlalu
+ * banyak pesan dalam waktu singkat sebagai spam/bot dan bisa langsung
+ * logout/restrict device-nya (sudah pernah terjadi). Limit ini lintas-nomor
+ * (global), beda dengan rate limit per-nomor di atas.
+ */
+const DEVICE_MAX_SENDS_PER_MINUTE = 8;
+const DEVICE_RATE_WINDOW_MINUTES = 1;
 
 const supabase = createClient(SUPABASE_URL!, SERVICE_ROLE_KEY!, {
   auth: { persistSession: false },
@@ -62,10 +69,10 @@ Deno.serve(async (req) => {
   if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
     return json({ error: "Server belum dikonfigurasi." }, 500);
   }
-  if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
+  if (!GOWA_BASE_URL || !GOWA_BASIC_AUTH) {
     // Fail-closed: jangan pura-pura terkirim.
     return json(
-      { error: "WhatsApp belum dikonfigurasi. Isi WHATSAPP_TOKEN & WHATSAPP_PHONE_NUMBER_ID." },
+      { error: "WhatsApp belum dikonfigurasi. Isi GOWA_BASE_URL & GOWA_BASIC_AUTH." },
       503
     );
   }
@@ -99,6 +106,28 @@ Deno.serve(async (req) => {
     );
   }
 
+  // Rate limit global per device GOWA (lintas nomor) — safety net anti-banned.
+  const deviceSince = new Date(
+    Date.now() - DEVICE_RATE_WINDOW_MINUTES * 60 * 1000
+  ).toISOString();
+  const { count: deviceCount, error: deviceCountErr } = await supabase
+    .from("phone_verifications")
+    .select("id", { count: "exact", head: true })
+    .gte("created_at", deviceSince);
+
+  if (deviceCountErr) {
+    console.error("device rate count error", deviceCountErr);
+    return json({ error: "Gagal memeriksa batas pengiriman." }, 500);
+  }
+  if ((deviceCount ?? 0) >= DEVICE_MAX_SENDS_PER_MINUTE) {
+    // Fail-closed dengan status khusus supaya klien bisa retry singkat, bukan
+    // dianggap error permanen.
+    return json(
+      { error: "Sistem sedang sibuk mengirim kode lain. Coba lagi sebentar." },
+      429
+    );
+  }
+
   const code = String(Math.floor(100000 + Math.random() * 900000));
   const codeHash = await sha256(`${phone}:${code}`);
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000).toISOString();
@@ -113,41 +142,27 @@ Deno.serve(async (req) => {
     return json({ error: "Gagal membuat kode verifikasi." }, 500);
   }
 
-  // Template authentication Meta: body punya 1 parameter (kode) dan tombol
-  // copy-code juga menerima kode yang sama.
-  const body = {
-    messaging_product: "whatsapp",
-    to: phone,
-    type: "template",
-    template: {
-      name: TEMPLATE,
-      language: { code: TEMPLATE_LANG },
-      components: [
-        { type: "body", parameters: [{ type: "text", text: code }] },
-        {
-          type: "button",
-          sub_type: "url",
-          index: "0",
-          parameters: [{ type: "text", text: code }],
-        },
-      ],
-    },
-  };
+  const message =
+    `Kode verifikasi MyCoach kamu: ${code}\n\n` +
+    `Kode berlaku ${OTP_TTL_MINUTES} menit. Jangan bagikan kode ini ke siapa pun.`;
 
-  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${PHONE_NUMBER_ID}/messages`, {
+  const res = await fetch(`${GOWA_BASE_URL.replace(/\/$/, "")}/send/message`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${WHATSAPP_TOKEN}`,
+      Authorization: `Basic ${btoa(GOWA_BASIC_AUTH)}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      phone: `${phone}@s.whatsapp.net`,
+      message,
+    }),
   });
 
   const result = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.error("whatsapp send failed", res.status, result);
+  if (!res.ok || result?.code !== "SUCCESS") {
+    console.error("gowa send failed", res.status, result);
     return json(
-      { error: result?.error?.message ?? "Gagal mengirim kode lewat WhatsApp." },
+      { error: result?.message ?? "Gagal mengirim kode lewat WhatsApp." },
       502
     );
   }

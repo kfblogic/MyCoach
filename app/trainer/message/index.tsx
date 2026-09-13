@@ -10,6 +10,7 @@ import { useScreenSize } from "@hooks/useScreenSize";
 import { supabase } from "@lib/supabase";
 import { formatLastSeenAt } from "@lib/formatLastSeenAt";
 import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 
 type Props = { title?: string; backTo?: string };
 
@@ -158,7 +159,7 @@ const TrainerChat: React.FC<Props> = ({ backTo }) => {
 
   return (
     <LinearGradient
-      colors={colors.gradient}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       {/* Header Customer */}

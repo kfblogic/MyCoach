@@ -12,6 +12,7 @@ import { router } from "expo-router";
 import { useVerificationStatus } from "@hooks/useVerificationStatus";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { C } from "@components/auth/AuthTokens";
 
 export default function VerifyIdentityTrainer() {
   const { theme, colors } = useTheme();
@@ -55,9 +56,7 @@ export default function VerifyIdentityTrainer() {
 
   return (
     <LinearGradient
-      colors={colors.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       {/* Header — panah polos tanpa lingkaran + judul inline (pola header standar), bukan

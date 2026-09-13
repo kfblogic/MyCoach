@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from "expo-router";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { CategoryLoader } from "@ui/CategoryLoader";
+import { showAppAlert } from "@components/ui/AppAlert";
 import { useCoachProfile } from "@hooks/useCoachProfile";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
@@ -74,7 +75,15 @@ export default function CoachServices() {
               <TouchableOpacity
                 key={service.id}
                 activeOpacity={0.85}
-                onPress={() =>
+                onPress={() => {
+                  if (!service.isOpenNow) {
+                    showAppAlert({
+                      type: "info",
+                      title: "Sedang Tidak Tersedia",
+                      message: `Layanan ${service.categoryName} sedang di luar jam operasional trainer ini. Coba lagi nanti.`,
+                    });
+                    return;
+                  }
                   router.push({
                     pathname: "/customer/booking",
                     params: {
@@ -83,13 +92,14 @@ export default function CoachServices() {
                       serviceCategoryName: service.categoryName,
                       serviceDuration: String(service.durationMinutes),
                     },
-                  })
-                }
+                  });
+                }}
                 style={{
                   backgroundColor: C.surface,
                   borderRadius: cw(3.2),
                   padding: cw(3.6),
                   marginBottom: hp("1.4%"),
+                  opacity: service.isOpenNow ? 1 : 0.5,
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -131,6 +141,12 @@ export default function CoachServices() {
                 {service.bookingTypes.length ? (
                   <Text style={{ fontFamily: F.body, fontSize: cw(3), color: C.textMuted, marginTop: cw(1) }}>
                     {service.bookingTypes.join(", ")}
+                  </Text>
+                ) : null}
+
+                {!service.isOpenNow ? (
+                  <Text style={{ fontFamily: F.bodyMedium, fontSize: cw(3), color: C.error, marginTop: cw(1) }}>
+                    Tidak tersedia sekarang
                   </Text>
                 ) : null}
               </TouchableOpacity>

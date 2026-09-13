@@ -276,9 +276,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
 
     return (
         <LinearGradient
-            colors={cardColors.gradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+            colors={[C.bg, C.bg]}
             style={{ flex: 1 }}
         >
             {/* HEADER — trainer: Akun sekarang tab-root (sejajar CHAT/CALENDAR/BOOKINGS), judul besar tanpa tombol back */}
@@ -684,13 +682,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 onPress={() => router.push("/trainer/profile/privacy/pin")}
                                 chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
-                            {/* <MenuItem
+                            <MenuItem
                                 icon={<LocationIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "address")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/address")}
                                 chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
-                            /> */}
+                            />
                             <MenuItem
                                 icon={<UserFigmaIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("akun", "profileSetting")}

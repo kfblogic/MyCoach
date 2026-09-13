@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import * as Location from "expo-location";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { fetchNominatimResults } from "@lib/nominatimSearch";
 import { useCustomerLocations } from "@hooks/customer/useCustomerLocations";
 
 type Params = {
@@ -70,7 +71,8 @@ function buildFullAddress(placeName: string, detail: string) {
 
 async function resolveAddressFromCoords(lat: number, lng: number): Promise<string | null> {
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=id`;
+    // zoom=18 = presisi level bangunan (paling detail di Nominatim).
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=18&addressdetails=1&accept-language=id`;
     const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
     const json = await res.json();
     if (!json?.address) return null;
@@ -100,7 +102,7 @@ async function getCurrentUserLocation(): Promise<
       return { ok: false, reason: "GPS/Layanan lokasi perangkat sedang nonaktif. Aktifkan dulu lalu coba lagi." };
     }
     const pos = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest }),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Timeout mengambil lokasi. Pastikan GPS aktif lalu coba lagi.")), 10000)),
     ]);
     return { ok: true, latitude: pos.coords.latitude, longitude: pos.coords.longitude };
@@ -136,13 +138,8 @@ function uniqueByKey(items: SelectedLocation[]) {
 async function searchPlaces(query: string): Promise<Suggestion[]> {
   const q = query.trim();
   if (q.length < 3) return [];
-  const url =
-    "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8" +
-    "&countrycodes=id&accept-language=id&q=" + encodeURIComponent(q);
   try {
-    const res = await fetch(url, { headers: { "User-Agent": "MyCoachID/1.0" } });
-    if (!res.ok) return [];
-    const rows = (await res.json()) as any[];
+    const rows = await fetchNominatimResults(q, { limit: 8 });
     return (rows ?? []).map((r, i) => {
       const name: string = r.name || (r.display_name ?? "").split(",")[0] || "Lokasi";
       const rest: string = (r.display_name ?? "").split(",").slice(1).join(",").trim();

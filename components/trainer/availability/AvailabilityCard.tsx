@@ -4,7 +4,7 @@ import { TrashIcon, PencilIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { formatRupiah } from "@lib/formatRupiah";
 import type { OpenWork } from "@lib/trainerAvailabilityUtils";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 
 type Props = {
   item: OpenWork;
@@ -14,35 +14,33 @@ type Props = {
 
 export default function AvailabilityCard(props: Props) {
   const { item, onEdit, onDelete } = props;
-  const { theme, colors } = useTheme();
-  const bodyClass = theme === "light" ? "text-gray-700" : "text-gray-300";
 
   return (
     <View
-      className="border p-5 rounded-2xl mb-4 shadow-xl"
-      style={{ backgroundColor: colors.surface, borderColor: colors.border, shadowColor: colors.shadow }}
+      className="border p-5 rounded-2xl mb-4"
+      style={{ backgroundColor: C.surface, borderColor: C.border }}
     >
       <View className="flex-row justify-between items-start">
         <View className="flex-1">
-          <Text className="text-[#E7CA66] font-bold text-lg">{item.categoryLabel}</Text>
+          <Text style={{ color: C.primary, fontWeight: "700", fontSize: 18 }}>{item.categoryLabel}</Text>
 
-          <Text className={`${bodyClass} mt-1 text-sm`}>
+          <Text style={{ color: C.textSecondary, marginTop: 4, fontSize: 13 }}>
             Hari: {item.days?.length ? item.days.join(", ") : "-"}
           </Text>
 
-          <Text className={`${bodyClass} text-sm mt-1`}>
+          <Text style={{ color: C.textSecondary, fontSize: 13, marginTop: 4 }}>
             Jam: {item.start} - {item.end}
           </Text>
 
-          <Text className={`${bodyClass} text-sm mt-1`}>
+          <Text style={{ color: C.textSecondary, fontSize: 13, marginTop: 4 }}>
             Tipe Booking: {item.bookingTypes?.length ? item.bookingTypes.join(", ") : "-"}
           </Text>
 
-          <Text className={`${bodyClass} text-sm mt-1`}>
+          <Text style={{ color: C.textSecondary, fontSize: 13, marginTop: 4 }}>
             Durasi per Sesi: {item.durationMinutes} menit
           </Text>
 
-          <Text className={`${bodyClass} text-sm mt-1`}>
+          <Text style={{ color: C.textSecondary, fontSize: 13, marginTop: 4 }}>
             Paket Sesi:{" "}
             {item.sessionPackages?.length
               ? item.sessionPackages
@@ -56,10 +54,10 @@ export default function AvailabilityCard(props: Props) {
 
         <View className="flex-row gap-5">
           <TouchableOpacity onPress={onEdit} activeOpacity={0.9}>
-            <PencilIcon color="#C79B44" size={wp(6)} />
+            <PencilIcon color={C.primary} size={wp(6)} />
           </TouchableOpacity>
           <TouchableOpacity onPress={onDelete} activeOpacity={0.9}>
-            <TrashIcon color="#B8860B" size={wp(6)} />
+            <TrashIcon color={C.error} size={wp(6)} />
           </TouchableOpacity>
         </View>
       </View>

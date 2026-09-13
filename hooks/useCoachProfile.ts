@@ -14,6 +14,7 @@ import { loadTrainerCertificates, type CertItem } from "@lib/trainer/certificate
 import { loadTrainerVideos, type TrainerVideo } from "@lib/trainer/videoActions";
 import { loadTrainerPhotos, type TrainerPhoto } from "@lib/trainer/photoActions";
 import { fetchCoachReviews, type CoachReview as CoachReviewRow } from "@hooks/useCoachReviews";
+import { isOpenNow } from "@lib/trainerAvailabilityUtils";
 
 export type { CoachReview } from "@hooks/useCoachReviews";
 
@@ -24,6 +25,8 @@ export type CoachService = {
   price: number | null;
   durationMinutes: number;
   bookingTypes: string[];
+  /** false = di luar jam operasional trainer untuk kategori ini sekarang — booking harus dicegah di UI. */
+  isOpenNow: boolean;
 };
 
 export type CoachBasics = {
@@ -126,6 +129,7 @@ export function useCoachProfile(trainerId?: string) {
           price: typeof it.price === "number" ? it.price : it.price ? Number(it.price) : null,
           durationMinutes: avail?.durationMinutes ?? 60,
           bookingTypes: avail?.bookingTypes ?? [],
+          isOpenNow: isOpenNow(availabilityItems as any, it.category_id ? [String(it.category_id)] : null),
         };
       });
   }, [specItems, availabilityItems]);

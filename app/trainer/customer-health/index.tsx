@@ -21,6 +21,7 @@ import { useTheme } from "@hooks/useTheme";
 import { useProfile } from "@hooks/useProfile";
 import BackHeader from "@ui/BackHeader";
 import { logErrorToServer } from "@lib/errorLogger";
+import { C } from "@components/auth/AuthTokens";
 
 type CustomerRow = {
   customerId: string;
@@ -122,7 +123,7 @@ export default function TrainerCustomerHealthList() {
   }, [profile?.id]);
 
   return (
-    <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }} edges={["bottom", "left", "right"]}>
         <BackHeader title="Kesehatan Customer" backTo="/trainer" />
 

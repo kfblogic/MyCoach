@@ -119,6 +119,15 @@ Seluruh flow auth dirombak total mengikuti Figma "My Coach ID" (page Customer & 
 - Menu "Dokumen Kesehatan (PAR-Q)" di `components/ui/ProfileScreen.tsx` (khusus customer) → `app/customer/health-document/index.tsx`.
 - Layar membaca `customer_health_profiles` (1 baris per customer: `goals_data`, `parq_data`, `lifestyle_data`, `body_measurement_data`, `physical_data`, `filled_by_trainer_name`, `updated_at`), menampilkan ringkasan 5 section (Goals/PAR-Q/Lifestyle/Body Measurement/Physical) + sorot section "Perlu Perhatian" (medical conditions, previous injury, medication=Yes, movement limitation=Yes). Selalu dapat diakses (saat pelatihan berjalan maupun setelah selesai).
 
+## Verifikasi Nomor WhatsApp (OTP Signup)
+- Edge function `send-whatsapp-otp` (kirim) & `verify-whatsapp-otp` (cek) — tabel `phone_verifications` (migration `phone_verification.sql`; kode disimpan sebagai hash SHA-256, tidak pernah plaintext), klien `lib/auth/whatsappOtp.ts` + `components/auth/WhatsappVerifyField.tsx`.
+- **Pengirim: GOWA** (`go-whatsapp-web-multidevice`, image `aldinokemal2104/go-whatsapp-web-multidevice`, self-hosted via Docker di server, endpoint produksi `https://gowa.vextech.digital`, basic auth). GOWA = WhatsApp Web multi-device **unofficial** (bukan Cloud API resmi Meta yang dipakai sebelumnya) — gratis tanpa biaya per pesan, tapi device pengirim **bisa kena restriksi/logout paksa dari WhatsApp** kapan saja jika terdeteksi pola spam/bot (sudah pernah terjadi: nomor 6285121143623 kena restriksi ~6 jam setelah pengiriman pesan test). Sebelum pakai di production selalu cek `GET /app/status` → `is_connected=true` & `is_logged_in=true`; kalau logout, re-link lewat `GET /app/login` (QR, valid 30 detik) atau `GET /app/login-with-code?phone=...` (pairing code).
+- Secret Supabase: `GOWA_BASE_URL`, `GOWA_BASIC_AUTH` (format `user:pass`). Tanpa itu function fail-closed (503), tidak pura-pura terkirim.
+- **Dua lapis rate limit** di `send-whatsapp-otp` untuk mitigasi risiko banned:
+  1. Per nomor **penerima**: maks 3 kirim / 15 menit (`MAX_SENDS`/`RATE_WINDOW_MINUTES`).
+  2. Per **device GOWA** (global, lintas nomor, karena semua OTP keluar dari 1 device): maks 8 kirim / menit (`DEVICE_MAX_SENDS_PER_MINUTE`/`DEVICE_RATE_WINDOW_MINUTES`) — safety net supaya lonjakan sign-up tidak membuat WhatsApp mem-flag device sebagai bot.
+- Keputusan produk: **tetap full GOWA untuk semua notifikasi WhatsApp termasuk OTP** (bukan hybrid ke Cloud API resmi), risiko restriksi/banned diterima sadar oleh pemilik project.
+
 
 ## Riwayat Pengembangan Lanjutan (Detail per Role)
 

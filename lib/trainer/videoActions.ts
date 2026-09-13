@@ -41,6 +41,14 @@ export function getVideoPublicUrl(path: string) {
   return data.publicUrl;
 }
 
+/** Tanggal+jam video dibuat, format Figma ("5 Aug 2026 21.48") — dipakai VideoCard & player. */
+export function formatVideoDate(iso: string): string {
+  const d = new Date(iso);
+  const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const time = `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
+  return `${date} ${time}`;
+}
+
 export async function uploadTrainerVideo(params: {
   trainerId: string;
   videoUri: string;
@@ -104,9 +112,7 @@ const VIDEO_SELECT_NO_LIKES =
 
 /** Sama seperti `queryWithFallback`, tapi khusus kolom `likes` di `trainer_videos`
  * (lihat catatan di loadTrainerVideos) — dipakai semua query video publik. */
-async function fetchVideoRows<T>(
-  build: (select: string) => PromiseLike<{ data: T; error: any }>
-): Promise<T> {
+async function fetchVideoRows<T>(build: (select: string) => PromiseLike<any>): Promise<T> {
   const { data, error, degraded } = await queryWithFallback<any>(
     "trainer_videos.likes",
     () => build(VIDEO_SELECT),

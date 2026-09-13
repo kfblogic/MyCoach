@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { C } from "@components/auth/AuthTokens";
 
 type Props = {
   visible: boolean;
@@ -85,13 +86,8 @@ export default function FullScreenMaintenanceModal({
     >
       {/* FULL SCREEN OVERLAY */}
       <View className="flex-1">
-        {/* Background gradient */}
-        <LinearGradient
-          colors={["#000000", "#121212", "#000000"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ flex: 1 }}
-        >
+        {/* Background */}
+        <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
           {/* Top glow */}
           <LinearGradient
             colors={[

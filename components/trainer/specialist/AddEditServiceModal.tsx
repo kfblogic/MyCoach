@@ -67,6 +67,10 @@ type Props = {
   }) => Promise<void>;
   onDelete?: (id: string) => void;
   onToggleActive?: (id: string, next: boolean) => void;
+  /** Kategori yang sudah punya layanan — dikunci dari daftar Add (harus lewat Edit). */
+  usedCategoryIds?: Set<string>;
+  /** Dipanggil saat trainer memilih "Edit Layanan Ini" dari disclaimer kategori dobel. */
+  onEditExisting?: (categoryId: string) => void;
 };
 
 export default function AddEditServiceModal({
@@ -82,6 +86,8 @@ export default function AddEditServiceModal({
   onSubmitEdit,
   onDelete,
   onToggleActive,
+  usedCategoryIds,
+  onEditExisting,
 }: Props) {
   const insets = useSafeAreaInsets();
   const isEdit = !!editing;
@@ -98,6 +104,7 @@ export default function AddEditServiceModal({
   const [duration, setDuration] = useState<number>(60);
   const [regularEnabled, setRegularEnabled] = useState(true);
   const [priceInputsByType, setPriceInputsByType] = useState<Partial<Record<BookingTypeKey, string>>>({});
+  const [formError, setFormError] = useState<string | null>(null);
 
   const activeTypeKeys = useMemo(() => bookingTypes.map(toTypeKey), [bookingTypes]);
 
@@ -118,6 +125,7 @@ export default function AddEditServiceModal({
 
   useEffect(() => {
     if (!visible) return;
+    setFormError(null);
     if (editing) {
       setCategoryId(editing.categoryId);
       const types = existingAvailability?.booking_types ?? editing.bookingTypes ?? [];
@@ -169,25 +177,31 @@ export default function AddEditServiceModal({
   };
 
   const handleSave = async () => {
+    // Validasi ditampilkan inline (bukan showAppAlert) — modal ini masih terbuka
+    // selama validasi (user perlu memperbaiki isian di sini), dan showAppAlert
+    // = <Modal> terpisah yang di iOS gak akan muncul kalau ditumpuk di atas
+    // <Modal> ini yang masih visible (RN iOS tidak mendukung 2 Modal nunjuk bersamaan).
+    setFormError(null);
+
     if (!categoryId) {
-      showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Pilih kategori layanan terlebih dahulu." });
+      setFormError("Pilih kategori layanan terlebih dahulu.");
       return;
     }
     if (bookingTypes.length === 0) {
-      showAppAlert({ type: "warning", title: "Lengkapi Data", message: "Pilih minimal 1 tipe sesi." });
+      setFormError("Pilih minimal 1 tipe sesi.");
       return;
     }
     if (regularEnabled) {
       const missing = activeTypeKeys.find((key) => !((pricesNumByType[key] ?? 0) > 0));
       if (missing) {
-        showAppAlert({ type: "warning", title: "Harga tidak valid", message: "Isi harga per sesi untuk setiap tipe sesi yang dipilih." });
+        setFormError("Isi harga per sesi untuk setiap tipe sesi yang dipilih.");
         return;
       }
     }
 
     const built = packages.validateAndBuild();
     if (!built.ok) {
-      showAppAlert({ type: "error", title: built.title || "Error", message: built.message });
+      setFormError(built.message || built.title || "Data paket sesi tidak valid.");
       return;
     }
 
@@ -292,16 +306,56 @@ export default function AddEditServiceModal({
               {categoryOpen && !isEdit && (
                 <ScrollView style={{ maxHeight: hp(26), marginBottom: hp(2.5) }} nestedScrollEnabled>
                   {eligibleGroups.flatMap((g) =>
-                    g.categories.map((c: any) => (
-                      <TouchableOpacity
-                        key={c.id}
-                        onPress={() => { setCategoryId(c.id); setCategoryOpen(false); }}
-                        style={{ padding: 12, borderRadius: 12, marginBottom: 4, backgroundColor: categoryId === c.id ? C.primarySurface : C.surface }}
-                      >
-                        <Text style={{ color: C.textPrimary, fontSize: wp(3.4) }}>{c.name}</Text>
-                        <Text style={{ color: C.textMuted, fontSize: wp(2.8), marginTop: 2 }}>{g.name}</Text>
-                      </TouchableOpacity>
-                    ))
+                    g.categories.map((c: any) => {
+                      const alreadyUsed = usedCategoryIds?.has(c.id) ?? false;
+                      return (
+                        <TouchableOpacity
+                          key={c.id}
+                          onPress={() => {
+                            if (alreadyUsed) {
+                              // Alert-nya dirender lewat <Modal> terpisah (AppAlertHost) —
+                              // di iOS, dua <Modal> RN gak boleh nunjuk bersamaan (UIViewController
+                              // presentation numpuk gagal diam-diam, beda dari Android yang toleran).
+                              // Tutup modal Add/Edit dulu baru munculin alert.
+                              setCategoryOpen(false);
+                              onClose();
+                              showAppAlert({
+                                type: "info",
+                                title: "Kategori Sudah Terdaftar",
+                                message: `Kamu sudah punya layanan untuk kategori "${c.name}". Tambah tipe sesi (mis. Couple) atau ubah Package Sessions dilakukan lewat Edit, bukan membuat layanan baru untuk kategori yang sama.`,
+                                actions: [
+                                  { label: "Nanti", style: "cancel" },
+                                  { label: "Edit Layanan Ini", onPress: () => { onClose(); onEditExisting?.(c.id); } },
+                                ],
+                              });
+                              return;
+                            }
+                            setCategoryId(c.id);
+                            setCategoryOpen(false);
+                          }}
+                          style={{
+                            padding: 12,
+                            borderRadius: 12,
+                            marginBottom: 4,
+                            backgroundColor: categoryId === c.id ? C.primarySurface : C.surface,
+                            opacity: alreadyUsed ? 0.55 : 1,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <View>
+                            <Text style={{ color: C.textPrimary, fontSize: wp(3.4) }}>{c.name}</Text>
+                            <Text style={{ color: C.textMuted, fontSize: wp(2.8), marginTop: 2 }}>{g.name}</Text>
+                          </View>
+                          {alreadyUsed && (
+                            <View style={{ backgroundColor: C.surfaceAlt, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
+                              <Text style={{ color: C.textSecondary, fontSize: wp(2.6), fontWeight: "600" }}>Sudah Ditambahkan</Text>
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })
                   )}
                 </ScrollView>
               )}
@@ -506,6 +560,12 @@ export default function AddEditServiceModal({
             </View>
           )}
         </ScrollView>
+
+        {formError ? (
+          <Text style={{ color: C.error, fontSize: wp(3.2), paddingHorizontal: wp(5), paddingTop: hp(1), textAlign: "center" }}>
+            {formError}
+          </Text>
+        ) : null}
 
         <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: wp(5), paddingBottom: insets.bottom + hp(1.5), paddingTop: hp(1.5), borderTopWidth: 1, borderTopColor: C.border }}>
           <TouchableOpacity onPress={onClose} style={{ flex: 1, borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingVertical: 14, alignItems: "center" }}>

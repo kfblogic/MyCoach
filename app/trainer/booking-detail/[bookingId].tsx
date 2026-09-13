@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image,
-  Linking, ActionSheetIOS, Platform, RefreshControl,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -31,6 +31,9 @@ import AddSessionPlanModal from "../schedule/AddSessionPlanModal";
 import StartChoiceModal from "../schedule/StartChoiceModal";
 import CustomerHealthModal from "../schedule/CustomerHealthModal";
 import SessionAttachmentsModal from "@components/trainer/SessionAttachmentsModal";
+import { C } from "@components/auth/AuthTokens";
+import { openMapsNavigation } from "@lib/openMapsNavigation";
+import LocationCorrectionModal from "@components/trainer/LocationCorrectionModal";
 
 // ─── Helpers (port dari app/trainer/schedule/index.tsx) ───────────────────────
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -61,31 +64,6 @@ const bookingTypeLabel = (t: ReturnType<typeof useTranslation>["t"], bookingType
   if (norm === "couple") return t("common", "couple");
   if (norm === "group") return t("common", "group");
   return t("common", "single");
-};
-
-const openNavigation = (lat: number, lng: number, name?: string) => {
-  const label = encodeURIComponent(name || "Lokasi Customer");
-  const googleUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-  const appleUrl = `maps://maps.apple.com/?daddr=${lat},${lng}&q=${label}`;
-  if (Platform.OS === "ios") {
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: "Buka Navigasi dengan", options: ["Apple Maps", "Google Maps", "Batal"], cancelButtonIndex: 2 },
-      (index) => {
-        if (index === 0) Linking.openURL(appleUrl);
-        if (index === 1) Linking.openURL(googleUrl);
-      }
-    );
-  } else {
-    showAppAlert({
-      type: "info",
-      title: "Buka Navigasi",
-      message: "Pilih aplikasi peta:",
-      actions: [
-        { label: "Batal", style: "cancel" },
-        { label: "Google Maps", onPress: () => Linking.openURL(googleUrl) },
-      ],
-    });
-  }
 };
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -125,6 +103,7 @@ export default function BookingDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [data, setData] = useState<BookingDetail | null>(null);
+  const [correctingLocation, setCorrectingLocation] = useState(false);
   const [tab, setTab] = useState<"detail" | "session" | "attachments">("detail");
   const [actionLoading, setActionLoading] = useState(false);
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>({});
@@ -396,7 +375,7 @@ export default function BookingDetailScreen() {
 
   if (loading && !data) {
     return (
-      <LinearGradient colors={colors.gradient} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator color="#E7CA66" />
       </LinearGradient>
     );
@@ -404,14 +383,14 @@ export default function BookingDetailScreen() {
 
   if (!data) {
     return (
-      <LinearGradient colors={colors.gradient} style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
         <Text style={{ color: colors.subtext }}>Booking tidak ditemukan.</Text>
       </LinearGradient>
     );
   }
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: wp("5%"), paddingTop: hp("1%") }}>
           <TouchableOpacity
@@ -452,14 +431,38 @@ export default function BookingDetailScreen() {
                   <Text style={{ color: colors.subtext, fontSize: 12 }}>{data.address.name}</Text>
                 </View>
               )}
-              <TouchableOpacity
-                onPress={() => openNavigation(data.address!.latitude!, data.address!.longitude!, data.address!.name)}
-                style={{ alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#E7CA6620" }}
-              >
-                <MapPinIcon size={13} color="#E7CA66" />
-                <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 12 }}>{t("bookingDetail", "getDirection")}</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 10 }}>
+                <TouchableOpacity
+                  onPress={() => setCorrectingLocation(true)}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border }}
+                >
+                  <Text style={{ color: colors.subtext, fontWeight: "600", fontSize: 12 }}>Koreksi Titik</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => openMapsNavigation(data.address!.latitude!, data.address!.longitude!, data.address!.name)}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 10, backgroundColor: "#E7CA6620" }}
+                >
+                  <MapPinIcon size={13} color="#E7CA66" />
+                  <Text style={{ color: "#E7CA66", fontWeight: "700", fontSize: 12 }}>{t("bookingDetail", "getDirection")}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
+          )}
+
+          {data.address?.latitude != null && data.address?.longitude != null && (
+            <LocationCorrectionModal
+              visible={correctingLocation}
+              onClose={() => setCorrectingLocation(false)}
+              customerId={data.customerId}
+              initialLat={data.address.latitude}
+              initialLng={data.address.longitude}
+              locationName={data.address.name}
+              onSaved={async (lat, lng) => {
+                const nextAddress = { ...data.address, latitude: lat, longitude: lng };
+                setData({ ...data, address: nextAddress });
+                await supabase.from("bookings").update({ address: nextAddress }).eq("id", String(bookingId));
+              }}
+            />
           )}
 
           <View style={{ flexDirection: "row", gap: 8, marginTop: hp("2%"), marginBottom: hp("2%") }}>

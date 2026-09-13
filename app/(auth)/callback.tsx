@@ -17,6 +17,7 @@ import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { logErrorToServer } from "@lib/errorLogger";
 import { keepOnlyActiveUserSlice } from "@lib/verify/verify-slice";
 import { ensureRoleRecord } from "@lib/profile";
+import { C } from "@components/auth/AuthTokens";
 
 type AppRole = "customer" | "trainer";
 
@@ -296,9 +297,7 @@ export default function AuthCallback() {
 
   return (
     <LinearGradient
-      colors={["#000000", "#1C1B1B", "#0D0D0D"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
+      colors={[C.bg, C.bg]}
       style={{ flex: 1 }}
     >
       <SafeAreaView className="flex-1">

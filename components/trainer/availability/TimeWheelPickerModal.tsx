@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, Modal, TouchableOpacity, FlatList, useWindowDimensions } from "react-native";
-import { useTheme } from "@hooks/useTheme";
+import { C } from "@components/auth/AuthTokens";
 
 type Props = {
   visible: boolean;
@@ -12,7 +12,6 @@ type Props = {
 
 export default function TimeWheelPickerModal(props: Props) {
   const { visible, title, initialTime, onCancel, onConfirm } = props;
-  const { colors } = useTheme();
 
   const { width, height } = useWindowDimensions();
   const modalWidth = Math.min(520, width - 24);
@@ -50,8 +49,12 @@ export default function TimeWheelPickerModal(props: Props) {
   const renderWheelItem = (value: number, selected: boolean) => (
     <View style={{ height: itemHeight, justifyContent: "center" }}>
       <Text
-        className={`text-center text-xl ${selected ? "text-[#E7CA66] font-bold" : ""}`}
-        style={{ color: selected ? "#E7CA66" : colors.subtext }}
+        style={{
+          textAlign: "center",
+          fontSize: 20,
+          color: selected ? C.primary : C.textSecondary,
+          fontWeight: selected ? "700" : "400",
+        }}
       >
         {String(value).padStart(2, "0")}
       </Text>
@@ -91,9 +94,9 @@ export default function TimeWheelPickerModal(props: Props) {
       <View className="flex-1 bg-black/70 justify-center items-center px-3">
         <View
           className="rounded-2xl border"
-          style={{ width: modalWidth, padding: 16, backgroundColor: colors.surface, borderColor: colors.border }}
+          style={{ width: modalWidth, padding: 16, backgroundColor: C.surface, borderColor: C.border }}
         >
-          <Text className="text-[#E7CA66] text-center font-bold text-2xl mb-3">{title}</Text>
+          <Text style={{ color: C.primary, textAlign: "center", fontWeight: "700", fontSize: 22, marginBottom: 12 }}>{title}</Text>
 
           <View style={{ alignItems: "center" }}>
             <View
@@ -104,7 +107,7 @@ export default function TimeWheelPickerModal(props: Props) {
                 height: itemHeight,
                 borderTopWidth: 1,
                 borderBottomWidth: 1,
-                borderColor: "rgba(231,202,102,0.25)",
+                borderColor: "rgba(239,211,106,0.25)",
                 zIndex: 1,
               }}
             />
@@ -131,7 +134,7 @@ export default function TimeWheelPickerModal(props: Props) {
               renderItem={({ item, index }) => renderWheelItem(item, index === hourIdx)}
             />
 
-            <Text className="text-[#E7CA66] text-3xl mx-3 font-bold">:</Text>
+            <Text style={{ color: C.primary, fontSize: 28, marginHorizontal: 12, fontWeight: "700" }}>:</Text>
 
             <FlatList
               ref={minuteRef}
@@ -158,18 +161,19 @@ export default function TimeWheelPickerModal(props: Props) {
             <TouchableOpacity
               onPress={onCancel}
               className="flex-1 py-3 rounded-xl border mr-2"
-              style={{ backgroundColor: colors.input, borderColor: colors.border }}
+              style={{ backgroundColor: C.surfaceAlt, borderColor: C.border }}
               activeOpacity={0.9}
             >
-              <Text className="text-center text-[#E7CA66] font-semibold">Batal</Text>
+              <Text style={{ textAlign: "center", color: C.primary, fontWeight: "600" }}>Batal</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={() => onConfirm(tempTime)}
-              className="flex-1 py-3 rounded-xl bg-[#E7CA66] ml-2"
+              className="flex-1 py-3 rounded-xl ml-2"
+              style={{ backgroundColor: C.primary }}
               activeOpacity={0.9}
             >
-              <Text className="text-center text-black font-bold">Simpan</Text>
+              <Text style={{ textAlign: "center", color: C.bg, fontWeight: "700" }}>Simpan</Text>
             </TouchableOpacity>
           </View>
         </View>

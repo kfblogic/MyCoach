@@ -26,6 +26,7 @@ import {
   type HealthProfile,
   goalsRows, parqRows, lifestyleRows, bodyRows, physicalRows, formatHealthDate,
 } from "@lib/health/healthRows";
+import { C } from "@components/auth/AuthTokens";
 
 type Profile = {
   full_name: string | null;
@@ -141,7 +142,7 @@ export default function TrainerCustomerHealthDetail() {
 
   if (loading) {
     return (
-      <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
+      <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
         <SafeAreaView style={{ flex: 1, justifyContent: "center", alignItems: "center" }} edges={["bottom", "left", "right"]}>
           <ActivityIndicator color="#E7CA66" size="large" />
         </SafeAreaView>
@@ -150,7 +151,7 @@ export default function TrainerCustomerHealthDetail() {
   }
 
   return (
-    <LinearGradient colors={colors.gradient as any} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }} edges={["bottom", "left", "right"]}>
         <BackHeader title={customerName} backTo={backTo} />
 

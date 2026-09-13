@@ -32,6 +32,7 @@ import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { svgIcon } from "@lib/icons";
 import { fetchProvinces, fetchCities, fetchDistricts, type RegionItem } from "@lib/regionApi";
+import { fetchNominatimResults } from "@lib/nominatimSearch";
 import type { LocationItem } from "@forms/AddressForm";
 
 import SearchSvg from "@icons/search.svg";
@@ -83,12 +84,7 @@ function detailFromAddress(p: PlaceResult): string {
 }
 
 async function searchPlaces(query: string): Promise<PlaceResult[]> {
-  const url =
-    "https://nominatim.openstreetmap.org/search" +
-    `?q=${encodeURIComponent(query)}&format=json&countrycodes=id&addressdetails=1&limit=15`;
-  const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
-  const json = await res.json();
-  if (!Array.isArray(json)) return [];
+  const json = await fetchNominatimResults(query, { limit: 15 });
   return json.map((r: any) => {
     const a = r.address ?? {};
     return {
@@ -108,12 +104,14 @@ async function searchPlaces(query: string): Promise<PlaceResult[]> {
   });
 }
 
-/** Reverse geocode Nominatim (gratis, tanpa API key) — dipakai saat pin digeser/di-tap/GPS. */
+/** Reverse geocode Nominatim (gratis, tanpa API key) — dipakai saat pin digeser/di-tap/GPS.
+ * `zoom=18` = presisi level bangunan (paling detail yang Nominatim punya — default-nya
+ * cuma level jalan/area, sering ketinggalan nama gedung/gang kecil). */
 async function reverseGeocode(lat: number, lng: number): Promise<PlaceResult | null> {
   try {
     const url =
       `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}` +
-      "&format=json&addressdetails=1&accept-language=id";
+      "&format=json&addressdetails=1&zoom=18&accept-language=id";
     const res = await fetch(url, { headers: { "User-Agent": "MyCoachApp/1.0" } });
     const r = await res.json();
     if (!r?.address) return null;
@@ -239,7 +237,7 @@ export default function CustomerAddressForm({
         showAppAlert({ type: "warning", title: "Izin lokasi ditolak", message: "Aktifkan izin lokasi di pengaturan aplikasi." });
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
       await onPinMove(pos.coords.latitude, pos.coords.longitude);
     } catch (e: any) {
       showAppAlert({ type: "error", title: "Gagal ambil lokasi", message: e?.message || "Coba lagi." });

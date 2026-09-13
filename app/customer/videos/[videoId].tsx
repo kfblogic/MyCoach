@@ -20,7 +20,7 @@ import { CategoryLoader } from "@ui/CategoryLoader";
 import { useCoachVideo } from "@hooks/customer/useCoachVideos";
 import { useVideoComments } from "@hooks/customer/useVideoComments";
 import { useVideoLikes } from "@hooks/customer/useVideoLikes";
-import { getVideoPublicUrl, incrementVideoView } from "@lib/trainer/videoActions";
+import { getVideoPublicUrl, incrementVideoView, formatVideoDate } from "@lib/trainer/videoActions";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -40,13 +40,6 @@ const ShareIcon = svgIcon(UploadSvg);
 const HeartIcon = svgIcon(HeartSvg);
 
 const H_PAD = cw(4.3);
-
-function formatPublished(iso: string): string {
-  const d = new Date(iso);
-  const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  const time = `${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`;
-  return `${date} ${time}`;
-}
 
 export default function VideoPlayerScreen() {
   const { videoId } = useLocalSearchParams<{ videoId: string }>();
@@ -143,7 +136,7 @@ export default function VideoPlayerScreen() {
               }}
             >
               <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>
-                {formatViews(video.views)}   {formatPublished(video.created_at)}
+                {formatViews(video.views)}   {formatVideoDate(video.created_at)}
               </Text>
 
               <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.4) }}>
@@ -246,7 +239,7 @@ export default function VideoPlayerScreen() {
                         {comment.author_name}
                       </Text>
                       <Text style={{ fontFamily: F.body, fontSize: cw(2.9), color: C.textMuted, marginLeft: cw(2) }}>
-                        {formatPublished(comment.created_at)}
+                        {formatVideoDate(comment.created_at)}
                       </Text>
                     </View>
                     <Text

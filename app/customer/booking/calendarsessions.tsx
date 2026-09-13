@@ -784,7 +784,7 @@ export default function CalendarSessionScreen() {
 
   // === Render
   return (
-    <LinearGradient colors={["#000000", "#121212", "#0A0A0A"]} style={{ flex: 1 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
       <HeaderActions backTo="back" title={mode === "reschedule" ? "Reschedule" : "Set Schedule"} forceDark hideChat />
       <ScrollView
         className="flex-1 p-5"

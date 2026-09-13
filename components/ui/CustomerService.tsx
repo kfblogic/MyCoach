@@ -15,6 +15,7 @@ import * as Location from "expo-location";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { C } from "@components/auth/AuthTokens";
 import {
   UserIcon,
   CpuChipIcon,
@@ -202,10 +203,7 @@ const CustomerServiceReusable: React.FC<CustomerServiceProps> = ({ role }) => {
       style={{ flex: 1, backgroundColor: colors.bg }}
     >
       <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-        <LinearGradient
-          colors={colors.gradient}
-          style={{ flex: 1 }}
-        >
+        <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1 }}>
           {/* ================= SELECT MODE ================= */}
           {chatMode === "select" && (
             <View className="flex-1 justify-center items-center px-8">

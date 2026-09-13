@@ -24,6 +24,7 @@ import { TAB_BAR_SPACER_HEIGHT } from "@components/trainer/TrainerTabBar";
 import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
 import { goToBookingDetail } from "@lib/trainer/bookingNavigation";
 import { useTranslation } from "@lib/i18n/useTranslation";
+import { C } from "@components/auth/AuthTokens";
 
 function todayStr() {
   const d = new Date();
@@ -160,7 +161,7 @@ export default function TrainerCalendarScreen() {
   };
 
   return (
-    <LinearGradient colors={colors.gradient} style={{ flex: 1, paddingTop: 50 }}>
+    <LinearGradient colors={[C.bg, C.bg]} style={{ flex: 1, paddingTop: 50 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 12 }}>
         <Text style={{ color: colors.text, fontSize: 26, fontWeight: "800" }}>CALENDAR</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
