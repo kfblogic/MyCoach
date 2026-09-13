@@ -385,7 +385,7 @@ export default function ListCoach() {
     categoryName: params.category as string | undefined,
     search: (params.search as string | undefined) ?? "",
     centerLocation,
-    maxDistanceKm: centerLocation ? 15 : undefined,
+    maxDistanceKm: centerLocation ? 8 : undefined,
   });
 
   const [refreshing, setRefreshing] = useState(false);
