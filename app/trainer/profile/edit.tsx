@@ -613,7 +613,7 @@ export default function TrainerProfileSetting() {
               <DisplayFieldRow
                 label="Location"
                 value={verificationLoading ? "Memuat…" : verification?.city ?? "Lengkapi di Verifikasi Akun"}
-                onEdit={() => router.push("/trainer/profile/verify")}
+                onEdit={() => router.push("/trainer/address")}
               />
             </View>
           )}
