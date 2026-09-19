@@ -17,7 +17,8 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 | Tampilan & Ukuran (persen) | PASS | Layar/Teks/Ikon 80–150%, pratinjau live, efek global terverifikasi di Home/Akun. |
 | Alert inline di modal (iOS) | PARSIAL | Diuji via flag paksa di Android (tampil, tanpa crash); belum di perangkat iOS. |
 | Upload video asli | BELUM | Tidak ada file video di perangkat. Layar upload dirender & divalidasi visual. |
-| Web admin (jarak) | BELUM | Migration belum di-apply (MCP Supabase Unauthorized). Kode admin siap dan sudah di-push ke repo web (`f15bc48`). |
+| Batas jarak (DB) | PASS | Migration di-apply lewat `npx supabase@latest db query --linked` (login CLI; MCP masih Unauthorized). Kolom `payment_settings.max_trainer_distance_km` ada, default 8. Policy baca `authenticated` sudah ada sebelumnya, jadi tidak ditambah. |
+| Batas jarak (web admin → device) | BELUM | Kode admin sudah di-push (`f15bc48`); perlu customer dengan lokasi gym aktif + akun admin untuk uji ujung-ke-ujung. |
 
 ## Load test (100 user, read-only, anon key)
 `node scripts/loadtest/run.mjs 100 5` → 2.500 request, 0 error. p50 ≈ 120 ms, p95 ≈ 0,65–1,1 s, max 7 s (outlier tunggal).
@@ -26,8 +27,13 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 31 tabel sensitif dicoba baca tanpa login. Hanya `trainer_videos` terbaca (feed publik, disengaja). Sisanya 0 baris / tabel tidak ada.
 
 ## Belum dikerjakan / risiko
-- Migration `payment_settings_max_trainer_distance.sql` belum di-apply → batas jarak jatuh ke 8 km.
 - Tag/visibility video & status moderasi butuh migration baru.
 - `ios.supportsTablet` sudah `true` di `app.json`; baru berlaku setelah native build (EAS), tidak lewat OTA.
 - Audit RLS mendalam (`get_advisors`), uji role admin di web, uji iOS/tablet fisik.
 - Toast RN "Open debugger to view warnings" masih muncul di dev; log hanya menunjukkan error transien hot-reload.
+
+## Audit RLS via SQL (baca-saja, `pg_policies`)
+- Semua tabel `public` memakai RLS. Policy tulis terbuka (`true`) hanya `contact_messages` INSERT (form kontak, disengaja).
+- **TEMUAN TINGGI — `profiles_select_authenticated` (`using (true)`)**: setiap user login (mis. customer) bisa membaca SELURUH baris `profiles` termasuk `email`, `phone`, `address`/`address_detail`, `birth_date`, `height`, `weight`, `is_admin`, `account_status` milik semua user. Perbaikan butuh desain: view/RPC informasi publik (nama, avatar, bio, role, gender) + policy baris (milik sendiri, admin, lawan booking/chat) dan penyesuaian pembaca profil di app + web admin. Belum diubah (risiko merusak layar yang membaca nama/avatar).
+- **TEMUAN SEDANG — `authenticated can insert notifications`** (`with_check: auth.role()='authenticated'`): user login bisa menyisipkan notifikasi untuk user MANA PUN (spoofing/phishing). Perbaikan: insert lewat RPC security definer dengan validasi relasi (booking/chat) dan cabut policy insert langsung.
+- Rendah: `error_log_anon_insert` (anon bisa spam log), `trainer_video_likes_read` & `trainer_photos_select_all` terbuka (publik by design).
