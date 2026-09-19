@@ -61,11 +61,21 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method Not Allowed" }, 405);
 
   try {
+    // Autentikasi: pemanggil harus user login dan hanya boleh top up untuk DIRINYA SENDIRI
+    // (sebelumnya customer_id dari body dipercaya begitu saja).
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    const { data: authData, error: authErr } = token
+      ? await supabase.auth.getUser(token)
+      : { data: { user: null }, error: new Error("no token") };
+    const caller = authData?.user;
+    if (authErr || !caller) return json({ error: "Unauthorized" }, 401);
+
     const body = await req.json().catch(() => ({}));
     const customer_id = body?.customer_id;
     const points = body?.points;
 
     if (!customer_id) return json({ error: "customer_id_required" }, 400);
+    if (customer_id !== caller.id) return json({ error: "Forbidden" }, 403);
 
     if (
       typeof points !== "number" ||
