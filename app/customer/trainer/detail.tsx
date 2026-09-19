@@ -284,7 +284,7 @@ export default function CoachProfileScreen() {
         )}
 
         <SectionHeader
-          title={`${services.length} Services`}
+          title={`${services.length} ${services.length === 1 ? "Service" : "Services"}`}
           onSeeAll={
             services.length > 3
               ? () => router.push({ pathname: "/customer/trainer/services", params: { id: String(id) } })
@@ -376,7 +376,7 @@ export default function CoachProfileScreen() {
         {videos.length ? (
           <>
             <SectionHeader
-              title={`${videos.length} Videos`}
+              title={`${videos.length} ${videos.length === 1 ? "Video" : "Videos"}`}
               onSeeAll={() => router.push({ pathname: "/customer/videos", params: { trainerId: String(id) } })}
             />
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: wp("3%") }}>

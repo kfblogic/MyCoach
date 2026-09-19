@@ -341,7 +341,7 @@ export default function TrainerPreview() {
 
         {/* SERVICES */}
         <View style={{ marginTop: hp(3) }}>
-          <SectionHeader title={`${services.length} Services`} onSeeAll={() => router.push("/trainer/specializations")} />
+          <SectionHeader title={`${services.length} ${services.length === 1 ? "Service" : "Services"}`} onSeeAll={() => router.push("/trainer/specializations")} />
           {services.length === 0 ? (
             <Text style={{ color: C.textMuted, fontSize: wp(3.2) }}>Belum ada jasa aktif.</Text>
           ) : (
@@ -365,7 +365,7 @@ export default function TrainerPreview() {
 
         {/* VIDEOS */}
         <View style={{ marginTop: hp(3) }}>
-          <SectionHeader title={`${videos.length} Videos`} onSeeAll={() => router.push("/trainer/videos")} />
+          <SectionHeader title={`${videos.length} ${videos.length === 1 ? "Video" : "Videos"}`} onSeeAll={() => router.push("/trainer/videos")} />
           {videos.length === 0 ? (
             <Text style={{ color: C.textMuted, fontSize: wp(3.2) }}>Belum ada video.</Text>
           ) : (

@@ -14,7 +14,7 @@ export function formatViews(v: number | null | undefined): string {
   const n = Number(v ?? 0);
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M Views`;
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K Views`;
-  return `${n} Views`;
+  return `${n} ${n === 1 ? "View" : "Views"}`;
 }
 
 export default function VideoCard({ video, width }: { video: PublicVideo; width?: number | string }) {

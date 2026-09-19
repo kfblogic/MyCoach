@@ -110,7 +110,7 @@ export default function ManageVideoScreen() {
                   {!!v.category_name && <Text style={{ color: C.primary, fontSize: 12, fontWeight: "600" }}>{v.category_name}</Text>}
                   <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: cw(3.6) }} numberOfLines={2}>{v.title}</Text>
                   <Text style={{ color: C.textMuted, fontSize: 12, marginTop: 4 }}>
-                    {v.views} Views · {v.likes} Likes · {formatVideoDate(v.created_at)}
+                    {v.views} {v.views === 1 ? "View" : "Views"} · {v.likes} {v.likes === 1 ? "Like" : "Likes"} · {formatVideoDate(v.created_at)}
                   </Text>
                   <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 14, marginTop: 8 }}>
                     <TouchableOpacity onPress={() => router.push(`/trainer/videos/${v.id}`)} style={{ borderWidth: 1, borderColor: C.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 5 }}>
