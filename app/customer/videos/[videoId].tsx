@@ -1,5 +1,6 @@
 // app/customer/videos/[videoId].tsx — Figma_Customer/Home/Videos Player.png
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "@lib/supabase";
 import {
   View,
   Text,
@@ -55,6 +56,7 @@ export default function VideoPlayerScreen() {
 
   const sourceUri = useMemo(() => (video?.video_path ? getVideoPublicUrl(video.video_path) : ""), [video?.video_path]);
   // Kontrol pemutar memakai kontrol native platform (bukan kontrol gambar).
+  const [liveViews, setLiveViews] = useState<number | null>(null);
   const player = useVideoPlayer(sourceUri, (p) => {
     p.loop = false;
   });
@@ -62,7 +64,12 @@ export default function VideoPlayerScreen() {
   useEffect(() => {
     if (!videoId || countedRef.current || !video) return;
     countedRef.current = true;
-    void incrementVideoView(videoId);
+    // RPC membatasi 1x/user/hari; baca ulang jumlah views supaya tampilan ikut naik.
+    void (async () => {
+      await incrementVideoView(videoId);
+      const { data } = await supabase.from("trainer_videos").select("views").eq("id", videoId).maybeSingle();
+      if (typeof data?.views === "number") setLiveViews(data.views);
+    })();
   }, [videoId, video]);
 
   if (loading || !video) {
@@ -136,7 +143,7 @@ export default function VideoPlayerScreen() {
               }}
             >
               <Text style={{ fontFamily: F.body, fontSize: cw(3.2), color: C.textSecondary }}>
-                {formatViews(video.views)}   {formatVideoDate(video.created_at)}
+                {formatViews(liveViews ?? video.views)}   {formatVideoDate(video.created_at)}
               </Text>
 
               <View style={{ flexDirection: "row", alignItems: "center", gap: cw(2.4) }}>
@@ -215,7 +222,7 @@ export default function VideoPlayerScreen() {
             {/* KOMENTAR */}
             <View style={{ backgroundColor: C.surface, borderRadius: cw(3.2), padding: cw(3.6), marginTop: hp("2%") }}>
               <Text style={{ fontFamily: F.body, fontSize: cw(3.3), color: C.textSecondary }}>
-                {comments.length} Comments
+                {comments.length} {comments.length === 1 ? "Comment" : "Comments"}
               </Text>
 
               {comments.map((comment) => (
@@ -261,7 +268,7 @@ export default function VideoPlayerScreen() {
                 <TextInput
                   value={draft}
                   onChangeText={setDraft}
-                  placeholder="Write a commentar"
+                  placeholder="Write a comment"
                   placeholderTextColor={C.placeholder}
                   multiline
                   style={{

@@ -52,3 +52,8 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - Simulasi (transaksi ter-rollback): anon ditolak untuk fungsi/view yang dicabut; customer tetap bisa memakai RPC & view miliknya; `notify_trainer_new_booking_for` ditolak untuk customer.
 - **Semua migration keamanan SUDAH di-apply** (notifications step1+2, security_hardening_rpc_views, profiles step1+2).
 - Verifikasi pasca-apply: advisor security kini ERROR×3 (view definer yang disengaja) + WARN anon-exec ×2 (`is_admin`, `is_active_user`, disengaja) + WARN authenticated-exec ×25 (RPC client yang memeriksa `auth.uid()`) + leaked-password (N/A). Probe anon: semua view/RPC/insert `notifications` ditolak (401/404). Device customer (Points, Home, Search, Chat) dan trainer (Chat, Members, Bookings) normal tanpa error JS.
+
+## Sisi customer — video coach (device customer, 2026-09-19)
+- PASS: video baru muncul di Home ("Popular Coach Videos") & layar Videos (avatar+nama coach, kategori berwarna, views, tanggal+jam); layar player memutar video sampai selesai; like (hati merah, tersimpan 1 baris `trainer_video_likes`, `likes`=1); komentar tersimpan dengan nama penulis (via `profiles_public`).
+- **TEMUAN (produksi)**: `increment_video_view` di DB adalah versi LAMA (naik tanpa batas, tabel `trainer_video_views` tidak ada) — `customer_video_feed.sql` bagian 1 belum pernah ter-apply. Siapa pun yang login bisa menggelembungkan views dengan memanggil RPC berulang. Migration `customer_video_views_dedupe.sql` disiapkan (simulasi transaksi: 3 panggilan/hari → +1). MENUNGGU di-apply user.
+- Diperbaiki di kode: placeholder "Write a commentar" → "Write a comment", "1 Comments" → "1 Comment", angka views di player ikut naik setelah dihitung.
