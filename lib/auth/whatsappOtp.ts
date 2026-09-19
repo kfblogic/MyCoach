@@ -1,6 +1,7 @@
 // lib/auth/whatsappOtp.ts
 // Klien untuk verifikasi nomor WhatsApp saat signup (edge function
 // send-whatsapp-otp / verify-whatsapp-otp, WhatsApp Cloud API resmi Meta).
+import { functionErrorMessage } from "@lib/functionError";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 
@@ -39,13 +40,7 @@ export async function sendWhatsappOtp(phone: string): Promise<OtpResult> {
     return { ok: true };
   } catch (e: any) {
     logErrorToServer({ error: e, tag: "whatsappOtp:send" });
-    return {
-      ok: false,
-      message:
-        e?.message?.includes("503") || e?.message?.includes("dikonfigurasi")
-          ? "Verifikasi WhatsApp belum aktif di server."
-          : e?.message ?? "Gagal mengirim kode WhatsApp.",
-    };
+    return { ok: false, message: await functionErrorMessage(e, "Gagal mengirim kode WhatsApp.") };
   }
 }
 
@@ -66,6 +61,6 @@ export async function verifyWhatsappOtp(
     return { ok: true };
   } catch (e: any) {
     logErrorToServer({ error: e, tag: "whatsappOtp:verify" });
-    return { ok: false, message: e?.message ?? "Gagal memverifikasi kode." };
+    return { ok: false, message: await functionErrorMessage(e, "Gagal memverifikasi kode.") };
   }
 }
