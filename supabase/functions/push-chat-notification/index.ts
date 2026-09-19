@@ -37,20 +37,35 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method Not Allowed" }, 405);
 
   try {
+    // Autentikasi: fungsi ini memakai service role, jadi HARUS memastikan pemanggil adalah
+    // pengirim pesan yang sah. Tanpa ini siapa pun (bahkan hanya dengan anon key) bisa mengirim
+    // push berisi teks bebas ke user mana pun (phishing).
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    const { data: authData, error: authErr } = token
+      ? await supabase.auth.getUser(token)
+      : { data: { user: null }, error: new Error("no token") };
+    const caller = authData?.user;
+    if (authErr || !caller) return json({ error: "Unauthorized" }, 401);
+
     const payload: PushPayload = await req.json();
-    const {
-      conversation_id,
-      trainer_id,
-      customer_id,
-      last_sender_id,
-      last_message,
-      unread_for_trainer,
-      unread_for_customer,
-    } = payload;
+    const { conversation_id, last_sender_id } = payload;
+    const last_message = String(payload.last_message ?? "").slice(0, 200);
 
     if (!conversation_id || !last_sender_id) {
       return json({ error: "Missing required fields" }, 400);
     }
+    if (last_sender_id !== caller.id) return json({ error: "Forbidden" }, 403);
+
+    // Peserta percakapan diambil dari DB (bukan dari body) dan pengirim harus salah satunya.
+    const { data: conv } = await supabase
+      .from("conversations")
+      .select("trainer_id, customer_id")
+      .eq("id", conversation_id)
+      .maybeSingle();
+    if (!conv) return json({ error: "Conversation not found" }, 404);
+    const trainer_id = String(conv.trainer_id);
+    const customer_id = String(conv.customer_id);
+    if (caller.id !== trainer_id && caller.id !== customer_id) return json({ error: "Forbidden" }, 403);
 
     // Tentukan siapa penerima notifikasi (yang BUKAN pengirim)
     const recipientId =
@@ -152,7 +167,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify(messages),
     });
 
-    const pushResult = await pushResponse.json();
+    await pushResponse.json().catch(() => null);
 
     return json({
       ok: true,
@@ -160,10 +175,9 @@ Deno.serve(async (req) => {
       sender: last_sender_id,
       title,
       tokens_sent: tokenRows.length,
-      push_result: pushResult,
     });
   } catch (e) {
     console.error("[push-chat-notification] error:", e);
-    return json({ error: "Internal Server Error", detail: String(e) }, 500);
+    return json({ error: "Internal Server Error" }, 500);
   }
 });

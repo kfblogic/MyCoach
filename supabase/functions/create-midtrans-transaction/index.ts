@@ -21,6 +21,9 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const supabase = createClient(SUPABASE_URL!, SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 
 Deno.serve(async (req) => {
+  // DEPRECATED (QA 2026-09): tidak dipakai app (pembayaran memakai Pakasir), menerima jumlah
+  // dari client tanpa autentikasi, dan menulis tabel payments dengan service role. Dinonaktifkan.
+  return new Response(JSON.stringify({ error: "Gone" }), { status: 410, headers: { "Content-Type": "application/json" } });
   if (req.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
 
   try {
