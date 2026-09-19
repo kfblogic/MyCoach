@@ -1,3 +1,4 @@
+import { sendNotification } from "@lib/notifications/sendNotification";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -424,13 +425,12 @@ const CustomerHistory: React.FC = () => {
         return;
       }
 
-      await supabase.from("notifications").insert({
-        user_id: b.trainer_id,
-        role: "trainer",
+      await sendNotification({
+        userId: b.trainer_id,
         type: "rescheduled",
         title: "Jadwal Diubah Customer",
         message: "Customer mengubah jadwal sesi latihan.",
-        booking_id: bookingId,
+        bookingId: bookingId,
         data: { customer_id: b.customer_id, service_category_id: b.service_category_id, sessions: newSessions },
       });
 
@@ -489,13 +489,12 @@ const CustomerHistory: React.FC = () => {
         await supabase.rpc("customer_refund_for_booking", { p_booking_id: bookingId, p_note: note });
       } catch { }
 
-      await supabase.from("notifications").insert({
-        user_id: b.trainer_id,
-        role: "trainer",
+      await sendNotification({
+        userId: b.trainer_id,
         type: "canceled",
         title: "Booking Dibatalkan",
         message: "Customer membatalkan salah satu sesi latihan.",
-        booking_id: bookingId,
+        bookingId: bookingId,
         data: {
           customer_id: b.customer_id,
           service_category_id: b.service_category_id,

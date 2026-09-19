@@ -1,4 +1,5 @@
 ﻿// app/customer/gym/index.tsx
+import { sendNotification } from "@lib/notifications/sendNotification";
 import { useMaxTrainerDistance } from "@hooks/customer/useMaxTrainerDistance";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -2198,13 +2199,12 @@ function ComplaintModal({
       if (error) throw error;
 
       // Notify trainer
-      await supabase.from("notifications").insert({
-        user_id: item.trainerId,
-        role: "trainer",
+      await sendNotification({
+        userId: item.trainerId,
         type: "booking_cancelled",
         title: "Ada Kendala dari Customer",
         message: `${customerName} mengajukan kendala pada sesi ${item.date}`,
-        booking_id: item.bookingId,
+        bookingId: item.bookingId,
         data: { bookingId: item.bookingId },
       });
 

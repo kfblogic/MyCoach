@@ -1,3 +1,4 @@
+import { sendNotification } from "@lib/notifications/sendNotification";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -451,13 +452,12 @@ const TrainerHistory: React.FC = () => {
       } catch { }
 
       // notif trainer
-      await supabase.from("notifications").insert({
-        user_id: b.trainer_id,
-        role: "trainer",
+      await sendNotification({
+        userId: b.trainer_id,
         type: "canceled",
         title: "Booking Dibatalkan",
         message: "Customer membatalkan salah satu sesi latihan.",
-        booking_id: bookingId,
+        bookingId: bookingId,
         data: {
           customer_id: b.customer_id,
           service_category_id: b.service_category_id,

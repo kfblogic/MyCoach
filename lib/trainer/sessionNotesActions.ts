@@ -1,3 +1,4 @@
+import { sendNotification } from "@lib/notifications/sendNotification";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 
@@ -35,14 +36,13 @@ export async function shareSessionNotes(
   // pelanggaran CHECK constraint `notifications_type_check` tidak pernah ketahuan).
   await Promise.all(
     rows.map(async (r) => {
-      const { error: notifErr } = await supabase.from("notifications").insert({
-        user_id: r.customer_id,
-        role: "customer",
+      const { error: notifErr } = await sendNotification({
+        userId: r.customer_id,
         type: "session_note_shared",
         title: "Catatan Sesi Dibagikan",
         message: "Trainer membagikan catatan untuk sesi latihanmu.",
         data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
-        is_read: false,
+        bookingId: bookingId,
       });
       if (notifErr) {
         logErrorToServer({ error: notifErr, tag: "shareSessionNotes:insertNotification" });

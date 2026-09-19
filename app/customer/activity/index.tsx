@@ -4,6 +4,7 @@
 // Figma (`@lib/icons`), dan header standar `HeaderActions`. Sebelumnya masih
 // memakai `useTheme()` + heroicons + emas legacy #E7CA66, satu-satunya layar
 // customer yang tertinggal dari rombak Figma.
+import { sendNotification } from "@lib/notifications/sendNotification";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, Modal,
@@ -1576,13 +1577,12 @@ function AjukanKendalaActivity({
       });
       if (error) throw error;
 
-      await supabase.from("notifications").insert({
-        user_id: info.booking.coach_id,
-        role: "trainer",
+      await sendNotification({
+        userId: info.booking.coach_id,
         type: "booking_cancelled",
         title: "Ada Kendala dari Customer",
         message: `${customerName} mengajukan kendala pada sesi ${info.session.date}`,
-        booking_id: info.booking.id,
+        bookingId: info.booking.id,
         data: { bookingId: info.booking.id },
       });
 

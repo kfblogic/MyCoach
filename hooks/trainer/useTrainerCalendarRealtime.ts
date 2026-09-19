@@ -1,3 +1,4 @@
+import { sendNotification } from "@lib/notifications/sendNotification";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@lib/supabase";
 import { formatSessionDate } from "@lib/formatSessionDate";
@@ -315,14 +316,13 @@ export function useTrainerCalendar() {
 
     if (booking.customer_id) {
       try {
-      await supabase.from("notifications").insert({
-        user_id: booking.customer_id,
-        role: "customer",
+      await sendNotification({
+        userId: booking.customer_id,
         type: "booking_confirmed",
         title: "Booking Dikonfirmasi Trainer",
         message: "Trainer telah mengkonfirmasi dan siap memulai sesi latihan Anda.",
         data: { booking_id: bookingId, trainer_id: trainerId },
-        is_read: false,
+        bookingId: bookingId,
       });
       } catch (_) {}
     }
@@ -353,15 +353,14 @@ export function useTrainerCalendar() {
 
     if (booking.customer_id) {
       try {
-        await supabase.from("notifications").insert({
-          user_id: booking.customer_id,
-          role: "customer",
+        await sendNotification({
+          userId: booking.customer_id,
           type: "booking_confirmed",
           title: "Sesi Dikonfirmasi Trainer",
           message: `Sesi ${formatSessionDate(sessionDate, normalizeHM(sessionTime))} telah dikonfirmasi trainer.`,
           data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
-          is_read: false,
-        });
+        bookingId: bookingId,
+      });
       } catch (_) {}
     }
     return { ok: true };
@@ -391,15 +390,14 @@ export function useTrainerCalendar() {
 
     if (booking.customer_id) {
       try {
-        await supabase.from("notifications").insert({
-          user_id: booking.customer_id,
-          role: "customer",
+        await sendNotification({
+          userId: booking.customer_id,
           type: "booking_rejected",
           title: "Sesi Ditolak Trainer",
           message: `Sesi ${formatSessionDate(sessionDate, normalizeHM(sessionTime))} tidak dapat diterima trainer.`,
           data: { booking_id: bookingId, session_date: sessionDate, session_time: sessionTime },
-          is_read: false,
-        });
+        bookingId: bookingId,
+      });
       } catch (_) {}
     }
     return { ok: true };
@@ -426,14 +424,13 @@ export function useTrainerCalendar() {
 
     if (booking.customer_id) {
       try {
-      await supabase.from("notifications").insert({
-        user_id: booking.customer_id,
-        role: "customer",
+      await sendNotification({
+        userId: booking.customer_id,
         type: "booking_rejected",
         title: "Booking Ditolak Trainer",
         message: "Trainer tidak dapat menerima sesi latihan ini.",
         data: { booking_id: bookingId },
-        is_read: false,
+        bookingId: bookingId,
       });
       } catch (_) {}
     }
@@ -535,14 +532,13 @@ export function useTrainerCalendar() {
 
     if (booking.customer_id) {
       try {
-      await supabase.from("notifications").insert({
-        user_id: booking.customer_id,
-        role: "customer",
+      await sendNotification({
+        userId: booking.customer_id,
         type: "upcoming",
         title: "Tambahan Sesi Dikonfirmasi",
         message: "Trainer telah mengkonfirmasi sesi tambahan Anda.",
         data: { booking_id: bookingId },
-        is_read: false,
+        bookingId: bookingId,
       });
       } catch (_) {}
     }
