@@ -78,7 +78,11 @@ Deno.serve(async (req) => {
     return json({ error: `Terlalu banyak permintaan kode. Coba lagi ${RATE_WINDOW_MINUTES} menit lagi.` }, 429);
   }
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  // RNG kriptografis (Math.random tidak aman untuk kode verifikasi). Rejection sampling
+  // agar distribusi 6 digit merata.
+  const rnd = new Uint32Array(1);
+  do { crypto.getRandomValues(rnd); } while (rnd[0] >= 4_294_000_000);
+  const code = String(100000 + (rnd[0] % 900000));
   const codeHash = await sha256(`${user.id}:${PURPOSE}:${code}`);
 
   const { error: insertErr } = await admin.from("email_otps").insert({
