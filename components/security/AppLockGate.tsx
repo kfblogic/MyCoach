@@ -69,6 +69,17 @@ export const useAppLocked = () => useContext(AppLockedContext);
 export const AppLockActivityContext = createContext<() => void>(() => {});
 export const useAppLockActivity = () => useContext(AppLockActivityContext);
 
+/**
+ * User id yang sudah membuka kunci di sesi app ini, per role. Subtree bisa di-remount
+ * tanpa app ditutup (mis. ganti "Ukuran Tampilan" di root layout) — tanpa ini gate
+ * mulai lagi dari `locked=true` dan minta PIN ulang. Dicocokkan ke user aktif di
+ * refreshPinState, jadi ganti akun / logout tetap terkunci.
+ */
+const unlockedUser: Partial<Record<Role, string>> = {};
+supabase.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_OUT") for (const k of Object.keys(unlockedUser)) delete unlockedUser[k as Role];
+});
+
 export default function AppLockGate({
   role,
   children,
@@ -82,7 +93,7 @@ export default function AppLockGate({
   // jadi app tidak pernah benar-benar terbuka tanpa PIN.
   const onForgotRoute = !!pathname && pathname.includes("forgot");
 
-  const [locked, setLocked] = useState(true);
+  const [locked, setLocked] = useState(() => !unlockedUser[role]);
   const [checking, setChecking] = useState(true);
   const [hasPin, setHasPin] = useState<boolean | null>(null);
   const [step, setStep] = useState<Step>("verify");
@@ -98,8 +109,15 @@ export default function AppLockGate({
   const lock = useCallback(() => {
     setValue("");
     setFirstPin("");
+    delete unlockedUser[role];
     setLocked(true);
-  }, []);
+  }, [role]);
+
+  const markUnlocked = useCallback(async () => {
+    const { data } = await supabase.auth.getUser();
+    if (data.user) unlockedUser[role] = data.user.id;
+    setLocked(false);
+  }, [role]);
 
   // Apakah akun ini sudah punya PIN? Kalau belum, overlay langsung minta membuat
   // (bukan melepas kunci) supaya tidak ada jalan masuk tanpa PIN sama sekali.
@@ -109,8 +127,13 @@ export default function AppLockGate({
       if (!auth.user) {
         // Belum login — layout auth yang mengurus, jangan tampilkan overlay.
         setHasPin(null);
+        delete unlockedUser[role];
         setLocked(false);
         return;
+      }
+      if (unlockedUser[role] && unlockedUser[role] !== auth.user.id) {
+        delete unlockedUser[role];
+        setLocked(true);
       }
       const { data, error } = await supabase.rpc(rpc.has);
       if (error) throw error;
@@ -201,7 +224,7 @@ export default function AppLockGate({
             return;
           }
           setValue("");
-          setLocked(false);
+          await markUnlocked();
         } finally {
           setBusy(false);
         }
@@ -231,7 +254,7 @@ export default function AppLockGate({
         setValue("");
         setHasPin(true);
         setStep("verify");
-        setLocked(false);
+        await markUnlocked();
       } catch (e: any) {
         logErrorToServer({ error: e, tag: `AppLockGate:${role}:setPin` });
         showAppAlert({ type: "error", title: "Gagal", message: e?.message ?? "Tidak dapat menyimpan PIN." });
