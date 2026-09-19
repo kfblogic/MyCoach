@@ -1,6 +1,6 @@
 import { supabase } from "@lib/supabase";
 
-/* Dipakai app/trainer/schedule/AddSessionPlanModal.tsx (bottom-sheet detail booking). */
+/* Dipakai components/trainer/session/AddSessionPlanModal.tsx (bottom-sheet detail booking). */
 
 export type SessionPlanEntry = {
   session_date: string;

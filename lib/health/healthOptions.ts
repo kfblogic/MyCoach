@@ -1,6 +1,6 @@
 // lib/health/healthOptions.ts
 // Pilihan chip + bentuk data Health Assessment (mengikuti Figma). Dipakai
-// bareng oleh wizard trainer (app/trainer/schedule/CustomerHealthModal, 5 step)
+// bareng oleh wizard trainer (components/trainer/session/CustomerHealthModal, 5 step)
 // dan wizard customer (app/customer/health-assessment, 4 step tanpa Physical).
 // Semua tersimpan di tabel customer_health_profiles.
 

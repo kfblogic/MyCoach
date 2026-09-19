@@ -35,7 +35,7 @@ import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { logErrorToServer } from "@lib/errorLogger";
-import ShareNotesModal, { type NoteParticipant } from "./ShareNotesModal";
+import ShareNotesModal, { type NoteParticipant } from "@components/trainer/session/ShareNotesModal";
 import { C } from "@components/auth/AuthTokens";
 
 const TRAINING_REPORT_BUCKET = "training-session-photos"; // ganti sesuai bucket kamu

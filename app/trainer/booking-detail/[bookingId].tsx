@@ -28,9 +28,9 @@ import { sessionProgress, ProgressBar } from "@components/trainer/BookingProgres
 import { useTrainerCalendar, firstActionableSession } from "@hooks/trainer/useTrainerCalendarRealtime";
 import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
 import { loadSessionPlans } from "@lib/trainer/sessionPlanActions";
-import AddSessionPlanModal from "../schedule/AddSessionPlanModal";
-import StartChoiceModal from "../schedule/StartChoiceModal";
-import CustomerHealthModal from "../schedule/CustomerHealthModal";
+import AddSessionPlanModal from "@components/trainer/session/AddSessionPlanModal";
+import StartChoiceModal from "@components/trainer/session/StartChoiceModal";
+import CustomerHealthModal from "@components/trainer/session/CustomerHealthModal";
 import SessionAttachmentsModal from "@components/trainer/SessionAttachmentsModal";
 import { C } from "@components/auth/AuthTokens";
 import { openMapsNavigation } from "@lib/openMapsNavigation";
