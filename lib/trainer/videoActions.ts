@@ -4,6 +4,7 @@ import { queryWithFallback } from "@lib/db/gracefulQuery";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 
 type UploadTask = ReturnType<typeof FileSystemLegacy.createUploadTask>;
+export const CANCELLED_MSG = "Upload dibatalkan.";
 
 export const VIDEO_BUCKET = "trainer-videos";
 
@@ -29,10 +30,17 @@ export async function generateThumbnail(videoUri: string) {
   }
 }
 
-/** Batas ukuran video upload (MB) — ditolak sebelum upload dimulai. */
-export const MAX_VIDEO_MB = 200;
+/**
+ * Batas ukuran video upload (MB) — ditolak SEBELUM upload dimulai. Nilainya mengikuti batas
+ * file global Storage Supabase proyek ini: 52.428.800 B (50 MiB) diterima, +1 B ditolak 413
+ * (diukur langsung, QA 2026-09). Naikkan hanya setelah batas itu dinaikkan di Dashboard
+ * (Project Settings > Storage > file size limit, butuh paket berbayar).
+ */
+export const MAX_VIDEO_MB = 50;
 
-export type UploadHandle = { cancel: () => Promise<void> };
+/** Pegangan upload: `cancelled` dicek di setiap fase (thumbnail, video, insert) sehingga pembatalan
+ * yang ditekan sebelum task video dibuat tetap berlaku. */
+export type UploadHandle = { current: UploadTask | null; cancelled: boolean };
 
 const EXT_BY_MIME: Record<string, string> = {
   "video/mp4": "mp4",
@@ -54,8 +62,9 @@ async function uploadFile(opts: {
   mime: string;
   kind: "video" | "thumb";
   onProgress?: (fraction: number) => void;
-  handle?: { current: UploadTask | null };
+  handle?: UploadHandle;
 }) {
+  if (opts.handle?.cancelled) throw new Error(CANCELLED_MSG);
   const ext = EXT_BY_MIME[opts.mime] ?? (extOf(opts.localUri) || "bin");
   const objectPath = `trainer/${opts.uid}/${Date.now()}_${opts.kind}.${ext}`;
   const { data: sess } = await supabase.auth.getSession();
@@ -81,11 +90,24 @@ async function uploadFile(opts: {
     }
   );
   if (opts.handle) opts.handle.current = task;
-  const res = await task.uploadAsync();
-  if (opts.handle) opts.handle.current = null;
-  if (!res) throw new Error("Upload dibatalkan.");
+  // dibatalkan tepat saat task dibuat
+  if (opts.handle?.cancelled) {
+    try { await task.cancelAsync(); } catch {}
+    opts.handle.current = null;
+    throw new Error(CANCELLED_MSG);
+  }
+  let res: Awaited<ReturnType<UploadTask["uploadAsync"]>> | undefined;
+  try {
+    res = await task.uploadAsync();
+  } catch (e) {
+    if (opts.handle?.cancelled) throw new Error(CANCELLED_MSG);
+    throw e;
+  } finally {
+    if (opts.handle) opts.handle.current = null;
+  }
+  if (!res || opts.handle?.cancelled) throw new Error(CANCELLED_MSG);
   if (res.status < 200 || res.status >= 300) {
-    if (res.status === 413) throw new Error(`Ukuran file melebihi batas server (maks ${MAX_VIDEO_MB} MB).`);
+    if (res.status === 413) throw new Error(`Ukuran file melebihi batas server. Pilih video maksimal ${MAX_VIDEO_MB} MB.`);
     if (res.status === 401 || res.status === 403) throw new Error("Tidak punya izin mengunggah. Coba login ulang.");
     throw new Error(`Upload gagal (kode ${res.status}).`);
   }
@@ -123,14 +145,14 @@ export async function uploadTrainerVideo(params: {
   description: string;
   categoryId: string | null;
   onProgress?: (fraction: number) => void;
-  handle?: { current: UploadTask | null };
+  handle?: UploadHandle;
 }) {
   // thumbnail dulu (kecil) → video (besar); kalau salah satu gagal, objek yang sudah naik dibersihkan.
   let thumbnailPath: string | null = null;
   let videoPath: string | null = null;
   try {
     if (params.thumbnailUri) {
-      thumbnailPath = await uploadFile({ uid: params.trainerId, localUri: params.thumbnailUri, mime: "image/jpeg", kind: "thumb" });
+      thumbnailPath = await uploadFile({ uid: params.trainerId, localUri: params.thumbnailUri, mime: "image/jpeg", kind: "thumb", handle: params.handle });
     }
     videoPath = await uploadFile({
       uid: params.trainerId,
@@ -141,6 +163,7 @@ export async function uploadTrainerVideo(params: {
       handle: params.handle,
     });
 
+    if (params.handle?.cancelled) throw new Error(CANCELLED_MSG);
     const { error } = await supabase.from("trainer_videos").insert({
       trainer_id: params.trainerId,
       category_id: params.categoryId,

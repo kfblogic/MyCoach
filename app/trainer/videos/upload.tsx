@@ -11,11 +11,12 @@ import { C, F } from "@components/auth/AuthTokens";
 import { VideoIcon as FilmIcon, UploadIcon as ArrowUpTrayIcon, ChevronDownIcon } from "@lib/icons";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { logErrorToServer } from "@lib/errorLogger";
+import { supabase } from "@lib/supabase";
 import { useAuthUserId } from "@hooks/useAuthUserId";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import { cw } from "@lib/responsive";
-import { generateThumbnail, uploadTrainerVideo, MAX_VIDEO_MB } from "@lib/trainer/videoActions";
+import { generateThumbnail, uploadTrainerVideo, MAX_VIDEO_MB, CANCELLED_MSG, type UploadHandle } from "@lib/trainer/videoActions";
 
 const fmtDuration = (ms?: number | null) => {
   if (!ms) return "";
@@ -30,7 +31,12 @@ export default function UploadVideoScreen() {
   const router = useRouter();
   const { userId } = useAuthUserId();
   const { groups } = useCategoriesRealtime();
-  const allCategories = groups.flatMap((g) => g.categories.map((c: any) => ({ ...c, groupName: g.name })));
+  const [ownCategoryIds, setOwnCategoryIds] = useState<string[]>([]);
+  // Layanan milik trainer diurutkan paling atas dan jadi default (bukan kategori pertama sistem).
+  const allCategories = groups
+    .flatMap((g) => g.categories.map((c: any) => ({ ...c, groupName: g.name, own: ownCategoryIds.includes(c.id) })))
+    .sort((a, b) => Number(b.own) - Number(a.own));
+  const pickedByUser = useRef(false);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [videoUri, setVideoUri] = useState<string | null>(null);
@@ -39,17 +45,35 @@ export default function UploadVideoScreen() {
   const [pickError, setPickError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
-  const taskRef = useRef<any>(null);
+  const uploadHandle = useRef<UploadHandle>({ current: null, cancelled: false }).current;
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState<string | null>(allCategories[0]?.id ?? null);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  // kategori muncul async (realtime) — set default begitu tersedia, jangan tetap null.
   useEffect(() => {
-    if (!categoryId && allCategories[0]?.id) setCategoryId(allCategories[0].id);
-  }, [allCategories.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!userId) return;
+    supabase
+      .from("trainer_specializations")
+      .select("category_id, status, is_active")
+      .eq("trainer_id", userId)
+      .then(({ data }) => {
+        // is_active bisa belum ada di DB lama -> hanya buang yang eksplisit false.
+        setOwnCategoryIds(
+          (data ?? [])
+            .filter((r: any) => (r.status === "approved" || r.status == null) && r.is_active !== false)
+            .map((r: any) => String(r.category_id))
+        );
+      });
+  }, [userId]);
+
+  // Default: layanan trainer sendiri; kalau belum punya, kategori pertama. Jangan menimpa pilihan user.
+  useEffect(() => {
+    if (pickedByUser.current) return;
+    const first = allCategories[0]?.id;
+    if (first && categoryId !== first) setCategoryId(first);
+  }, [allCategories.length, ownCategoryIds.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // blok tombol back Android selama upload berjalan
   useEffect(() => {
@@ -74,7 +98,12 @@ export default function UploadVideoScreen() {
   const pickVideo = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) { setPickError("Izinkan akses galeri di Pengaturan untuk memilih video."); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], quality: 1 });
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["videos"],
+      quality: 1,
+      // iOS: ekspor 720p H.264 agar muat di batas ukuran server (Android mengirim file apa adanya).
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+    });
     if (result.canceled || !result.assets?.[0]?.uri) return;
     await onAsset(result.assets[0]);
   };
@@ -89,7 +118,10 @@ export default function UploadVideoScreen() {
 
   const clearVideo = () => { setVideoUri(null); setThumbUri(null); setVideoMeta({ mime: null, size: null, duration: null }); };
 
-  const cancelUpload = async () => { try { await taskRef.current?.cancelAsync(); } catch {} };
+  const cancelUpload = async () => {
+    uploadHandle.cancelled = true;
+    try { await uploadHandle.current?.cancelAsync(); } catch {}
+  };
 
   const selectedCategory = allCategories.find((c) => c.id === categoryId);
   const categoryStyle = selectedCategory ? getGroupStyle(selectedCategory.groupName) : null;
@@ -101,6 +133,7 @@ export default function UploadVideoScreen() {
     if (!categoryId) { setFormError("Pilih subject/kategori video."); return; }
     setFormError(null);
     setProgress(0);
+    uploadHandle.cancelled = false;
     setUploading(true);
     try {
       await uploadTrainerVideo({
@@ -112,11 +145,11 @@ export default function UploadVideoScreen() {
         description: description.trim(),
         categoryId,
         onProgress: setProgress,
-        handle: taskRef,
+        handle: uploadHandle,
       });
       showAppAlert({ type: "success", title: "Video Terunggah", message: "Video kamu sudah tayang di profil coach.", actions: [{ label: "OK", onPress: () => router.back() }] });
     } catch (e: any) {
-      if (String(e?.message).includes("dibatalkan")) { setFormError("Upload dibatalkan."); }
+      if (e?.message === CANCELLED_MSG) { setFormError("Upload dibatalkan. Tidak ada video yang tersimpan."); }
       else {
         logErrorToServer({ error: e, tag: "UploadVideoScreen:handleUpload" });
         setFormError(e?.message ? `Gagal mengunggah: ${e.message}` : "Gagal mengunggah video. Periksa koneksi lalu coba lagi.");
@@ -223,10 +256,10 @@ export default function UploadVideoScreen() {
                   {allCategories.map((c) => (
                     <TouchableOpacity
                       key={c.id}
-                      onPress={() => { setCategoryId(c.id); setCategoryOpen(false); }}
+                      onPress={() => { pickedByUser.current = true; setCategoryId(c.id); setCategoryOpen(false); }}
                       style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: C.border }}
                     >
-                      <Text style={{ color: c.id === categoryId ? C.primary : C.textPrimary }}>{c.name}</Text>
+                      <Text style={{ color: c.id === categoryId ? C.primary : C.textPrimary }}>{c.name}{c.own ? "  ·  layananmu" : ""}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
