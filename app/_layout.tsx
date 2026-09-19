@@ -29,13 +29,13 @@ import AppAlertHost, { showAppAlert } from "@components/ui/AppAlert";
 import { ThemeProvider } from "@lib/ThemeContext";
 import { checkForOtaUpdate } from "@lib/otaUpdate";
 import { C } from "@components/auth/AuthTokens";
-import { loadDisplaySize, useDisplaySize } from "@lib/displayScale";
+import { loadDisplayPrefs, useDisplayKey } from "@lib/displayScale";
 import { MAX_CONTENT_WIDTH } from "@lib/responsiveScreen";
 
 function RootLayoutContent() {
   // Ukuran Tampilan (Kecil/Normal/Besar): cw()/wp()/hp() dibaca saat render, jadi subtree
   // di-remount (key) begitu pilihan berubah supaya seluruh layar langsung memakai faktor baru.
-  const displaySize = useDisplaySize();
+  const displaySize = useDisplayKey();
   const {
     maintenanceVisible,
     maintenancePayload,
@@ -112,7 +112,7 @@ export default function Layout() {
   // lewat review Play Store/App Store, cukup `eas update --branch <channel>`.
   useEffect(() => {
     void checkForOtaUpdate();
-    void loadDisplaySize();
+    void loadDisplayPrefs();
   }, []);
 
   useEffect(() => {

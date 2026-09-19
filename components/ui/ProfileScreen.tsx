@@ -34,7 +34,7 @@ import {
 import MenuItem from "@ui/MenuItem";
 import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 import { svgIcon } from "@lib/icons";
-import { DISPLAY_SIZES, setDisplaySize, useDisplaySize } from "@lib/displayScale";
+import { useDisplayPrefs } from "@lib/displayScale";
 import AssesmentSvg from "@icons/assesment.svg";
 import GoalsSvg from "@icons/goals.svg";
 import TrainingSvg from "@icons/training.svg";
@@ -129,13 +129,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const { theme, colors } = useTheme();
     const { status: verifStatus } = useVerificationStatus({ withCertificate: role === "trainer" });
     const { t, language } = useTranslation();
-    const displaySize = useDisplaySize();
-    const displayLabel = DISPLAY_SIZES.find((d) => d.key === displaySize)?.label ?? "Normal";
-    // ketuk = putar Kecil -> Normal -> Besar (root layout remount lewat key)
-    const cycleDisplaySize = () => {
-        const i = DISPLAY_SIZES.findIndex((d) => d.key === displaySize);
-        void setDisplaySize(DISPLAY_SIZES[(i + 1) % DISPLAY_SIZES.length].key);
-    };
+    const displayPrefs = useDisplayPrefs();
     const [refreshing, setRefreshing] = useState(false);
     const [videos, setVideos] = useState<TrainerVideo[]>([]);
 
@@ -645,9 +639,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             />
                             <MenuItem
                                 icon={<Cog6ToothIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
-                                label={`Ukuran Tampilan: ${displayLabel}`}
+                                label={`Tampilan & Ukuran: ${displayPrefs.layout}%`}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={cycleDisplaySize}
+                                onPress={() => router.push("/customer/display")}
                                 chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
@@ -739,9 +733,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             />
                             <MenuItem
                                 icon={<Cog6ToothIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
-                                label={`Ukuran Tampilan: ${displayLabel}`}
+                                label={`Tampilan & Ukuran: ${displayPrefs.layout}%`}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
-                                onPress={cycleDisplaySize}
+                                onPress={() => router.push("/trainer/display")}
                                 chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem

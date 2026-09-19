@@ -32,10 +32,22 @@ const WEB_STUBS = {
 // + menerapkan pengaturan Ukuran Tampilan (lib/responsiveScreen.ts) — semua platform.
 const RESPONSIVE_SHIM = path.resolve(__dirname, "lib/responsiveScreen.ts");
 
+// Text bawaan RN diganti wrapper yang menerapkan "Ukuran Teks" user (lib/ScaledText.tsx).
+// Hanya impor dari DALAM react-native yang dialihkan; wrapper sendiri mengimpor Text asli.
+const SCALED_TEXT = path.resolve(__dirname, "lib/ScaledText.tsx");
+const RN_DIR = path.sep + "node_modules" + path.sep + "react-native" + path.sep;
+
 const defaultResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === "react-native-responsive-screen") {
     return { type: "sourceFile", filePath: RESPONSIVE_SHIM };
+  }
+  if (
+    /(^|\/)Text\/Text$/.test(moduleName) &&
+    context.originModulePath &&
+    context.originModulePath.includes(RN_DIR)
+  ) {
+    return { type: "sourceFile", filePath: SCALED_TEXT };
   }
   if (platform === "web" && WEB_STUBS[moduleName]) {
     return {

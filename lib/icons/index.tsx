@@ -16,6 +16,7 @@
  * Category icons are not here either; they are self-contained badges resolved
  * by name in `lib/icons/categoryIcon.tsx`.
  */
+import { getIconFactor } from "@lib/displayScale";
 import React from "react";
 import type { SvgProps } from "react-native-svg";
 
@@ -161,7 +162,8 @@ export function svgIcon(Comp: React.FC<SvgProps>) {
     // tanpa ini setiap pemakaian yang memberi margin/opacity gagal dikompilasi.
     style?: SvgProps["style"];
   }) {
-    return <Comp width={size} height={size} color={color} style={style} />;
+    const px = size * getIconFactor();
+    return <Comp width={px} height={px} color={color} style={style} />;
   };
 }
 
