@@ -1,13 +1,12 @@
 import React from "react";
 import { View, Text, TouchableOpacity, Switch } from "react-native";
 import Animated, { ZoomIn, ZoomOut } from "react-native-reanimated";
-import { ClockIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import ServiceStatusBadge from "@components/trainer/specialist/ServiceStatusBadge";
 import { formatRupiah } from "@utils/formatRupiah";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
 import { C } from "@components/auth/AuthTokens";
-import { TrashIconFigma as TrashIcon } from "@lib/icons";
+import { ClockIcon, TrashIconFigma as TrashIcon } from "@lib/icons";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import { getCategoryAccent, getCategoryIcon, hasCategoryIcon } from "@lib/icons/categoryIcon";
 import { useTranslation } from "@lib/i18n/useTranslation";

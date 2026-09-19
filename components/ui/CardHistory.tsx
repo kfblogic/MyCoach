@@ -12,15 +12,15 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  CheckBadgeIcon,
+  VerifiedIcon as CheckBadgeIcon,
   ClockIcon,
-  CalendarDaysIcon,
-  XMarkIcon,
-  PlayCircleIcon,
+  CalendarIcon as CalendarDaysIcon,
+  CrossIcon as XMarkIcon,
+  PlayIconFigma as PlayCircleIcon,
   CheckCircleIcon,
-  ExclamationCircleIcon,
-  PencilSquareIcon,
-} from "react-native-heroicons/solid";
+  WarningIcon as ExclamationCircleIcon,
+  EditIcon as PencilSquareIcon,
+} from "@lib/icons";
 import { showAppAlert } from "@components/ui/AppAlert";
 
 export type Status =

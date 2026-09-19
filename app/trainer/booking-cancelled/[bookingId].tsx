@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowLeftIcon, MapPinIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon, LocationIcon as MapPinIcon } from "@lib/icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";

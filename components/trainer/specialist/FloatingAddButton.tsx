@@ -1,7 +1,7 @@
 import React from "react";
 import { TouchableOpacity, Text } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { PlusCircleIcon } from "react-native-heroicons/solid";
+import { AddIcon as PlusCircleIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 
 export default function FloatingAddButton({ onPress }: { onPress: () => void }) {

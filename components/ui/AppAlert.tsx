@@ -13,9 +13,9 @@ import { create } from "zustand";
 import {
   CheckCircleIcon,
   XCircleIcon,
-  ExclamationTriangleIcon,
-  InformationCircleIcon,
-} from "react-native-heroicons/solid";
+  WarningIcon as ExclamationTriangleIcon,
+  InfoIcon as InformationCircleIcon,
+} from "@lib/icons";
 import { useTheme } from "@hooks/useTheme";
 import { cw } from "@lib/responsive";
 

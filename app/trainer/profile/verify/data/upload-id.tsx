@@ -3,7 +3,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, F } from "@components/auth/AuthTokens";

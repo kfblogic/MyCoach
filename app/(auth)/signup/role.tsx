@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { View, TouchableOpacity, Text, ActivityIndicator, StatusBar } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { UserGroupIcon } from "react-native-heroicons/solid";
+import { GroupIcon as UserGroupIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
 import { supabase } from "@lib/supabase";

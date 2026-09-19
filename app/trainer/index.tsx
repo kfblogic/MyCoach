@@ -10,11 +10,11 @@ import {
   RefreshControl,
   Dimensions,
 } from "react-native";
-import { BellIcon, ChevronRightIcon, CheckBadgeIcon } from "react-native-heroicons/solid";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useRouter } from "expo-router";
 import { useProfile } from "@hooks/useProfile";
+import StatusTag from "@components/trainer/StatusTag";
 import { supabase } from "@lib/supabase";
 import { useTrainerBookingsRealtime, type TrainerHistoryBooking } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { useNotifications } from "@hooks/useNotifications";
@@ -25,7 +25,7 @@ import type { ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import { CategoryLoaderScreen } from "@ui/CategoryLoader";
 import { C, F } from "@components/auth/AuthTokens";
-import { PointsIcon, MembersIcon, BlockTimeIcon, PauseBookIcon, VacationIcon, TrainingIcon } from "@lib/icons";
+import { PointsIcon, MembersIcon, BlockTimeIcon, PauseBookIcon, VacationIcon, TrainingIcon, NotificationIcon as BellIcon, ChevronRightIcon, VerifiedIcon as CheckBadgeIcon } from "@lib/icons";
 import { getGroupStyleByHash } from "@components/auth/categoryGroupStyle";
 
 function isSessionActive(s: any) {
@@ -180,6 +180,10 @@ export default function HomeScreen() {
                 <View style={{ position: "absolute", top: wp(2), right: wp(2), width: wp(2.2), height: wp(2.2), borderRadius: wp(1.1), backgroundColor: "red" }} />
               )}
             </TouchableOpacity>
+          </View>
+          {/* Tag status: Sedang Izin (block/pause/vacation aktif) + Libur (hari ini tak ada jadwal) */}
+          <View style={{ paddingHorizontal: wp(6), marginTop: hp(1.2) }}>
+            <StatusTag trainerId={user?.id} />
           </View>
         </ImageBackground>
 

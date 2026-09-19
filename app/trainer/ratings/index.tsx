@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, Image, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { StarIcon } from "react-native-heroicons/solid";
+import { StarIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { C, F } from "@components/auth/AuthTokens";

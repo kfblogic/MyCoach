@@ -19,15 +19,15 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  ArrowLeftIcon,
+  BackIconFigma as ArrowLeftIcon,
   ChevronDownIcon,
-  ViewfinderCircleIcon,
+  BodyScanIcon as ViewfinderCircleIcon,
   HeartIcon,
-  BoltIcon,
-  IdentificationIcon,
-  UserIcon,
-  ClipboardDocumentCheckIcon,
-} from "react-native-heroicons/solid";
+  FlashIcon as BoltIcon,
+  ProfileCheckIcon as IdentificationIcon,
+  UserFigmaIcon as UserIcon,
+  BookingsCompleteIcon as ClipboardDocumentCheckIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";

@@ -15,11 +15,11 @@ import { C } from "@components/auth/AuthTokens";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  ArrowLeftIcon,
-  MagnifyingGlassIcon,
-  PlusIcon,
-  ChatBubbleLeftEllipsisIcon,
-} from "react-native-heroicons/solid";
+  BackIconFigma as ArrowLeftIcon,
+  SearchIcon as MagnifyingGlassIcon,
+  AddIcon as PlusIcon,
+  ChatIcon as ChatBubbleLeftEllipsisIcon,
+} from "@lib/icons";
 import { useTrainerChatList } from "@hooks/trainer/useTrainerChatList";
 import { useCustomerChatList } from "@hooks/customer/useCustomerChatList";
 import { useTheme } from "@hooks/useTheme";

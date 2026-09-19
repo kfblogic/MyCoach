@@ -1,7 +1,7 @@
 // components/ui/MenuItem.tsx
 import React from "react";
 import { TouchableOpacity, View, Text } from "react-native";
-import { ChevronRightIcon } from "react-native-heroicons/solid";
+import { ChevronRightIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { useTheme } from "@hooks/useTheme";

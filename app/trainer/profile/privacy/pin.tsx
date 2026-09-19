@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { LockClosedIcon, CheckCircleIcon } from "react-native-heroicons/solid";
+import { LockSquareIcon as LockClosedIcon, CheckCircleIcon } from "@lib/icons";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { useTrainerPinStatus } from "@hooks/trainer/useTrainerPinStatus";

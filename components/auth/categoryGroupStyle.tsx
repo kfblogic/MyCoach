@@ -4,14 +4,14 @@ import React from "react";
 import { View } from "react-native";
 import {
   FireIcon,
-  SparklesIcon,
+  LightingIcon as SparklesIcon,
   TrophyIcon,
-  ShieldCheckIcon,
-  MapIcon,
+  VerifiedIcon as ShieldCheckIcon,
+  DirectionIcon as MapIcon,
   HeartIcon,
-  LightBulbIcon,
+  LightingIcon as LightBulbIcon,
   ChartBarIcon,
-} from "react-native-heroicons/solid";
+} from "@lib/icons";
 
 type GroupStyle = { Icon: typeof FireIcon; fg: string; bg: string };
 

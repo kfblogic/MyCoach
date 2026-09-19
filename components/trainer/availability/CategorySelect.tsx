@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import { ChevronDownIcon } from "react-native-heroicons/solid";
+import { ChevronDownIcon } from "@lib/icons";
 import { C } from "@components/auth/AuthTokens";
 
 export type CategoryOption = { id: string; label: string };

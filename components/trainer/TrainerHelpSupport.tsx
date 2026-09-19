@@ -4,11 +4,10 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, TextInput, Linking, RefreshControl } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon } from "react-native-heroicons/solid";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C } from "@components/auth/AuthTokens";
-import { SearchIcon, MailIcon, WhatsappIcon, InstagramIcon } from "@lib/icons";
+import { BackIconFigma as ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, SearchIcon, MailIcon, WhatsappIcon, InstagramIcon } from "@lib/icons";
 import { useFaqRealtime } from "@hooks/useFaqRealtime";
 
 const CONTACT_ROWS = [

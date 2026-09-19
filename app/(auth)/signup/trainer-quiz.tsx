@@ -24,9 +24,7 @@ import * as Notifications from "expo-notifications";
 import { Image } from "expo-image";
 import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { ChevronDownIcon, XMarkIcon, PencilSquareIcon, TrashIcon, LockClosedIcon } from "react-native-heroicons/outline";
-import { EyeglassIcon, MaskIcon, SurgeryMaskIcon, LightingIcon, CertificationIcon } from "@lib/icons";
-import { Ionicons } from "@expo/vector-icons";
+import { EyeglassIcon, MaskIcon, SurgeryMaskIcon, LightingIcon, CertificationIcon, ChevronDownIcon, CrossIcon as XMarkIcon, EditIcon as PencilSquareIcon, TrashIconFigma as TrashIcon, LockSquareIcon as LockClosedIcon } from "@lib/icons";
 
 import { supabase } from "@lib/supabase";
 import { validateFaceCapture } from "@lib/verify/faceScanValidation";
@@ -39,7 +37,7 @@ import { toLocalDateString } from "@lib/toLocalDateString";
 import { useCategoriesRealtime } from "@hooks/useCategoriesRealtime";
 import { uploadLocalToBucket, saveCertificates, guessMime, type CertItem } from "@lib/trainer/certificateActions";
 import { C, F } from "@components/auth/AuthTokens";
-import { GoogleIcon, CameraFillIcon, BackIcon } from "@components/auth/icons";
+import { GoogleIcon, AppleIcon, CameraFillIcon, BackIcon } from "@components/auth/icons";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import { safeBack } from "@lib/auth/safeBack";
 import AuthStepShell from "@components/auth/AuthStepShell";
@@ -594,7 +592,7 @@ export default function TrainerQuiz() {
               activeOpacity={0.85} onPress={handleAppleSignUp} disabled={loadingOAuth}
               style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: hp("1.6%"), borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: "#000", opacity: loadingOAuth ? 0.7 : 1 }}
             >
-              <Ionicons name="logo-apple" size={18} color="#FFF" style={{ marginRight: 8 }} />
+              <View style={{ marginRight: 8 }}><AppleIcon size={18} /></View>
               <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: "#FFFFFF", fontWeight: "600" }}>Sign Up with Apple</Text>
             </TouchableOpacity>
 

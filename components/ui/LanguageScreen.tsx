@@ -4,7 +4,7 @@
 // jadi tidak ada kunci API atau kuota yang perlu diurus.
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
-import { CheckCircleIcon } from "react-native-heroicons/solid";
+import { CheckCircleIcon } from "@lib/icons";
 import GradientPage from "@ui/GradientPage";
 // import BackHeader from "@ui/BackHeader";
 import { useTheme } from "@hooks/useTheme";

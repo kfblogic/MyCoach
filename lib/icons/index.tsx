@@ -128,6 +128,22 @@ import PauseSvg from "@icons/pause.svg";
 import RestartSvg from "@icons/restart.svg";
 import WarningSvg from "@icons/warning.svg";
 
+// Glyph tambahan (digambar mengikuti gaya paket Figma) untuk ikon yang tidak ada di paket:
+import CheckCircleSvgExtra from "@icons/check-circle.svg";
+import XCircleSvgExtra from "@icons/x-circle.svg";
+import InfoSvgExtra from "@icons/info.svg";
+import EyeSvgExtra from "@icons/eye.svg";
+import EyeOffSvgExtra from "@icons/eye-off.svg";
+import SettingsSvgExtra from "@icons/settings.svg";
+import ThumbUpSvgExtra from "@icons/thumb-up.svg";
+import ChartBarSvgExtra from "@icons/chart-bar.svg";
+import TrophySvgExtra from "@icons/trophy.svg";
+import FireSvgExtra from "@icons/fire.svg";
+import PhoneSvgExtra from "@icons/phone.svg";
+import SunSvgExtra from "@icons/sun.svg";
+import MoonSvgExtra from "@icons/moon.svg";
+import HeartSvgExtra from "@icons/heart.svg";
+
 // ── Adapter ───────────────────────────────────────────────────────────────────
 // Komponen hasil react-native-svg-transformer menerima width/height, sedangkan
 // tab bar & sebagian besar pemakaian di app memakai kontrak {size, color} ala
@@ -255,3 +271,18 @@ export const PlayIconFigma = svgIcon(StartSvg);
 export const PauseIconFigma = svgIcon(PauseSvg);
 export const RestartIcon = svgIcon(RestartSvg);
 export const WarningIcon = svgIcon(WarningSvg);
+
+export const CheckCircleIcon = svgIcon(CheckCircleSvgExtra);
+export const XCircleIcon = svgIcon(XCircleSvgExtra);
+export const InfoIcon = svgIcon(InfoSvgExtra);
+export const EyeIcon = svgIcon(EyeSvgExtra);
+export const EyeOffIcon = svgIcon(EyeOffSvgExtra);
+export const SettingsIcon = svgIcon(SettingsSvgExtra);
+export const ThumbUpIcon = svgIcon(ThumbUpSvgExtra);
+export const ChartBarIcon = svgIcon(ChartBarSvgExtra);
+export const TrophyIcon = svgIcon(TrophySvgExtra);
+export const FireIcon = svgIcon(FireSvgExtra);
+export const PhoneIcon = svgIcon(PhoneSvgExtra);
+export const SunIcon = svgIcon(SunSvgExtra);
+export const MoonIcon = svgIcon(MoonSvgExtra);
+export const HeartIcon = svgIcon(HeartSvgExtra);

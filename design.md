@@ -321,3 +321,11 @@ Fitur baru total (tabel `exercises`, lihat context-trainer.md), shared read-only
 
 ## Documentation Sync Rule
 Setiap kali ada perubahan pada script, tampilan, ataupun logika alur program, file dokumentasi ini ([design.md](design.md)), [context.md](context.md), dan [agents.md](agents.md) harus diperbarui agar selaras dengan perubahan tersebut.
+
+## Responsif Tablet & "Ukuran Tampilan" (lintas role)
+
+- `wp()/hp()` **bukan** lagi dari `react-native-responsive-screen`: `metro.config.js` meng-alias paket itu ke `lib/responsiveScreen.ts`, yang membatasi lebar acuan (`MAX_CONTENT_WIDTH = 560`) & tinggi acuan (`MAX_CONTENT_HEIGHT = 940`). Di HP hasilnya identik; di tablet/iPad UI tidak lagi "ngezoom". `cw()` (`lib/responsive.ts`) sudah clamp REF 480.
+- Root layout (`app/_layout.tsx`) membungkus `<Stack>` dengan kolom `maxWidth: MAX_CONTENT_WIDTH` + `alignSelf: center` — di tablet konten terpusat, sisi kiri/kanan latar `C.bg`.
+- **Ukuran Tampilan** (Kecil 0.9 / Normal 1 / Besar 1.12): `lib/displayScale.ts` (AsyncStorage `display_size_v1`, `useDisplaySize()`), faktor dikali ke `cw/wp/hp`. Menu di Akun kedua role ("Ukuran Tampilan: …", ketuk = putar ukuran); root layout me-remount subtree lewat `key={displaySize}`. Perubahan alias Metro butuh `expo start --clear`.
+- **Ikon**: seluruh app kini memakai paket Figma via `@lib/icons` (tidak ada lagi impor `react-native-heroicons`/`@expo/vector-icons`). Pengecualian: logo brand Google & Apple (`components/auth/icons.tsx`, SVG custom). Ikon baru bergaya paket: `check-circle, x-circle, info, eye, eye-off, settings, thumb-up, chart-bar, trophy, fire, phone, sun, moon`. Padanan kurang tepat (perlu mata desainer): `NoSymbol`→X, `Sparkles/LightBulb`→`LightingIcon`, `Fingerprint`→`LockSquare`, `card-outline`→`BankIcon`.
+- **StatusTag** (`components/trainer/StatusTag.tsx`): pill oranye "Sedang Izin" (Block Time/Pause/Vacation, ketuk = akhiri) & abu "Libur" — Home, Akun, Coach Profile preview.

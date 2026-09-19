@@ -10,7 +10,7 @@ import {
   Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { StarIcon } from "react-native-heroicons/solid";
+import { StarIcon } from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

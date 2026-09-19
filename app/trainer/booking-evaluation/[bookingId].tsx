@@ -12,9 +12,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  ClipboardDocumentCheckIcon, ChevronUpIcon, ChevronDownIcon,
-  DocumentTextIcon, FireIcon, CakeIcon,
-} from "react-native-heroicons/solid";
+  BookingsCompleteIcon as ClipboardDocumentCheckIcon, ChevronUpIcon, ChevronDownIcon,
+  NotesIcon as DocumentTextIcon, FireIcon, GiftIcon as CakeIcon,
+} from "@lib/icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";

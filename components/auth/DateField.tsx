@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, Platform, Modal } from "react-native";
 import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { RFValue } from "react-native-responsive-fontsize";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { CalendarDaysIcon, ChevronDownIcon } from "react-native-heroicons/outline";
+import { CalendarIcon as CalendarDaysIcon, ChevronDownIcon } from "@lib/icons";
 import { C, F } from "./AuthTokens";
 
 type Props = {

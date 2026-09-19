@@ -8,7 +8,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity, Platform, Linking } from "react-native";
 import MapView, { Marker } from "react-native-maps";
-import { MapPinIcon } from "react-native-heroicons/solid";
+import { LocationIcon as MapPinIcon } from "@lib/icons";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { useTranslation } from "@lib/i18n/useTranslation";
 

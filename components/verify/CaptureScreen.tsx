@@ -2,9 +2,8 @@
 import React, { useState } from "react";
 import { View, Text, TouchableOpacity, Dimensions, Image, Platform, ActivityIndicator } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown, FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon, CameraIconFigma, BankIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";
 import { validateFaceCapture, validateDocumentCapture } from "@lib/verify/faceScanValidation";
@@ -105,7 +104,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
         }}
       >
         {!previewUri ? (
-          <Ionicons name="camera" size={70} color="#D6B24E" />
+          <CameraIconFigma size={70} color="#D6B24E" />
         ) : (
           <Animated.View entering={FadeIn} exiting={FadeOut} style={{ width: "100%", height: "100%" }}>
             <Image source={{ uri: previewUri }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
@@ -129,7 +128,7 @@ export default function CaptureScreen({ title, subtitle, mode, backTo, onAccepte
       >
         {!previewUri ? (
           <>
-            <Ionicons name="card-outline" size={48} color="#D6B24E" style={{ opacity: 0.5 }} />
+            <BankIcon size={48} color="#D6B24E" style={{ opacity: 0.5 }} />
             {(
               [
                 { top: 6, left: 6, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 10 },

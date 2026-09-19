@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import MapView, { PROVIDER_GOOGLE, Region } from "react-native-maps";
 import { LinearGradient } from "expo-linear-gradient";
-import { CheckIcon, MapPinIcon, XMarkIcon, ArrowPathIcon } from "react-native-heroicons/solid";
+import { CheckIcon, LocationIcon as MapPinIcon, CrossIcon as XMarkIcon, RestartIcon as ArrowPathIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";

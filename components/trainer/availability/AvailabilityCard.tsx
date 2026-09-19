@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import { TrashIcon, PencilIcon } from "react-native-heroicons/solid";
+import { TrashIconFigma as TrashIcon, EditIcon as PencilIcon } from "@lib/icons";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { formatRupiah } from "@lib/formatRupiah";
 import type { OpenWork } from "@lib/trainerAvailabilityUtils";

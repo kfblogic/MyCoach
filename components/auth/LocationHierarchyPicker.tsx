@@ -8,7 +8,7 @@ import { View, Text, TextInput, TouchableOpacity, Modal, FlatList, ActivityIndic
 import { SafeAreaView } from "react-native-safe-area-context";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { RFValue } from "react-native-responsive-fontsize";
-import { ChevronDownIcon, XMarkIcon, LockClosedIcon } from "react-native-heroicons/outline";
+import { ChevronDownIcon, CrossIcon as XMarkIcon, LockSquareIcon as LockClosedIcon } from "@lib/icons";
 import { C, F } from "./AuthTokens";
 import { SearchIcon } from "./icons";
 import {

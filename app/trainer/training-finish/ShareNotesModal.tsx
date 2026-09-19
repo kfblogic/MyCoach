@@ -7,7 +7,7 @@ import React, { useState } from "react";
 import {
   View, Text, TouchableOpacity, Modal, TextInput, ScrollView, Image, ActivityIndicator,
 } from "react-native";
-import { XMarkIcon, ClipboardDocumentCheckIcon, ChevronDownIcon, ChevronUpIcon } from "react-native-heroicons/solid";
+import { CrossIcon as XMarkIcon, BookingsCompleteIcon as ClipboardDocumentCheckIcon, ChevronDownIcon, ChevronUpIcon } from "@lib/icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

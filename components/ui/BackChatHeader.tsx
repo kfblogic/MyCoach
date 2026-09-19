@@ -1,13 +1,12 @@
 // components/HeaderActions.tsx
 import React from "react";
 import { View, TouchableOpacity, Text } from "react-native";
-import { ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon } from "react-native-heroicons/solid";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@hooks/useTheme";
 import { cw } from "@lib/responsive";
 import { C } from "@components/auth/AuthTokens";
-import { svgIcon } from "@lib/icons";
+import { svgIcon, BackIconFigma as ArrowLeftIcon, ChatIcon as ChatBubbleOvalLeftEllipsisIcon } from "@lib/icons";
 import BackSvg from "@icons/back.svg";
 import ChatSvg from "@icons/chat.svg";
 

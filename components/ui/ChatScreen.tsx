@@ -20,14 +20,14 @@ import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  PaperAirplaneIcon,
+  SendIcon as PaperAirplaneIcon,
   PhotoIcon,
-  MapPinIcon,
-  SparklesIcon,
+  LocationIcon as MapPinIcon,
+  LightingIcon as SparklesIcon,
   StarIcon,
   CheckIcon,
-  XMarkIcon,
-} from "react-native-heroicons/solid";
+  CrossIcon as XMarkIcon,
+} from "@lib/icons";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";

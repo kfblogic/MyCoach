@@ -1,4 +1,5 @@
 //components/ui/ProfileScreen.tsx
+import StatusTag from "@components/trainer/StatusTag";
 import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, ScrollView, TouchableOpacity, Image, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,29 +11,30 @@ import { Image as ExpoImage } from "expo-image";
 import * as Clipboard from "expo-clipboard";
 import {
     ChevronRightIcon,
-    PencilIcon,
-    ChatBubbleOvalLeftEllipsisIcon,
-    ArrowLeftIcon,
-    UserIcon,
+    EditIcon as PencilIcon,
+    ChatIcon as ChatBubbleOvalLeftEllipsisIcon,
+    BackIconFigma as ArrowLeftIcon,
+    UserFigmaIcon as UserIcon,
     HeartIcon,
-    DocumentDuplicateIcon,
-    ShieldCheckIcon,
+    CopyIcon as DocumentDuplicateIcon,
+    VerifiedIcon as ShieldCheckIcon,
     ClockIcon,
-    LockClosedIcon,
-    GlobeAltIcon,
+    LockSquareIcon as LockClosedIcon,
+    LanguageIcon as GlobeAltIcon,
     StarIcon,
-    BanknotesIcon,
-    BuildingLibraryIcon,
-    MapPinIcon,
-    Cog6ToothIcon,
-    QuestionMarkCircleIcon,
-    DocumentTextIcon,
-    HandThumbUpIcon,
+    MoneyInIcon as BanknotesIcon,
+    BankIcon as BuildingLibraryIcon,
+    LocationIcon as MapPinIcon,
+    SettingsIcon as Cog6ToothIcon,
+    HelpIcon as QuestionMarkCircleIcon,
+    NotesIcon as DocumentTextIcon,
+    ThumbUpIcon as HandThumbUpIcon,
     FlagIcon,
-} from "react-native-heroicons/solid";
+} from "@lib/icons";
 import MenuItem from "@ui/MenuItem";
 import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 import { svgIcon } from "@lib/icons";
+import { DISPLAY_SIZES, setDisplaySize, useDisplaySize } from "@lib/displayScale";
 import AssesmentSvg from "@icons/assesment.svg";
 import GoalsSvg from "@icons/goals.svg";
 import TrainingSvg from "@icons/training.svg";
@@ -127,6 +129,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
     const { theme, colors } = useTheme();
     const { status: verifStatus } = useVerificationStatus({ withCertificate: role === "trainer" });
     const { t, language } = useTranslation();
+    const displaySize = useDisplaySize();
+    const displayLabel = DISPLAY_SIZES.find((d) => d.key === displaySize)?.label ?? "Normal";
+    // ketuk = putar Kecil -> Normal -> Besar (root layout remount lewat key)
+    const cycleDisplaySize = () => {
+        const i = DISPLAY_SIZES.findIndex((d) => d.key === displaySize);
+        void setDisplaySize(DISPLAY_SIZES[(i + 1) % DISPLAY_SIZES.length].key);
+    };
     const [refreshing, setRefreshing] = useState(false);
     const [videos, setVideos] = useState<TrainerVideo[]>([]);
 
@@ -470,6 +479,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                             </TouchableOpacity>
                         </View>
 
+                        <StatusTag trainerId={user.id} showLibur={false} style={{ marginBottom: hp(1.5) }} />
+
                         {/* Figma "Profile.png" cuma tampilkan banner gold ini untuk trainer yang BELUM
                             verifikasi — tidak ada baris menu "Verify Account" terpisah di list bawah
                             (itu tambahan sesi sebelumnya, sudah dihapus) dan tidak ada state "sudah
@@ -633,6 +644,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem
+                                icon={<Cog6ToothIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={`Ukuran Tampilan: ${displayLabel}`}
+                                textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={cycleDisplaySize}
+                                chevron={<CChevronIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+                            <MenuItem
                                 icon={<CRateIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
                                 label={t("cProfile", "rateApp")}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
@@ -717,6 +735,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ role }) => {
                                 label={`${t("akun", "language")}: ${language === "en" ? "English" : "Bahasa Indonesia"}`}
                                 textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
                                 onPress={() => router.push("/trainer/language")}
+                                chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
+                            />
+                            <MenuItem
+                                icon={<Cog6ToothIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4.5)} />}
+                                label={`Ukuran Tampilan: ${displayLabel}`}
+                                textColor={effectiveTheme === "light" ? "text-gray-900" : "text-white"}
+                                onPress={cycleDisplaySize}
                                 chevron={<ChevronRightIcon color="#ffff" size={isTablet ? wp(2.2) : wp(4)} />}
                             />
                             <MenuItem

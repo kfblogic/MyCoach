@@ -6,7 +6,7 @@ import React, { useEffect, useState } from "react";
 import {
   View, Text, TouchableOpacity, Modal, TextInput, ScrollView, ActivityIndicator,
 } from "react-native";
-import { XMarkIcon } from "react-native-heroicons/solid";
+import { CrossIcon as XMarkIcon } from "@lib/icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { loadSessionPlans, upsertSessionPlans, type SessionPlanEntry } from "@lib/trainer/sessionPlanActions";

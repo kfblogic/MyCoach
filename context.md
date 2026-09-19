@@ -139,3 +139,11 @@ File ini di-split agar tidak melebihi batas ukuran. Arsitektur inti & aturan alu
 
 ## Documentation Sync Rule
 Setiap kali ada perubahan pada script, tampilan, ataupun logika alur program, file dokumentasi ini ([context.md](context.md), [context-trainer.md](context-trainer.md), [context-customer.md](context-customer.md)), [design.md](design.md), dan [agents.md](agents.md) harus diperbarui agar selaras dengan perubahan tersebut.
+
+## Stabilisasi + Fitur Sesi 2026-09 (ringkas)
+
+- **Lock PIN trainer**: `AppLockGate` idle **15 menit** (`IDLE_MINUTES`), AppState lock hanya pada `background → active` (picker/kamera/dialog `inactive` tidak lagi mengunci), Modal panjang (AddEditServiceModal, ScheduleBlockModal, LocationCorrectionModal) mereset idle lewat `useAppLockActivity()` + `onTouchStart`.
+- **Batas jarak customer↔trainer**: kolom `payment_settings.max_trainer_distance_km` (default 8; migration `payment_settings_max_trainer_distance.sql` — **belum di-apply**, MCP Supabase Unauthorized), diatur di web admin `src/admin/settings/fees.tsx` ("Pengaturan Aplikasi"), dibaca `hooks/customer/useMaxTrainerDistance.ts` (fallback 8) → pencarian trainer, Home, rebook Gym Hub (satu nilai global).
+- **Set Availability** dipindah ke Service Setting (`AvailabilityFields.tsx` di `AddEditServiceModal`); `/trainer/availability` = redirect. Hapus layanan ikut menghapus baris `trainer_availability` (unique trainer+kategori).
+- **Tag izin/Libur**: `useMyScheduleStatus` + `StatusTag`; `scheduleBlockActions` punya pub/sub `onScheduleBlocksChanged` + `endActiveScheduleBlocks`. List customer (`useTrainerRealtime`) menyembunyikan trainer tanpa layanan aktif approved, tanpa hari tersedia, atau yang sedang blok; reload otomatis di batas waktu blok.
+- **Tablet/Ukuran Tampilan/Ikon**: lihat design.md ("Responsif Tablet & Ukuran Tampilan"). `supportsTablet` iOS butuh native build (belum diubah di `app.json`).

@@ -1,7 +1,7 @@
 // app/trainer/members/index.tsx
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
-import { MagnifyingGlassIcon } from "react-native-heroicons/outline";
+import { SearchIcon as MagnifyingGlassIcon } from "@lib/icons";
 import { router } from "expo-router";
 import HeaderActions from "@ui/BackChatHeader";
 import { useTrainerBookingsRealtime } from "@hooks/trainer/useTrainerBookingsRealtime";

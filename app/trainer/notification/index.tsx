@@ -11,8 +11,7 @@ import {
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
-import { MegaphoneIcon } from "react-native-heroicons/outline";
-import { TrashIcon } from "react-native-heroicons/solid";
+import { AnnouncementIcon as MegaphoneIcon, TrashIconFigma as TrashIcon } from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

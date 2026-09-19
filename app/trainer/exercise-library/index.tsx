@@ -1,7 +1,7 @@
 // app/trainer/exercise-library/index.tsx
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Modal } from "react-native";
-import { MagnifyingGlassIcon, ChevronDownIcon } from "react-native-heroicons/outline";
+import { SearchIcon as MagnifyingGlassIcon, ChevronDownIcon } from "@lib/icons";
 import { router } from "expo-router";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import HeaderActions from "@ui/BackChatHeader";

@@ -4,11 +4,11 @@ import GradientPage from "@ui/GradientPage";
 import BackHeader from "@ui/BackHeader";
 import MenuItem from "@ui/MenuItem";
 import {
-  QuestionMarkCircleIcon,
-  FingerPrintIcon,
-  FaceSmileIcon,
-  TrashIcon,
-} from "react-native-heroicons/solid";
+  HelpIcon as QuestionMarkCircleIcon,
+  LockSquareIcon as FingerPrintIcon,
+  HeartIcon as FaceSmileIcon,
+  TrashIconFigma as TrashIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
 import { router } from "expo-router";

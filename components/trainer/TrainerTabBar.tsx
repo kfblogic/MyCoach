@@ -2,11 +2,11 @@
 import React from "react";
 import {
   HomeIcon,
-  ChatBubbleOvalLeftIcon,
-  CalendarDaysIcon,
-  ClipboardDocumentListIcon,
-  UserIcon,
-} from "react-native-heroicons/solid";
+  ChatIcon as ChatBubbleOvalLeftIcon,
+  CalendarIcon as CalendarDaysIcon,
+  SessionPlanIcon as ClipboardDocumentListIcon,
+  UserFigmaIcon as UserIcon,
+} from "@lib/icons";
 import AppTabBar, { AppTab, TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 
 const TABS: AppTab[] = [

@@ -2,14 +2,13 @@ import React, { useMemo } from "react";
 import { View, Text, ScrollView, TouchableOpacity, Dimensions } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 // Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
-// `ChartBarIcon` masih heroicons — paket Figma belum punya glyph grafik batang.
 import {
   LightingIcon as FireIcon,
   ClockIcon,
   FinishFlagIcon as TrophyIcon,
   FlashIcon as BoltIcon,
+  ChartBarIcon,
 } from "@lib/icons";
-import { ChartBarIcon } from "react-native-heroicons/solid";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 const SCREEN_W = Dimensions.get("window").width;

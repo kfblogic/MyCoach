@@ -17,16 +17,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
-  ArrowLeftIcon,
-  PlusIcon,
-  CameraIcon,
-  ChatBubbleLeftEllipsisIcon,
+  BackIconFigma as ArrowLeftIcon,
+  AddIcon as PlusIcon,
+  CameraIconFigma as CameraIcon,
+  ChatIcon as ChatBubbleLeftEllipsisIcon,
   FireIcon,
   ClockIcon,
-  UserIcon,
-  BoltIcon,
-  ExclamationCircleIcon,
-} from "react-native-heroicons/solid";
+  UserFigmaIcon as UserIcon,
+  FlashIcon as BoltIcon,
+  WarningIcon as ExclamationCircleIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { GradientButton } from "@ui/GradientButton";
 

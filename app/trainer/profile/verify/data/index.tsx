@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, Platform, Modal } from "react-native";
 import { router } from "expo-router";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon } from "@lib/icons";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

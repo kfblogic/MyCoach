@@ -12,13 +12,13 @@ import {
 } from "react-native";
 import {
   EyeIcon,
-  EyeSlashIcon,
+  EyeOffIcon as EyeSlashIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ArrowLeftIcon as ArrowLeftIconOutline,
+  BackIconFigma as ArrowLeftIconOutline,
   BackspaceIcon,
-} from "react-native-heroicons/outline";
+} from "@lib/icons";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

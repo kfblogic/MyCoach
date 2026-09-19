@@ -1,8 +1,7 @@
 import React from "react";
 import { View, Text } from "react-native";
 import { C } from "@components/auth/AuthTokens";
-import { CheckIcon } from "@lib/icons";
-import { ClockIcon } from "react-native-heroicons/solid";
+import { CheckIcon, ClockIcon } from "@lib/icons";
 import type { ServiceStatus } from "@hooks/useSpecializationsRealtime";
 import { useTranslation } from "@lib/i18n/useTranslation";
 

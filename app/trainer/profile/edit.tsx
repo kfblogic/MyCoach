@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { PhotoIcon } from "react-native-heroicons/solid";
+import { PhotoIcon } from "@lib/icons";
 import { EditIcon, InstagramIcon, TiktokIcon, YoutubeIcon, TrashIconFigma as TrashIcon, UploadIcon, NotesIcon } from "@lib/icons";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";

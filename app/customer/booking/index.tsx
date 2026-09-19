@@ -16,7 +16,6 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import AsyncStorage from "@react-native-async-storage/async-storage";

@@ -1,6 +1,6 @@
 import React from "react";
 import { Modal, View, Text, ScrollView, TouchableOpacity } from "react-native";
-import { XMarkIcon, ShieldCheckIcon } from "react-native-heroicons/solid";
+import { CrossIcon as XMarkIcon, VerifiedIcon as ShieldCheckIcon } from "@lib/icons";
 
 interface Props {
   visible: boolean;

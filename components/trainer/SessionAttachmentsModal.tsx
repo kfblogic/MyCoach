@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { File, Directory, Paths } from "expo-file-system";
-import { XMarkIcon, PlusIcon, TrashIcon, ArrowDownTrayIcon, ShareIcon, PaperClipIcon } from "react-native-heroicons/solid";
+import { CrossIcon as XMarkIcon, AddIcon as PlusIcon, TrashIconFigma as TrashIcon, DownloadIcon as ArrowDownTrayIcon, UploadIcon as ShareIcon, AttachmentIcon as PaperClipIcon } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import {
   loadReportPhotos, loadManualAttachments, uploadManualAttachment, deleteManualAttachment,

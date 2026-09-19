@@ -10,13 +10,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams } from "expo-router";
 import {
-  ClipboardDocumentCheckIcon,
+  BookingsCompleteIcon as ClipboardDocumentCheckIcon,
   HeartIcon,
-  ExclamationTriangleIcon,
+  WarningIcon as ExclamationTriangleIcon,
   ClockIcon,
   FireIcon,
-  BoltIcon,
-} from "react-native-heroicons/solid";
+  FlashIcon as BoltIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";

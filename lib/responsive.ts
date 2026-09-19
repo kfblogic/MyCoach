@@ -1,4 +1,5 @@
 import { Dimensions } from "react-native";
+import { getDisplayFactor } from "./displayScale";
 
 /**
  * Reference width used to clamp scaling. Phones are almost always narrower than
@@ -12,5 +13,5 @@ export const REF_WIDTH = 480;
 
 /** Clamped width-percentage. Use for fontSize, icon size, padding, gap. */
 export function cw(percent: number): number {
-  return (Math.min(Dimensions.get("window").width, REF_WIDTH) * percent) / 100;
+  return (Math.min(Dimensions.get("window").width, REF_WIDTH) * percent * getDisplayFactor()) / 100;
 }

@@ -29,8 +29,13 @@ import AppAlertHost, { showAppAlert } from "@components/ui/AppAlert";
 import { ThemeProvider } from "@lib/ThemeContext";
 import { checkForOtaUpdate } from "@lib/otaUpdate";
 import { C } from "@components/auth/AuthTokens";
+import { loadDisplaySize, useDisplaySize } from "@lib/displayScale";
+import { MAX_CONTENT_WIDTH } from "@lib/responsiveScreen";
 
 function RootLayoutContent() {
+  // Ukuran Tampilan (Kecil/Normal/Besar): cw()/wp()/hp() dibaca saat render, jadi subtree
+  // di-remount (key) begitu pilihan berubah supaya seluruh layar langsung memakai faktor baru.
+  const displaySize = useDisplaySize();
   const {
     maintenanceVisible,
     maintenancePayload,
@@ -55,15 +60,22 @@ function RootLayoutContent() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <LinearGradient colors={[C.bg, C.bg]} style={StyleSheet.absoluteFill} />
 
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: "transparent" },
-          animation: "fade",
-          animationDuration: 200,
-          gestureEnabled: true,
-        }}
-      />
+      {/* Kolom konten: di HP selebar layar (identik seperti sebelumnya); di tablet/iPad
+          dibatasi & dipusatkan supaya UI tidak "ngezoom" (lihat lib/responsiveScreen.ts). */}
+      <View
+        key={displaySize}
+        style={{ flex: 1, width: "100%", maxWidth: MAX_CONTENT_WIDTH, alignSelf: "center" }}
+      >
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: "transparent" },
+            animation: "fade",
+            animationDuration: 200,
+            gestureEnabled: true,
+          }}
+        />
+      </View>
 
       {/* ✅ GLOBAL MAINTENANCE MODAL */}
       <FullScreenMaintenanceModal
@@ -100,6 +112,7 @@ export default function Layout() {
   // lewat review Play Store/App Store, cukup `eas update --branch <channel>`.
   useEffect(() => {
     void checkForOtaUpdate();
+    void loadDisplaySize();
   }, []);
 
   useEffect(() => {

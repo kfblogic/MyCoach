@@ -11,10 +11,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import {
-  UserCircleIcon,
-  ClipboardDocumentCheckIcon,
-  ExclamationCircleIcon,
-} from "react-native-heroicons/solid";
+  UserFigmaIcon as UserCircleIcon,
+  BookingsCompleteIcon as ClipboardDocumentCheckIcon,
+  WarningIcon as ExclamationCircleIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { supabase } from "@lib/supabase";
 import { useTheme } from "@hooks/useTheme";

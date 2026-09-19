@@ -27,8 +27,16 @@ const WEB_STUBS = {
   "react-native-image-colors": "components/stubs/react-native-image-colors.web.ts",
 };
 
+// wp()/hp() dari react-native-responsive-screen membesar ikut lebar layar penuh, jadi
+// di tablet/iPad seluruh UI "ngezoom". Alias ke shim yang membatasi lebar/tinggi acuan
+// + menerapkan pengaturan Ukuran Tampilan (lib/responsiveScreen.ts) — semua platform.
+const RESPONSIVE_SHIM = path.resolve(__dirname, "lib/responsiveScreen.ts");
+
 const defaultResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName === "react-native-responsive-screen") {
+    return { type: "sourceFile", filePath: RESPONSIVE_SHIM };
+  }
   if (platform === "web" && WEB_STUBS[moduleName]) {
     return {
       type: "sourceFile",

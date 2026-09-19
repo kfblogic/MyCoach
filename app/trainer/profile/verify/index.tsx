@@ -1,9 +1,8 @@
 import React, { useEffect } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon, BankIcon, CheckCircleIcon } from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
@@ -104,14 +103,14 @@ export default function VerifyIdentityTrainer() {
         style={{ opacity: isIdLocked ? 0.6 : 1, backgroundColor: colors.surface, borderColor: colors.border }}
       >
         <View className="flex-row items-center space-x-3">
-          <Ionicons name="card" size={24} color="#d6b25e" />
+          <BankIcon size={24} color="#d6b25e" />
           <Text className={`${textClass} text-base font-medium ml-2`}>
             ID card & Selfie
           </Text>
         </View>
         {showIdCheck && (
           <Animated.View entering={FadeIn} exiting={FadeOut}>
-            <Ionicons name="checkmark-circle" size={26} color="#22c55e" />
+            <CheckCircleIcon size={26} color="#22c55e" />
           </Animated.View>
         )}
       </TouchableOpacity>

@@ -13,10 +13,10 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams, useFocusEffect } from "expo-router";
 import {
-  ArrowLeftIcon, MapPinIcon, PaperClipIcon, ChevronDownIcon, ChevronUpIcon,
-  ChevronRightIcon, CheckCircleIcon, XMarkIcon, PlayIcon, FlagIcon,
-  PencilSquareIcon, BookOpenIcon, ChatBubbleOvalLeftIcon, ClipboardDocumentCheckIcon,
-} from "react-native-heroicons/solid";
+  BackIconFigma as ArrowLeftIcon, LocationIcon as MapPinIcon, AttachmentIcon as PaperClipIcon, ChevronDownIcon, ChevronUpIcon,
+  ChevronRightIcon, CheckCircleIcon, CrossIcon as XMarkIcon, PlayIconFigma as PlayIcon, FlagIcon,
+  EditIcon as PencilSquareIcon, NotesIcon as BookOpenIcon, ChatIcon as ChatBubbleOvalLeftIcon, BookingsCompleteIcon as ClipboardDocumentCheckIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useTheme } from "@hooks/useTheme";
 import { useTranslation } from "@lib/i18n/useTranslation";

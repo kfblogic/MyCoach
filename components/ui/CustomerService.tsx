@@ -17,14 +17,14 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { C } from "@components/auth/AuthTokens";
 import {
-  UserIcon,
-  CpuChipIcon,
-  ChatBubbleLeftRightIcon,
-  PaperAirplaneIcon,
+  UserFigmaIcon as UserIcon,
+  ChatIcon as CpuChipIcon,
+  ChatIcon as ChatBubbleLeftRightIcon,
+  SendIcon as PaperAirplaneIcon,
   PhotoIcon,
-  MapPinIcon,
-  ArrowLeftIcon,
-} from "react-native-heroicons/solid";
+  LocationIcon as MapPinIcon,
+  BackIconFigma as ArrowLeftIcon,
+} from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,

@@ -9,7 +9,7 @@ import {
   Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import { SettingsIcon, CheckIcon } from "@lib/icons";
 import { C } from "@components/auth/AuthTokens";
 
 type Props = {
@@ -112,7 +112,7 @@ export default function FullScreenMaintenanceModal({
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center">
                 <View className="w-12 h-12 rounded-2xl bg-[#E7CA66]/15 border border-[#E7CA66]/30 items-center justify-center mr-4">
-                  <Ionicons name="construct" size={22} color="#E7CA66" />
+                  <SettingsIcon size={22} color="#E7CA66" />
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -164,8 +164,7 @@ export default function FullScreenMaintenanceModal({
                         className="flex-row items-start mb-2 rounded-2xl border border-[#E7CA66]/10 bg-[#111] p-3"
                       >
                         <View className="w-7 h-7 rounded-xl bg-[#E7CA66]/10 border border-[#E7CA66]/20 items-center justify-center mr-3 mt-0.5">
-                          <Ionicons
-                            name="checkmark"
+                          <CheckIcon
                             size={16}
                             color="#E7CA66"
                           />

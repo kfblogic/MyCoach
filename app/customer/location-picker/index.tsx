@@ -17,7 +17,7 @@ import MapView, { Marker, Circle, Region, PROVIDER_GOOGLE, MapPressEvent } from 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { HomeIcon, LocationIcon, ChevronRightIcon, ChevronUpIcon, ChevronDownIcon, SearchIcon, DirectionIcon, CrossIcon, BookmarkIcon } from "@lib/icons";
 import HeaderActions from "my-coach/components/ui/BackChatHeader";
 import * as Location from "expo-location";
 import { showAppAlert } from "@components/ui/AppAlert";
@@ -162,7 +162,7 @@ function LocationCard({ item, onPress }: { item: SelectedLocation; onPress: () =
     <TouchableOpacity activeOpacity={0.9} onPress={onPress} className="mb-3 rounded-2xl border border-white/10 bg-[#121212] p-4">
       <View className="flex-row items-start gap-3">
         <View className="h-10 w-10 items-center justify-center rounded-2xl bg-[#E7CA66]/10">
-          <Ionicons name={item.isManual ? "home-outline" : "location-outline"} size={18} color="#E7CA66" />
+          {item.isManual ? <HomeIcon size={18} color="#E7CA66" /> : <LocationIcon size={18} color="#E7CA66" />}
         </View>
 
         <View className="flex-1">
@@ -181,7 +181,7 @@ function LocationCard({ item, onPress }: { item: SelectedLocation; onPress: () =
           </Text>
         </View>
 
-        <Ionicons name="chevron-forward" size={16} color="#E7CA66" />
+        <ChevronRightIcon size={16} color="#E7CA66" />
       </View>
     </TouchableOpacity>
   );
@@ -198,7 +198,7 @@ function SearchBar({
 }) {
   return (
     <View className="flex-row items-center gap-3 rounded-2xl border border-[#C79B44] bg-[#1C1B1B] px-4 py-3">
-      <Ionicons name="search" size={18} color="#E7CA66" />
+      <SearchIcon size={18} color="#E7CA66" />
       <TextInput
         value={query}
         onChangeText={onChangeQuery}
@@ -250,14 +250,14 @@ function MapPanel({
           <TouchableOpacity onPress={onMyLocation} disabled={locatingUser} className="h-10 w-10 items-center justify-center rounded-xl bg-[#E7CA66]/10">
             {locatingUser
               ? <ActivityIndicator size={16} color="#E7CA66" />
-              : <Ionicons name="navigate" size={16} color="#E7CA66" />
+              : <DirectionIcon size={16} color="#E7CA66" />
             }
           </TouchableOpacity>
           <TouchableOpacity onPress={onToggleMinimize} className="h-10 w-10 items-center justify-center rounded-xl bg-white/5">
-            <Ionicons name={minimized ? "expand" : "contract"} size={18} color="#E7CA66" />
+            {minimized ? <ChevronUpIcon size={18} color="#E7CA66" /> : <ChevronDownIcon size={18} color="#E7CA66" />}
           </TouchableOpacity>
           <TouchableOpacity onPress={onClose} className="h-10 w-10 items-center justify-center rounded-xl bg-white/5">
-            <Ionicons name="close" size={18} color="#E7CA66" />
+            <CrossIcon size={18} color="#E7CA66" />
           </TouchableOpacity>
         </View>
       </View>
@@ -645,7 +645,7 @@ export default function LocationPickerScreen() {
                     onPress={() => pickSavedAddress(addr as any)}
                     className="mb-2 flex-row items-start gap-3 rounded-2xl border border-white/10 bg-[#101010] px-4 py-3"
                   >
-                    <Ionicons name="bookmark-outline" size={16} color="#E7CA66" style={{ marginTop: 2 }} />
+                    <BookmarkIcon size={16}color="#E7CA66" style={{ marginTop: 2 }} />
                     <View className="flex-1">
                       <View className="flex-row items-center gap-2">
                         <Text numberOfLines={1} className="text-[13px] font-semibold text-white">{addr.name}</Text>
@@ -661,7 +661,7 @@ export default function LocationPickerScreen() {
                 ))
               ) : (
                 <View className="items-center rounded-2xl border border-white/10 bg-[#101010] p-4">
-                  <Ionicons name="bookmark-outline" size={20} color="#E7CA66" />
+                  <BookmarkIcon size={20}color="#E7CA66" />
                   <Text className="mt-2 font-bold text-white">Belum ada alamat tersimpan</Text>
                   <Text className="mt-1 text-center text-[11px] leading-4 text-white/55">
                     Simpan alamat di profil supaya bisa dipilih cepat setiap kali booking.
@@ -681,7 +681,7 @@ export default function LocationPickerScreen() {
                   <TouchableOpacity onPress={goToMyLocation} disabled={locatingUser} activeOpacity={0.9} className="flex-row items-center gap-1.5 rounded-2xl bg-[#E7CA66]/10 border border-[#E7CA66]/30 px-3 py-2.5">
                     {locatingUser
                       ? <ActivityIndicator size={14} color="#E7CA66" />
-                      : <Ionicons name="navigate" size={14} color="#E7CA66" />
+                      : <DirectionIcon size={14} color="#E7CA66" />
                     }
                     <Text className="text-[12px] font-bold text-[#E7CA66]">Lokasi Saya</Text>
                   </TouchableOpacity>
@@ -702,7 +702,7 @@ export default function LocationPickerScreen() {
                 </View>
               ) : (
                 <View className="items-center rounded-2xl border border-white/10 bg-[#101010] p-4">
-                  <Ionicons name="location-outline" size={20} color="#E7CA66" />
+                  <LocationIcon size={20}color="#E7CA66" />
                   <Text className="mt-2 font-bold text-white">Belum ada history lokasi</Text>
                   <Text className="mt-1 text-center text-[11px] leading-4 text-white/55">
                     Gunakan tombol lokasi baru untuk memilih titik latihan pertama.
@@ -755,7 +755,7 @@ export default function LocationPickerScreen() {
                       onPress={() => chooseSuggestion(item)}
                       className="flex-row items-start gap-3 border-t border-white/10 px-4 py-3"
                     >
-                      <Ionicons name="location-outline" size={16} color="#E7CA66" style={{ marginTop: 2 }} />
+                      <LocationIcon size={16}color="#E7CA66" style={{ marginTop: 2 }} />
                       <View className="flex-1">
                         <Text numberOfLines={1} className="text-[13px] font-semibold text-white">{item.title}</Text>
                         <Text numberOfLines={2} className="mt-1 text-[11px] leading-4 text-white/55">{item.subtitle}</Text>

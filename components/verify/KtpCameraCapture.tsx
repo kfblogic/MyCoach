@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, useWindowDimensions, ActivityIndicator } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImageManipulator from "expo-image-manipulator";
-import { XMarkIcon } from "react-native-heroicons/solid";
+import { CrossIcon as XMarkIcon } from "@lib/icons";
 import { recognizeKtp } from "@lib/verify/ktpOcr";
 import { useVerifyStore } from "@lib/verify/verify-store";
 import { showAppAlert } from "@components/ui/AppAlert";

@@ -17,7 +17,6 @@ import {
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as WebBrowser from "expo-web-browser";
-import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeInDown, FadeIn, FadeOut } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -25,7 +24,7 @@ import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
 } from "react-native-responsive-screen";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon, PhotoIcon, NotesIcon, TrashIconFigma, UploadIcon } from "@lib/icons";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl";
 import { showAppAlert } from "@components/ui/AppAlert";
@@ -470,8 +469,7 @@ export default function CertificationScreen() {
               borderColor: "#a07c2db3",
             }}
           >
-            <Ionicons
-              name="cloud-upload-outline"
+            <UploadIcon
               size={isLarge ? 90 : isTablet ? 70 : wp(18)}
               color="#d6b25e"
             />
@@ -560,15 +558,11 @@ export default function CertificationScreen() {
                         alignItems: "center",
                       }}
                     >
-                      <Ionicons
-                        name={
-                          item.type === "image"
-                            ? "image-outline"
-                            : "document-text-outline"
-                        }
-                        size={isTablet ? 28 : wp(5.5)}
-                        color="#d6b25e"
-                      />
+                      {item.type === "image" ? (
+                        <PhotoIcon size={isTablet ? 28 : wp(5.5)} color="#d6b25e" />
+                      ) : (
+                        <NotesIcon size={isTablet ? 28 : wp(5.5)} color="#d6b25e" />
+                      )}
                       <View style={{ marginLeft: 12, flex: 1 }}>
                         <Text
                           className={`${textClass} font-medium text-sm`}
@@ -583,11 +577,7 @@ export default function CertificationScreen() {
                     </TouchableOpacity>
 
                     <TouchableOpacity onPress={() => deleteSaved(item)}>
-                      <Ionicons
-                        name="trash-outline"
-                        size={wp(5)}
-                        color="#d6b25e"
-                      />
+                      <TrashIconFigma size={wp(5)} color="#d6b25e" />
                     </TouchableOpacity>
                   </Animated.View>
                 ))}
@@ -627,17 +617,11 @@ export default function CertificationScreen() {
                           flex: 1,
                         }}
                       >
-                        <Ionicons
-                          name={
-                            file.mime?.startsWith("image/")
-                              ? "image-outline"
-                              : file.mime === "application/pdf"
-                                ? "document-text-outline"
-                                : "document-outline"
-                          }
-                          size={isTablet ? 28 : wp(5.5)}
-                          color="#d6b25e"
-                        />
+                        {file.mime?.startsWith("image/") ? (
+                          <PhotoIcon size={isTablet ? 28 : wp(5.5)} color="#d6b25e" />
+                        ) : (
+                          <NotesIcon size={isTablet ? 28 : wp(5.5)} color="#d6b25e" />
+                        )}
                         <View style={{ marginLeft: 12, flex: 1 }}>
                           <Text
                             className={`${textClass} font-medium text-sm`}
@@ -654,11 +638,7 @@ export default function CertificationScreen() {
                       </TouchableOpacity>
 
                       <TouchableOpacity onPress={() => deleteDraft(i)}>
-                        <Ionicons
-                          name="trash-outline"
-                          size={wp(5)}
-                          color="#d6b25e"
-                        />
+                        <TrashIconFigma size={wp(5)} color="#d6b25e" />
                       </TouchableOpacity>
                     </View>
 

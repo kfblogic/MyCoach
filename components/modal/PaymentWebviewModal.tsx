@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Modal, View, ActivityIndicator, TouchableOpacity, Text, Linking } from "react-native";
 import { WebView } from "react-native-webview";
-import { XMarkIcon } from "react-native-heroicons/solid";
+import { CrossIcon as XMarkIcon } from "@lib/icons";
 import { showAppAlert } from "@components/ui/AppAlert";
 
 const DEEP_LINK_PREFIX = "my-coach://payment/finish";

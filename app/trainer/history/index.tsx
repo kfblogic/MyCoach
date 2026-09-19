@@ -14,10 +14,10 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { C } from "@components/auth/AuthTokens";
 import {
-  MagnifyingGlassIcon, CalendarIcon, XMarkIcon,
-  ArrowLeftIcon, ChatBubbleOvalLeftEllipsisIcon, LockClosedIcon,
+  SearchIcon as MagnifyingGlassIcon, CalendarIcon, CrossIcon as XMarkIcon,
+  BackIconFigma as ArrowLeftIcon, ChatIcon as ChatBubbleOvalLeftEllipsisIcon, LockSquareIcon as LockClosedIcon,
   ChevronDownIcon, ChevronUpIcon,
-} from "react-native-heroicons/solid";
+} from "@lib/icons";
 import { Calendar } from "react-native-calendars";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { SafeAreaView } from "react-native-safe-area-context";

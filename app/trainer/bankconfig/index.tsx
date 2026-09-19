@@ -15,14 +15,13 @@ import {
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ChevronDownIcon, CheckCircleIcon } from "react-native-heroicons/outline";
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { logErrorToServer } from "@lib/errorLogger";
 import { supabase } from "@lib/supabase";
 import { useTrainerBankConfigRealtime, type TrainerBankConfig } from "@hooks/trainer/useTrainerBankConfigRealtime";
 import { C, F } from "@components/auth/AuthTokens";
-import { SearchIcon, AddIcon, TrashIconFigma as TrashIcon, CrossIcon } from "@lib/icons";
+import { SearchIcon, AddIcon, TrashIconFigma as TrashIcon, CrossIcon, ChevronDownIcon, CheckCircleIcon } from "@lib/icons";
 import PinBoxInput from "@ui/PinBoxInput";
 
 const GENERIC_BANK_URL = "https://udarzatkwekcxrzekbkn.supabase.co/storage/v1/object/public/bank-logo";

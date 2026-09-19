@@ -15,7 +15,7 @@ import {
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { ChevronDownIcon, LockSquareIcon, CrossIcon, SearchIcon } from "@lib/icons";
 import { supabase } from "@lib/supabase";
 import { logErrorToServer } from "@lib/errorLogger";
 import { useTheme } from "@hooks/useTheme";
@@ -154,7 +154,7 @@ function FieldCard({
   value: string;
   onPress: () => void;
   disabled?: boolean;
-  rightIcon?: keyof typeof Ionicons.glyphMap;
+  rightIcon?: "chevron-down" | "lock-closed";
   subtitle?: string;
 }) {
   const { theme } = useTheme();
@@ -185,7 +185,7 @@ function FieldCard({
             </Text>
           )}
         </View>
-        <Ionicons name={rightIcon} size={16} color="#E7CA66" />
+        {rightIcon === "lock-closed" ? <LockSquareIcon size={16} color="#E7CA66" /> : <ChevronDownIcon size={16} color="#E7CA66" />}
       </View>
     </TouchableOpacity>
   );
@@ -294,7 +294,7 @@ function SearchableModal(props: {
                     borderColor: theme === "light" ? "#E5E7EB" : "rgba(255,255,255,0.08)",
                   }}
                 >
-                  <Ionicons name="close" size={18} color={theme === "light" ? "#374151" : "#E5E7EB"} />
+                  <CrossIcon size={18} color={theme === "light" ? "#374151" : "#E5E7EB"} />
                 </TouchableOpacity>
               </View>
 
@@ -312,7 +312,7 @@ function SearchableModal(props: {
                   paddingVertical: 11,
                 }}
               >
-                <Ionicons name="search" size={18} color="#E7CA66" />
+                <SearchIcon size={18} color="#E7CA66" />
                 <TextInput
                   value={search}
                   onChangeText={setSearch}

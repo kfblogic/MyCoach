@@ -15,10 +15,9 @@ import {
 } from "react-native";
 import type { KeyboardTypeOptions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeInDown, FadeIn, FadeOut } from "react-native-reanimated";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon, BodyScanIcon, CameraIconFigma, CheckCircleIcon, CalendarIcon } from "@lib/icons";
 import {
   widthPercentageToDP as wp,
   heightPercentageToDP as hp,
@@ -423,7 +422,7 @@ export default function VerifyDataBase({
               >
                 {form.birthDate || "YYYY-MM-DD"}
               </Text>
-              <Ionicons name="calendar-outline" size={20} color="#c9a84a" />
+              <CalendarIcon size={20} color="#c9a84a" />
             </TouchableOpacity>
             {errors.birthDate && (
               <Text
@@ -587,8 +586,7 @@ export default function VerifyDataBase({
             }}
           >
             <View className="flex-row items-center space-x-3">
-              <Ionicons
-                name="scan"
+              <BodyScanIcon
                 size={wp(isTablet ? 1.8 : 5)}
                 color="#d6b25e"
               />
@@ -601,8 +599,7 @@ export default function VerifyDataBase({
             </View>
             {!!ktpUri && (
               <Animated.View entering={FadeIn} exiting={FadeOut}>
-                <Ionicons
-                  name="checkmark-circle"
+                <CheckCircleIcon
                   size={wp(isTablet ? 2 : 6)}
                   color="#22c55e"
                 />
@@ -621,8 +618,7 @@ export default function VerifyDataBase({
             }}
           >
             <View className="flex-row items-center space-x-3">
-              <Ionicons
-                name="camera"
+              <CameraIconFigma
                 size={wp(isTablet ? 1.8 : 5)}
                 color="#d6b25e"
               />
@@ -635,8 +631,7 @@ export default function VerifyDataBase({
             </View>
             {!!faceUri && (
               <Animated.View entering={FadeIn} exiting={FadeOut}>
-                <Ionicons
-                  name="checkmark-circle"
+                <CheckCircleIcon
                   size={wp(isTablet ? 2 : 6)}
                   color="#22c55e"
                 />

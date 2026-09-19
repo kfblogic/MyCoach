@@ -25,8 +25,7 @@ import { ensureRoleRecord } from "@lib/profile";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { C, F } from "@components/auth/AuthTokens";
 import { useTranslation } from "@lib/i18n/useTranslation";
-import { GoogleIcon } from "@components/auth/icons";
-import { Ionicons } from "@expo/vector-icons";
+import { GoogleIcon, AppleIcon } from "@components/auth/icons";
 
 export default function SignIn() {
   const { t } = useTranslation();
@@ -390,7 +389,7 @@ export default function SignIn() {
                   activeOpacity={0.85} onPress={handleLoginWithApple} disabled={loading}
                   style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: hp("1.6%"), borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: "#000", marginBottom: hp("1.2%"), opacity: loading ? 0.7 : 1 }}
                 >
-                  <Ionicons name="logo-apple" size={18} color="#FFF" style={{ marginRight: 8 }} />
+                  <View style={{ marginRight: 8 }}><AppleIcon size={18} /></View>
                   <Text style={{ fontFamily: F.body, fontSize: RFValue(13), color: "#FFFFFF", fontWeight: "600" }}>
                     {t("cAuth", "signInApple")}
                   </Text>

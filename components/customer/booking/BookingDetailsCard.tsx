@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, Image } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { UserFigmaIcon, EditIcon } from "@lib/icons";
 
 type BookingModeKey = "single" | "couple" | "group" | "corporate";
 
@@ -85,7 +85,7 @@ const BookingDetailsCard: React.FC<Props> = ({
 
           <View className="flex-row items-center py-2 px-2 rounded-lg bg-[#1F1F1F] mb-2 border border-[#2A2A2A]">
             <View className="w-8 h-8 rounded-full bg-[#E7CA66]/20 items-center justify-center mr-3">
-              <Ionicons name="person" size={16} color="#E7CA66" />
+              <UserFigmaIcon size={16} color="#E7CA66" />
             </View>
             <View className="flex-1">
               <Text className="text-white text-xs font-semibold">Kamu (Owner)</Text>
@@ -140,7 +140,7 @@ const BookingDetailsCard: React.FC<Props> = ({
               <Text className="text-gray-400 text-xs">
                 {s.date} — {s.time}
               </Text>
-              <Ionicons name="create-outline" size={14} color="#E7CA66" />
+              <EditIcon size={14} color="#E7CA66" />
             </TouchableOpacity>
           ))}
 

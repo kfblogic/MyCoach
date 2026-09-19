@@ -5,9 +5,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams } from "expo-router";
 import {
-  UserCircleIcon, HeartIcon, ClipboardDocumentListIcon,
-  CheckCircleIcon, CalendarDaysIcon, ExclamationCircleIcon,
-} from "react-native-heroicons/solid";
+  UserFigmaIcon as UserCircleIcon, HeartIcon, SessionPlanIcon as ClipboardDocumentListIcon,
+  CheckCircleIcon, CalendarIcon as CalendarDaysIcon, WarningIcon as ExclamationCircleIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import BackHeader from "@ui/BackHeader";
 import { supabase } from "@lib/supabase";

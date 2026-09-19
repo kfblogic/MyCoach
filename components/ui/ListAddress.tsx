@@ -7,13 +7,13 @@ import {
   RefreshControl,
 } from "react-native";
 import {
-  PencilSquareIcon,
-  TrashIcon,
-  PlusCircleIcon,
-  MapPinIcon,
+  EditIcon as PencilSquareIcon,
+  TrashIconFigma as TrashIcon,
+  AddIcon as PlusCircleIcon,
+  LocationIcon as MapPinIcon,
   PhoneIcon,
-  UserIcon,
-} from "react-native-heroicons/solid";
+  UserFigmaIcon as UserIcon,
+} from "@lib/icons";
 import { useRouter } from "expo-router";
 import {
   widthPercentageToDP as wp,

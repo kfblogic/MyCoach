@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, Image, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { PhoneIcon, UserIcon, CalendarDaysIcon } from "react-native-heroicons/outline";
+import { PhoneIcon, UserFigmaIcon as UserIcon, CalendarIcon as CalendarDaysIcon } from "@lib/icons";
 import HeaderActions from "@ui/BackChatHeader";
 import { supabase } from "@lib/supabase";
 import { showAppAlert } from "@components/ui/AppAlert";

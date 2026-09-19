@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import ChatScreen from "@components/ui/ChatScreen";
 import { View, Text, Image, TouchableOpacity, TextInput } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowLeftIcon, MagnifyingGlassIcon, ClipboardDocumentListIcon, XMarkIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon, SearchIcon as MagnifyingGlassIcon, SessionPlanIcon as ClipboardDocumentListIcon, CrossIcon as XMarkIcon } from "@lib/icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";

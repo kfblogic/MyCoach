@@ -5,10 +5,10 @@
 import React from "react";
 import { View, Text, TouchableOpacity, Modal } from "react-native";
 import {
-  XMarkIcon,
+  CrossIcon as XMarkIcon,
   HeartIcon,
-  ClipboardDocumentCheckIcon,
-} from "react-native-heroicons/solid";
+  BookingsCompleteIcon as ClipboardDocumentCheckIcon,
+} from "@lib/icons";
 import { widthPercentageToDP as wp } from "react-native-responsive-screen";
 
 const GOLD = "#C79B44";

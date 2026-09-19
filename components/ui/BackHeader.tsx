@@ -1,7 +1,7 @@
 // components/ui/BackHeader.tsx
 import React from "react";
 import { View, TouchableOpacity, Text, StyleSheet } from "react-native";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon } from "@lib/icons";
 import { useRouter } from "expo-router";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { useScreenSize } from "@hooks/useScreenSize";
