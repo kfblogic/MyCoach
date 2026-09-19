@@ -1,3 +1,4 @@
+import { resolveCustomerCode } from "@lib/customer/resolveCustomerCode";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, Modal, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -388,11 +389,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
       const results: MemberPreview[] = [];
 
       for (const code of codes) {
-        const { data: customer, error: cErr } = await supabase
-          .from("customer")
-          .select("id, customer_id")
-          .eq("customer_id", code)
-          .maybeSingle();
+        const { data: customer, error: cErr } = await resolveCustomerCode(code);
 
         if (cErr || !customer) continue;
 
@@ -526,7 +523,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         setLoading(true);
 
         const { data: trainer } = await supabase
-          .from("trainer")
+          .from("trainer_public")
           .select("id, rating")
           .eq("id", coachId)
           .maybeSingle();
@@ -787,11 +784,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
 
     try {
       setAddingMember(true);
-      const { data: customer, error } = await supabase
-        .from("customer")
-        .select("id, customer_id")
-        .eq("customer_id", code)
-        .maybeSingle();
+      const { data: customer, error } = await resolveCustomerCode(code);
 
       if (error || !customer) {
         showAppAlert({ type: "error", title: "Tidak ditemukan", message: `User ID ${code} tidak ditemukan.` });

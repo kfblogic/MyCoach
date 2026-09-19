@@ -1,4 +1,5 @@
 // trainer/TrainingFinish/index.tsx
+import { resolveCustomerCode } from "@lib/customer/resolveCustomerCode";
 import React, { useState } from "react";
 import { CategoryLoader } from "@ui/CategoryLoader";
 import {
@@ -246,7 +247,7 @@ export default function TrainingFinishScreen() {
       let participants: NoteParticipant[] = [];
       if (bookingRow.booking_type && bookingRow.booking_type !== "single" && memberIds.length) {
         for (const code of memberIds) {
-          const { data: customerRow } = await supabase.from("customer").select("id").eq("customer_id", code).maybeSingle();
+          const { data: customerRow } = await resolveCustomerCode(code);
           if (!customerRow) continue;
           const { data: memberProfile } = await supabase.from("profiles_public").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
           const name = memberProfile?.full_name || "Customer";

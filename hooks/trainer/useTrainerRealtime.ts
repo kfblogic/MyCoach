@@ -105,7 +105,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
 
       // === trainer ===
       const { data: trainerRows, error: tErr } = await supabase
-        .from("trainer")
+        .from("trainer_public")
         .select("id, is_active, rating, experience_years, created_at, locations")
         .eq("is_active", true);
       if (tErr) {

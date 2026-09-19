@@ -4,6 +4,7 @@
 // Menggantikan target lama `/trainer/schedule?openBookingId=` (lihat lib/trainer/bookingNavigation.ts).
 // Cancelled booking TIDAK masuk sini — tetap ke app/trainer/booking-cancelled/[bookingId].tsx.
 
+import { resolveCustomerCode } from "@lib/customer/resolveCustomerCode";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image,
@@ -154,7 +155,7 @@ export default function BookingDetailScreen() {
       if (booking.booking_type && booking.booking_type !== "single" && memberIds.length) {
         participants = [];
         for (const code of memberIds) {
-          const { data: customerRow } = await supabase.from("customer").select("id").eq("customer_id", code).maybeSingle();
+          const { data: customerRow } = await resolveCustomerCode(code);
           if (!customerRow) continue;
           const { data: profile } = await supabase.from("profiles_public").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
           const name = profile?.full_name || "Customer";

@@ -60,7 +60,7 @@ export function useCoachProfile(trainerId?: string) {
       try {
         const [{ data: trainerRow }, { data: profileRow }, { data: verif }] = await Promise.all([
           supabase
-            .from("trainer")
+            .from("trainer_public")
             .select("rating, years_experience, instagram_handle, tiktok_handle, youtube_handle")
             .eq("id", trainerId)
             .maybeSingle(),

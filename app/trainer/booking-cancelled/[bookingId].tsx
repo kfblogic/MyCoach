@@ -2,6 +2,7 @@
 // Bookings/Cancelled.png) khusus untuk booking yang statusnya cancelled.
 // Ditrigger dari trainer/history saat tap kartu section "Cancelled".
 
+import { resolveCustomerCode } from "@lib/customer/resolveCustomerCode";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Image, RefreshControl,
@@ -71,8 +72,7 @@ export default function CancelledBookingDetail() {
         const memberIds: string[] = booking.members?.member_ids ?? [];
         if (booking.booking_type && booking.booking_type !== "single" && memberIds.length) {
           for (const code of memberIds) {
-            const { data: customerRow } = await supabase
-              .from("customer").select("id").eq("customer_id", code).maybeSingle();
+            const { data: customerRow } = await resolveCustomerCode(code);
             if (!customerRow) continue;
             const { data: profile } = await supabase
               .from("profiles_public").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();

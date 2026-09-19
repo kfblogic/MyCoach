@@ -1,4 +1,5 @@
 // customer/booking/invite-member.tsx
+import { resolveCustomerCode } from "@lib/customer/resolveCustomerCode";
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -48,11 +49,7 @@ function getInitials(name: string) {
 
 async function fetchUserByCustomerCode(customerCode: string) {
   // 1. cari di tabel customer
-  const { data: customer, error } = await supabase
-    .from("customer")
-    .select("id, customer_id")
-    .eq("customer_id", customerCode)
-    .maybeSingle();
+  const { data: customer, error } = await resolveCustomerCode(customerCode);
 
   if (error) {
     logErrorToServer({
