@@ -62,7 +62,7 @@ export default function TrainerCustomerPreview() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!customerId) return;
+    if (!customerId) { setLoading(false); return; }
     (async () => {
       setLoading(true);
       const { data: auth } = await supabase.auth.getUser();

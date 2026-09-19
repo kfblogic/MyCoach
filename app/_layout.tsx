@@ -3,7 +3,7 @@ import "../global.css";
 import "./globalLogger";
 
 import React, { useEffect, useCallback } from "react";
-import { Stack } from "expo-router";
+import { Stack, router, type ErrorBoundaryProps } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFonts, Moul_400Regular } from "@expo-google-fonts/moul";
 import { BebasNeue_400Regular } from "@expo-google-fonts/bebas-neue";
@@ -14,7 +14,7 @@ import {
   Inter_500Medium as OpenSauceOne_500Medium,
   Inter_600SemiBold as OpenSauceOne_600SemiBold,
 } from "@expo-google-fonts/inter";
-import { View, StyleSheet, BackHandler, Platform } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as Notifications from "expo-notifications";
 
@@ -28,9 +28,42 @@ import { useMaintenanceGate } from "@hooks/useMaintenanceGate";
 import AppAlertHost, { showAppAlert } from "@components/ui/AppAlert";
 import { ThemeProvider } from "@lib/ThemeContext";
 import { checkForOtaUpdate } from "@lib/otaUpdate";
+import { logErrorToServer } from "@lib/errorLogger";
 import { C } from "@components/auth/AuthTokens";
 import { loadDisplayPrefs, useDisplayKey } from "@lib/displayScale";
 import { MAX_CONTENT_WIDTH } from "@lib/responsiveScreen";
+
+/**
+ * Error boundary global expo-router: error render di layar mana pun (mis. parameter rute tidak
+ * valid) tidak lagi meninggalkan layar kosong permanen — user melihat pesan + tombol Coba Lagi/Kembali.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  React.useEffect(() => {
+    logErrorToServer({ error, tag: "RootErrorBoundary" });
+  }, [error]);
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg, alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <Text style={{ color: C.textPrimary, fontSize: 20, fontWeight: "700", marginBottom: 8, textAlign: "center" }}>
+        Terjadi kesalahan
+      </Text>
+      <Text style={{ color: C.textSecondary, fontSize: 14, textAlign: "center", marginBottom: 24 }}>
+        Halaman ini tidak dapat ditampilkan. Coba lagi atau kembali ke halaman sebelumnya.
+      </Text>
+      <TouchableOpacity
+        onPress={retry}
+        style={{ backgroundColor: C.primary, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 28, marginBottom: 12, minWidth: 180, alignItems: "center" }}
+      >
+        <Text style={{ color: C.bg, fontWeight: "700" }}>Coba Lagi</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        onPress={() => { if (router.canGoBack()) router.back(); else router.replace("/"); }}
+        style={{ borderWidth: 1, borderColor: C.primary, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 28, minWidth: 180, alignItems: "center" }}
+      >
+        <Text style={{ color: C.primary, fontWeight: "700" }}>Kembali</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 function RootLayoutContent() {
   // Ukuran Tampilan (Kecil/Normal/Besar): cw()/wp()/hp() dibaca saat render, jadi subtree
