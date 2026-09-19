@@ -66,7 +66,7 @@ export default function Layout() {
       <CopilotProvider>
         <SafeAreaProvider>
           {/* Semua area trainer dikunci PIN: setelah login, setiap app dibuka lagi,
-              dan setelah 2 menit tanpa interaksi. */}
+              dan setelah 15 menit (IDLE_MINUTES) tanpa interaksi. */}
           <AppLockGate role="trainer">
           <View style={{ flex: 1, backgroundColor: C.bg }}>
             <LinearGradient colors={[C.bg, C.bg]} style={StyleSheet.absoluteFill} />

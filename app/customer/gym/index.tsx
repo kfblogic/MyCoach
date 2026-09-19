@@ -1,4 +1,5 @@
 ﻿// app/customer/gym/index.tsx
+import { useMaxTrainerDistance } from "@hooks/customer/useMaxTrainerDistance";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -98,7 +99,6 @@ import GymChevronSvg from "@icons/chevron-right.svg";
 import GymStartSvg from "@icons/start.svg";
 
 const LOCATION_KEY = WORKOUT_LOCATION_KEY;
-const RADIUS_OPTIONS = [5, 10, 20, 50];
 
 type WorkoutLocation = {
   id?: string;
@@ -2601,6 +2601,7 @@ export default function GymHub(): React.ReactNode {
   } = useTrainingSessionReportsRealtime({
     customerId: user?.id ?? undefined,
   });
+  const maxTrainerDistanceKm = useMaxTrainerDistance();
   const {
     allCoaches,
     loading: trainersLoading,
@@ -2959,7 +2960,7 @@ export default function GymHub(): React.ReactNode {
     !sessionItems.length &&
     !allCoaches.length;
 
-  // Jarak trainer lama dari lokasi gym aktif (ambang rebook 15 km)
+  // Jarak trainer lama dari lokasi gym aktif (ambang rebook = batas jarak global dari admin)
   const previousTrainersWithDistance = useMemo(() => {
     return previousTrainers.map((t) => {
       const coach = allCoaches.find((c) => c.id === t.trainerId);
@@ -3410,7 +3411,7 @@ export default function GymHub(): React.ReactNode {
               <GymSectionTitle title="Coach Sebelumnya" />
               {previousTrainersWithDistance.map((trainer) => {
                 const dist = trainer.distanceKmFromGym;
-                const canRebook = !activeLocation || dist == null || dist <= 15;
+                const canRebook = !activeLocation || dist == null || dist <= maxTrainerDistanceKm;
                 return (
                   <View
                     key={trainer.trainerId}
@@ -3457,7 +3458,7 @@ export default function GymHub(): React.ReactNode {
                         >
                           {canRebook
                             ? `${dist.toFixed(1)} km dari gym`
-                            : `${dist.toFixed(1)} km — di luar jangkauan 15 km`}
+                            : `${dist.toFixed(1)} km — di luar jangkauan ${maxTrainerDistanceKm} km`}
                         </Text>
                       ) : null}
                     </View>

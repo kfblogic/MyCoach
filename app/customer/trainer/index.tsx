@@ -17,7 +17,6 @@ import {
   Easing,
   RefreshControl,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 // Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import {
@@ -26,6 +25,10 @@ import {
   GroupIcon as UserGroupIcon,
   CorporateIcon as BuildingOfficeIcon,
   MoreIcon as AdjustmentsHorizontalIcon,
+  MoreSportsIcon,
+  CrossIcon,
+  ChevronRightIcon,
+  InfoIcon,
 } from "@lib/icons";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { C, F } from "@components/auth/AuthTokens";
@@ -52,6 +55,7 @@ const PackageSessionIcon = svgIcon(PackageSessionSvg);
 import VideoCard from "@components/customer/VideoCard";
 import { useCoachVideoFeed } from "@hooks/customer/useCoachVideos";
 import { useTrainerRealtime } from "@hooks/trainer/useTrainerRealtime";
+import { useMaxTrainerDistance } from "@hooks/customer/useMaxTrainerDistance";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
 
 const BOOKING_MODES = [
@@ -134,7 +138,7 @@ function CategoryPickerModal(props: {
           {/* Header */}
           <View className="px-5 pt-4 pb-3 flex-row items-start">
             <View className="w-11 h-11 rounded-2xl bg-[#E7CA66]/15 border border-[#E7CA66]/25 items-center justify-center mr-3">
-              <Ionicons name="grid-outline" size={18} color="#E7CA66" />
+              <MoreSportsIcon size={18} color="#E7CA66" />
             </View>
 
             <View style={{ flex: 1 }}>
@@ -151,7 +155,7 @@ function CategoryPickerModal(props: {
               activeOpacity={0.8}
               className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 items-center justify-center"
             >
-              <Ionicons name="close" size={18} color="#E5E7EB" />
+              <CrossIcon size={18} color="#E5E7EB" />
             </TouchableOpacity>
           </View>
 
@@ -199,7 +203,7 @@ function CategoryPickerModal(props: {
 
 
                   <View className="w-10 h-10 rounded-2xl bg-white/5 border border-white/10 items-center justify-center">
-                    <Ionicons name="chevron-forward" size={18} color="#E7CA66" />
+                    <ChevronRightIcon size={18} color="#E7CA66" />
                   </View>
                 </View>
               </TouchableOpacity>
@@ -209,7 +213,7 @@ function CategoryPickerModal(props: {
             <View className="mt-1 p-3 rounded-2xl bg-white/5 border border-white/10">
               <View className="flex-row items-start">
                 <View className="w-8 h-8 rounded-xl bg-[#E7CA66]/15 border border-[#E7CA66]/25 items-center justify-center mr-3 mt-0.5">
-                  <Ionicons name="information-circle-outline" size={16} color="#E7CA66" />
+                  <InfoIcon size={16} color="#E7CA66" />
                 </View>
                 <Text className="text-gray-300 text-[11px] leading-4" style={{ flex: 1 }}>
                   Kategori yang kamu pilih akan dipakai untuk proses berikutnya (lihat detail / beli paket / booking).
@@ -380,12 +384,13 @@ export default function ListCoach() {
     return undefined;
   }, [params.workoutLat, params.workoutLon, workoutLoc]);
 
+  const maxDistanceKm = useMaxTrainerDistance();
   const { coaches, loading, reload } = useTrainerRealtime({
     categoryId: params.categoryId as string | undefined,
     categoryName: params.category as string | undefined,
     search: (params.search as string | undefined) ?? "",
     centerLocation,
-    maxDistanceKm: centerLocation ? 8 : undefined,
+    maxDistanceKm: centerLocation ? maxDistanceKm : undefined,
   });
 
   const [refreshing, setRefreshing] = useState(false);

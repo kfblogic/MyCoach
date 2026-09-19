@@ -5,16 +5,16 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Calendar } from "react-native-calendars";
 import { router } from "expo-router";
 import {
-  CalendarDaysIcon,
-  ClipboardDocumentCheckIcon,
-  EllipsisVerticalIcon,
+  CalendarIcon as CalendarDaysIcon,
+  BookingsCompleteIcon as ClipboardDocumentCheckIcon,
+  MoreIcon as EllipsisVerticalIcon,
   ClockIcon,
-  PauseCircleIcon,
+  PauseIconFigma as PauseCircleIcon,
   SunIcon,
-  AdjustmentsHorizontalIcon,
+  SettingsIcon as AdjustmentsHorizontalIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-} from "react-native-heroicons/outline";
+} from "@lib/icons";
 import { useTheme } from "@hooks/useTheme";
 import { useTrainerBookingsRealtime, type TrainerHistoryBooking } from "@hooks/trainer/useTrainerBookingsRealtime";
 import { useRescheduleDraft } from "@hooks/trainer/useRescheduleDraft";
@@ -154,7 +154,7 @@ export default function TrainerCalendarScreen() {
   const openMoreItem = (key: (typeof MORE_ITEMS)[number]["key"]) => {
     setMoreOpen(false);
     if (key === "availability") {
-      router.push("/trainer/availability");
+      router.push("/trainer/specializations");
       return;
     }
     setActiveModal(key);

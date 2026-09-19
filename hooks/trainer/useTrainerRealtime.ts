@@ -96,6 +96,9 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
   // ponytail: static channel topic collides across concurrent mounts — suffix per-instance
   const instanceId = useRef(Math.random().toString(36).slice(2)).current;
 
+  const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+
   const load = useCallback(async () => {
     try {
       setLoading(true);
@@ -134,19 +137,28 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       }
 
       // === specializations ===
-      const { data: specRows, error: sErr } = await supabase
-        .from("trainer_specializations")
-        .select(`
+      // `is_active` = toggle Aktif/Nonaktif di Service Setting trainer. Layanan yang
+      // dinonaktifkan tidak boleh ikut dihitung (trainer tanpa layanan aktif tidak tampil).
+      const specQuery = (activeCol: string) =>
+        supabase
+          .from("trainer_specializations")
+          .select(`
           id,
           trainer_id,
           status,
           price,
+          ${activeCol}
           category:service_categories (
             id,
             name
           )
         `)
-        .in("trainer_id", trainerIds);
+          .in("trainer_id", trainerIds);
+      const { data: specRows, error: sErr } = await queryWithFallback<any[]>(
+        "trainer_specializations.is_active",
+        () => specQuery("is_active,"),
+        () => specQuery("")
+      );
       if (sErr) {
         logErrorToServer({
           error: sErr,
@@ -177,6 +189,19 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       // === schedule blocks: sembunyikan trainer yang SEDANG Block Time /
       // Vacation / Pause New Bookings dari pencarian customer ===
       const blocksByTrainer = await fetchActiveScheduleBlocks(trainerIds);
+
+      // Blok mulai/berakhir karena WAKTU tidak memicu event realtime — jadwalkan reload
+      // tepat di batas terdekat supaya trainer muncul/hilang dari list tanpa refresh manual.
+      if (boundaryTimer.current) clearTimeout(boundaryTimer.current);
+      const nowMs = Date.now();
+      const boundaries = Object.values(blocksByTrainer)
+        .flat()
+        .flatMap((b) => [new Date(b.start_at).getTime(), new Date(b.end_at).getTime()])
+        .filter((ms) => ms > nowMs);
+      if (boundaries.length) {
+        const wait = Math.min(Math.max(Math.min(...boundaries) - nowMs + 1000, 1000), 6 * 60 * 60 * 1000);
+        boundaryTimer.current = setTimeout(() => void loadRef.current(), wait);
+      }
 
       // === availability (NEW) ===
       const { data: availRows, error: aErr } = await supabase
@@ -318,7 +343,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       const profilesById = new Map((profileRows ?? []).map((p) => [p.id, p]));
       const specsByTrainer = new Map<
         string,
-        { category: TrainerCategoryInfo; status: string; price: number | null }[]
+        { category: TrainerCategoryInfo; status: string; price: number | null; active: boolean }[]
       >();
       (specRows ?? []).forEach((row: any) => {
         if (!row.trainer_id || !row.category) return;
@@ -327,6 +352,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
           category: { id: row.category.id, name: row.category.name },
           status: row.status,
           price: row.price ?? null,
+          active: row.is_active !== false,
         });
         specsByTrainer.set(row.trainer_id, list);
       });
@@ -336,10 +362,15 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       const mapped: Trainer[] = (trainerRows ?? [])
         .filter((t: any) => approvedTrainerIds.has(String(t.id)))
         .filter((t: any) => !isTrainerCurrentlyBlocked(blocksByTrainer[String(t.id)]))
+        // Tanpa layanan aktif ATAU tanpa satu pun hari tersedia = tidak bisa dibooking -> sembunyikan.
+        .filter((t: any) =>
+          (specsByTrainer.get(t.id) ?? []).some((s) => s.status === "approved" && s.active)
+        )
+        .filter((t: any) => (availMap[String(t.id)] ?? []).some((r) => Array.isArray(r.days) && r.days.length > 0))
         .map((t: any) => {
         const profile = profilesById.get(t.id);
         const specs = specsByTrainer.get(t.id) ?? [];
-        const approved = specs.filter((s) => s.status === "approved");
+        const approved = specs.filter((s) => s.status === "approved" && s.active);
 
         // ✅ min price per category
         const categoryMinPrices: Record<string, number | null> = {};
@@ -402,7 +433,11 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
       setLoading(false);
     }
   }, []);
+  loadRef.current = load;
 
+  useEffect(() => () => {
+    if (boundaryTimer.current) clearTimeout(boundaryTimer.current);
+  }, []);
 
   useEffect(() => {
     load();

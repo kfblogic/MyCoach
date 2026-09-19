@@ -51,6 +51,7 @@ import { TAB_BAR_SPACER_HEIGHT } from "@ui/AppTabBar";
 import { useProfile } from "@hooks/useProfile";
 import { useCategoriesRealtime, type Category } from "@hooks/useCategoriesRealtime";
 import { useTrainerRealtime, type Trainer } from "@hooks/trainer/useTrainerRealtime";
+import { useMaxTrainerDistance } from "@hooks/customer/useMaxTrainerDistance";
 import { useCustomerPackageSessionsRealtime } from "@hooks/customer/useCustomerPackageSessionsRealtime";
 import { useBookingsRealtime } from "@hooks/useBookingsRealtime";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
@@ -251,8 +252,11 @@ export default function CustomerHome() {
   const { profile, refresh: refreshProfile } = useProfile();
   const { groups, loading: loadingCategories, reload: reloadCategories } = useCategoriesRealtime();
   const { location: workoutLoc } = useWorkoutLocation();
+  const maxDistanceKm = useMaxTrainerDistance();
   const { coaches, loading: loadingCoaches, reload: reloadCoaches } = useTrainerRealtime(
-    workoutLoc ? { centerLocation: { latitude: workoutLoc.latitude, longitude: workoutLoc.longitude } } : {}
+    workoutLoc
+      ? { centerLocation: { latitude: workoutLoc.latitude, longitude: workoutLoc.longitude }, maxDistanceKm }
+      : {}
   );
   const { packages, reload: reloadPackages } = useCustomerPackageSessionsRealtime();
   const { videos: popularVideos, reload: reloadVideos } = useCoachVideoFeed({ order: "popular", limit: 4 });

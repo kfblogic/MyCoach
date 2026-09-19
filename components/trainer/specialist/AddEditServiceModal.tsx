@@ -1,8 +1,8 @@
 // components/trainer/specialist/AddEditServiceModal.tsx
 // Layar Add/Edit Service Figma-exact ("Add Service.png" / "Edit Service.png") — menggantikan
-// AddServiceModal (4-step lama) dan pemakaian layar Availability sebagai "Edit Service". Field
-// hari/jam SENGAJA tidak ada di sini (keputusan user) — jadwal hari/jam tetap diatur lewat
-// Calendar > More > Set Availability.
+// AddServiceModal (4-step lama) dan pemakaian layar Availability sebagai "Edit Service".
+// Hari & jam tersedia SEKARANG diatur di sini juga (section Availability, komponen
+// `AvailabilityFields`) — layar Set Availability terpisah sudah dipensiunkan.
 //
 // Harga per tipe sesi (Single/Couple/Group/Corporate): tiap tipe yang dicentang di SESSION
 // TYPES punya field harga sendiri (`trainer_availability.prices_by_type`), begitu juga Package
@@ -13,9 +13,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, Modal, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Switch, KeyboardAvoidingView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
 import { C, F } from "@components/auth/AuthTokens";
-import { ChevronDownIcon, TrashIconFigma as TrashIcon } from "@lib/icons";
+import { useAppLockActivity } from "@components/security/AppLockGate";
+import { BackIconFigma as ArrowLeftIcon, ChevronDownIcon, TrashIconFigma as TrashIcon } from "@lib/icons";
 import { getGroupStyle } from "@components/auth/categoryGroupStyle";
 import { formatRupiah, formatRupiahInput, rupiahInputToNumber } from "@utils/formatRupiah";
 import { showAppAlert } from "@components/ui/AppAlert";
@@ -24,6 +24,9 @@ import type { CertItem } from "@lib/trainer/certificateActions";
 import type { AvailabilityRow, SessionPackage, BookingTypeKey, PricesByType } from "@hooks/trainer/useTrainerAvailabilityRealtime";
 import type { TrainerServiceView } from "@components/trainer/specialist/types";
 import { useSessionPackagesByType } from "@hooks/useSessionPackagesByType";
+import AvailabilityFields, { ALL_DAYS, timeStringToDate, validateAvailability } from "@components/trainer/AvailabilityFields";
+import TimeWheelPickerModal from "@components/trainer/availability/TimeWheelPickerModal";
+import { toHHMM } from "@lib/trainerAvailabilityUtils";
 
 const BOOKING_TYPES = [
   { key: "Single", label: "Single", subtitle: "For 1 people" },
@@ -54,6 +57,10 @@ type Props = {
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: SessionPackage[];
+    /** Hari tersedia (Senin=1 … Minggu=7) + jam mulai/selesai "HH:MM:00". */
+    days: number[];
+    startTime: string;
+    endTime: string;
   }) => Promise<void>;
   onSubmitEdit: (payload: {
     specializationId: string;
@@ -64,6 +71,10 @@ type Props = {
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: SessionPackage[];
+    /** Hari tersedia (Senin=1 … Minggu=7) + jam mulai/selesai "HH:MM:00". */
+    days: number[];
+    startTime: string;
+    endTime: string;
   }) => Promise<void>;
   onDelete?: (id: string) => void;
   onToggleActive?: (id: string, next: boolean) => void;
@@ -90,6 +101,7 @@ export default function AddEditServiceModal({
   onEditExisting,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const touchLock = useAppLockActivity();
   const isEdit = !!editing;
 
   // Kategori: mode Add hanya boleh pilih kategori dari grup yang trainer sudah punya
@@ -105,6 +117,10 @@ export default function AddEditServiceModal({
   const [regularEnabled, setRegularEnabled] = useState(true);
   const [priceInputsByType, setPriceInputsByType] = useState<Partial<Record<BookingTypeKey, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [days, setDays] = useState<number[]>(ALL_DAYS);
+  const [startTime, setStartTime] = useState<Date>(() => timeStringToDate("06:00", 6));
+  const [endTime, setEndTime] = useState<Date>(() => timeStringToDate("21:00", 21));
+  const [timePicker, setTimePicker] = useState<null | "start" | "end">(null);
 
   const activeTypeKeys = useMemo(() => bookingTypes.map(toTypeKey), [bookingTypes]);
 
@@ -148,6 +164,10 @@ export default function AddEditServiceModal({
       setPriceInputsByType(seeded);
 
       packages.applyEditToSessionPackages(editing.categoryId, existingAvailability?.session_packages as SessionPackage[] | undefined);
+
+      setDays(existingAvailability?.days?.length ? [...existingAvailability.days].sort((a, b) => a - b) : ALL_DAYS);
+      setStartTime(timeStringToDate(existingAvailability?.start_time, 6));
+      setEndTime(timeStringToDate(existingAvailability?.end_time, 21));
     } else {
       setCategoryId(null);
       setBookingTypes([]);
@@ -155,7 +175,11 @@ export default function AddEditServiceModal({
       setRegularEnabled(true);
       setPriceInputsByType({});
       packages.reset();
+      setDays(ALL_DAYS);
+      setStartTime(timeStringToDate("06:00", 6));
+      setEndTime(timeStringToDate("21:00", 21));
     }
+    setTimePicker(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, editing?.id]);
 
@@ -199,6 +223,12 @@ export default function AddEditServiceModal({
       }
     }
 
+    const availError = validateAvailability(days, startTime, endTime);
+    if (availError) {
+      setFormError(availError);
+      return;
+    }
+
     const built = packages.validateAndBuild();
     if (!built.ok) {
       setFormError(built.message || built.title || "Data paket sesi tidak valid.");
@@ -219,6 +249,9 @@ export default function AddEditServiceModal({
         bookingTypes,
         durationMinutes: duration,
         sessionPackages: built.payload || [],
+        days,
+        startTime: `${toHHMM(startTime)}:00`,
+        endTime: `${toHHMM(endTime)}:00`,
       });
       return;
     }
@@ -232,13 +265,16 @@ export default function AddEditServiceModal({
       bookingTypes,
       durationMinutes: duration,
       sessionPackages: built.payload || [],
+      days,
+      startTime: `${toHHMM(startTime)}:00`,
+      endTime: `${toHHMM(endTime)}:00`,
     });
   };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View onTouchStart={touchLock} style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: wp(3), paddingHorizontal: wp(5), paddingTop: hp(7), paddingBottom: hp(2) }}>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <ArrowLeftIcon size={20} color={C.textPrimary} />
@@ -417,6 +453,16 @@ export default function AddEditServiceModal({
             })}
           </View>
 
+          {/* AVAILABILITY (hari & jam tersedia) */}
+          <AvailabilityFields
+            days={days}
+            startTime={startTime}
+            endTime={endTime}
+            onChangeDays={setDays}
+            onPressTime={setTimePicker}
+          />
+          <View style={{ height: hp(2.5) }} />
+
           {/* OFFER MODE */}
           <Text style={{ color: C.textSecondary, fontSize: wp(3.4) }}>How would you like to offer this service?</Text>
           <Text style={{ color: C.textMuted, fontSize: wp(2.9), marginBottom: 10 }}>Multiple selections allowed</Text>
@@ -575,6 +621,20 @@ export default function AddEditServiceModal({
             {saving ? <ActivityIndicator color={C.bg} /> : <Text style={{ color: C.bg, fontWeight: "700" }}>Save</Text>}
           </TouchableOpacity>
         </View>
+
+        {/* Pemilih jam inline (bukan <Modal>) — lihat catatan di TimeWheelPickerModal. */}
+        <TimeWheelPickerModal
+          inline
+          visible={timePicker !== null}
+          title={timePicker === "end" ? "Pilih Jam Selesai" : "Pilih Jam Mulai"}
+          initialTime={timePicker === "end" ? endTime : startTime}
+          onCancel={() => setTimePicker(null)}
+          onConfirm={(d) => {
+            if (timePicker === "end") setEndTime(d);
+            else setStartTime(d);
+            setTimePicker(null);
+          }}
+        />
       </View>
       </KeyboardAvoidingView>
     </Modal>

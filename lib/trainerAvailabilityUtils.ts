@@ -47,6 +47,17 @@ const isWithinTimeRange = (start: string, end: string, current: string) => {
   return c >= s || c < e; // overnight 22:00-02:00
 };
 
+/**
+ * "Libur" hari ini: trainer sudah punya jadwal (minimal 1 baris availability) tapi
+ * hari ini tidak ada di `days` baris manapun. Trainer tanpa baris availability
+ * sama sekali (belum punya layanan) BUKAN libur — cuma belum siap terima booking.
+ */
+export const isLiburToday = (rows: { days: number[] | null }[], now = new Date()): boolean => {
+  if (!rows.length) return false;
+  const todayInt = jsDayToIntMon1Sun7(now.getDay());
+  return !rows.some((r) => Array.isArray(r.days) && r.days.includes(todayInt));
+};
+
 export type OpenNowRow = {
   days: number[] | null;
   start_time: string;

@@ -153,6 +153,16 @@ const SpecializationScreen: React.FC = () => {
         showAppAlert({ type: "error", title: "Gagal", message: "Tidak dapat menghapus jasa." });
         return;
       }
+      // Hapus juga baris availability kategori itu — tanpa ini barisnya yatim, tetap
+      // dibaca customer, dan menambah kategori yang sama lagi melanggar unique constraint.
+      if (trainerId && target?.categoryId) {
+        await supabase
+          .from("trainer_availability")
+          .delete()
+          .eq("trainer_id", trainerId)
+          .eq("service_category_id", target.categoryId);
+        reloadAvailability();
+      }
       reloadSpecs();
       showAppAlert({ type: "success", title: "Berhasil", message: "Jasa pelatihan berhasil dihapus." });
     } catch (err) {
@@ -174,6 +184,9 @@ const SpecializationScreen: React.FC = () => {
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: any[];
+    days: number[];
+    startTime: string;
+    endTime: string;
   }) => {
     if (!trainerId) {
       showAppAlert({ type: "error", title: "Error", message: "Akun trainer tidak ditemukan." });
@@ -187,12 +200,16 @@ const SpecializationScreen: React.FC = () => {
         certificate: payload.certificate,
         price: payload.price,
       });
+      // Baris availability kategori ini bisa saja masih ada (sisa lama) — update, bukan insert
+      // (unique trainer+kategori), supaya menambah ulang kategori tidak gagal.
+      const orphanRow = availabilityItems.find((r) => String(r.service_category_id) === String(payload.categoryId));
       await upsertAvailability({
+        id: orphanRow?.id,
         trainer_id: trainerId,
         service_category_id: payload.categoryId,
-        days: [1, 2, 3, 4, 5, 6, 7],
-        start_time: "06:00",
-        end_time: "21:00",
+        days: payload.days,
+        start_time: payload.startTime,
+        end_time: payload.endTime,
         booking_types: payload.bookingTypes,
         session_packages: payload.sessionPackages,
         prices_by_type: payload.pricesByType,
@@ -230,6 +247,9 @@ const SpecializationScreen: React.FC = () => {
     bookingTypes: string[];
     durationMinutes: number;
     sessionPackages: any[];
+    days: number[];
+    startTime: string;
+    endTime: string;
   }) => {
     if (!trainerId) return;
     try {
@@ -237,14 +257,13 @@ const SpecializationScreen: React.FC = () => {
       const { error } = await supabase.from("trainer_specializations").update({ price: payload.price }).eq("id", payload.specializationId);
       if (error) throw error;
 
-      const existingRow = availabilityItems.find((r) => r.id === payload.availabilityId);
       await upsertAvailability({
         id: payload.availabilityId ?? undefined,
         trainer_id: trainerId,
         service_category_id: payload.categoryId,
-        days: existingRow?.days ?? [1, 2, 3, 4, 5, 6, 7],
-        start_time: existingRow?.start_time ?? "06:00",
-        end_time: existingRow?.end_time ?? "21:00",
+        days: payload.days,
+        start_time: payload.startTime,
+        end_time: payload.endTime,
         booking_types: payload.bookingTypes,
         session_packages: payload.sessionPackages,
         prices_by_type: payload.pricesByType,

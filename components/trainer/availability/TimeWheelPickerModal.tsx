@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Modal, TouchableOpacity, FlatList, useWindowDimensions } from "react-native";
+import { View, Text, Modal, TouchableOpacity, FlatList, StyleSheet, useWindowDimensions } from "react-native";
 import { C } from "@components/auth/AuthTokens";
 
 type Props = {
@@ -8,10 +8,16 @@ type Props = {
   initialTime: Date;
   onCancel: () => void;
   onConfirm: (d: Date) => void;
+  /**
+   * Render sebagai overlay biasa (View absolut), BUKAN <Modal>. Wajib dipakai saat
+   * picker ini dibuka dari dalam <Modal> lain (mis. AddEditServiceModal): di iOS dua
+   * <Modal> RN tidak boleh nunjuk bersamaan, yang kedua gagal muncul diam-diam.
+   */
+  inline?: boolean;
 };
 
 export default function TimeWheelPickerModal(props: Props) {
-  const { visible, title, initialTime, onCancel, onConfirm } = props;
+  const { visible, title, initialTime, onCancel, onConfirm, inline } = props;
 
   const { width, height } = useWindowDimensions();
   const modalWidth = Math.min(520, width - 24);
@@ -89,8 +95,7 @@ export default function TimeWheelPickerModal(props: Props) {
     setTempTime(d);
   };
 
-  return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
+  const content = (
       <View className="flex-1 bg-black/70 justify-center items-center px-3">
         <View
           className="rounded-2xl border"
@@ -178,6 +183,14 @@ export default function TimeWheelPickerModal(props: Props) {
           </View>
         </View>
       </View>
+  );
+
+  if (inline) {
+    return visible ? <View style={[StyleSheet.absoluteFill, { zIndex: 1000, elevation: 1000 }]}>{content}</View> : null;
+  }
+  return (
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
+      {content}
     </Modal>
   );
 }

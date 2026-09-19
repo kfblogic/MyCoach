@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { router } from "expo-router";
 import { View, Text, ScrollView, Image, RefreshControl, TouchableOpacity, Modal } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ClockIcon } from "react-native-heroicons/solid";
+import { ClockIcon } from "@lib/icons";
 import {
   CrossIcon as XMarkIcon,
   StarIcon,
@@ -20,6 +20,7 @@ import {
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { C, F } from "@components/auth/AuthTokens";
 import { useProfile } from "@hooks/useProfile";
+import StatusTag from "@components/trainer/StatusTag";
 import { supabase } from "@lib/supabase";
 import { getSignedUrl } from "@lib/getBucketUrl";
 import { formatRupiah } from "@utils/formatRupiah";
@@ -231,7 +232,7 @@ export default function TrainerPreview() {
   const headerTop = useHeaderContentTop();
 
   return (
-    <LinearGradient colors={[C.bg, C.bg]}>
+    <LinearGradient colors={[C.bg, C.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }}>
       <HeaderActions backTo="/trainer/profile" title="Coach Profile" hideChat forceDark />
 
       <ScrollView
@@ -248,6 +249,8 @@ export default function TrainerPreview() {
           <Text style={{ color: C.textPrimary, fontFamily: F.heading, fontSize: wp(6) }}>{fullName}</Text>
           <CheckBadgeIcon size={20} color={C.primary} />
         </View>
+
+        <StatusTag trainerId={user?.id} showLibur={false} style={{ marginTop: hp(1) }} />
 
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, gap: 8 }}>
           {!!yearsExperience && <Text style={{ color: C.textSecondary, fontSize: wp(3.2) }}>{yearsExperience} Experience</Text>}

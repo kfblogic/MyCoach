@@ -8,6 +8,7 @@ import { View, Text, TouchableOpacity, Modal, ActivityIndicator } from "react-na
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, F } from "@components/auth/AuthTokens";
+import { useAppLockActivity } from "@components/security/AppLockGate";
 import { cw } from "@lib/responsive";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
 import { showAppAlert } from "@components/ui/AppAlert";
@@ -37,6 +38,7 @@ export default function LocationCorrectionModal({
   onSaved,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const touchLock = useAppLockActivity();
   const [coords, setCoords] = useState({ latitude: initialLat, longitude: initialLng });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -81,7 +83,7 @@ export default function LocationCorrectionModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
+      <View onTouchStart={touchLock} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
         <View style={{ backgroundColor: C.bg, borderTopLeftRadius: cw(6), borderTopRightRadius: cw(6), paddingBottom: insets.bottom + cw(3) }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: cw(4.3), paddingTop: cw(5), paddingBottom: cw(2) }}>
             <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(4.4), color: C.textPrimary }}>Koreksi Titik Lokasi</Text>

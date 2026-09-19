@@ -1,8 +1,9 @@
 // components/security/AppLockGate.tsx
 // Kunci aplikasi berbasis PIN. Dipasang di layout role (saat ini trainer):
 //  - terkunci begitu layout mount (jadi setiap habis login / buka app harus PIN),
-//  - terkunci lagi setiap app kembali dari background,
-//  - terkunci lagi setelah IDLE_MS tanpa sentuhan sama sekali.
+//  - terkunci lagi setiap app kembali dari BACKGROUND (bukan dari picker/dialog
+//    sistem yang cuma membuat app `inactive`),
+//  - terkunci lagi setelah IDLE_MINUTES menit tanpa sentuhan sama sekali.
 //
 // Anak-anaknya tetap ter-mount di balik overlay supaya state layar tidak hilang
 // setiap kali terkunci.
@@ -33,8 +34,9 @@ import PinSvg from "@icons/pin.svg";
 
 const LockIcon = svgIcon(PinSvg);
 
-/** Idle tanpa interaksi sebelum app mengunci diri (permintaan produk: 2 menit). */
-export const IDLE_MS = 2 * 60 * 1000;
+/** Idle tanpa interaksi sebelum app mengunci diri (permintaan produk: 15 menit). Ubah di sini. */
+export const IDLE_MINUTES = 15;
+export const IDLE_MS = IDLE_MINUTES * 60 * 1000;
 
 type Role = "trainer" | "customer";
 type Step = "verify" | "create" | "confirm";
@@ -58,6 +60,14 @@ const FORGOT_ROUTE: Record<Role, string> = {
  */
 export const AppLockedContext = createContext(false);
 export const useAppLocked = () => useContext(AppLockedContext);
+
+/**
+ * Sentuhan di dalam <Modal> tidak sampai ke View akar (Modal = window native
+ * terpisah), jadi timer idle tidak ter-reset saat trainer lama mengisi form di
+ * modal. Modal panjang memanggil `touch` dari `onTouchStart` container-nya.
+ */
+export const AppLockActivityContext = createContext<() => void>(() => {});
+export const useAppLockActivity = () => useContext(AppLockActivityContext);
 
 export default function AppLockGate({
   role,
@@ -121,10 +131,14 @@ export default function AppLockGate({
     void refreshPinState();
   }, [refreshPinState]);
 
-  // Kembali dari background -> kunci lagi.
+  // Kembali dari BACKGROUND -> kunci lagi. Picker/kamera/dialog izin cuma membuat
+  // state `inactive` (iOS) atau pause-resume singkat, dan itu tidak boleh mengunci.
+  const prevAppState = useRef(AppState.currentState);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") {
+      const cameFromBackground = prevAppState.current === "background";
+      prevAppState.current = state;
+      if (state === "active" && cameFromBackground) {
         void refreshPinState();
         lock();
       }
@@ -261,15 +275,19 @@ export default function AppLockGate({
         return false;
       }}
     >
-      <AppLockedContext.Provider value={locked && !onForgotRoute}>
-        {children}
-      </AppLockedContext.Provider>
+      <AppLockActivityContext.Provider value={resetIdle}>
+        <AppLockedContext.Provider value={locked && !onForgotRoute}>
+          {children}
+        </AppLockedContext.Provider>
+      </AppLockActivityContext.Provider>
 
       {/* Overlay absolut, BUKAN <Modal>: di Android autofocus TextInput di dalam
           Modal sering diabaikan sistem sehingga keyboard tidak pernah muncul. */}
       {locked && !checking && !onForgotRoute ? (
         <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          // Android: window sudah adjustResize; behavior "height" menyisakan tinggi lama setelah keyboard
+          // tertutup sehingga overlay tidak menutup penuh (konten di bawahnya bocor).
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={{
             position: "absolute",
             top: 0,

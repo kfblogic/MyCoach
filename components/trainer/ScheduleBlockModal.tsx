@@ -2,10 +2,11 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Modal, Platform } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { XMarkIcon, ClockIcon, CalendarDaysIcon } from "react-native-heroicons/outline";
+import { CrossIcon as XMarkIcon, ClockIcon, CalendarIcon as CalendarDaysIcon } from "@lib/icons";
 import { insertScheduleBlock, type ScheduleBlockKind } from "@lib/trainer/scheduleBlockActions";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { C, F } from "@components/auth/AuthTokens";
+import { useAppLockActivity } from "@components/security/AppLockGate";
 
 type Props = {
   visible: boolean;
@@ -46,6 +47,7 @@ function startOfDay(d: Date) {
 }
 
 export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, onSaved }: Props) {
+  const touchLock = useAppLockActivity();
   const [reason, setReason] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -120,7 +122,7 @@ export default function ScheduleBlockModal({ visible, kind, trainerId, onClose, 
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", paddingHorizontal: 20 }}>
+      <View onTouchStart={touchLock} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", paddingHorizontal: 20 }}>
         <View style={{ backgroundColor: C.surface, borderRadius: 24, padding: 20 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
             <Text style={{ color: C.textPrimary, fontSize: 18, fontFamily: F.heading }}>{TITLES[kind]}</Text>
