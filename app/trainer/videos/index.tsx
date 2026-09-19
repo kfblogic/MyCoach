@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, RefreshControl } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useFocusEffect } from "expo-router";
-import { ArrowLeftIcon } from "react-native-heroicons/solid";
+import { BackIconFigma as ArrowLeftIcon } from "@lib/icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
@@ -11,7 +11,7 @@ import { TrashIconFigma as TrashIcon, VideoIcon as FilmIcon } from "@lib/icons";
 import { showAppAlert } from "@components/ui/AppAlert";
 import { logErrorToServer } from "@lib/errorLogger";
 import { useAuthUserId } from "@hooks/useAuthUserId";
-import { loadTrainerVideos, deleteTrainerVideo, getVideoPublicUrl, type TrainerVideo } from "@lib/trainer/videoActions";
+import { loadTrainerVideos, deleteTrainerVideo, getVideoPublicUrl, formatVideoDate, type TrainerVideo } from "@lib/trainer/videoActions";
 
 export default function ManageVideoScreen() {
   const insets = useSafeAreaInsets();
@@ -20,14 +20,17 @@ export default function ManageVideoScreen() {
   const [videos, setVideos] = useState<TrainerVideo[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!userId) return;
     try {
       if (!opts?.silent) setLoading(true);
       setVideos(await loadTrainerVideos(userId));
+      setLoadError(null);
     } catch (e: any) {
       logErrorToServer({ error: e, tag: "ManageVideoScreen:load" });
+      setLoadError("Gagal memuat video. Tarik layar ke bawah untuk mencoba lagi.");
     } finally {
       if (!opts?.silent) setLoading(false);
     }
@@ -84,10 +87,14 @@ export default function ManageVideoScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} colors={[C.primary]} />}
         >
-          {videos.length === 0 ? (
+          {!!loadError && <Text style={{ color: C.error, textAlign: "center", marginBottom: 12 }}>{loadError}</Text>}
+          {videos.length === 0 && !loadError ? (
             <View style={{ alignItems: "center", marginTop: 40 }}>
               <FilmIcon size={40} color={C.textMuted} />
               <Text style={{ color: C.textMuted, textAlign: "center", marginTop: 12 }}>Belum ada video.</Text>
+              <TouchableOpacity onPress={() => router.push("/trainer/videos/upload")} style={{ marginTop: 14, borderWidth: 1, borderColor: C.primary, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 9 }}>
+                <Text style={{ color: C.primary, fontWeight: "700" }}>Upload video pertama</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             videos.map((v) => (
@@ -103,7 +110,7 @@ export default function ManageVideoScreen() {
                   {!!v.category_name && <Text style={{ color: C.primary, fontSize: 12, fontWeight: "600" }}>{v.category_name}</Text>}
                   <Text style={{ color: C.textPrimary, fontWeight: "700", fontSize: cw(3.6) }} numberOfLines={2}>{v.title}</Text>
                   <Text style={{ color: C.textMuted, fontSize: 12, marginTop: 4 }}>
-                    {v.views} Views · {new Date(v.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                    {v.views} Views · {v.likes} Likes · {formatVideoDate(v.created_at)}
                   </Text>
                   <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 14, marginTop: 8 }}>
                     <TouchableOpacity onPress={() => router.push(`/trainer/videos/${v.id}`)} style={{ borderWidth: 1, borderColor: C.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 5 }}>

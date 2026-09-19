@@ -1,6 +1,9 @@
 import { supabase } from "@lib/supabase";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import { queryWithFallback } from "@lib/db/gracefulQuery";
+import * as FileSystemLegacy from "expo-file-system/legacy";
+
+type UploadTask = ReturnType<typeof FileSystemLegacy.createUploadTask>;
 
 export const VIDEO_BUCKET = "trainer-videos";
 
@@ -26,14 +29,76 @@ export async function generateThumbnail(videoUri: string) {
   }
 }
 
-async function uploadFile(uid: string, localUri: string, filename: string, mime: string) {
-  const safeName = filename.replace(/[^\w.\-]+/g, "_");
-  const objectPath = `trainer/${uid}/${Date.now()}_${safeName}`;
-  const resp = await fetch(localUri);
-  const buf = await resp.arrayBuffer();
-  const { error } = await supabase.storage.from(VIDEO_BUCKET).upload(objectPath, buf, { upsert: false, contentType: mime });
-  if (error) throw error;
+/** Batas ukuran video upload (MB) — ditolak sebelum upload dimulai. */
+export const MAX_VIDEO_MB = 200;
+
+export type UploadHandle = { cancel: () => Promise<void> };
+
+const EXT_BY_MIME: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "video/webm": "webm",
+  "video/x-matroska": "mkv",
+  "image/jpeg": "jpg",
+};
+
+const extOf = (uri: string) => (uri.split("?")[0].match(/\.([a-z0-9]{2,4})$/i)?.[1] ?? "").toLowerCase();
+
+/**
+ * Upload streaming (native, tanpa memuat file ke memori JS) ke Supabase Storage.
+ * `fetch().arrayBuffer()` versi lama bisa OOM pada video besar dan tidak punya progress.
+ */
+async function uploadFile(opts: {
+  uid: string;
+  localUri: string;
+  mime: string;
+  kind: "video" | "thumb";
+  onProgress?: (fraction: number) => void;
+  handle?: { current: UploadTask | null };
+}) {
+  const ext = EXT_BY_MIME[opts.mime] ?? (extOf(opts.localUri) || "bin");
+  const objectPath = `trainer/${opts.uid}/${Date.now()}_${opts.kind}.${ext}`;
+  const { data: sess } = await supabase.auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error("Sesi login berakhir. Silakan login ulang.");
+
+  const url = `${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/${VIDEO_BUCKET}/${objectPath}`;
+  const task = FileSystemLegacy.createUploadTask(
+    url,
+    opts.localUri,
+    {
+      httpMethod: "POST",
+      uploadType: FileSystemLegacy.FileSystemUploadType.BINARY_CONTENT,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY as string,
+        "Content-Type": opts.mime,
+        "x-upsert": "false",
+      },
+    },
+    (p) => {
+      if (p.totalBytesExpectedToSend > 0) opts.onProgress?.(p.totalBytesSent / p.totalBytesExpectedToSend);
+    }
+  );
+  if (opts.handle) opts.handle.current = task;
+  const res = await task.uploadAsync();
+  if (opts.handle) opts.handle.current = null;
+  if (!res) throw new Error("Upload dibatalkan.");
+  if (res.status < 200 || res.status >= 300) {
+    if (res.status === 413) throw new Error(`Ukuran file melebihi batas server (maks ${MAX_VIDEO_MB} MB).`);
+    if (res.status === 401 || res.status === 403) throw new Error("Tidak punya izin mengunggah. Coba login ulang.");
+    throw new Error(`Upload gagal (kode ${res.status}).`);
+  }
   return objectPath;
+}
+
+/** Ambil path objek dari `video_path`/`thumbnail_path` untuk dihapus dari storage. */
+async function removeObjects(paths: (string | null | undefined)[]) {
+  const list = paths.filter((p): p is string => !!p);
+  if (!list.length) return;
+  try {
+    await supabase.storage.from(VIDEO_BUCKET).remove(list);
+  } catch {}
 }
 
 export function getVideoPublicUrl(path: string) {
@@ -52,26 +117,43 @@ export function formatVideoDate(iso: string): string {
 export async function uploadTrainerVideo(params: {
   trainerId: string;
   videoUri: string;
+  videoMime?: string | null;
   thumbnailUri: string | null;
   title: string;
   description: string;
   categoryId: string | null;
+  onProgress?: (fraction: number) => void;
+  handle?: { current: UploadTask | null };
 }) {
-  const videoPath = await uploadFile(params.trainerId, params.videoUri, "video.mp4", "video/mp4");
+  // thumbnail dulu (kecil) → video (besar); kalau salah satu gagal, objek yang sudah naik dibersihkan.
   let thumbnailPath: string | null = null;
-  if (params.thumbnailUri) {
-    thumbnailPath = await uploadFile(params.trainerId, params.thumbnailUri, "thumb.jpg", "image/jpeg");
-  }
+  let videoPath: string | null = null;
+  try {
+    if (params.thumbnailUri) {
+      thumbnailPath = await uploadFile({ uid: params.trainerId, localUri: params.thumbnailUri, mime: "image/jpeg", kind: "thumb" });
+    }
+    videoPath = await uploadFile({
+      uid: params.trainerId,
+      localUri: params.videoUri,
+      mime: params.videoMime || (extOf(params.videoUri) === "mov" ? "video/quicktime" : "video/mp4"),
+      kind: "video",
+      onProgress: params.onProgress,
+      handle: params.handle,
+    });
 
-  const { error } = await supabase.from("trainer_videos").insert({
-    trainer_id: params.trainerId,
-    category_id: params.categoryId,
-    title: params.title,
-    description: params.description || null,
-    video_path: videoPath,
-    thumbnail_path: thumbnailPath,
-  });
-  if (error) throw error;
+    const { error } = await supabase.from("trainer_videos").insert({
+      trainer_id: params.trainerId,
+      category_id: params.categoryId,
+      title: params.title,
+      description: params.description || null,
+      video_path: videoPath,
+      thumbnail_path: thumbnailPath,
+    });
+    if (error) throw error;
+  } catch (e) {
+    await removeObjects([thumbnailPath, videoPath]);
+    throw e;
+  }
 }
 
 const TRAINER_VIDEOS_SELECT =
@@ -236,6 +318,8 @@ export async function updateTrainerVideo(id: string, patch: { title?: string; de
 }
 
 export async function deleteTrainerVideo(id: string) {
+  const { data: row } = await supabase.from("trainer_videos").select("video_path, thumbnail_path").eq("id", id).maybeSingle();
   const { error } = await supabase.from("trainer_videos").delete().eq("id", id);
   if (error) throw error;
+  await removeObjects([row?.video_path, row?.thumbnail_path]);
 }
