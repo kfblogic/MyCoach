@@ -7,6 +7,7 @@
 //
 // Anak-anaknya tetap ter-mount di balik overlay supaya state layar tidak hilang
 // setiap kali terkunci.
+import { installPickerGuard, isSystemPickerOpen } from "@lib/security/pickerGuard";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -37,6 +38,8 @@ const LockIcon = svgIcon(PinSvg);
 /** Idle tanpa interaksi sebelum app mengunci diri (permintaan produk: 15 menit). Ubah di sini. */
 export const IDLE_MINUTES = 15;
 export const IDLE_MS = IDLE_MINUTES * 60 * 1000;
+
+installPickerGuard();
 
 type Role = "trainer" | "customer";
 type Step = "verify" | "create" | "confirm";
@@ -157,12 +160,17 @@ export default function AppLockGate({
   // Kembali dari BACKGROUND -> kunci lagi. Picker/kamera/dialog izin cuma membuat
   // state `inactive` (iOS) atau pause-resume singkat, dan itu tidak boleh mengunci.
   const prevAppState = useRef(AppState.currentState);
+  const backgroundedAt = useRef(0);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       const cameFromBackground = prevAppState.current === "background";
+      if (state === "background" && prevAppState.current !== "background") backgroundedAt.current = Date.now();
       prevAppState.current = state;
       if (state === "active" && cameFromBackground) {
         void refreshPinState();
+        // Kembali dari picker/kamera sistem: jangan kunci — kecuali sudah lebih lama dari batas idle.
+        const away = Date.now() - backgroundedAt.current;
+        if (isSystemPickerOpen() && away < IDLE_MS) return;
         lock();
       }
     });

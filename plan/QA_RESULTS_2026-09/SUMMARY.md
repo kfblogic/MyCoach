@@ -16,7 +16,8 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 | Audit routing statis | PASS | 124 rute; semua `router.push/replace`, `href`, `backTo` literal menunjuk rute yang ada (3 temuan = prefix template `/${id}`). |
 | Tampilan & Ukuran (persen) | PASS | Layar/Teks/Ikon 80–150%, pratinjau live, efek global terverifikasi di Home/Akun. |
 | Alert inline di modal (iOS) | PARSIAL | Diuji via flag paksa di Android (tampil, tanpa crash); belum di perangkat iOS. |
-| Upload video asli | BELUM | Tidak ada file video di perangkat. Layar upload dirender & divalidasi visual. |
+| Upload video asli | PASS | Video uji direkam dengan `screenrecord` (3,2 MB, 7 dtk). Picker → pratinjau + ukuran/durasi → progress (16%→selesai) → alert sukses. DB: row + thumbnail + video (3.269.632 B, `video/mp4`) identik dengan file sumber; tampil di Akun & Manage Video (views/likes/tanggal-jam). Hapus → row & kedua objek storage hilang. Belum diuji: file 30–150 MB (batas server default Supabase bisa 50 MB; bucket tanpa `file_size_limit`), pembatalan, jaringan putus. |
+| Lock PIN vs picker sistem | **BUG → FIXED** | Memilih video dari picker Android memicu background→active → PIN muncul. Fix: `lib/security/pickerGuard.ts` membungkus fungsi picker expo; AppLockGate melewati kunci bila kembali dari picker (kecuali > 15 mnt). Diverifikasi: pilih video tidak lagi meminta PIN. |
 | Batas jarak (DB) | PASS | Migration di-apply lewat `npx supabase@latest db query --linked` (login CLI; MCP masih Unauthorized). Kolom `payment_settings.max_trainer_distance_km` ada, default 8. Policy baca `authenticated` sudah ada sebelumnya, jadi tidak ditambah. |
 | Batas jarak (web admin → device) | BELUM | Kode admin sudah di-push (`f15bc48`); perlu customer dengan lokasi gym aktif + akun admin untuk uji ujung-ke-ujung. |
 
