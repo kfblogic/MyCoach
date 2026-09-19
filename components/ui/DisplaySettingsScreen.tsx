@@ -6,7 +6,7 @@ import React, { useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LightingIcon, CalendarIcon, ChatIcon } from "@lib/icons";
-import HeaderActions from "./BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "./BackChatHeader";
 import { C } from "../auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import {
@@ -22,6 +22,7 @@ const KEYS: DisplayPrefKey[] = ["layout", "text", "icon"];
 
 export default function DisplaySettingsScreen() {
   const insets = useSafeAreaInsets();
+  const headerTop = useHeaderContentTop(8);
   const applied = getDisplayPrefs();
   const [draft, setDraft] = useState<DisplayPrefs>({ ...applied });
   const dirty = KEYS.some((k) => draft[k] !== applied[k]);
@@ -36,7 +37,7 @@ export default function DisplaySettingsScreen() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <HeaderActions backTo="back" title="Tampilan & Ukuran" hideChat forceDark />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: cw(4.3), paddingTop: cw(24), paddingBottom: 24, maxWidth: 560, width: "100%", alignSelf: "center" }}
+        contentContainerStyle={{ paddingHorizontal: cw(4.3), paddingTop: headerTop, paddingBottom: 24, maxWidth: 560, width: "100%", alignSelf: "center" }}
         showsVerticalScrollIndicator={false}
       >
         {/* Pratinjau */}

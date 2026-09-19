@@ -11,7 +11,7 @@ import { useTheme } from "@hooks/useTheme";
 import { useTranslation } from "@lib/i18n/useTranslation";
 import { cw } from "@lib/responsive";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
-import HeaderActions from "./BackChatHeader";
+import HeaderActions, { useHeaderContentTop } from "./BackChatHeader";
 import { C } from "../auth/AuthTokens";
 
 const OPTIONS = [
@@ -21,13 +21,14 @@ const OPTIONS = [
 
 export default function LanguageScreen() {
   const { colors } = useTheme();
+  const headerTop = useHeaderContentTop(8);
   const { t, language, setLanguage } = useTranslation();
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <HeaderActions backTo="back" title="Language" hideChat forceDark />
       <ScrollView
-        contentContainerStyle={{ padding: cw(5), paddingBottom: hp("6%"), paddingTop: cw(24) }}
+        contentContainerStyle={{ padding: cw(5), paddingBottom: hp("6%"), paddingTop: headerTop }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >

@@ -176,7 +176,7 @@ export default function UploadVideoScreen() {
                 <View style={{ width: 96, height: 96, borderRadius: 20, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
                   <FilmIcon size={40} color={C.textMuted} />
                 </View>
-                <Text style={{ color: C.textMuted, marginBottom: 4 }}>Pilih atau rekam video untuk diunggah</Text>
+                <Text style={{ color: C.textMuted, marginBottom: 4, textAlign: "center" }}>Pilih atau rekam video untuk diunggah</Text>
                 <Text style={{ color: C.textMuted, fontSize: 12, marginBottom: 16 }}>MP4/MOV, maks {MAX_VIDEO_MB} MB</Text>
               </>
             )}

@@ -16,6 +16,7 @@
     "ios": {
       "usesAppleSignIn": true,
       "supportsTablet": true,
+      "requireFullScreen": true,
       "infoPlist": {
         "NSCameraUsageDescription": "MyCoach menggunakan kamera untuk mengambil foto wajah dan KTP Anda sebagai bagian dari proses verifikasi identitas dan keamanan akun (MyCoach uses the camera to capture your face and ID card as part of identity verification and account security).",
         "NSPhotoLibraryUsageDescription": "MyCoach memerlukan akses ke galeri agar Anda dapat memilih foto sertifikat, bukti sesi latihan, foto profil, dan gambar yang akan dikirim melalui chat dan layanan customer service (MyCoach needs access to your photo library so you can select certificate photos, workout proof, profile pictures, and images to send in chat and customer service).",
