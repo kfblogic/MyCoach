@@ -128,7 +128,10 @@ Deno.serve(async (req) => {
     );
   }
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  // RNG kriptografis + rejection sampling (Math.random tidak aman untuk kode verifikasi).
+  const rnd = new Uint32Array(1);
+  do { crypto.getRandomValues(rnd); } while (rnd[0] >= 4_294_000_000);
+  const code = String(100000 + (rnd[0] % 900000));
   const codeHash = await sha256(`${phone}:${code}`);
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000).toISOString();
 
