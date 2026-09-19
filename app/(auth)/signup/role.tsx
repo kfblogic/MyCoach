@@ -119,16 +119,14 @@ export default function RoleSelect() {
 
       let safeEmail = rawEmail;
       if (rawEmail) {
-        const { data: existingByEmail, error: emailCheckErr } = await supabase
-          .from("profiles")
-          .select("id")
-          .eq("email", rawEmail)
-          .maybeSingle();
+        // RPC tanpa parameter (memeriksa email akun ini sendiri) — profiles milik user lain
+        // tidak lagi bisa dibaca langsung oleh client.
+        const { data: emailTaken, error: emailCheckErr } = await supabase.rpc("email_taken_by_other");
 
         if (emailCheckErr) {
           await logErrorToServer({ error: emailCheckErr, tag: "RoleSelect:checkProfilesByEmail" });
         }
-        if (existingByEmail && existingByEmail.id !== user.id) {
+        if (emailTaken === true) {
           safeEmail = null;
         }
       }

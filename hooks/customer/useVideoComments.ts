@@ -55,7 +55,7 @@ export function useVideoComments(videoId?: string | null) {
 
       if (ids.length) {
         const { data: profiles } = await supabase
-          .from("profiles")
+          .from("profiles_public")
           .select("id, full_name, avatar_url")
           .in("id", ids);
         (profiles ?? []).forEach((p: any) =>

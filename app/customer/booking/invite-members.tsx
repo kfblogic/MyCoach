@@ -70,7 +70,7 @@ async function fetchUserByCustomerCode(customerCode: string) {
 
   // 2. ambil profile berdasarkan id (uuid)
   const { data: profile, error: pErr } = await supabase
-    .from("profiles")
+    .from("profiles_public")
     .select("full_name, avatar_url")
     .eq("id", userId)
     .maybeSingle();

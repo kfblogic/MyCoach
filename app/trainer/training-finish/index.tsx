@@ -232,7 +232,7 @@ export default function TrainingFinishScreen() {
 
       // 2b) Ambil avatar_url dari profiles
       const { data: profile, error: profileErr } = await supabase
-        .from("profiles")
+        .from("profiles_public")
         .select("avatar_url")
         .eq("id", customerId)
         .maybeSingle();
@@ -248,7 +248,7 @@ export default function TrainingFinishScreen() {
         for (const code of memberIds) {
           const { data: customerRow } = await supabase.from("customer").select("id").eq("customer_id", code).maybeSingle();
           if (!customerRow) continue;
-          const { data: memberProfile } = await supabase.from("profiles").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
+          const { data: memberProfile } = await supabase.from("profiles_public").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
           const name = memberProfile?.full_name || "Customer";
           participants.push({
             id: String(customerRow.id), name,

@@ -216,7 +216,7 @@ async function withTrainerProfiles(rows: any[]): Promise<PublicVideo[]> {
   const byId = new Map<string, { full_name: string | null; avatar_url: string | null }>();
 
   if (ids.length) {
-    const { data } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids);
+    const { data } = await supabase.from("profiles_public").select("id, full_name, avatar_url").in("id", ids);
     (data ?? []).forEach((p: any) => byId.set(String(p.id), { full_name: p.full_name, avatar_url: p.avatar_url }));
   }
 

@@ -153,7 +153,7 @@ export default function TrainerPreview() {
       const bookingIds = Array.from(new Set(rows.map((r: any) => r.booking_id).filter(Boolean)));
 
       const [{ data: profs }, { data: bks }] = await Promise.all([
-        customerIds.length ? supabase.from("profiles").select("id, full_name, avatar_url").in("id", customerIds) : Promise.resolve({ data: [] as any[] }),
+        customerIds.length ? supabase.from("profiles_public").select("id, full_name, avatar_url").in("id", customerIds) : Promise.resolve({ data: [] as any[] }),
         bookingIds.length ? supabase.from("bookings").select("id, service_category_id").in("id", bookingIds) : Promise.resolve({ data: [] as any[] }),
       ]);
       const categoryIds = Array.from(new Set((bks ?? []).map((b: any) => b.service_category_id).filter(Boolean)));

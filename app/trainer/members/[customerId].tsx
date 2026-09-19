@@ -1,4 +1,5 @@
 // app/trainer/members/[customerId].tsx
+import { loadCustomerProfileForTrainer } from "@lib/profile/customerProfile";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, Image, ScrollView, ActivityIndicator, RefreshControl } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -56,11 +57,7 @@ export default function MemberDetailScreen() {
 
   const loadProfile = useCallback(async () => {
     if (!customerId) return;
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("full_name, phone, gender, bio, avatar_url, created_at")
-      .eq("id", customerId)
-      .maybeSingle();
+    const { data, error } = await loadCustomerProfileForTrainer(customerId);
     if (error) {
       logErrorToServer({ error, tag: "MemberDetailScreen:loadProfile" });
       return;

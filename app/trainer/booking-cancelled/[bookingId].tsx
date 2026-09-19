@@ -75,7 +75,7 @@ export default function CancelledBookingDetail() {
               .from("customer").select("id").eq("customer_id", code).maybeSingle();
             if (!customerRow) continue;
             const { data: profile } = await supabase
-              .from("profiles").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
+              .from("profiles_public").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
             const name = profile?.full_name || `Customer`;
             participants.push({
               name,

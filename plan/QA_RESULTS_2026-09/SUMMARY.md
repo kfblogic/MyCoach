@@ -37,3 +37,7 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - **TEMUAN TINGGI — `profiles_select_authenticated` (`using (true)`)**: setiap user login (mis. customer) bisa membaca SELURUH baris `profiles` termasuk `email`, `phone`, `address`/`address_detail`, `birth_date`, `height`, `weight`, `is_admin`, `account_status` milik semua user. Perbaikan butuh desain: view/RPC informasi publik (nama, avatar, bio, role, gender) + policy baris (milik sendiri, admin, lawan booking/chat) dan penyesuaian pembaca profil di app + web admin. Belum diubah (risiko merusak layar yang membaca nama/avatar).
 - **TEMUAN SEDANG — `authenticated can insert notifications`** (`with_check: auth.role()='authenticated'`): user login bisa menyisipkan notifikasi untuk user MANA PUN (spoofing/phishing). Perbaikan: insert lewat RPC security definer dengan validasi relasi (booking/chat) dan cabut policy insert langsung.
 - Rendah: `error_log_anon_insert` (anon bisa spam log), `trainer_video_likes_read` & `trainer_photos_select_all` terbuka (publik by design).
+
+### Status perbaikan temuan `profiles`
+- Tahap 1 (view + RPC) di-apply; app dimigrasi (30 titik baca). Simulasi transaksi ter-rollback dengan policy dicabut: customer melihat 1 baris `profiles` (sendiri), 26 baris `profiles_public`, kontak customer lain 0 baris; trainer melihat kontak customer yang pernah booking (1) dan 0 untuk yang tidak.
+- Tahap 2 (cabut policy `true`) MENUNGGU persetujuan penerapan ke produksi.

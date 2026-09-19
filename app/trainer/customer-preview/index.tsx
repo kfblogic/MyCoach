@@ -1,4 +1,5 @@
 // app/trainer/customer-preview/index.tsx
+import { loadCustomerProfileForTrainer } from "@lib/profile/customerProfile";
 import React, { useEffect, useState, useMemo } from "react";
 import { View, Text, ScrollView, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -68,7 +69,7 @@ export default function TrainerCustomerPreview() {
       const trainerId = auth.user?.id;
 
       const [profileRes, healthRes, bookingsRes] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, gender, phone, bio, avatar_url, created_at").eq("id", customerId).maybeSingle(),
+        loadCustomerProfileForTrainer(customerId),
         supabase.from("customer_health_profiles").select("parq_data, lifestyle_data, filled_by_trainer_name, updated_at").eq("customer_id", customerId).maybeSingle(),
         trainerId
           ? supabase

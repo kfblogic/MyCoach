@@ -106,7 +106,7 @@ export default function CustomerHealthAssessmentDetail() {
     try {
       const { data: auth } = await supabase.auth.getUser();
       const { data: prof } = await supabase
-        .from("profiles")
+        .from("profiles_public")
         .select("full_name")
         .eq("id", auth.user?.id ?? "")
         .maybeSingle();

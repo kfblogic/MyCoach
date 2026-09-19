@@ -140,7 +140,7 @@ export function useTrainerBookingsRealtime() {
       // Ambil profile customer
       const customerIds = Array.from(new Set(rows.map((b: any) => b.customer_id)));
       const { data: profiles, error: pErr } = await supabase
-        .from("profiles")
+        .from("profiles_public")
         .select("id, full_name, avatar_url")
         .in("id", customerIds);
 

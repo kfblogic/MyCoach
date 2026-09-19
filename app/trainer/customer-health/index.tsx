@@ -88,7 +88,7 @@ export default function TrainerCustomerHealthList() {
 
         const [profilesRes, healthRes] = await Promise.all([
           supabase
-            .from("profiles")
+            .from("profiles_public")
             .select("id, full_name, avatar_url")
             .in("id", customerIds),
           supabase

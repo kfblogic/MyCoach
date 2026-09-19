@@ -146,7 +146,7 @@ export default function CustomerBookingDetail() {
         if (!b) return;
 
         const [{ data: prof }, { data: cat }, { data: pay }] = await Promise.all([
-          supabase.from("profiles").select("full_name").eq("id", b.trainer_id).maybeSingle(),
+          supabase.from("profiles_public").select("full_name").eq("id", b.trainer_id).maybeSingle(),
           b.service_category_id
             ? supabase.from("service_categories").select("name").eq("id", b.service_category_id).maybeSingle()
             : Promise.resolve({ data: null as any }),

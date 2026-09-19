@@ -203,7 +203,7 @@ export function useTrainerCalendar() {
 
       const [{ data: profiles }, { data: cats }] = await Promise.all([
         customerIds.length
-          ? supabase.from("profiles").select("id, full_name").in("id", customerIds)
+          ? supabase.from("profiles_public").select("id, full_name").in("id", customerIds)
           : Promise.resolve({ data: [] as any[] }),
         catIds.length
           ? supabase.from("service_categories").select("id, name, session_minutes").in("id", catIds)

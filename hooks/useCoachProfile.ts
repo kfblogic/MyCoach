@@ -64,7 +64,7 @@ export function useCoachProfile(trainerId?: string) {
             .select("rating, years_experience, instagram_handle, tiktok_handle, youtube_handle")
             .eq("id", trainerId)
             .maybeSingle(),
-          supabase.from("profiles").select("full_name, avatar_url, bio").eq("id", trainerId).maybeSingle(),
+          supabase.from("profiles_public").select("full_name, avatar_url, bio").eq("id", trainerId).maybeSingle(),
           supabase.from("verifications").select("city").eq("user_id", trainerId).maybeSingle(),
         ]);
 

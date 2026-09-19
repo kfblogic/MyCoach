@@ -46,7 +46,7 @@ export function formatShortDate(value?: string | Date | null): string {
 async function attachTrainers(rows: Assessment[]): Promise<Assessment[]> {
   const ids = Array.from(new Set(rows.map((r) => r.trainerId).filter(Boolean))) as string[];
   if (ids.length === 0) return rows;
-  const { data } = await supabase.from("profiles").select("id, full_name, avatar_url").in("id", ids);
+  const { data } = await supabase.from("profiles_public").select("id, full_name, avatar_url").in("id", ids);
   const byId = new Map((data ?? []).map((p: any) => [p.id, p]));
   return rows.map((r) => {
     const p = r.trainerId ? byId.get(r.trainerId) : null;

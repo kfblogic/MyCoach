@@ -397,7 +397,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         if (cErr || !customer) continue;
 
         const { data: profile } = await supabase
-          .from("profiles")
+          .from("profiles_public")
           .select("full_name, avatar_url")
           .eq("id", String(customer.id))
           .maybeSingle();
@@ -537,7 +537,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         }
 
         const { data: profile } = await supabase
-          .from("profiles")
+          .from("profiles_public")
           .select("full_name, avatar_url")
           .eq("id", coachId)
           .maybeSingle();

@@ -125,7 +125,7 @@ export function useTrainerRealtime(opts?: UseTrainerOptions) {
 
       // === profiles ===
       const { data: profileRows, error: pErr } = await supabase
-        .from("profiles")
+        .from("profiles_public")
         .select("id, full_name, avatar_url")
         .in("id", trainerIds);
       if (pErr) {

@@ -75,7 +75,7 @@ export default function TrainerCustomerHealthDetail() {
 
         const [profileRes, healthRes, reportsRes] = await Promise.all([
           supabase
-            .from("profiles")
+            .from("profiles_public")
             .select("full_name, gender")
             .eq("id", customerId)
             .maybeSingle(),

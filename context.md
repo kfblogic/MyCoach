@@ -149,3 +149,10 @@ Setiap kali ada perubahan pada script, tampilan, ataupun logika alur program, fi
 - **Tablet/Tampilan & Ukuran/Ikon**: lihat design.md ("Responsif Tablet & Ukuran Tampilan"). Ukuran Layar/Teks/Ikon dalam persen, `Text` RN dialihkan ke `lib/ScaledText.tsx` lewat `metro.config.js`. `supportsTablet` iOS butuh native build (belum diubah di `app.json`).
 
 - **AppLockGate** menyimpan `unlockedUser` per role (level modul, dicocokkan ke user aktif, dibersihkan saat SIGNED_OUT) supaya remount subtree (mis. Terapkan Tampilan & Ukuran) tidak meminta PIN lagi.
+
+## Privasi `profiles` (RLS lockdown, 2 tahap)
+- **Masalah**: policy `profiles_select_authenticated (using true)` membuat semua user login bisa membaca seluruh `profiles` (email, phone, alamat, birth_date, tinggi/berat, is_admin) — juga lewat Realtime (payload seluruh kolom).
+- **Tahap 1 (SUDAH di-apply, aditif)** `supabase/migrations/profiles_privacy_step1_public_view.sql`: view `profiles_public` (id, full_name, avatar_url, role, bio, gender, created_at; definer), RPC `get_customer_contact(p_customer_id)` (nomor HP hanya untuk trainer yang punya booking dengan customer / diri sendiri / admin), RPC `email_taken_by_other()` (tanpa parameter, cek duplikat email akun sendiri).
+- **App**: semua baca lintas-user memakai `from("profiles_public")` (30 titik); kontak customer untuk trainer lewat `lib/profile/customerProfile.ts`; `signup/role.tsx` memakai RPC. Pembacaan diri sendiri (auth, edit profil, guards) tetap ke `profiles`.
+- **Tahap 2 (BELUM di-apply)** `profiles_privacy_step2_lockdown.sql`: cabut policy `true` → user hanya melihat baris sendiri, admin semua; trigger `notify_trainer_on_payment_success` jadi definer. Rollback: `create policy profiles_select_authenticated on public.profiles for select to authenticated using (true);`. Aman diterapkan setelah kode app ini terdistribusi (build lama akan gagal menampilkan nama/avatar orang lain).
+- **Aturan baru**: jangan baca `profiles` milik user lain langsung — pakai `profiles_public`/RPC. Web admin tetap membaca `profiles` (policy `admin_read_profiles`).

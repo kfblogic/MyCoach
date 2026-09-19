@@ -59,7 +59,7 @@ const TrainerChat: React.FC<Props> = ({ backTo }) => {
       }
 
       const { data, error } = await supabase
-        .from("profiles")
+        .from("profiles_public")
         .select("full_name, avatar_url")
         .eq("id", cid)
         .maybeSingle();

@@ -140,7 +140,7 @@ export default function BookingDetailScreen() {
           : Promise.resolve({ data: null }),
         supabase.from("payments").select("total_amount").eq("booking_id", bookingId)
           .order("created_at", { ascending: false }).limit(1).maybeSingle(),
-        supabase.from("profiles").select("full_name, avatar_url").eq("id", booking.customer_id).maybeSingle(),
+        supabase.from("profiles_public").select("full_name, avatar_url").eq("id", booking.customer_id).maybeSingle(),
       ]);
 
       const primaryName = primaryProfile?.full_name || "Customer";
@@ -156,7 +156,7 @@ export default function BookingDetailScreen() {
         for (const code of memberIds) {
           const { data: customerRow } = await supabase.from("customer").select("id").eq("customer_id", code).maybeSingle();
           if (!customerRow) continue;
-          const { data: profile } = await supabase.from("profiles").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
+          const { data: profile } = await supabase.from("profiles_public").select("full_name, avatar_url").eq("id", String(customerRow.id)).maybeSingle();
           const name = profile?.full_name || "Customer";
           participants.push({
             id: String(customerRow.id),
@@ -213,7 +213,7 @@ export default function BookingDetailScreen() {
     (async () => {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user?.id) return;
-      const { data: p } = await supabase.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle();
+      const { data: p } = await supabase.from("profiles_public").select("full_name").eq("id", auth.user.id).maybeSingle();
       if (p?.full_name) setTrainerName(p.full_name);
     })();
   }, []);
