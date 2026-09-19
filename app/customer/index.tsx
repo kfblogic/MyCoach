@@ -497,9 +497,11 @@ export default function CustomerHome() {
                   <CategoryIcon name={c.name} size={cw(9.6)} />
                   <Text
                     numberOfLines={2}
+                    // Nama satu kata ("Bodybuilding") tidak boleh terpotong di tengah kata pada ponsel kecil:
+                    // fontSize disusutkan menurut panjang kata terpanjang (adjustsFontSizeToFit tidak andal di Android).
                     style={{
                       fontFamily: F.body,
-                      fontSize: cw(2.95),
+                      fontSize: cw(Math.max(2.35, Math.min(2.95, 26 / Math.max(...String(c.name).split(" ").map((w: string) => w.length), 1)))),
                       color: C.textPrimary,
                       textAlign: "center",
                       marginTop: cw(1.6),
