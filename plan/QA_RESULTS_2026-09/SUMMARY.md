@@ -14,6 +14,9 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 | Checkout mengikuti konfigurasi trainer | PASS | Self-Defense: hanya tipe Group (sesuai Service Setting). Pembayaran asli tidak dieksekusi. |
 | Vacation Mode trainer → customer | PASS | Tag "Sedang Izin" tampil & persisten setelah re-login; Vexora hilang dari Best Coach & Search customer. Tombol "Akhiri" menghapus tag. |
 | Ikon Figma seluruh app | PASS | Tidak ada impor `react-native-heroicons`/`@expo/vector-icons` tersisa (kecuali komentar). Logo Google/Apple SVG custom. |
+| Audit routing statis | PASS | 124 rute; semua `router.push/replace`, `href`, `backTo` literal menunjuk rute yang ada (3 temuan = prefix template `/${id}`). |
+| Tampilan & Ukuran (persen) | PASS | Layar/Teks/Ikon 80–150%, pratinjau live, efek global terverifikasi di Home/Akun. |
+| Alert inline di modal (iOS) | PARSIAL | Diuji via flag paksa di Android (tampil, tanpa crash); belum di perangkat iOS. |
 | Upload video asli | BELUM | Tidak ada file video di perangkat. Layar upload dirender & divalidasi visual. |
 | Web admin (jarak) | BELUM | Migration belum di-apply (MCP Supabase Unauthorized). Kode admin siap, di-commit lokal, push web ditolak (remote lebih baru). |
 
@@ -26,6 +29,6 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 ## Belum dikerjakan / risiko
 - Migration `payment_settings_max_trainer_distance.sql` belum di-apply → batas jarak jatuh ke 8 km.
 - Tag/visibility video & status moderasi butuh migration baru.
-- `ios.supportsTablet` belum diaktifkan (butuh native build).
+- `ios.supportsTablet` sudah `true` di `app.json`; baru berlaku setelah native build (EAS), tidak lewat OTA.
 - Audit RLS mendalam (`get_advisors`), audit routing/modal iOS penuh, uji role admin di web, uji tablet fisik.
 - Peringatan RN "Open debugger to view warnings" muncul di customer — belum ditelusuri.
