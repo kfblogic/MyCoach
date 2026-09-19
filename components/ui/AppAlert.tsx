@@ -6,7 +6,7 @@
 import React from "react";
 import {
   View, Text, TouchableOpacity, Modal, ScrollView, Pressable,
-  useWindowDimensions, Platform,
+  useWindowDimensions, Platform, StyleSheet,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
@@ -18,6 +18,7 @@ import {
 } from "@lib/icons";
 import { useTheme } from "@hooks/useTheme";
 import { cw } from "@lib/responsive";
+import { useModalOpen } from "@lib/modalStack";
 
 export type AppAlertType = "success" | "error" | "warning" | "info";
 export type AppAlertAction = {
@@ -60,12 +61,18 @@ const ICON_BY_TYPE: Record<AppAlertType, { Icon: typeof CheckCircleIcon; color: 
 /** Tinggi sentuh minimum yang direkomendasikan WCAG/HIG. */
 const MIN_TOUCH = 48;
 
-export default function AppAlertHost() {
+// iOS hanya bisa menampilkan SATU <Modal> native sekaligus: alert yang muncul saat modal lain
+// terbuka tidak tampil sama sekali. Di iOS, saat ada modal terbuka, alert dirender inline di
+// dalam modal teratas (lihat lib/ScaledModal.tsx) — Android mendukung modal bertumpuk.
+const INLINE_ALERT_WHEN_MODAL_OPEN = Platform.OS === "ios";
+const RawModal = Modal as any;
+
+function AlertContent({ inline }: { inline?: boolean }) {
   const { visible, options, hide } = useAlertStore();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  if (!options) return null;
+  if (!options || (inline && !visible)) return null;
 
   const { type = "info", title, message, actions } = options;
   const { Icon, color } = ICON_BY_TYPE[type];
@@ -84,19 +91,7 @@ export default function AppAlertHost() {
     a.onPress?.();
   };
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      // Tombol back Android & Esc menutup dialog hanya kalau memang ada jalan
-      // keluar yang tidak merusak alur (aksi cancel / dialog satu tombol).
-      onRequestClose={() => {
-        if (cancelAction) runAction(cancelAction);
-        else if (finalActions.length === 1) runAction(finalActions[0]);
-      }}
-    >
+  const body = (
       <Pressable
         accessibilityRole={Platform.OS === "ios" ? undefined : "none"}
         onPress={() => cancelAction && runAction(cancelAction)}
@@ -210,6 +205,43 @@ export default function AppAlertHost() {
           </View>
         </Pressable>
       </Pressable>
-    </Modal>
   );
+
+  if (inline) {
+    return (
+      <View style={[StyleSheet.absoluteFill, { zIndex: 9999, elevation: 9999 }]} pointerEvents="box-none">
+        {body}
+      </View>
+    );
+  }
+
+  return (
+    <RawModal
+      noTrack
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      // Tombol back Android & Esc menutup dialog hanya kalau memang ada jalan
+      // keluar yang tidak merusak alur (aksi cancel / dialog satu tombol).
+      onRequestClose={() => {
+        if (cancelAction) runAction(cancelAction);
+        else if (finalActions.length === 1) runAction(finalActions[0]);
+      }}
+    >
+      {body}
+    </RawModal>
+  );
+}
+
+export default function AppAlertHost() {
+  const modalOpen = useModalOpen();
+  if (INLINE_ALERT_WHEN_MODAL_OPEN && modalOpen) return null;
+  return <AlertContent />;
+}
+
+/** Dirender oleh modal teratas (lib/ScaledModal.tsx) agar alert tetap terlihat di iOS. */
+export function InlineAppAlert() {
+  if (!INLINE_ALERT_WHEN_MODAL_OPEN) return null;
+  return <AlertContent inline />;
 }

@@ -35,6 +35,7 @@ const RESPONSIVE_SHIM = path.resolve(__dirname, "lib/responsiveScreen.ts");
 // Text bawaan RN diganti wrapper yang menerapkan "Ukuran Teks" user (lib/ScaledText.tsx).
 // Hanya impor dari DALAM react-native yang dialihkan; wrapper sendiri mengimpor Text asli.
 const SCALED_TEXT = path.resolve(__dirname, "lib/ScaledText.tsx");
+const SCALED_MODAL = path.resolve(__dirname, "lib/ScaledModal.tsx");
 const RN_DIR = path.sep + "node_modules" + path.sep + "react-native" + path.sep;
 
 const defaultResolveRequest = config.resolver.resolveRequest;
@@ -48,6 +49,14 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     context.originModulePath.includes(RN_DIR)
   ) {
     return { type: "sourceFile", filePath: SCALED_TEXT };
+  }
+  // Modal dilacak agar AppAlert bisa tampil inline di iOS (lib/ScaledModal.tsx).
+  if (
+    /(^|\/)Modal\/Modal$/.test(moduleName) &&
+    context.originModulePath &&
+    context.originModulePath.includes(RN_DIR)
+  ) {
+    return { type: "sourceFile", filePath: SCALED_MODAL };
   }
   if (platform === "web" && WEB_STUBS[moduleName]) {
     return {
