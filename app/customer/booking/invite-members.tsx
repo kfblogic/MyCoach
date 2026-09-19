@@ -98,7 +98,8 @@ export default function InviteMembers() {
     mode: "couple" | "group" | "corporate";
   }>();
 
-  const modeInfo = BOOKING_TYPE[mode];
+  // Dibuka tanpa parameter mode valid (deep link / back stack) tidak boleh membuat layar crash.
+  const modeInfo = BOOKING_TYPE[mode] ?? BOOKING_TYPE.couple;
   const [typedId, setTypedId] = useState("");
   const [members, setMembers] = useState<
     { id: string; customerCode: string; name: string; avatar: string }[]
