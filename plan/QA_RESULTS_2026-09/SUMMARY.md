@@ -40,4 +40,4 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 
 ### Status perbaikan temuan `profiles`
 - Tahap 1 (view + RPC) di-apply; app dimigrasi (30 titik baca). Simulasi transaksi ter-rollback dengan policy dicabut: customer melihat 1 baris `profiles` (sendiri), 26 baris `profiles_public`, kontak customer lain 0 baris; trainer melihat kontak customer yang pernah booking (1) dan 0 untuk yang tidak.
-- Tahap 2 (cabut policy `true`) MENUNGGU persetujuan penerapan ke produksi.
+- Tahap 2 (cabut policy `true`) DI-APPLY oleh user (`supabase db query --linked -f ...step2_lockdown.sql`). Policy SELECT `profiles` kini hanya `profiles_select_own` + `admin_read_profiles`; trigger pembayaran jadi definer. Verifikasi device: trainer (Chat, Members, Member Detail, Bookings Completed) dan customer (Best Coach, Search, Chat, Bookings) menampilkan nama/avatar normal. Probe anon: `profiles`, `customer`, `trainer` 0 baris. TEMUAN TINGGI `profiles` = TERTUTUP.
