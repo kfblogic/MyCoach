@@ -49,4 +49,5 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - WARN `auth_leaked_password_protection`: tidak relevan (login OAuth-only).
 - WARN `function_search_path_mutable` `touch_site_section`: dikunci.
 - Simulasi (transaksi ter-rollback): anon ditolak untuk fungsi/view yang dicabut; customer tetap bisa memakai RPC & view miliknya; `notify_trainer_new_booking_for` ditolak untuk customer.
-- Migration menunggu di-apply user: `notifications_security_step2_lockdown.sql`, `security_hardening_rpc_views.sql` (notifications step1 sudah live).
+- **Semua migration keamanan SUDAH di-apply** (notifications step1+2, security_hardening_rpc_views, profiles step1+2).
+- Verifikasi pasca-apply: advisor security kini ERROR×3 (view definer yang disengaja) + WARN anon-exec ×2 (`is_admin`, `is_active_user`, disengaja) + WARN authenticated-exec ×25 (RPC client yang memeriksa `auth.uid()`) + leaked-password (N/A). Probe anon: semua view/RPC/insert `notifications` ditolak (401/404). Device customer (Points, Home, Search, Chat) dan trainer (Chat, Members, Bookings) normal tanpa error JS.
