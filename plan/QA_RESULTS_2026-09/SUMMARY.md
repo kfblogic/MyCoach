@@ -109,3 +109,9 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - **Dengan login**: 28 halaman sidebar render (0 error JS/unhandled rejection, 0 overflow horizontal). Transaksi Masuk (12 transaksi) & Keluar (4 permintaan penarikan), modal Gerakan Baru, Pengaturan (batas jarak 8 km) OK. Drawer detail user: 7 trainer × 7 tab + 15 customer × 5 tab = 0 error.
 - **TEMUAN**: `https://dashboard.mycoachid.com/**` belum ada di Redirect URLs Supabase Auth (hanya skema app + `localhost:8081/**`). "Forgot Password" admin memakai `${origin}/reset-password` → tautan email tidak akan kembali ke admin. Perlu ditambahkan user di Authentication → URL Configuration.
 - Tidak diuji (menulis data produksi): simpan pengaturan, setujui/tolak penarikan, hapus/blokir akun, kirim notifikasi.
+
+## Migration diterapkan + OTA final (2026-09-20)
+- Ter-apply ke produksi: `customer_health_history`, `session_status_integrity`, `training_session_photos_private`, `chat_append_message_rpc`. Verifikasi: tabel history ada; RPC `append_chat_message` & `complete_booking_session` → 401 untuk anon; URL publik foto sesi → 400; trigger `bookings_guard_session_status` terpasang; bucket `training-session-photos` privat.
+- Uji trigger (`scripts/sql/test_session_status_integrity.sql`, transaksi di-rollback): 8/8 PASS; 0 sisa data uji (poin/booking 2099 = 0).
+- OTA production: android `a844b87d-11c3-4582-888a-37c699b6c368`, ios `d5a7d343-cb84-4772-8a4d-f622d3d072bb` (runtime 1.0.1).
+- Residual: perubahan tanggal/jam sesi dengan status tetap belum dipaksa lewat RPC; uji tulis 100 user (`write_sim.mjs`) menunggu akun uji; SMTP_PASSWORD & rotasi kunci ditunda atas permintaan user.
