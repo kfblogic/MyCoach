@@ -106,6 +106,16 @@ Deno.serve(async (req) => {
     // Kode yang sudah tersimpan tidak berguna kalau email gagal terkirim — batalkan supaya
     // tidak menghabiskan jatah rate limit user.
     await admin.from("email_otps").delete().eq("user_id", user.id).eq("purpose", PURPOSE).eq("code_hash", codeHash);
+    // Catat penyebab (tanpa kredensial) ke error_log supaya admin bisa mendiagnosis tanpa akses log fungsi.
+    await admin.from("error_log").upsert(
+      {
+        user_id: user.id,
+        device: "edge:send-pin-reset-otp",
+        errors: [{ tag: "mail_failed", error: mail.error, detail: mail.detail ?? null, at: new Date().toISOString() }],
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,device" },
+    );
     return json({ error: "Gagal mengirim email kode." }, 502);
   }
 
