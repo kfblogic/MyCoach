@@ -22,9 +22,12 @@ const env = Object.fromEntries(
 const URL_ = env.EXPO_PUBLIC_SUPABASE_URL, KEY = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const accPath = new URL("./.accounts.json", import.meta.url);
 if (!fs.existsSync(accPath)) {
-  console.error("scripts/loadtest/.accounts.json belum ada.
-Buat dulu akun uji: SERVICE_ROLE_KEY=<key asli, tanpa tanda < >> node scripts/loadtest/provision_accounts.mjs 20
-(atau isi manual: lihat format di komentar atas file ini).");
+  console.error([
+    "scripts/loadtest/.accounts.json belum ada.",
+    "Buat dulu akun uji (ganti KEY dengan service key asli, tanpa tanda kurung):",
+    "  SERVICE_ROLE_KEY=KEY node scripts/loadtest/provision_accounts.mjs 20",
+    "atau isi manual: format ada di komentar atas file ini.",
+  ].join(String.fromCharCode(10)));
   process.exit(2);
 }
 const acc = JSON.parse(fs.readFileSync(accPath, "utf8"));
