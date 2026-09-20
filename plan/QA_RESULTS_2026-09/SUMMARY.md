@@ -88,3 +88,11 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - `create-pakasir-payment` ada di produksi tapi tak ada di repo — TIDAK diaudit/dicatat (Pakasir sedang dibekukan).
 - Uji Forgot PIN di device setelah deploy: sebelum kunci → "Layanan email belum dikonfigurasi." (pesan asli tampil, bukan non-2xx); setelah RESEND_API_KEY terpasang (nilai SALAH = anon key Supabase, bukan `re_...`) → "Gagal mengirim email kode." dan baris `email_otps` tercatat (hash 64 char, TTL valid). Alur autentikasi→tabel→rate limit→panggilan Resend terbukti jalan; tinggal kunci Resend yang benar.
 - `delete-account` ter-deploy; anon → 401, GET → 405. Penghapusan file sungguhan BELUM diuji (butuh akun uji sekali pakai).
+
+## Update 2026-09-20 (sesi lanjutan)
+
+- **Lock PIN trainer**: idle 15 menit (`IDLE_MINUTES`), sentuhan di dalam `Modal` kini mereset idle lewat `lib/security/activityBus.ts` + `lib/ScaledModal.tsx`. Dev build terverifikasi benar; build/OTA di device user perlu diperbarui agar keluhan "terkunci saat aktif" hilang.
+- **Kalender trainer**: badge jumlah sesi per tanggal (hijau = semua terkonfirmasi, oranye = ada `pending_confirmation`), pill "N perlu konfirmasi" di header bulan, ringkasan hari terpilih. Terverifikasi di device (tgl 13: badge "1", "1 sesi · semua terkonfirmasi").
+- **Forgot PIN / SMTP**: secret host/port/user/from sudah diset; masih 535 karena `SMTP_PASSWORD` untuk noreply@mycoachid.com belum diganti user. Kode + `error_log` diagnosis siap.
+- **MyCoach-Web** (admin 5199 + publik 5198): typecheck, build admin, build publik, paritas skema, konsistensi lintas peran (5 lulus), regresi RLS anon (9 lulus, 0 gagal) semua hijau. Situs publik: 7 rute × HP/desktop tanpa overflow/error konsol. Skrip `verify-all`/`consistency-check` diperbaiki (path app `MyCoach` → `MyCoach-Aplikasi`).
+- **Belum**: uji admin dalam sesi login (perlu user login sendiri — kredensial tidak boleh diketik agen); RLS customer/admin di `rls-check` butuh `RLS_*_EMAIL`.
