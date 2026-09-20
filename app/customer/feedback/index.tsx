@@ -256,21 +256,14 @@ const FeedbackScreen: React.FC<{ onCloseModal?: () => void }> = ({
 
           if (completeRpcErr) {
             logErrorToServer({ error: completeRpcErr, tag: "FeedBack:complete_booking_session" });
-            // Fallback: minimal jangan biarkan customer terjebak di status
-            // "menunggu konfirmasi" kalau RPC gagal.
-            if (bk?.sessions) {
-              const updatedSessions = (bk.sessions as any[]).map((s: any) => {
-                const sTime = String(s.time ?? "").slice(0, 5);
-                if (s.date === params.date && sTime === sessionTimeVal && s.status === "waiting_customer_confirm") {
-                  return { ...s, status: "completed", confirmed_at: new Date().toISOString() };
-                }
-                return s;
-              });
-              await supabase
-                .from("bookings")
-                .update({ sessions: updatedSessions, updated_at: new Date().toISOString() })
-                .eq("id", params.bookingId);
-            }
+            // Tidak ada fallback update langsung: server menolak status `completed` di luar RPC ini
+            // (trigger bookings_guard_session_status) dan trainer harus dibayar bersamaan.
+            showAppAlert({
+              type: "error",
+              title: "Konfirmasi belum berhasil",
+              message: "Sesi belum bisa ditandai selesai. Periksa koneksi lalu coba lagi dari Aktivitas.",
+            });
+            return;
           }
         } catch (completeErr) {
           logErrorToServer({ error: completeErr, tag: "FeedBack:complete_booking_session" });

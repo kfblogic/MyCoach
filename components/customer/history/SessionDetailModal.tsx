@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, ScrollView, Modal, Image } from "react-na
 import { LinearGradient } from "expo-linear-gradient";
 // Ikon paket Figma; nama lama dipertahankan sebagai alias agar JSX tak berubah.
 import { CrossIcon as XMarkIcon, BankIcon as CreditCardIcon, LocationIcon as MapPinIcon } from "@lib/icons";
-import { getPublicUrl } from "@lib/getBucketUrl";
+import SignedImage from "@components/ui/SignedImage";
 import { openMapsNavigation } from "@lib/openMapsNavigation";
 
 type TrainingSessionReport = {
@@ -354,8 +354,9 @@ const SessionDetailModal: React.FC<Props> = ({
                                 className="bg-[#222222] rounded-xl overflow-hidden w-1/3"
                                 style={{ aspectRatio: 3 / 4 }}
                               >
-                                <Image
-                                  source={{ uri: getPublicUrl(url, "training-session-photos") }}
+                                <SignedImage
+                                  bucket="training-session-photos"
+                                  path={url}
                                   className="w-full h-full"
                                   resizeMode="cover"
                                 />

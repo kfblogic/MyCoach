@@ -5,7 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 
 import HeaderActions, { useHeaderContentTop } from "@ui/BackChatHeader";
 import { CategoryLoader } from "@ui/CategoryLoader";
-import { useCoachReviews, getReportPhotoUrl } from "@hooks/useCoachReviews";
+import { useCoachReviews } from "@hooks/useCoachReviews";
 import { C, F } from "@components/auth/AuthTokens";
 import { cw } from "@lib/responsive";
 import { heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -144,22 +144,6 @@ export default function CoachReviews() {
                   </View>
                 ) : null}
 
-                {review.photos.length ? (
-                  <View style={{ flexDirection: "row", gap: cw(2), marginTop: cw(2.6) }}>
-                    {review.photos.slice(0, 4).map((path) => (
-                      <Image
-                        key={path}
-                        source={{ uri: getReportPhotoUrl(path) }}
-                        style={{
-                          width: cw(13),
-                          height: cw(13),
-                          borderRadius: cw(2),
-                          backgroundColor: C.surfaceAlt,
-                        }}
-                      />
-                    ))}
-                  </View>
-                ) : null}
               </View>
             );
           })

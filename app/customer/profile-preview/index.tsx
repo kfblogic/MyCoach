@@ -41,7 +41,7 @@ import {
   type TrainingSessionReport,
 } from "@hooks/useTrainingSessionReportsRealtime";
 
-import { getPublicUrl } from "@lib/getBucketUrl";
+import SignedImage from "@components/ui/SignedImage";
 import { C } from "@components/auth/AuthTokens";
 
 type StatusType = "completed";
@@ -654,13 +654,9 @@ export default function CustomerProfilePreview() {
                                 className="bg-[#222222] rounded-xl overflow-hidden w-[30%]"
                                 style={{ aspectRatio: 3 / 4 }}
                               >
-                                <Image
-                                  source={{
-                                    uri: getPublicUrl(
-                                      url,
-                                      "training-session-photos"
-                                    ),
-                                  }}
+                                <SignedImage
+                                  bucket="training-session-photos"
+                                  path={url}
                                   className="w-full h-full"
                                   resizeMode="cover"
                                 />
