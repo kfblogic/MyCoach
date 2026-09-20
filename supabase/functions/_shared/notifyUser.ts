@@ -8,9 +8,9 @@
 // Keduanya best-effort: keputusan admin sudah tersimpan sebelum fungsi ini
 // dipanggil, jadi gangguan provider email tidak boleh membatalkannya.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sendMail, mailConfigured } from "./mailer.ts";
 
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-const FROM = Deno.env.get("ADMIN_NOTIFY_FROM") ?? "MyCoach Indonesia <onboarding@resend.dev>";
+const FROM = Deno.env.get("ADMIN_NOTIFY_FROM") || undefined;
 
 export type NotifyEvent =
   | "verification_approved"
@@ -135,28 +135,16 @@ export async function notifyUser(
   else notified = true;
 
   let emailed = false;
-  if (RESEND_API_KEY && opts.email) {
-    try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: FROM,
-          to: [opts.email],
-          subject: c.subject,
-          html: emailHtml(c, opts.extra ? escapeHtml(opts.extra) : null),
-        }),
-      });
-      if (res.ok) emailed = true;
-      else console.error("notifyUser: resend gagal", res.status, await res.text().catch(() => ""));
-    } catch (e) {
-      console.error("notifyUser: resend error", e);
-    }
-  } else if (!RESEND_API_KEY) {
-    console.warn("notifyUser: RESEND_API_KEY belum diset — email dilewati.");
+  if (mailConfigured() && opts.email) {
+    const mail = await sendMail({
+      from: FROM,
+      to: opts.email,
+      subject: c.subject,
+      html: emailHtml(c, opts.extra ? escapeHtml(opts.extra) : null),
+    });
+    emailed = mail.ok;
+  } else if (!mailConfigured()) {
+    console.warn("notifyUser: email belum dikonfigurasi (SMTP_* / RESEND_API_KEY) — email dilewati.");
   }
 
   return { notified, emailed };

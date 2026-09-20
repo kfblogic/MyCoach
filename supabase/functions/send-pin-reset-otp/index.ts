@@ -3,14 +3,14 @@
 //
 // Penerima SELALU email milik pemanggil (diambil dari token, bukan dari body),
 // jadi tidak ada cara mengirim kode ke alamat orang lain.
-// Provider email: Resend — sama dengan send-health-assessment (secret RESEND_API_KEY).
+// Email lewat _shared/mailer.ts: SMTP (secret SMTP_*) bila ada, kalau tidak Resend (RESEND_API_KEY).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sendMail, mailConfigured } from "../_shared/mailer.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-const FROM = Deno.env.get("PIN_RESET_FROM") ?? "MyCoach Indonesia <onboarding@resend.dev>";
+const FROM = Deno.env.get("PIN_RESET_FROM") || undefined; // kosong -> mailer memilih dari secret yang ada
 
 const PURPOSE = "pin_reset";
 const TTL_MINUTES = 10;
@@ -51,7 +51,7 @@ function emailHtml(code: string) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!RESEND_API_KEY) return json({ error: "Layanan email belum dikonfigurasi." }, 503);
+  if (!mailConfigured()) return json({ error: "Layanan email belum dikonfigurasi." }, 503);
 
   const authHeader = req.headers.get("Authorization") ?? "";
   if (!authHeader) return json({ error: "missing authorization" }, 401);
@@ -96,23 +96,16 @@ Deno.serve(async (req) => {
     return json({ error: "Gagal membuat kode." }, 500);
   }
 
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: FROM,
-      to: [user.email],
-      subject: `Kode reset PIN MyCoach: ${code}`,
-      html: emailHtml(code),
-    }),
+  const mail = await sendMail({
+    from: FROM,
+    to: user.email,
+    subject: `Kode reset PIN MyCoach: ${code}`,
+    html: emailHtml(code),
   });
-
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    console.error("resend failed", res.status, detail);
+  if (!mail.ok) {
+    // Kode yang sudah tersimpan tidak berguna kalau email gagal terkirim — batalkan supaya
+    // tidak menghabiskan jatah rate limit user.
+    await admin.from("email_otps").delete().eq("user_id", user.id).eq("purpose", PURPOSE).eq("code_hash", codeHash);
     return json({ error: "Gagal mengirim email kode." }, 502);
   }
 
