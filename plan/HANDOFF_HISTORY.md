@@ -2,7 +2,7 @@
 
 > Baca file ini PERTAMA. Lalu baca `CLAUDE.md` (aturan proyek), `context.md`/`context-trainer.md`/`context-customer.md`/`design.md`/`agents.md`,
 > `plan/PRD_PAKASIR_PAYMENTS.md` (uang/Pakasir) dan `plan/QA_RESULTS_2026-09/SUMMARY.md` (laporan QA berjalan).
-> Ditulis 2026-09-20. Tanda: ✅ selesai/terverifikasi · ⚠️ ada tapi belum teruji penuh · ❌ belum · ❓ perlu dicek · ⏸️ sengaja ditunda pemilik.
+> Ditulis & diperbarui 2026-09-20 (terakhir: setelah integritas sesi v2, audit `create-pakasir-payment`, OTA `5d2bb575`/`4970ac2c`). Tanda: ✅ selesai/terverifikasi · ⚠️ ada tapi belum teruji penuh · ❌ belum · ❓ perlu dicek · ⏸️ sengaja ditunda pemilik.
 
 ---
 ## 1. Konteks proyek
@@ -86,10 +86,10 @@ Figma rebuild customer & trainer (Sign In/Up OAuth-only, PIN, Home, Booking, Cha
 - ⚠️ **Belum**: konfirmasi sesi selesai oleh customer di device; chat dua arah bersamaan; simulasi tulis 100 user (`scripts/loadtest/write_sim.mjs`, butuh akun uji dari pemilik); iPhone/iPad fisik; aksi tulis admin di produksi (setujui/tolak penarikan, hapus akun, kirim pengumuman).
 
 ### 4.3 Deploy & rilis 2026-09-20
-- **OTA production** (runtime 1.0.1): android `a844b87d-11c3-4582-888a-37c699b6c368`, ios `d5a7d343-cb84-4772-8a4d-f622d3d072bb` (pesan "status sesi server, chat atomik, foto sesi privat, lock PIN"). Sebelumnya: android `247dbe21…`, ios `7b83901b…`.
-- **Migration ter-apply** (semua idempoten, sudah dijalankan berkali-kali tanpa masalah): `customer_health_history`, `session_status_integrity`, `training_session_photos_private`, `chat_append_message_rpc` (+ sebelumnya `profiles_privacy_step1/2`, `notifications_security_step1_rpc/step2_lockdown`, `security_hardening_rpc_views`, `customer_trainer_privacy_step1/step2_lockdown`, `bookings_protect_ownership`, `customer_video_views_dedupe`, `email_otp`, `payment_settings_max_trainer_distance`, `trainer_price_per_booking_type`).
+- **OTA production** (runtime 1.0.1) — terbaru: android `5d2bb575-f505-41bd-807b-e02f26bb079c`, ios `4970ac2c-9d5b-4d3e-a469-c438d22b1148` (pembatalan/reschedule via RPC di History customer & trainer). Sebelumnya: android `a844b87d-11c3-4582-888a-37c699b6c368`, ios `d5a7d343-cb84-4772-8a4d-f622d3d072bb` (status sesi server, chat atomik, foto sesi privat, lock PIN); `247dbe21…`/`7b83901b…` (lock modal + badge kalender).
+- **Migration ter-apply** (semua idempoten, sudah dijalankan berkali-kali tanpa masalah): `customer_health_history`, `session_status_integrity`, `session_status_integrity_v2`, `training_session_photos_private`, `chat_append_message_rpc` (+ sebelumnya `profiles_privacy_step1/2`, `notifications_security_step1_rpc/step2_lockdown`, `security_hardening_rpc_views`, `customer_trainer_privacy_step1/step2_lockdown`, `bookings_protect_ownership`, `customer_video_views_dedupe`, `email_otp`, `payment_settings_max_trainer_distance`, `trainer_price_per_booking_type`).
 - **Panel admin di-hosting** ke `dashboard.mycoachid.com` (bundle `index-B6IPJ6wC.js`), `.htaccess` (HTTPS + SPA + header keamanan `X-Frame-Options DENY`, `nosniff`, `noindex`).
-- Commit penting App: `7771b97` lock modal, `7264349` badge kalender, `793742f` status sesi+bucket privat, `df50c8b` chat atomik, `07a1f24`…`46701af` skrip uji. Web: `f15bc48` batas jarak, `4e702cb` gabung Transaksi (masuk/keluar), `dc7336f` doc deploy.
+- Commit penting App: `7771b97` lock modal, `7264349` badge kalender, `793742f` status sesi+bucket privat, `df50c8b` chat atomik, `07a1f24`…`46701af` skrip uji. `b412877` integritas sesi v2 + klien RPC, `8fc66ab` snapshot `create-pakasir-payment`, `de26c36` versi aman (belum deploy), `28d5d64` delete-account sapu foto sesi. Web: `f15bc48` batas jarak, `4e702cb` gabung Transaksi (masuk/keluar), `dc7336f` doc deploy, `a5772bc`/`0bb5023` skrip & penunjuk handoff.
 
 ## 5. Status komponen produksi
 
@@ -103,7 +103,7 @@ Figma rebuild customer & trainer (Sign In/Up OAuth-only, PIN, Home, Booking, Cha
 | Paritas kolom kode↔DB (`MyCoach-Web: node scripts/schema-parity.mjs`) | ✅ tidak ada kolom yang diminta tapi hilang |
 
 ### Edge Functions (probe anon)
-`create-pakasir-payment` (ada di produksi, **tak ada di repo**), `create-pakasir-package-payment`, `create-pakasir-topup-payment` (401), `pakasir-webhook` (200), `confirm-package-payment`, `book_with_points_or_package` (401, tak dipakai), `send-pin-reset-otp` (401), `verify-pin-reset-otp`, `send-whatsapp-otp`, `verify-whatsapp-otp`, `push-chat-notification` (401), `delete-account` (401), Midtrans (410/403 sengaja mati). Detail Pakasir → PRD.
+`create-pakasir-payment` (ada di produksi; **snapshot kini di repo** commit `8fc66ab`, versi aman `de26c36` BELUM ter-deploy), `create-pakasir-package-payment`, `create-pakasir-topup-payment` (401), `pakasir-webhook` (200), `confirm-package-payment`, `book_with_points_or_package` (401, tak dipakai), `send-pin-reset-otp` (401), `verify-pin-reset-otp`, `send-whatsapp-otp`, `verify-whatsapp-otp`, `push-chat-notification` (401), `delete-account` (401; **kode terbaru menyapu foto sesi privat — perlu deploy ulang oleh pemilik**), Midtrans (410/403 sengaja mati). Detail Pakasir → PRD.
 
 ### Secrets Supabase (terakhir diketahui)
 Ada: `GOWA_BASE_URL`, `GOWA_BASIC_AUTH`, `MIDTRANS_*` (lama), `SMTP_HOST=mail.mycoachid.com`, `SMTP_PORT=465`, `SMTP_USERNAME=noreply@mycoachid.com`, `MAIL_FROM`, `APP_BASE_URL`, `SUPABASE_*`.
@@ -118,6 +118,7 @@ Redirect URLs hanya: `com.arkehil.mycoach://callback`, `my-coach://callback`, `e
 | `scripts/loadtest/run.mjs [users] [rounds]` | beban BACA anon (aman) |
 | `scripts/loadtest/anon_probe.mjs` | probe baca 31 tabel sensitif tanpa login |
 | `scripts/sql/test_session_status_integrity.sql` | uji trigger/RPC status sesi (rollback) |
+| `scripts/sql/test_session_guard_v2.sql` | uji v2: sesi baru/hilang, batas 1 jam, trainer cancel, refund (13 uji, rollback) |
 | `scripts/sql/test_money_and_chat.sql` | uji uang + chat (rollback) |
 | `scripts/loadtest/provision_accounts.mjs [N]` | **dijalankan pemilik** (`SERVICE_ROLE_KEY=… node …`): buat 1 trainer + N customer uji → `.accounts.json` (gitignored) |
 | `scripts/loadtest/write_sim.mjs [N] [msgs]` | uji TULIS: booking, percobaan curang, konfirmasi trainer, chat bersamaan, penyelesaian sesi + cek uang |
@@ -172,3 +173,96 @@ Perintah baku uji SQL: lihat §3.
 3. Baca §2–§3 dan `CLAUDE.md`; jalankan `npx tsc --noEmit` (App) & `npm run typecheck` (Web) sebagai baseline.
 4. Tanyakan pemilik: status pembaruan Pakasir, dan apakah item backlog A sudah dikerjakan.
 5. Setiap perubahan: uji → perbarui dokumen terkait → commit terpisah (Conventional Commits) → push setelah pemilik setuju.
+
+## 11. PROMPT AWAL siap-tempel untuk Claude di perangkat baru
+
+Salin blok di bawah ini sebagai pesan pertama di sesi Claude baru (setelah kedua repo di-clone, lihat §10):
+
+```
+Kamu melanjutkan proyek MyCoach (Expo/React Native + Supabase + panel admin web). Baca berurutan:
+1) plan/HANDOFF_HISTORY.md  (WAJIB, seluruhnya)  2) CLAUDE.md  3) plan/PRD_PAKASIR_PAYMENTS.md
+4) plan/QA_RESULTS_2026-09/SUMMARY.md  5) context.md, context-trainer.md, context-customer.md, design.md, agents.md bila menyentuh area terkait.
+Aturan: jawab dalam Bahasa Indonesia; kode/komentar teknis Inggris; commit Conventional Commits TANPA trailer Co-Authored-By;
+Pakasir (pembayaran) DIBEKUKAN — jangan ubah/deploy/uji alur uang sampai pemilik memberi kabar; SMTP password & rotasi kunci DITUNDA
+sampai akhir; JANGAN mengetik password/PIN, membuat akun, atau memegang service key — itu tugas pemilik; perintah produksi yang diblokir
+classifier diberikan ke pemilik sebagai satu baris berawalan "!" (bash: pakai slash biasa, tanpa cd D:\, tanpa placeholder <...>).
+Mulai dengan: git pull kedua repo, npx tsc --noEmit (App) & npm run typecheck (Web), baca backlog §7 di handoff, lalu tanyakan pemilik
+prioritas. Perbarui dokumentasi + laporan QA setiap selesai satu pekerjaan.
+```
+
+## 12. Perintah siap-salin untuk pemilik (yang tidak bisa dijalankan agen)
+
+Semua diketik di terminal sesi Claude dengan awalan `!` (bash; **jangan** ada `cd D:\...`; cwd sudah folder `MyCoach-Aplikasi`).
+
+| Tujuan | Perintah |
+|---|---|
+| Deploy ulang `delete-account` (sapu foto sesi privat) | `! npx -y supabase@latest functions deploy delete-account --use-api --project-ref udarzatkwekcxrzekbkn` |
+| Buat akun uji (1 trainer + 20 customer) | `! SERVICE_ROLE_KEY=ISI_KEY_ASLI node scripts/loadtest/provision_accounts.mjs 20` |
+| Uji tulis + konkurensi + uang | `! node scripts/loadtest/write_sim.mjs 20 5` |
+| Bersihkan akun uji | `! SERVICE_ROLE_KEY=ISI_KEY_ASLI node scripts/loadtest/deprovision_accounts.mjs` |
+| Uji SQL status sesi v1 / v2 / uang+chat (aman, rollback) | `! npx -y supabase@latest db query --linked --project-ref udarzatkwekcxrzekbkn -f scripts/sql/test_session_status_integrity.sql` (ganti berkas: `test_session_guard_v2.sql`, `test_money_and_chat.sql`) |
+| Publish OTA | `! npx -y eas-cli@latest update --channel production --platform android --message "..." --non-interactive` lalu ulangi `--platform ios` |
+| Apply migration Top Up (HANYA setelah Pakasir dibuka) | `! npx -y supabase@latest db query --linked --project-ref udarzatkwekcxrzekbkn -f supabase/migrations/customer_point_topup.sql` |
+Tanpa `ISI_KEY_ASLI` tanda `< >` dan spasi; jangan tempel key ke chat.
+
+Yang HARUS dilakukan pemilik di dashboard (bukan perintah): (1) Supabase → Authentication → URL Configuration → tambah Redirect URL `https://dashboard.mycoachid.com/**`; (2) nanti: reset password mailbox `noreply@mycoachid.com` di cPanel lalu isi secret `SMTP_PASSWORD`; (3) nanti: rotasi kunci yang pernah bocor; (4) saat Pakasir dibuka: set secret `PAKASIR_API_KEY`, cek URL webhook di dashboard Pakasir.
+
+## 13. Riwayat permintaan pemilik (urut, sebagai memori niat)
+
+1. Stabilisasi menyeluruh: bug, routing, responsif Android/iOS/tablet ("tampilan ngezoom"), uji 3 role (customer/trainer/admin), uji 100 user, uji keamanan/penetrasi ("kalau terdeteksi berarti bagus"), semua fitur dan semua halaman.
+2. Tujuh fitur: batas jarak dari admin web, kunci PIN trainer berbasis idle 15 menit, tag "sedang izin"/"Libur", Set Availability pindah ke Service Setting, filter list coach customer, perbaikan + upload video, ukuran layar/teks/ikon bisa diatur user dalam persen ("seperti pengaturan HP").
+3. Beri akses penuh & perintah siap-salin untuk deploy/migration; lanjutkan sampai tuntas.
+4. **Hentikan pembayaran Pakasir** (akan ada pembaruan dari sisi Pakasir).
+5. Forgot PIN via email: SMTP domain sendiri (contact/help/noreply@mycoachid.com), tanpa `!npx` bila bisa lewat browser (Domainesia). Kunci Resend ditinggalkan (tak ada domain terverifikasi).
+6. Kunci PIN trainer masih terkunci saat aktif → diperbaiki (Modal menyentuh reset idle).
+7. Badge jumlah sesi/konfirmasi di kalender trainer.
+8. Uji menyeluruh 3 panel admin + jalankan MyCoach-Web (admin + profil) untuk uji role admin.
+9. Commit + push semua; publish OTA; password & secret **nanti setelah development sempurna**.
+10. Hosting panel admin ke Domainesia (`dashboard.mycoachid.com`) + uji setelah hosting.
+11. Kerjakan backlog agen: status sesi divalidasi server, bucket foto sesi privat, modal-sebagai-rute, uji tulis 100 user — jalankan migration; "SMTP password dihentikan dulu".
+12. Uji dua sisi (customer menyelesaikan sesi, chat bersamaan) dengan akun uji.
+13. Dokumentasi lengkap (riwayat, PRD Pakasir, plan) untuk Claude di perangkat lain → file ini.
+
+## 14. Temuan keamanan: tabel status akhir
+
+| # | Temuan | Status |
+|---|---|---|
+| 1 | `profiles` terbaca semua user login (email, HP, alamat…) | ✅ ditutup |
+| 2 | `customer`/`trainer` terbaca lintas-user (poin, penghasilan) | ✅ ditutup |
+| 3 | Notifikasi bisa disisipkan klien ke user lain | ✅ RPC `send_notification` |
+| 4 | RPC definer terbuka ke anon | ✅ dikunci |
+| 5 | Kepemilikan booking bisa dialihkan | ✅ trigger |
+| 6 | `push-chat-notification` tanpa auth (phishing push) | ✅ JWT + peserta |
+| 7 | OTP memakai `Math.random` | ✅ CSPRNG |
+| 8 | `delete-account` bucket salah (KTP/selfie tak terhapus) | ✅ kode + deploy lama; ⏳ deploy ulang untuk sapuan foto sesi |
+| 9 | Trainer bisa membayar diri (`complete_booking_session` invoker) | ✅ definer + hanya customer |
+| 10 | Status sesi bisa dipaksa/dihapus/dibatalkan langsung; refund poin tanpa pembatalan | ✅ trigger v1+v2, refund wajib sesi cancelled |
+| 11 | Foto sesi customer publik | ✅ bucket privat + signed URL |
+| 12 | Chat kehilangan pesan (lost update) | ✅ RPC atomik |
+| 13 | Webhook Pakasir booking/paket tak diverifikasi | ⏸️ ditulis di PRD P0-1, belum diperbaiki (Pakasir dibekukan) |
+| 14 | `create-pakasir-payment` tanpa auth/kepemilikan, nominal dari klien | ⏸️ versi aman ada di repo, belum deploy (PRD P0-2) |
+| 15 | Top Up rusak (migration + `PAKASIR_API_KEY` belum) | ⏸️ menunggu Pakasir |
+| 16 | Rasio refund poin 10× | ❓ keputusan bisnis |
+| 17 | Reset password admin tak kembali ke domain admin | ⏳ pemilik tambah Redirect URL |
+| 18 | Password/kunci pernah tertulis di chat | ⏸️ rotasi di akhir |
+
+## 15. Indeks dokumen
+
+| Berkas | Isi |
+|---|---|
+| `plan/HANDOFF_HISTORY.md` | file ini — konteks, aturan, gotcha, riwayat, status, backlog, prompt awal |
+| `plan/PRD_PAKASIR_PAYMENTS.md` | PRD + arsitektur + audit + matriks uji + rencana pembayaran Pakasir |
+| `plan/QA_RESULTS_2026-09/SUMMARY.md` | laporan QA berjalan (angka uji, bukti, temuan) |
+| `plan/QA_RESULTS/*`, `plan/QA_LIVE_TESTING_TRAINER.md` | batch uji trainer lama (S1–S31, G1–G7) |
+| `CLAUDE.md`, `context*.md`, `design.md`, `agents.md` | aturan proyek + arsitektur + UI (wajib sinkron) |
+| `MyCoach-Web/docs/DEPLOY_ADMIN.md`, `HANDOFF.md`, `QA_ADMIN.md`, `VERIFIKASI.md` | deploy admin, penunjuk serah-terima, QA admin, verifikasi |
+| `scripts/sql/*.sql`, `scripts/loadtest/*.mjs` | uji SQL rollback, beban baca, uji tulis, akun uji |
+| memori pribadi Claude (`~/.claude/projects/.../memory/`) | catatan lokal perangkat lama; TIDAK ikut ke perangkat baru — semua isi pentingnya sudah ada di file ini |
+
+## 16. Pertanyaan terbuka untuk pemilik (ringkasan)
+1. Pembaruan Pakasir: apa yang berubah, kapan boleh dilanjutkan? (PRD §9)
+2. Rasio refund poin & rencana bayar-dengan-poin.
+3. Batas waktu bayar/kedaluwarsa booking online; kebijakan refund uang.
+4. Exercise Library: sengaja kosong atau perlu diisi?
+5. Akun uji untuk uji tulis 100 user & uji dua sisi kapan disiapkan?
+6. iPhone/iPad fisik untuk uji (butuh build EAS/TestFlight untuk `supportsTablet`).
