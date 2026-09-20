@@ -96,3 +96,9 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - **Forgot PIN / SMTP**: secret host/port/user/from sudah diset; masih 535 karena `SMTP_PASSWORD` untuk noreply@mycoachid.com belum diganti user. Kode + `error_log` diagnosis siap.
 - **MyCoach-Web** (admin 5199 + publik 5198): typecheck, build admin, build publik, paritas skema, konsistensi lintas peran (5 lulus), regresi RLS anon (9 lulus, 0 gagal) semua hijau. Situs publik: 7 rute × HP/desktop tanpa overflow/error konsol. Skrip `verify-all`/`consistency-check` diperbaiki (path app `MyCoach` → `MyCoach-Aplikasi`).
 - **Belum**: uji admin dalam sesi login (perlu user login sendiri — kredensial tidak boleh diketik agen); RLS customer/admin di `rls-check` butuh `RLS_*_EMAIL`.
+
+## Update 2026-09-20 (OTA + admin login)
+- **OTA production** terbit (runtime 1.0.1): android `247dbe21-…`, ios `7b83901b-…` (commit 8a81d98). Export `--platform=all` gagal karena bundle web butuh `@lottiefiles/dotlottie-react` → publish per platform.
+- **Admin dalam sesi login (dilogin user)**: 28 rute sidebar render tanpa error JS/overflow; Pengaturan memuat batas jarak 8 km; verifikasi 0 pending. Aksi tulis (simpan/setujui/hapus) tidak diuji di produksi.
+- **Probe skema (anon REST)**: `trainer_availability.prices_by_type`, `trainer_video_comments`, `email_otps`, `payment_settings.max_trainer_distance_km` ADA. `customer_health_history` TIDAK ADA → `supabase/migrations/customer_health_history.sql` belum ter-apply (riwayat Health Assessment customer error). MENUNGGU user.
+- `exercises` kosong (seed contoh belum jalan).
