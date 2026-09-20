@@ -99,7 +99,7 @@ Poin trainer = rupiah (1:1). Kredit per sesi oleh `complete_booking_session` (ha
 6. `confirm-package-payment` tanpa auth (hanya membaca status `payments`; mengaktifkan paket bila `paid`) — wajibkan JWT + kepemilikan.
 7. Booking dibuat SEBELUM bayar → booking yatim `pending_payment`. Belum ada job kedaluwarsa yang membatalkan/menghapus booking belum lunas & melepas slot (`notify_customer_on_payment_expired` hanya notifikasi). Perlu `pg_cron`/edge job + kebijakan (mis. 30 menit).
 8. Tidak ada **rekonsiliasi** (job yang membandingkan `payments` pending dengan `transactiondetail` Pakasir untuk webhook yang hilang).
-9. Tidak ada **refund uang** (pembatalan hanya mengembalikan kuota paket; booking online yang dibatalkan tidak dikembalikan dananya). Perlu kebijakan + alur admin.
+9. **Refund poin** (`customer_refund_for_booking`, klaim sekali per booking): sejak 2026-09-20 wajib ada sesi `cancelled`; rasio tetap harga/100 poin (10x nilai 1 poin = Rp 1.000) — putuskan sebelum poin bisa dipakai membayar. Tidak ada **refund uang** (pembatalan hanya mengembalikan kuota paket; booking online yang dibatalkan tidak dikembalikan dananya). Perlu kebijakan + alur admin.
 10. Tarik dana: transfer manual → tidak ada jejak audit bahwa transfer sudah dilakukan selain status admin. Pertimbangkan bukti transfer (upload) & tanggal.
 11. Pajak 5% & biaya layanan: belum ada pencatatan akuntansi (pendapatan platform vs kewajiban pajak). Butuh keputusan bisnis.
 

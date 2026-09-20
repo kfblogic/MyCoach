@@ -1,4 +1,3 @@
-import { sendNotification } from "@lib/notifications/sendNotification";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -376,63 +375,64 @@ const CustomerHistory: React.FC = () => {
     try {
       const { bookingId, sessions: newSessions } = reschedDraft;
 
-      const { data: b, error } = await supabase
-        .from("bookings")
-        .select("sessions, customer_id, trainer_id, service_category_id")
-        .eq("id", bookingId)
-        .maybeSingle();
-
-      if (error || !b) {
-        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa memuat data booking." });
+      if (!newSessions.length) {
+        showAppAlert({ type: "error", title: "Gagal", message: "Jadwal baru belum dipilih." });
         return;
       }
 
-      const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
+      // Aturan reschedule (lead time, status sesi, konfirmasi ulang trainer) ditegakkan di server lewat RPC
+      // reschedule_booking_session; update langsung ke bookings.sessions kini ditolak trigger bila melanggar.
+      const hm = (t: string) => String(t).slice(0, 5);
+      const byDateTime = (a: { date: string; time: string }, c: { date: string; time: string }) =>
+        `${a.date} ${hm(a.time)}`.localeCompare(`${c.date} ${hm(c.time)}`);
 
-      if (!oldSessions.length) {
-        showAppAlert({ type: "error", title: "Gagal", message: "Booking ini belum memiliki sesi." });
-        return;
-      }
-
-      let merged: { date: string; time: string; status?: string }[] = [];
+      const pairs: { oldDate: string; oldTime: string; date: string; time: string }[] = [];
 
       if (newSessions.length === 1 && sessionModalItem && sessionModalItem.bookingId === bookingId && selectedSessionTime) {
-        const targetDate = sessionModalItem.date;
-        const targetTime = selectedSessionTime;
-        const replacement = newSessions[0];
-
-        merged = oldSessions.map((s) => {
-          const sTime = s.time.slice(0, 5);
-          if (s.date === targetDate && sTime === targetTime) {
-            return { ...s, date: replacement.date, time: replacement.time, status: "upcoming" as const };
-          }
-          return s;
+        pairs.push({
+          oldDate: sessionModalItem.date,
+          oldTime: selectedSessionTime,
+          date: newSessions[0].date,
+          time: hm(newSessions[0].time),
         });
       } else {
-        const preserved = oldSessions.filter((s) => {
-          const st = s.status ?? "";
-          return st === "completed" || st === "cancelled" || st === "ongoing";
+        const { data: b, error } = await supabase.from("bookings").select("sessions").eq("id", bookingId).maybeSingle();
+        if (error || !b) {
+          showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa memuat data booking." });
+          return;
+        }
+        const active = ((b.sessions ?? []) as { date: string; time: string; status?: string }[])
+          .filter((s) => ["upcoming", "pending_confirmation"].includes(s.status ?? "upcoming"))
+          .sort(byDateTime);
+        const sortedNew = [...newSessions].sort(byDateTime);
+        if (active.length !== sortedNew.length) {
+          showAppAlert({
+            type: "error",
+            title: "Gagal",
+            message: `Jumlah jadwal baru harus sama dengan jumlah sesi yang belum berjalan (${active.length}).`,
+          });
+          return;
+        }
+        active.forEach((s, i) =>
+          pairs.push({ oldDate: s.date, oldTime: hm(s.time), date: sortedNew[i].date, time: hm(sortedNew[i].time) }),
+        );
+      }
+
+      for (const p of pairs) {
+        if (p.oldDate === p.date && p.oldTime === p.time) continue;
+        const { error: rpcErr } = await supabase.rpc("reschedule_booking_session", {
+          p_booking_id: bookingId,
+          p_old_date: p.oldDate,
+          p_old_time: p.oldTime,
+          p_new_date: p.date,
+          p_new_time: p.time,
         });
-
-        const upcomingNew = newSessions.map((s) => ({ date: s.date, time: s.time, status: "upcoming" as const }));
-        merged = [...preserved, ...upcomingNew];
+        if (rpcErr) {
+          showAppAlert({ type: "error", title: "Gagal", message: rpcErr.message || "Tidak bisa menyimpan perubahan jadwal." });
+          return;
+        }
       }
-
-      const { error: upErr } = await supabase.from("bookings").update({ sessions: merged }).eq("id", bookingId);
-
-      if (upErr) {
-        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa menyimpan perubahan jadwal." });
-        return;
-      }
-
-      await sendNotification({
-        userId: b.trainer_id,
-        type: "rescheduled",
-        title: "Jadwal Diubah Customer",
-        message: "Customer mengubah jadwal sesi latihan.",
-        bookingId: bookingId,
-        data: { customer_id: b.customer_id, service_category_id: b.service_category_id, sessions: newSessions },
-      });
+      // Notifikasi + push ke trainer dikirim oleh RPC.
 
       await AsyncStorage.removeItem(RESCHEDULE_SESSIONS_KEY);
       setReschedDraft(null);
@@ -468,41 +468,28 @@ const CustomerHistory: React.FC = () => {
         return;
       }
 
-      const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
-
-      const updatedSessions = oldSessions.map((s) => {
-        if (s.date === session.date && s.time.slice(0, 5) === session.time.slice(0, 5)) {
-          return { ...s, status: "cancelled" as const };
-        }
-        return s;
+      // Pembatalan lewat RPC: lead-time 1 jam, guard status, dan refund kuota paket ditegakkan di server
+      // (update langsung ke bookings.sessions kini ditolak trigger untuk pelanggaran aturan itu).
+      const { data: cancelRes, error: cancelErr } = await supabase.rpc("cancel_booking_session", {
+        p_booking_id: bookingId,
+        p_date: session.date,
+        p_time: session.time.slice(0, 5),
       });
 
-      const { error: upErr } = await supabase.from("bookings").update({ sessions: updatedSessions }).eq("id", bookingId);
-
-      if (upErr) {
-        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa membatalkan sesi." });
+      if (cancelErr) {
+        showAppAlert({ type: "error", title: "Gagal", message: cancelErr.message || "Tidak bisa membatalkan sesi." });
         return;
       }
 
-      try {
-        const note = `Refund 1 sesi booking ${bookingId} (tanggal ${session.date} jam ${session.time.slice(0, 5)})`;
-        await supabase.rpc("customer_refund_for_booking", { p_booking_id: bookingId, p_note: note });
-      } catch { }
+      // Refund poin hanya bila kuota paket TIDAK dikembalikan (hindari kompensasi ganda).
+      if (!(cancelRes as any)?.package_session_refunded) {
+        try {
+          const note = `Refund 1 sesi booking ${bookingId} (tanggal ${session.date} jam ${session.time.slice(0, 5)})`;
+          await supabase.rpc("customer_refund_for_booking", { p_booking_id: bookingId, p_note: note });
+        } catch { }
+      }
 
-      await sendNotification({
-        userId: b.trainer_id,
-        type: "canceled",
-        title: "Booking Dibatalkan",
-        message: "Customer membatalkan salah satu sesi latihan.",
-        bookingId: bookingId,
-        data: {
-          customer_id: b.customer_id,
-          service_category_id: b.service_category_id,
-          session_date: session.date,
-          session_time: session.time.slice(0, 5),
-        },
-      });
-
+      // Notifikasi + push ke trainer dikirim oleh RPC cancel_booking_session.
       showAppAlert({ type: "success", title: "Berhasil", message: "Sesi berhasil dibatalkan." });
       setSessionModalVisible(false);
       reload();

@@ -75,7 +75,7 @@ Figma rebuild customer & trainer (Sign In/Up OAuth-only, PIN, Home, Booking, Cha
 - ✅ **Bucket `training-session-photos` privat** (`training_session_photos_private.sql`); tampilan lewat `components/ui/SignedImage.tsx`; foto sesi tidak lagi tampil di review publik coach.
 - ✅ **Chat atomik** (`chat_append_message_rpc.sql`, RPC `append_chat_message`): sebelumnya baca-ubah-tulis di klien → pesan hilang bila dua pihak kirim bersamaan; `ChatScreen` memakainya.
 - ✅ Email OTP Forgot PIN via SMTP (fallback Resend): `supabase/functions/_shared/mailer.ts`; tabel `email_otps` di-apply.
-- ⚠️ Sisa (belum ditutup): perubahan **tanggal/jam** sesi dengan status tetap tidak diblokir trigger (customer bisa menggeser jadwal tanpa persetujuan ulang trainer) → butuh alur reschedule lewat RPC saja.
+- ✅ v2 (`session_status_integrity_v2.sql`, 2026-09-20): trigger juga menjaga sesi baru/hilang/pembatalan langsung; refund poin wajib sesi cancelled; klien history customer/trainer dipindah ke RPC. Uji `scripts/sql/test_session_guard_v2.sql` 13/13. ⚠️ Rasio refund poin (harga/100) belum diputuskan (tak sama dengan 1 poin = Rp 1.000).
 
 **Uji (bukti di `plan/QA_RESULTS_2026-09/SUMMARY.md`)**
 - ✅ Beban baca 200 user × 5 putaran (9.000 request): 0 error 5xx, p50≈130 ms, p95≤0,7 s. Probe anon 31 tabel: hanya `trainer_videos` terbaca (disengaja).
@@ -135,8 +135,8 @@ Perintah baku uji SQL: lihat §3.
 5. Apply `customer_point_topup.sql`, set `PAKASIR_API_KEY`, redeploy fungsi Pakasir — **hanya setelah** pemilik menyatakan pembaruan Pakasir selesai (PRD Fase 0–2).
 
 **B. Bisa dikerjakan agen**
-1. Reschedule lewat RPC saja (tutup celah geser jadwal tanpa persetujuan trainer) + trigger memvalidasi perubahan tanggal/jam.
-2. Booking sesi: server-side validasi lebih (mis. `sessions` tak boleh menyusut untuk yang sudah dibayar).
+1. ~~Reschedule lewat RPC + validasi sesi hilang/baru~~ ✅ selesai (v2).
+2. Putuskan rasio refund poin (`customer_refund_for_booking` harga/100 vs 1 poin = Rp 1.000) sebelum bayar-dengan-poin diaktifkan.
 3. Booking yatim `pending_payment`: job kedaluwarsa (butuh keputusan waktu — PRD §5.7).
 4. Audit & commit `create-pakasir-payment` (download dulu) — *baca-saja aman; jangan deploy*.
 5. Seed Exercise Library (4 contoh) via migration.

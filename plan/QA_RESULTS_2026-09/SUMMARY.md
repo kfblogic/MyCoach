@@ -120,3 +120,9 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - Startup: versi 1.0.1, tanpa error JS di logcat; kunci PIN muncul saat cold start (benar).
 - **Chat via RPC atomik `append_chat_message`**: pesan uji dikirim dari trainer → centang ganda, tanpa error; di admin `/chat` pesan tersimpan tepat 1× (preview daftar + thread), tidak ada duplikat.
 - Belum di device: konfirmasi sesi selesai oleh customer (butuh device/akun customer; jalur DB sudah PASS 8/8) dan chat dua arah bersamaan (butuh `write_sim.mjs` + akun uji).
+
+## Integritas sesi v2 (2026-09-20)
+- `session_status_integrity_v2.sql` ter-apply: menutup pemindahan sesi tanpa konfirmasi trainer (customer memberi status `upcoming` sendiri), penghapusan sesi senyap, pembatalan customer <1 jam via update langsung, dan pembatalan trainer langsung tanpa persetujuan; `customer_refund_for_booking` wajib sesi `cancelled`.
+- Uji SQL (rollback): v2 13/13 PASS; regresi v1 8/8, uang+chat 9/9; 0 sisa data. Klien lama yang memakai update langsung untuk kasus itu akan menerima error server (disengaja) — klien baru memakai RPC (lihat context.md).
+- Belum diuji di device: alur pembatalan/reschedule di layar History customer & trainer setelah perubahan klien.
+- Temuan yang belum diputuskan: refund poin memakai harga/100 (10x lebih besar dari nilai 1 poin = Rp 1.000).

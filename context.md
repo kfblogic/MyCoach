@@ -168,3 +168,9 @@ Setiap kali ada perubahan pada script, tampilan, ataupun logika alur program, fi
 - `chat_append_message_rpc.sql`: `append_chat_message` menambah pesan atomik (sebelumnya read-modify-write di klien → pesan hilang saat dua pihak kirim bersamaan). `components/ui/ChatScreen.tsx` memakainya.
 - **Urutan rilis**: apply ketiga migration DULU, baru OTA (klien baru bergantung pada RPC/policy tersebut).
 - Simulasi tulis: `scripts/loadtest/write_sim.mjs` (akun uji di `.accounts.json`, gitignored).
+
+## Integritas sesi v2 + refund (2026-09-20, `session_status_integrity_v2.sql`, sudah ter-apply)
+- Trigger `bookings_guard_session_status` kini juga menjaga: sesi BARU (customer hanya `pending_confirmation`; trainer `pending_confirmation`/`upcoming`), sesi yang HILANG (`ongoing`/`in_progress`/`waiting_customer_confirm`/`completed` tak boleh hilang; sesi aktif hanya boleh diganti sesi baru), pembatalan langsung customer wajib >=1 jam sebelum mulai, dan trainer TIDAK boleh membatalkan sesi terkonfirmasi langsung (wajib `request_cancel_booking_session` + persetujuan customer; menolak `pending_confirmation` tetap boleh).
+- `customer_refund_for_booking`: wajib ada sesi `cancelled`. Rasio refund (harga/100 poin) tidak diubah dan TIDAK konsisten dengan 1 poin customer = Rp 1.000 — putuskan sebelum bayar-dengan-poin diaktifkan.
+- Klien: `app/customer/history/index.tsx` membatalkan lewat RPC `cancel_booking_session` (refund poin hanya bila kuota paket tidak dikembalikan) dan reschedule lewat `reschedule_booking_session` (multi-sesi: dipasangkan urut waktu, jumlah harus sama); `app/trainer/history/index.tsx` menolak sesi pending langsung, selain itu mengajukan pembatalan via RPC (menunggu customer). Notifikasi dikirim oleh RPC (kirim manual dihapus).
+- Uji: `scripts/sql/test_session_guard_v2.sql` (13/13 PASS), regresi `test_session_status_integrity.sql` 8/8 & `test_money_and_chat.sql` 9/9.

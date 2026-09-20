@@ -431,40 +431,68 @@ const TrainerHistory: React.FC = () => {
       }
 
       const oldSessions: { date: string; time: string; status?: string }[] = (b.sessions ?? []) as any[];
+      const current = oldSessions.find(
+        (s) => s.date === session.date && s.time.slice(0, 5) === session.time.slice(0, 5),
+      );
+      const currentStatus = current?.status ?? "upcoming";
 
-      const updatedSessions = oldSessions.map((s) => {
-        if (s.date === session.date && s.time.slice(0, 5) === session.time.slice(0, 5)) {
-          return { ...s, status: "cancelled" as const };
+      if (currentStatus === "pending_confirmation") {
+        // Menolak pesanan yang belum dikonfirmasi: boleh langsung (tidak butuh persetujuan customer).
+        const updatedSessions = oldSessions.map((s) =>
+          s.date === session.date && s.time.slice(0, 5) === session.time.slice(0, 5)
+            ? { ...s, status: "cancelled" as const }
+            : s,
+        );
+        const { error: upErr } = await supabase.from("bookings").update({ sessions: updatedSessions }).eq("id", bookingId);
+        if (upErr) {
+          showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa menolak sesi." });
+          return;
         }
-        return s;
-      });
 
-      const { error: upErr } = await supabase.from("bookings").update({ sessions: updatedSessions }).eq("id", bookingId);
-      if (upErr) {
-        showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa membatalkan sesi." });
+        await sendNotification({
+          userId: b.customer_id,
+          type: "canceled",
+          title: "Sesi Ditolak Coach",
+          message: "Coach tidak dapat menerima salah satu sesi latihan.",
+          bookingId: bookingId,
+          data: {
+            service_category_id: b.service_category_id,
+            session_date: session.date,
+            session_time: session.time.slice(0, 5),
+          },
+        });
+      } else {
+        // Sesi yang sudah dikonfirmasi: trainer TIDAK boleh membatalkan langsung. Ajukan pembatalan —
+        // sesi masuk cancel_pending dan menunggu persetujuan customer (RPC juga menegakkan lead-time 1 jam,
+        // mengirim notifikasi & push ke customer).
+        const startsInMs = toDateTime(session.date, session.time).getTime() - Date.now();
+        if (startsInMs <= 60 * 60 * 1000) {
+          showAppAlert({
+            type: "error",
+            title: "Gagal",
+            message: "Pembatalan hanya dapat diajukan lebih dari 1 jam sebelum pelatihan.",
+          });
+          return;
+        }
+        const { error: reqErr } = await supabase.rpc("request_cancel_booking_session", {
+          p_booking_id: bookingId,
+          p_date: session.date,
+          p_time: session.time.slice(0, 5),
+        });
+        if (reqErr) {
+          showAppAlert({ type: "error", title: "Gagal", message: reqErr.message || "Tidak bisa mengajukan pembatalan." });
+          return;
+        }
+        showAppAlert({
+          type: "success",
+          title: "Permintaan terkirim",
+          message: "Pembatalan menunggu persetujuan customer.",
+        });
+        closeSessionModal();
+        reload();
+        reloadPayments();
         return;
       }
-
-      // refund (kalau ada)
-      try {
-        const note = `Refund 1 sesi booking ${bookingId} (tanggal ${session.date} jam ${session.time.slice(0, 5)})`;
-        await supabase.rpc("customer_refund_for_booking", { p_booking_id: bookingId, p_note: note });
-      } catch { }
-
-      // notif trainer
-      await sendNotification({
-        userId: b.trainer_id,
-        type: "canceled",
-        title: "Booking Dibatalkan",
-        message: "Customer membatalkan salah satu sesi latihan.",
-        bookingId: bookingId,
-        data: {
-          customer_id: b.customer_id,
-          service_category_id: b.service_category_id,
-          session_date: session.date,
-          session_time: session.time.slice(0, 5),
-        },
-      });
 
       showAppAlert({ type: "success", title: "Berhasil", message: "Sesi berhasil dibatalkan." });
       closeSessionModal();
