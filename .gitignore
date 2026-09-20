@@ -52,3 +52,4 @@ yarn-error.*
 # MCP config lokal — berisi Supabase access token, jangan pernah di-commit
 .mcp.json
 scripts/loadtest/.accounts.json
+.claude_*.zip
