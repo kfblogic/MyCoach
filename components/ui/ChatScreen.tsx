@@ -1148,56 +1148,24 @@ const ChatScreen: React.FC<{ meRole?: Role; otherName?: string; searchQuery?: st
         last_sender_id: conv.last_sender_id ?? userId,
       });
     } else {
-      const { data: conv, error: convErr } = await supabase
-        .from("conversations")
-        .select("messages, unread_for_trainer, unread_for_customer")
-        .eq("id", convId)
-        .maybeSingle();
+      // Tambah pesan secara atomik di server (sebelumnya baca-ubah-tulis di klien: pesan hilang bila
+      // dua pihak mengirim bersamaan). Unread juga dihitung di server.
+      const { data: appended, error: appendErr } = await supabase.rpc("append_chat_message", {
+        p_conversation_id: convId,
+        p_message: newJson,
+        p_last_message: lastMessage,
+      });
 
-      if (convErr) {
-        console.log(convErr);
-        showAppAlert({ type: "error", title: "Error", message: "Failed to send message." });
-        return;
-      }
-
-      const messagesJson = ([...(conv?.messages as any[]) ?? [], newJson]) as any[];
-
-      const prevUnreadTrainer = conv?.unread_for_trainer ?? 0;
-      const prevUnreadCustomer = conv?.unread_for_customer ?? 0;
-
-      let newUnreadTrainer = prevUnreadTrainer;
-      let newUnreadCustomer = prevUnreadCustomer;
-
-      if (senderIsTrainer) {
-        newUnreadTrainer = 0;
-        newUnreadCustomer = prevUnreadCustomer + 1;
-      } else if (senderIsCustomer) {
-        newUnreadCustomer = 0;
-        newUnreadTrainer = prevUnreadTrainer + 1;
-      }
-
-      const { error: updErr } = await supabase
-        .from("conversations")
-        .update({
-          messages: messagesJson,
-          last_message: lastMessage,
-          last_message_at: nowIso,
-          last_sender_id: userId,
-          unread_for_trainer: newUnreadTrainer,
-          unread_for_customer: newUnreadCustomer,
-        })
-        .eq("id", convId);
-
-      if (updErr) {
-        console.log(updErr);
+      if (appendErr) {
+        console.log(appendErr);
         showAppAlert({ type: "error", title: "Error", message: "Failed to send message." });
         return;
       }
 
       setConvMeta({
-        unread_for_trainer: newUnreadTrainer,
-        unread_for_customer: newUnreadCustomer,
-        last_sender_id: userId,
+        unread_for_trainer: appended?.unread_for_trainer ?? 0,
+        unread_for_customer: appended?.unread_for_customer ?? 0,
+        last_sender_id: appended?.last_sender_id ?? userId,
       });
     }
 
