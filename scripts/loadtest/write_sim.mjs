@@ -5,7 +5,9 @@
 //   3. trainer mengonfirmasi semua booking (pending->upcoming) paralel
 //   4. customer & trainer saling kirim chat BERSAMAAN ke percakapan yang sama; akhirnya jumlah pesan
 //      harus == yang dikirim (uji lost update; butuh RPC append_chat_message, jika belum -> "CHAT_RPC_MISSING")
-//   5. cleanup: customer membatalkan booking uji
+//   5. penyelesaian sesi: trainer ongoing -> in_progress -> waiting_customer_confirm; customer memanggil RPC
+//      complete_booking_session (harus berhasil SEKALI), panggilan kedua & panggilan trainer HARUS ditolak;
+//      selisih trainer.total_points harus == jumlah points_added (tidak ada pembayaran ganda / hilang)
 // Akun uji (JANGAN akun asli) di scripts/loadtest/.accounts.json (di-gitignore):
 //   { "trainer": {"email":"..","password":".."}, "categoryId": "<uuid service_categories>",
 //     "customers": [ {"email":"..","password":".."}, ... ] }
@@ -48,6 +50,8 @@ const login = async (a) => {
 
 const trainer = await login(acc.trainer);
 const users = [];
+const ptsOf = async () => Number((await call("pts", trainer.token, `/rest/v1/trainer?id=eq.${trainer.id}&select=total_points`)).j?.[0]?.total_points ?? 0);
+const ptsBefore = await ptsOf();
 const t0 = performance.now();
 
 await Promise.all(acc.customers.slice(0, N).map(async (c, i) => {
@@ -103,15 +107,33 @@ await Promise.all(users.map(async (u) => {
   bump(got === MSGS * 2 ? "chat_no_loss" : "CHAT_LOST_MESSAGES");
 }));
 
-// cleanup: customer membatalkan
-await Promise.all(users.map((u) => call("cleanup_cancel", u.me.token, `/rest/v1/bookings?id=eq.${u.b.id}`, {
-  method: "PATCH", prefer: "return=minimal", body: { sessions: [{ date: u.day, time: u.time, status: "cancelled" }] },
-})));
+// penyelesaian sesi
+let paid = 0;
+await Promise.all(users.map(async (u) => {
+  for (const st of ["ongoing", "in_progress", "waiting_customer_confirm"]) {
+    const r = await call("trainer_progress", trainer.token, `/rest/v1/bookings?id=eq.${u.b.id}`, {
+      method: "PATCH", prefer: "return=minimal", body: { sessions: [{ date: u.day, time: u.time, status: st }] },
+    });
+    if (!r.ok) { bump("trainer_progress_fail"); return; }
+  }
+  const rpc = (tok) => call("complete_rpc", tok, "/rest/v1/rpc/complete_booking_session", {
+    method: "POST", body: { p_trainer_id: trainer.id, p_booking_id: u.b.id, p_session_date: u.day, p_session_time: u.time },
+  });
+  const t = await rpc(trainer.token);
+  bump(t.ok ? "MONEY_TRAINER_SELF_COMPLETE" : "trainer_self_complete_blocked");
+  const c1 = await rpc(u.me.token);
+  if (c1.ok) { bump("customer_complete_ok"); paid += Number(c1.j?.points_added ?? 0); } else bump("customer_complete_fail");
+  const c2 = await rpc(u.me.token);
+  bump(c2.ok ? "MONEY_DOUBLE_PAYMENT" : "double_complete_blocked");
+}));
+const ptsAfter = await ptsOf();
+bump(ptsAfter - ptsBefore === paid ? "points_delta_matches" : "MONEY_POINTS_MISMATCH");
+console.log(`poin trainer: ${ptsBefore} -> ${ptsAfter} (selisih ${ptsAfter - ptsBefore}, dibayar RPC ${paid})`);
 
 const dur = ((performance.now() - t0) / 1000).toFixed(1);
 console.log(`\nWRITE SIM: ${users.length}/${N} user aktif, ${dur}s`);
 console.table(Object.fromEntries(Object.entries(lat).map(([k, a]) => [k, { n: a.length, p50: Math.round(pct(a, 0.5)), p95: Math.round(pct(a, 0.95)), max: Math.round(Math.max(...a)) }])));
 console.log("hasil:", cnt);
-const bad = ["GUARD_MISSING", "CHAT_LOST_MESSAGES", "CHAT_RPC_MISSING", "5xx_or_network", "setup_error", "trainer_confirm_fail"].filter((k) => cnt[k]);
+const bad = ["GUARD_MISSING", "CHAT_LOST_MESSAGES", "CHAT_RPC_MISSING", "5xx_or_network", "setup_error", "trainer_confirm_fail", "trainer_progress_fail", "customer_complete_fail", "MONEY_TRAINER_SELF_COMPLETE", "MONEY_DOUBLE_PAYMENT", "MONEY_POINTS_MISMATCH", "booking_insert_fail", "conv_fail"].filter((k) => cnt[k]);
 console.log(bad.length ? `TEMUAN: ${bad.join(", ")}` : "SEMUA PASS");
 process.exit(bad.length ? 1 : 0);
