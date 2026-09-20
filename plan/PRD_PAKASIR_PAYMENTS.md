@@ -41,7 +41,7 @@ Pemetaan status Pakasir → `payments.status`: `completed|success`→`paid`; `pe
 
 | Komponen | Di repo? | Deploy | Catatan |
 |---|---|---|---|
-| Edge `create-pakasir-payment` (booking) | ❌ **TIDAK ADA di repo** | ada (POST kosong→400) | Dipanggil dari `app/customer/booking/index.tsx:1122`, `app/customer/history/index.tsx:559`, `app/customer/bookings/index.tsx:227`. Sumber hanya di Supabase. **Ambil dulu**: `npx supabase@latest functions download create-pakasir-payment --project-ref udarzatkwekcxrzekbkn` lalu commit & audit. |
+| Edge `create-pakasir-payment` (booking) | ✅ sejak 2026-09-20 (snapshot produksi `8fc66ab` + versi aman belum ter-deploy) | ada (POST kosong→400) | Dipanggil dari `app/customer/booking/index.tsx:1122`, `app/customer/history/index.tsx:559`, `app/customer/bookings/index.tsx:227`. Sumber hanya di Supabase. **Ambil dulu**: `npx supabase@latest functions download create-pakasir-payment --project-ref udarzatkwekcxrzekbkn` lalu commit & audit. |
 | Edge `create-pakasir-package-payment` | ✅ | ada (400) | `plan/QA_RESULTS/NEXT_STEPS.md` (28 Jul) menyebut perubahan repo **belum di-deploy**; versi ter-deploy saat ini ❓. |
 | Edge `create-pakasir-topup-payment` | ✅ | ada (401 tanpa JWT) | Wajib JWT, `customer_id` harus = pemanggil, `points` integer 1..10000. Insert `payments` **akan gagal 500** sampai migration top up ter-apply. |
 | Edge `pakasir-webhook` | ✅ | ada (200) | Versi ter-deploy ❓ (catatan lama: v5, 28 Jul). Verifikasi ke Pakasir HANYA untuk `TOPUP-`. |
@@ -90,7 +90,7 @@ Poin trainer = rupiah (1:1). Kredit per sesi oleh `complete_booking_session` (ha
 
 **P0 — sebelum Pakasir dibuka kembali**
 1. **Webhook booking & paket tidak diverifikasi ke Pakasir.** Siapa pun yang tahu/menebak `order_id` dapat POST `status: completed` → booking ditandai lunas (memicu notifikasi trainer) dan **paket sesi aktif gratis** (`is_active=true`, kuota terisi). Hanya `TOPUP-` yang diverifikasi. *Perbaikan*: jalankan `verifyWithPakasir()` untuk SEMUA jenis, bandingkan `amount` dengan `payments.total_amount`, dan tolak bila `PAKASIR_API_KEY` kosong (fail-closed).
-2. **`create-pakasir-payment` tak ada di repo & tidak pernah diaudit.** Klien mengirim `amount/subtotal/tax/service_fee/total`; belum diketahui apakah server menghitung ulang dari DB. Jika mempercayai klien → customer bisa membayar Rp 1 untuk booking Rp 250.000. Juga belum diketahui: cek autentikasi JWT & kepemilikan `booking_id`.
+2. **`create-pakasir-payment` — DIAUDIT 2026-09-20 (snapshot produksi kini di repo, commit `8fc66ab`): tidak aman.** (a) **Tanpa autentikasi user**: siapa pun dengan anon key bisa membuat pembayaran untuk `booking_id` mana pun; (b) **tidak ada cek kepemilikan booking**; (c) **seluruh nominal dipercaya dari klien** — `amount` (dipakai untuk URL Pakasir) dan `total` (disimpan) bisa Rp 1 untuk booking Rp 250.000, dan URL Pakasir bisa berbeda dari `total_amount`; (d) payment pending lama dipakai ulang tanpa memeriksa nominal; (e) tidak menolak booking yang sudah lunas. Kombinasi dengan webhook yang tidak memverifikasi nominal untuk `BOOK-` (P0-1) berarti booking bisa 'lunas' dengan Rp 1. *Perbaikan sudah ditulis di `supabase/functions/create-pakasir-payment/index.ts` (JWT + kepemilikan + hitung ulang subtotal/pajak/biaya dari DB + reuse hanya bila nominal sama + tolak yang sudah lunas) — BELUM di-deploy (Pakasir dibekukan) dan belum dijalankan di Deno; catatan: total server bisa berbeda beberapa rupiah dari yang ditampilkan UI bila pembulatan berbeda → tampilkan `computed` dari respons.*
 3. **`PAKASIR_API_KEY` belum diset** → top up tidak pernah mengkredit (aman tapi fitur mati). Setelah diset, verifikasi ulang seluruh rute.
 4. **Migration top up belum ter-apply** (`payments.customer_id`, `customer_points_history.ref`, RPC). Top up gagal 500 saat insert.
 5. **Webhook tanpa autentikasi.** Tambahkan token rahasia di URL webhook (dikonfigurasi di dashboard Pakasir, mis. `?k=<random>`), bandingkan konstan-waktu; log percobaan gagal ke `error_log`.
@@ -119,7 +119,7 @@ Prasyarat: akun uji customer+trainer (`scripts/loadtest/provision_accounts.mjs`,
 | T6 | Top up tanpa PIN benar | tidak lanjut | ❌ |
 | B1 | Booking online: bayar → status | `payments.paid`, notif trainer sekali, sesi tetap pending_confirmation | ❌ |
 | B2 | Webhook booking palsu (order_id tebakan) | **harus ditolak** setelah perbaikan P0-1 | ❌ (saat ini LOLOS — celah) |
-| B3 | Klien memalsukan `amount` di `create-pakasir-payment` | server pakai harga DB | ❌ (kode belum ada di repo) |
+| B3 | Klien memalsukan `amount` di `create-pakasir-payment` | server pakai harga DB | ❌ (SAAT INI LOLOS di produksi; versi aman belum ter-deploy) |
 | B4 | Tutup WebView sebelum bayar | booking tetap pending, tidak lunas, slot dilepas setelah kedaluwarsa | ❌ |
 | B5 | Bayar lalu tutup app | webhook tetap menandai lunas; buka app → status benar | ❌ |
 | B6 | Trainer konfirmasi → mulai → selesai → customer konfirmasi | poin trainer +harga sesi, sekali | ✅ (SQL, 2026-09-20: `scripts/sql/test_money_and_chat.sql` 9/9) ; device ❌ |
@@ -134,7 +134,7 @@ Prasyarat: akun uji customer+trainer (`scripts/loadtest/provision_accounts.mjs`,
 ## 7. Rencana pengerjaan (setelah pemilik mengizinkan Pakasir dibuka)
 
 **Fase 0 — Persiapan (tanpa risiko uang)**
-- `functions download create-pakasir-payment` → commit ke repo → audit (autentikasi, hitung ulang harga, kepemilikan booking, idempotensi `order_id`).
+- ✅ `create-pakasir-payment` sudah di-download & diaudit (lihat P0-2); versi aman ada di repo, tinggal ditinjau, diuji di Deno/sandbox Pakasir, lalu di-deploy pemilik.
 - Bandingkan versi ter-deploy vs repo untuk `pakasir-webhook`, `create-pakasir-package-payment`, `create-pakasir-topup-payment` (download & diff).
 - Konfirmasi ke pemilik: apa yang berubah di Pakasir (slug/API/format webhook/biaya)? Sesuaikan konstanta.
 

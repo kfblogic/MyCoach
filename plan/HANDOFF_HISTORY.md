@@ -138,7 +138,7 @@ Perintah baku uji SQL: lihat §3.
 1. ~~Reschedule lewat RPC + validasi sesi hilang/baru~~ ✅ selesai (v2).
 2. Putuskan rasio refund poin (`customer_refund_for_booking` harga/100 vs 1 poin = Rp 1.000) sebelum bayar-dengan-poin diaktifkan.
 3. Booking yatim `pending_payment`: job kedaluwarsa (butuh keputusan waktu — PRD §5.7).
-4. Audit & commit `create-pakasir-payment` (download dulu) — *baca-saja aman; jangan deploy*.
+4. ✅ `create-pakasir-payment` di-download & diaudit (tidak aman: tanpa auth/kepemilikan, nominal dari klien). Versi aman ada di repo, BELUM di-deploy — tinjau + uji sandbox + deploy oleh pemilik saat Pakasir dibuka (PRD P0-2).
 5. Seed Exercise Library (4 contoh) via migration.
 6. Uji device dua sisi (customer konfirmasi selesai) bila ada akun uji/perangkat kedua.
 7. Uji aksi tulis admin dengan data uji (setujui/tolak penarikan, blokir akun).
