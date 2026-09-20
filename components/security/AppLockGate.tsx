@@ -8,6 +8,7 @@
 // Anak-anaknya tetap ter-mount di balik overlay supaya state layar tidak hilang
 // setiap kali terkunci.
 import { installPickerGuard, isSystemPickerOpen } from "@lib/security/pickerGuard";
+import { setActivityHandler } from "@lib/security/activityBus";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -188,6 +189,12 @@ export default function AppLockGate({
     return () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
     };
+  }, [resetIdle]);
+
+  // Sentuhan di <Modal> (lib/ScaledModal.tsx) juga mereset idle.
+  useEffect(() => {
+    setActivityHandler(resetIdle);
+    return () => setActivityHandler(null);
   }, [resetIdle]);
 
   // Tombol back Android tidak boleh melewati overlay.

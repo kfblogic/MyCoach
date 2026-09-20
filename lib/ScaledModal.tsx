@@ -3,7 +3,9 @@
 // lib/modalStack.ts, dan modal TERATAS merender popup AppAlert inline. Tanpa ini, di iOS
 // showAppAlert() yang dipanggil saat modal lain terbuka tidak tampil (satu modal native saja).
 import React, { useEffect, useId } from "react";
+import { View } from "react-native";
 import { InlineAppAlert } from "@components/ui/AppAlert";
+import { touchActivity } from "@lib/security/activityBus";
 import { useModalStack } from "./modalStack";
 
 // Path ini dilewatkan alias (asal impor = file ini) sehingga menunjuk ke Modal asli RN.
@@ -23,10 +25,25 @@ function TrackedModal(props: any) {
     return () => pop(id);
   }, [visible, id, push, pop]);
 
+  // Modal = window native terpisah: sentuhan di dalamnya TIDAK sampai ke View akar AppLockGate,
+  // jadi user yang aktif di dalam modal tetap dianggap idle dan terkunci. Tangkap sentuhan di sini.
   return (
     <ModalImpl {...props}>
-      {props.children}
-      {visible && isTop ? <InlineAppAlert /> : null}
+      <View
+        style={{ flex: 1 }}
+        pointerEvents="box-none"
+        onStartShouldSetResponderCapture={() => {
+          touchActivity();
+          return false;
+        }}
+        onMoveShouldSetResponderCapture={() => {
+          touchActivity();
+          return false;
+        }}
+      >
+        {props.children}
+        {visible && isTop ? <InlineAppAlert /> : null}
+      </View>
     </ModalImpl>
   );
 }
