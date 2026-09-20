@@ -20,7 +20,14 @@ const env = Object.fromEntries(
     .map((l) => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim().replace(/^["']|["']$/g, "")])
 );
 const URL_ = env.EXPO_PUBLIC_SUPABASE_URL, KEY = env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-const acc = JSON.parse(fs.readFileSync(new URL("./.accounts.json", import.meta.url), "utf8"));
+const accPath = new URL("./.accounts.json", import.meta.url);
+if (!fs.existsSync(accPath)) {
+  console.error("scripts/loadtest/.accounts.json belum ada.
+Buat dulu akun uji: SERVICE_ROLE_KEY=<key asli, tanpa tanda < >> node scripts/loadtest/provision_accounts.mjs 20
+(atau isi manual: lihat format di komentar atas file ini).");
+  process.exit(2);
+}
+const acc = JSON.parse(fs.readFileSync(accPath, "utf8"));
 const N = Math.min(Number(process.argv[2] ?? 100), acc.customers.length);
 const MSGS = Number(process.argv[3] ?? 5);
 
