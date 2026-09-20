@@ -102,3 +102,10 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - **Admin dalam sesi login (dilogin user)**: 28 rute sidebar render tanpa error JS/overflow; Pengaturan memuat batas jarak 8 km; verifikasi 0 pending. Aksi tulis (simpan/setujui/hapus) tidak diuji di produksi.
 - **Probe skema (anon REST)**: `trainer_availability.prices_by_type`, `trainer_video_comments`, `email_otps`, `payment_settings.max_trainer_distance_km` ADA. `customer_health_history` TIDAK ADA → `supabase/migrations/customer_health_history.sql` belum ter-apply (riwayat Health Assessment customer error). MENUNGGU user.
 - `exercises` kosong (seed contoh belum jalan).
+
+## Uji produksi admin — https://dashboard.mycoachid.com (2026-09-20, sesi login admin oleh user)
+- **Deploy**: cPanel File Manager, docroot `/home/mycoachi/dashboard.mycoachid.com`; bundle `index-B6IPJ6wC.js` = build lokal; header keamanan aktif; SPA deep link OK; prosedur di `MyCoach-Web/docs/DEPLOY_ADMIN.md`.
+- **Tanpa login**: 5 rute terproteksi (termasuk rute tak dikenal) redirect ke `/login`, 0 error konsol.
+- **Dengan login**: 28 halaman sidebar render (0 error JS/unhandled rejection, 0 overflow horizontal). Transaksi Masuk (12 transaksi) & Keluar (4 permintaan penarikan), modal Gerakan Baru, Pengaturan (batas jarak 8 km) OK. Drawer detail user: 7 trainer × 7 tab + 15 customer × 5 tab = 0 error.
+- **TEMUAN**: `https://dashboard.mycoachid.com/**` belum ada di Redirect URLs Supabase Auth (hanya skema app + `localhost:8081/**`). "Forgot Password" admin memakai `${origin}/reset-password` → tautan email tidak akan kembali ke admin. Perlu ditambahkan user di Authentication → URL Configuration.
+- Tidak diuji (menulis data produksi): simpan pengaturan, setujui/tolak penarikan, hapus/blokir akun, kirim notifikasi.
