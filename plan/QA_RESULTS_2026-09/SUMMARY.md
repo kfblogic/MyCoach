@@ -115,3 +115,8 @@ Perangkat: Samsung SM-A225F (adb), Expo dev + Metro. Akun uji: trainer `techvexo
 - Uji trigger (`scripts/sql/test_session_status_integrity.sql`, transaksi di-rollback): 8/8 PASS; 0 sisa data uji (poin/booking 2099 = 0).
 - OTA production: android `a844b87d-11c3-4582-888a-37c699b6c368`, ios `d5a7d343-cb84-4772-8a4d-f622d3d072bb` (runtime 1.0.1).
 - Residual: perubahan tanggal/jam sesi dengan status tetap belum dipaksa lewat RPC; uji tulis 100 user (`write_sim.mjs`) menunggu akun uji; SMTP_PASSWORD & rotasi kunci ditunda atas permintaan user.
+
+## Uji device setelah migration (2026-09-20, trainer di device Samsung, dev build = kode repo terbaru)
+- Startup: versi 1.0.1, tanpa error JS di logcat; kunci PIN muncul saat cold start (benar).
+- **Chat via RPC atomik `append_chat_message`**: pesan uji dikirim dari trainer → centang ganda, tanpa error; di admin `/chat` pesan tersimpan tepat 1× (preview daftar + thread), tidak ada duplikat.
+- Belum di device: konfirmasi sesi selesai oleh customer (butuh device/akun customer; jalur DB sudah PASS 8/8) dan chat dua arah bersamaan (butuh `write_sim.mjs` + akun uji).
