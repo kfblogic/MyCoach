@@ -69,23 +69,26 @@ export default function TrainerCalendarScreen() {
   const sessionsInMonth = useMemo(() => {
     const prefix = `${year}-${String(month).padStart(2, "0")}`;
     let count = 0;
+    let pending = 0;
     const byDate: Record<string, { booking: TrainerHistoryBooking; date: string; time: string; status?: string }[]> = {};
     bookings.forEach((b) => {
       b.sessions.forEach((s) => {
         if (!s.date.startsWith(prefix)) return;
         if ((s.status ?? "").toLowerCase() === "cancelled") return;
         count += 1;
+        if ((s.status ?? "").toLowerCase() === "pending_confirmation") pending += 1;
         if (!byDate[s.date]) byDate[s.date] = [];
         byDate[s.date].push({ booking: b, date: s.date, time: s.time, status: s.status });
       });
     });
-    return { count, byDate };
+    return { count, pending, byDate };
   }, [bookings, year, month]);
 
   const markedDates = useMemo(() => {
     const marks: Record<string, any> = {};
-    Object.keys(sessionsInMonth.byDate).forEach((d) => {
-      marks[d] = { marked: true, dotColor: "#E56D61" };
+    Object.entries(sessionsInMonth.byDate).forEach(([d, list]) => {
+      const pending = list.filter((x) => (x.status ?? "").toLowerCase() === "pending_confirmation").length;
+      marks[d] = { marked: true, count: list.length, pending };
     });
     marks[selectedDate] = {
       ...(marks[selectedDate] || {}),
@@ -124,6 +127,8 @@ export default function TrainerCalendarScreen() {
   const DayCell = ({ date, state, marking, onPress }: any) => {
     const isSelected = !!marking?.selected;
     const hasSession = !!marking?.marked;
+    const count: number = marking?.count ?? 0;
+    const pending: number = marking?.pending ?? 0;
     const isToday = state === "today";
     const isDisabled = state === "disabled";
     return (
@@ -144,8 +149,28 @@ export default function TrainerCalendarScreen() {
         <Text style={{ color: isSelected ? "#1C1C1C" : isDisabled ? "#444" : colors.text, fontWeight: isSelected ? "700" : "400", fontSize: 13 }}>
           {date.day}
         </Text>
-        {hasSession && !isSelected && (
-          <View style={{ position: "absolute", bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: "#E56D61" }} />
+        {/* Badge jumlah sesi di tanggal itu: oranye bila ada yang menunggu konfirmasi, hijau bila semua sudah
+            dikonfirmasi. Tetap tampil saat tanggal dipilih (kontras dijaga lewat border gelap). */}
+        {hasSession && count > 0 && (
+          <View
+            accessibilityLabel={`${count} sesi${pending ? `, ${pending} menunggu konfirmasi` : ""}`}
+            style={{
+              position: "absolute",
+              top: -6,
+              right: -6,
+              minWidth: 16,
+              height: 16,
+              paddingHorizontal: 3,
+              borderRadius: 8,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: pending > 0 ? "#E0974D" : "#2AC659",
+              borderWidth: 1.5,
+              borderColor: C.bg,
+            }}
+          >
+            <Text style={{ color: "#0A0A0A", fontSize: 9, fontWeight: "800", lineHeight: 12 }}>{count > 9 ? "9+" : count}</Text>
+          </View>
         )}
       </TouchableOpacity>
     );
@@ -185,6 +210,11 @@ export default function TrainerCalendarScreen() {
               numerik itu satu-satunya di seluruh aplikasi. */}
           <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>{monthLabel}</Text>
           <Text style={{ color: "#E7CA66", fontSize: 13 }}>{sessionsInMonth.count} {t("calendar", "sessions")}</Text>
+          {sessionsInMonth.pending > 0 && (
+            <View style={{ backgroundColor: "#2F2821", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <Text style={{ color: "#E0974D", fontSize: 11, fontWeight: "700" }}>{sessionsInMonth.pending} perlu konfirmasi</Text>
+            </View>
+          )}
         </View>
         <View style={{ flexDirection: "row", gap: 16 }}>
           <TouchableOpacity onPress={() => changeMonth(-1)}>
@@ -252,6 +282,15 @@ export default function TrainerCalendarScreen() {
           <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>{t("calendar", "sessions")}</Text>
           <Text style={{ color: colors.subtext, fontSize: 13 }}>{dayLabel}</Text>
         </View>
+        {sessionsForSelectedDay.length > 0 && (
+          <Text style={{ color: colors.subtext, fontSize: 12, marginTop: -6, marginBottom: 10 }}>
+            {sessionsForSelectedDay.length} sesi
+            {(() => {
+              const p = sessionsForSelectedDay.filter((x) => (x.status ?? "").toLowerCase() === "pending_confirmation").length;
+              return p > 0 ? ` · ${p} menunggu konfirmasi · ${sessionsForSelectedDay.length - p} terkonfirmasi` : " · semua terkonfirmasi";
+            })()}
+          </Text>
+        )}
 
         {sessionsForSelectedDay.length === 0 ? (
           <Text style={{ color: colors.subtext, fontStyle: "italic", fontSize: 13 }}>Tidak ada sesi di tanggal ini.</Text>
