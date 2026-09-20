@@ -139,10 +139,10 @@ Perintah baku uji SQL: lihat §3.
 2. Putuskan rasio refund poin (`customer_refund_for_booking` harga/100 vs 1 poin = Rp 1.000) sebelum bayar-dengan-poin diaktifkan.
 3. Booking yatim `pending_payment`: job kedaluwarsa (butuh keputusan waktu — PRD §5.7).
 4. ✅ `create-pakasir-payment` di-download & diaudit (tidak aman: tanpa auth/kepemilikan, nominal dari klien). Versi aman ada di repo, BELUM di-deploy — tinjau + uji sandbox + deploy oleh pemilik saat Pakasir dibuka (PRD P0-2).
-5. Seed Exercise Library (4 contoh) via migration.
+5. Exercise Library kosong (0 gerakan): JANGAN di-seed otomatis — admin punya CRUD dan tabel kemungkinan sengaja dikosongkan; tanya pemilik dulu. (`exercise_library.sql` berisi 4 contoh tanpa `on conflict`, tidak aman dijalankan ulang.)
 6. Uji device dua sisi (customer konfirmasi selesai) bila ada akun uji/perangkat kedua.
 7. Uji aksi tulis admin dengan data uji (setujui/tolak penarikan, blokir akun).
-8. Pindahkan `training-session-photos` sisa path per-user pada `delete-account` (chat-images & foto sesi belum tersapu penuh).
+8. ✅ `delete-account` kini menyapu `training-session-photos` (`trainer-<uid>`, `attachments/<uid>`, `complaints/<uid>`) — **BUTUH DEPLOY ULANG oleh pemilik** (`functions deploy delete-account --use-api`); `chat-images` per-percakapan masih belum tersapu.
 9. Web: `package-lock.json` modified (noise `peer`) — biarkan/reset.
 10. Bersihkan sisa Midtrans (`app/payment/finish.tsx`, `create-midtrans-transaction`, `package_payments`).
 

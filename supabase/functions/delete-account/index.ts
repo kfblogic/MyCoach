@@ -756,6 +756,12 @@ Deno.serve(async (req) => {
       sweepPrefix("certificate", `trainer/${userId}`),
       sweepPrefix("trainer-videos", `trainer/${userId}`),
       sweepPrefix("trainer-photos", userId),
+      // training-session-photos (privat): folder per pemilik unggahan — laporan sesi (trainer),
+      // lampiran manual (trainer), bukti keluhan (customer). Skema path lihat
+      // supabase/migrations/training_session_photos_private.sql.
+      sweepPrefix(TRAINING_PHOTO_BUCKET, `trainer-${userId}`),
+      sweepPrefix(TRAINING_PHOTO_BUCKET, `attachments/${userId}`),
+      sweepPrefix(TRAINING_PHOTO_BUCKET, `complaints/${userId}`),
     ]);
 
     // ============================================================
