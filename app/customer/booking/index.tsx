@@ -23,6 +23,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@lib/supabase";
 import { fetchActiveScheduleBlocks, isSlotBlocked, isTrainerCurrentlyBlocked } from "@lib/booking/scheduleBlocks";
 import { useWorkoutLocation } from "@hooks/customer/useWorkoutLocation";
+import { computeTax } from "@hooks/customer/usePaymentSettings";
+import { idrToPoints } from "@lib/customer/points";
 import { getCorrectedCoords } from "@lib/customer/locationCorrections";
 import { requireCustomerPin } from "@lib/customer/pinGate";
 import { PaymentWebviewModal } from "@components/modal/PaymentWebviewModal";
@@ -68,6 +70,17 @@ function getInitials(name: string) {
 
 const pricePerSessionFallback = 175000;
 const DEFAULT_TAX_RATE = 3.7;
+
+/** Pesan error dari edge function pembayaran (mis. poin tidak cukup, HTTP 402). */
+async function paymentErrorMessage(err: any, fallback: string): Promise<string> {
+  try {
+    const body = await err?.context?.json?.();
+    if (body?.error === "insufficient_points") {
+      return `Poin tidak cukup. Dibutuhkan ${Number(body.needed).toLocaleString("id-ID")} poin, saldo kamu ${Number(body.balance ?? 0).toLocaleString("id-ID")}.`;
+    }
+  } catch {}
+  return fallback;
+}
 const DEFAULT_SERVICE_FEE = 22000;
 const MIN_LEAD_HOURS = 1; // samakan dgn calendarsessions (1 jam, sesuai window notif konfirmasi trainer)
 
@@ -166,7 +179,8 @@ const BookingTrainer: React.FC = () => {
   const [payMode, setPayMode] = useState<PayMode>("online");
   const [packageAvailable, setPackageAvailable] = useState<number | null>(null);
   const [loyaltyPoints, setLoyaltyPoints] = useState<number | null>(null);
-  const [pointsNeeded, setPointsNeeded] = useState(0);
+  // Membeli paket sesi (tab Package Sessions tanpa paket aktif) dengan poin, bukan Pakasir.
+  const [buyWithPoints, setBuyWithPoints] = useState(false);
 
   const [pricePerSession, setPricePerSession] = useState<number>(pricePerSessionFallback);
   const [pricesByType, setPricesByType] = useState<Partial<Record<BookingModeKey, number>>>({});
@@ -456,6 +470,16 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     loadPaymentSettings();
   }, []);
 
+  // Saldo poin customer — dimuat ulang tiap picker metode pembayaran dibuka.
+  useEffect(() => {
+    (async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth?.user) return;
+      const { data } = await supabase.from("customer").select("points").eq("id", auth.user.id).maybeSingle();
+      setLoyaltyPoints(Number(data?.points ?? 0));
+    })();
+  }, [payPickerOpen]);
+
   useEffect(() => {
     const loadOwnerCustomerCode = async () => {
       try {
@@ -611,12 +635,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
   useEffect(() => {
     if (!sessions.length) {
       setSubtotal(0);
-      setPointsNeeded(0);
       return;
     }
     const rawSubtotal = sessions.length * effectivePricePerSession;
     setSubtotal(rawSubtotal);
-    setPointsNeeded(Math.floor((sessions.length * effectivePricePerSession) / 100));
   }, [sessions, effectivePricePerSession]);
 
   const labelMode = (mode: BookingModeKey) => {
@@ -628,9 +650,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
   };
 
   const isPackagePay = payMode === "package";
-  const isLoyaltyPay = payMode === "loyalty";
   /** Mode paket tanpa paket aktif = sedang membeli tier di layar ini. */
   const isBuyingPackage = isPackagePay && !packageId;
+  /** Bayar dengan poin: booking reguler (payMode loyalty) atau pembelian paket (buyWithPoints). */
+  const isLoyaltyPay = payMode === "loyalty" || (isBuyingPackage && buyWithPoints);
 
   // Harga tier sekarang langsung per tipe booking (session_packages[].type) —
   // tidak ada lagi perkalian ×2 hardcode untuk couple.
@@ -641,12 +664,13 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
   }, [isBuyingPackage, selectedTier, packageTiers, bookingMode]);
 
   const effectiveSubtotal = isBuyingPackage ? buyTierPrice : subtotal;
+  // Bayar poin = total penuh (harga + pajak + biaya layanan), sama seperti online; hanya paket yang sudah dibeli gratis.
   const tax =
-    isLoyaltyPay || (isPackagePay && !isBuyingPackage)
+    isPackagePay && !isBuyingPackage
       ? 0
-      : Math.round((effectiveSubtotal * taxRate) / 100);
+      : computeTax(effectiveSubtotal, taxRate); // tax di DB pecahan (0.11) atau persen (11) — helper menangani keduanya
   const serviceFeeApplied =
-    isLoyaltyPay || (isPackagePay && !isBuyingPackage) ? 0 : effectiveSubtotal > 0 ? serviceFee : 0;
+    isPackagePay && !isBuyingPackage ? 0 : effectiveSubtotal > 0 ? serviceFee : 0;
   const total =
     isPackagePay && !isBuyingPackage ? 0 : effectiveSubtotal + tax + serviceFeeApplied;
 
@@ -654,7 +678,17 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
     (bookingMode === "single" || bookingMode === "couple") &&
     packageAvailable !== null &&
     packageAvailable > 0;
-  const canUseLoyalty = false;
+  // 1 poin customer = Rp 1.000, dibulatkan ke atas (harus sama dengan server: Math.ceil(total / 1000)).
+  const pointsNeeded = total > 0 ? idrToPoints(total) : 0;
+  const canUseLoyalty = pointsNeeded > 0 && (loyaltyPoints ?? 0) >= pointsNeeded;
+
+  // Poin tidak cukup lagi (mis. jumlah sesi bertambah) → kembali ke pembayaran online.
+  useEffect(() => {
+    if (pointsNeeded > 0 && loyaltyPoints !== null && loyaltyPoints < pointsNeeded) {
+      if (payMode === "loyalty") setPayMode("online");
+      if (buyWithPoints) setBuyWithPoints(false);
+    }
+  }, [pointsNeeded, loyaltyPoints, payMode, buyWithPoints]);
 
   const fromPackagePage = !!packageId;
 
@@ -856,11 +890,18 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
             service_category_id: resolvedServiceCategoryId,
             package_sessions: selectedTier,
             booking_type: bookingMode === "couple" ? "couple" : "single",
+            pay_with_points: buyWithPoints,
           },
         });
 
-        if (error || !data?.redirect_url) {
-          showAppAlert({ type: "error", title: "Gagal", message: "Tidak bisa membuat pembayaran paket." });
+        if (error || !(data?.redirect_url || data?.paid_with_points)) {
+          showAppAlert({ type: "error", title: "Gagal", message: await paymentErrorMessage(error, "Tidak bisa membuat pembayaran paket.") });
+          return;
+        }
+
+        if (data?.paid_with_points) {
+          showAppAlert({ type: "success", title: "Berhasil", message: `Paket sesi dibeli dengan ${Number(data.points).toLocaleString("id-ID")} poin.` });
+          router.replace("/customer/package-sessions");
           return;
         }
 
@@ -1127,6 +1168,7 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           tax,
           service_fee: serviceFeeApplied,
           total,
+          pay_with_points: isLoyaltyPay,
           customer: {
             id: user.id,
             name: bookingAddress.name,
@@ -1136,8 +1178,16 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
         },
       });
 
-      if (fnErr || !fnRes?.redirect_url) {
-        showAppAlert({ type: "error", title: "Error", message: "Gagal memulai pembayaran. Silakan coba lagi." });
+      if (fnErr || !(fnRes?.redirect_url || fnRes?.paid_with_points)) {
+        showAppAlert({ type: "error", title: "Error", message: await paymentErrorMessage(fnErr, "Gagal memulai pembayaran. Silakan coba lagi.") });
+        return;
+      }
+
+      // Dibayar dengan poin: langsung lunas di server, tidak ada halaman Pakasir.
+      if (fnRes?.paid_with_points) {
+        await AsyncStorage.removeItem("booking_sessions");
+        await AsyncStorage.removeItem("booking_members");
+        router.replace({ pathname: "/customer/booking/result", params: { bookingId: booking.id } });
         return;
       }
 
@@ -1532,10 +1582,10 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
           <CreditCardIcon size={cw(6)} color={C.primary} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: F.bodySemiBold, fontSize: cw(3.4), color: C.textPrimary }}>
-              {payMode === "package" ? "Package Sessions" : payMode === "loyalty" ? "Points" : "Online Payment"}
+              {isLoyaltyPay ? "Points" : isPackagePay && !isBuyingPackage ? "Package Sessions" : "Online Payment"}
             </Text>
             <Text style={{ fontFamily: F.body, fontSize: cw(2.8), color: C.textSecondary }}>
-              QRIS / others payment method. Tax & Service Fee Included
+              {isLoyaltyPay ? `${pointsNeeded.toLocaleString("id-ID")} points. Tax & Service Fee Included` : "QRIS / others payment method. Tax & Service Fee Included"}
             </Text>
           </View>
           <ChevronRightIcon size={cw(4)} color={C.textSecondary} />
@@ -1610,9 +1660,14 @@ setBookingMode((data.booking_type === "couple" ? "couple" : "single") as Booking
               Choose Payment Method
             </Text>
             <PaymentMethodSelector
-              payMode={payMode}
+              payMode={isBuyingPackage ? (buyWithPoints ? "loyalty" : "online") : payMode}
               onChange={(m) => {
-                setPayMode(m);
+                if (isBuyingPackage && (m === "loyalty" || m === "online")) {
+                  // membeli paket: tetap di mode paket, hanya ganti cara bayar (Pakasir vs poin)
+                  setBuyWithPoints(m === "loyalty");
+                } else {
+                  setPayMode(m);
+                }
                 setPayPickerOpen(false);
               }}
               canUsePackage={canUsePackage}

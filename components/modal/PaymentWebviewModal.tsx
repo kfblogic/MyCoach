@@ -3,7 +3,9 @@ import { Modal, View, ActivityIndicator, TouchableOpacity, Text, Linking } from 
 import { WebView } from "react-native-webview";
 import { CrossIcon as XMarkIcon } from "@lib/icons";
 import { showAppAlert } from "@components/ui/AppAlert";
+import { supabase } from "@lib/supabase";
 
+const AUTO_CLOSE_SECONDS = 5;
 const DEEP_LINK_PREFIX = "my-coach://payment/finish";
 const WEB_FINISH_PREFIX = "https://your-domain.tld/payment/finish";
 
@@ -23,22 +25,65 @@ export const PaymentWebviewModal = ({
   title?: string;
 }) => {
   const [loading, setLoading] = useState(true);
+  // null = belum lunas; angka = detik tersisa sebelum popup menutup sendiri
+  const [paidCountdown, setPaidCountdown] = useState<number | null>(null);
   const handledFinishRef = useRef(false);
+  // order_id ada di query URL Pakasir (dibuat edge function) — regex, bukan URL API (RN tak lengkap)
+  const orderId = redirectUrl?.match(/[?&]order_id=([^&#]+)/)?.[1];
 
   useEffect(() => {
     if (visible) {
       handledFinishRef.current = false;
+      setPaidCountdown(null);
       setLoading(true);
     }
   }, [visible, redirectUrl]);
 
-  if (!visible || !redirectUrl) return null;
+  // Pantau status pembayaran di DB (webhook Pakasir yang menandai `paid`).
+  useEffect(() => {
+    if (!visible || !orderId || paidCountdown !== null) return;
+    let stop = false;
+    const check = async () => {
+      const { data } = await supabase
+        .from("payments")
+        .select("status")
+        .eq("order_id", decodeURIComponent(orderId))
+        .maybeSingle();
+      if (!stop && data?.status === "paid") setPaidCountdown(AUTO_CLOSE_SECONDS);
+    };
+    void check();
+    const id = setInterval(check, 3000);
+    return () => {
+      stop = true;
+      clearInterval(id);
+    };
+  }, [visible, orderId, paidCountdown]);
 
   const finishOnce = () => {
     if (handledFinishRef.current) return;
     handledFinishRef.current = true;
     onFinish(bookingId);
   };
+
+  const handleClose = () => {
+    // ✅ saat user menutup modal, kita tetap verifikasi status pembayaran
+    finishOnce();
+    onClose();
+  };
+
+  // Setelah lunas: hitung mundur lalu tutup otomatis (tombol silang tetap bisa dipakai kapan saja).
+  useEffect(() => {
+    if (paidCountdown === null) return;
+    if (paidCountdown <= 0) {
+      handleClose();
+      return;
+    }
+    const t = setTimeout(() => setPaidCountdown(paidCountdown - 1), 1000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paidCountdown]);
+
+  if (!visible || !redirectUrl) return null;
 
   const maybeHandleFinishUrl = (url: string) => {
     // ✅ jangan full bergantung ke ini, hanya bonus trigger
@@ -56,12 +101,6 @@ export const PaymentWebviewModal = ({
     // if (u.includes("transaction_status=") || u.includes("/finish")) { ... }
 
     return false;
-  };
-
-  const handleClose = () => {
-    // ✅ saat user menutup modal, kita tetap verifikasi status pembayaran
-    finishOnce();
-    onClose();
   };
 
   return (
@@ -124,6 +163,15 @@ export const PaymentWebviewModal = ({
                 showAppAlert({ type: "error", title: "Tidak bisa membuka pembayaran", message: "WebView gagal memuat halaman pembayaran. Coba lagi." });
               }}
             />
+
+            {paidCountdown !== null && (
+              <View className="absolute left-0 right-0 bottom-0 bg-[#1D2D22] border-t border-[#2AC659]/40 px-4 py-3">
+                <Text className="text-[#2AC659] font-semibold text-sm text-center">Pembayaran berhasil ✓</Text>
+                <Text className="text-[#A3D9B1] text-xs text-center mt-0.5">
+                  Menutup otomatis dalam {paidCountdown} detik
+                </Text>
+              </View>
+            )}
 
             {loading && (
               <View className="absolute inset-0 items-center justify-center bg-black/20">

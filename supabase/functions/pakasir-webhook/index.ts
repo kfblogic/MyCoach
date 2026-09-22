@@ -16,7 +16,7 @@ const supabase = createClient(SUPABASE_URL!, SERVICE_ROLE_KEY!, {
 });
 
 // Optional: pastikan project sesuai
-const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "vex-technology";
+const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "mycoach-id";
 const PAKASIR_BASE_URL = "https://app.pakasir.com";
 const PAKASIR_API_KEY = Deno.env.get("PAKASIR_API_KEY") ?? "";
 
@@ -32,10 +32,9 @@ function parseOrderType(order_id: string): { kind: OrderKind; id: string | null 
 
 /**
  * Webhook ini tidak ditandatangani: siapa pun yang menebak order_id bisa POST
- * `status: completed`. Untuk uang masuk (top up poin) itu berarti mencetak poin
- * gratis, jadi sebelum mengkredit kita tanya ulang ke Pakasir apakah transaksi
- * dengan nominal itu memang lunas. Tanpa PAKASIR_API_KEY verifikasi dianggap
- * GAGAL (fail-closed) — poin tidak dikredit.
+ * `status: completed`. Sebelum menandai lunas (booking, paket, top up) kita
+ * tanya ulang ke Pakasir apakah transaksi dengan nominal itu memang lunas.
+ * Tanpa PAKASIR_API_KEY verifikasi dianggap GAGAL (fail-closed).
  */
 async function verifyWithPakasir(orderId: string, amount: number): Promise<boolean> {
   if (!PAKASIR_API_KEY) {
@@ -150,6 +149,26 @@ Deno.serve(async (req) => {
       return new Response("OK (payment not found)", { status: 200 });
     }
 
+    // Webhook tidak ditandatangani → status "paid" hanya dipercaya bila nominalnya
+    // sama dengan payments.total_amount DAN Pakasir mengonfirmasi lewat API
+    // (fail-closed). Berlaku untuk SEMUA jenis order (booking, paket, top up).
+    if (payment_status === "paid") {
+      const expected = Number(payment.total_amount ?? NaN);
+      if (!Number.isFinite(expected) || Number(amount ?? NaN) !== expected) {
+        console.error("Amount mismatch, tidak diproses", { order_id, reported: amount, expected });
+        return new Response("OK (amount mismatch)", { status: 200 });
+      }
+      if (!(await verifyWithPakasir(order_id, expected))) {
+        console.error("Gagal diverifikasi ke Pakasir, tidak diproses", { order_id });
+        // 502 (bukan 200) supaya kegagalan sementara di API Pakasir masih bisa di-retry.
+        return new Response("Unverified", { status: 502 });
+      }
+    } else if (payment.status === "paid") {
+      // webhook palsu/telat tidak boleh menurunkan pembayaran yang sudah lunas (mis. menonaktifkan paket)
+      console.log("Payment sudah paid, abaikan status baru", { order_id, status });
+      return new Response("OK (already paid)", { status: 200 });
+    }
+
     // ===== 1) Handle BOOKING =====
     // Catatan: status PEMBAYARAN dilacak di tabel `payments` (lihat bagian 3).
     // Status SESI (`sessions[].status`) adalah alur konfirmasi trainer dan TIDAK
@@ -259,22 +278,8 @@ Deno.serve(async (req) => {
     // ===== 4) Handle TOP UP POIN =====
     // Dijalankan SETELAH payments di-update supaya RPC membaca status 'paid'.
     // Jumlah poin dihitung dari payments.subtotal_amount yang tersimpan, bukan
-    // dari body webhook, dan hanya dikredit kalau verifikasi ke Pakasir lolos.
+    // dari body webhook; nominal & verifikasi Pakasir sudah dicek di atas.
     if (kind === "topup" && payment_status === "paid") {
-      const expected = Number(payment.total_amount ?? NaN);
-      const reported = Number(amount ?? NaN);
-
-      if (!Number.isFinite(expected) || reported !== expected) {
-        console.error("Topup amount mismatch, tidak dikredit", { order_id, reported, expected });
-        return new Response("OK (amount mismatch)", { status: 200 });
-      }
-
-      const verified = await verifyWithPakasir(order_id, expected);
-      if (!verified) {
-        console.error("Topup gagal diverifikasi ke Pakasir, tidak dikredit", { order_id });
-        return new Response("OK (unverified topup)", { status: 200 });
-      }
-
       const { data: credit, error: creditErr } = await supabase.rpc("customer_credit_topup", {
         p_order_id: order_id,
       });

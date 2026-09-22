@@ -85,6 +85,8 @@ export default function CustomerBookingDetail() {
         showAppAlert({ type: "error", title: t("cBookingDetail", "cancelFailed"), message: error.message });
         return;
       }
+      // Booking yang dibayar poin: poin sesi ini dikembalikan (RPC diam bila dibayar online/paket).
+      await supabase.rpc("customer_refund_for_booking", { p_booking_id: detail?.id }).then(() => {}, () => {});
       showAppAlert({ type: "success", title: t("cBookingDetail", "cancelled"), message: t("cBookingDetail", "cancelDone") });
       load(true);
     },
@@ -119,6 +121,9 @@ export default function CustomerBookingDetail() {
       if (error) {
         showAppAlert({ type: "error", title: "Gagal", message: error.message });
         return;
+      }
+      if (approve) {
+        await supabase.rpc("customer_refund_for_booking", { p_booking_id: detail?.id }).then(() => {}, () => {});
       }
       showAppAlert({
         type: "success",

@@ -26,7 +26,7 @@ create unique index if not exists customer_points_history_ref_key
 alter table public.payment_settings
   add column if not exists topup_service_fee integer not null default 2000;
 
--- 4) RPC kredit poin — idempoten. Ledger di-insert DULU dengan
+-- 4) RPC kredit poin — idempoten. Ledger di-insert DULU dengan (predikat `where ref is not null` WAJIB: indeks unik-nya parsial)
 --    `on conflict (ref) do nothing`; kalau webhook dikirim ulang, fungsi berhenti
 --    sebelum `customer.points` bertambah untuk kedua kalinya.
 create or replace function public.customer_credit_topup(p_order_id text)
@@ -72,7 +72,7 @@ begin
 
   insert into public.customer_points_history (customer_id, points, status, note, ref)
   values (v_payment.customer_id, v_points, 'in', 'Top up ' || v_points || ' poin', p_order_id)
-  on conflict (ref) do nothing
+  on conflict (ref) where ref is not null do nothing
   returning id into v_hist_id;
 
   if v_hist_id is null then

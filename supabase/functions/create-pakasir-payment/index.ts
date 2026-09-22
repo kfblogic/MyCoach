@@ -19,7 +19,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
 const PAKASIR_BASE_URL = "https://app.pakasir.com";
-const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "vex-technology";
+const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "mycoach-id";
 
 if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
   console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
@@ -55,7 +55,7 @@ function toNumber(v: unknown, fallback = 0) {
 function buildPakasirUrl(orderId: string, amount: number) {
   return (
     `${PAKASIR_BASE_URL}/pay/${PAKASIR_PROJECT_SLUG}/${amount}` +
-    `?order_id=${encodeURIComponent(orderId)}&qris_only=1`
+    `?order_id=${encodeURIComponent(orderId)}`
   );
 }
 
@@ -170,6 +170,53 @@ Deno.serve(async (req) => {
     if (!(total > 0)) return json({ error: "invalid_total" }, 400);
 
     const computed = { subtotal, tax, service_fee, total, sessions: billable, price_per_session: unit };
+
+    // 4b) Bayar dengan POIN customer (1 poin = Rp 1.000): total penuh (harga + pajak + biaya) dibulatkan
+    // ke atas. Pemotongan poin + penandaan lunas atomik di RPC pay_with_points (service_role).
+    if (body?.pay_with_points === true) {
+      const points = Math.ceil(total / 1000);
+      const pointsOrderId = `POINTS-${booking_id}-${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
+      const { data: pay, error: payErr } = await supabase
+        .from("payments")
+        .insert({
+          booking_id,
+          method: "loyalty_points",
+          status: "pending_payment",
+          subtotal_amount: subtotal,
+          tax_amount: tax,
+          service_fee,
+          total_amount: total,
+          provider: "points",
+          order_id: pointsOrderId,
+          token: null,
+          redirect_url: null,
+        })
+        .select()
+        .single();
+      if (payErr || !pay) {
+        console.error("insert_points_payment_failed", payErr);
+        return json({ error: "insert_payment_failed" }, 500);
+      }
+
+      const { data: spent, error: spendErr } = await supabase.rpc("pay_with_points", {
+        p_payment_id: pay.id,
+        p_points: points,
+      });
+      if (spendErr || !spent?.ok) {
+        await supabase.from("payments").delete().eq("id", pay.id); // jangan tinggalkan baris pending yatim
+        if (spent?.reason === "insufficient_points") {
+          return json({ error: "insufficient_points", balance: spent.balance, needed: points }, 402);
+        }
+        console.error("pay_with_points_failed", spendErr, spent);
+        return json({ error: "pay_with_points_failed" }, 500);
+      }
+
+      // sama seperti webhook Pakasir: notifikasi "Booking Baru" ke trainer saat lunas
+      const { error: notifyErr } = await supabase.rpc("notify_trainer_new_booking_for", { p_booking_id: booking_id });
+      if (notifyErr) console.error("notify_trainer_new_booking_for", notifyErr);
+
+      return json({ paid_with_points: true, points, payment_id: pay.id, order_id: pointsOrderId, computed }, 200);
+    }
 
     // 5) Pakai ulang payment pending HANYA bila nominalnya sama dengan hasil hitung ulang.
     const { data: lastPending, error: lpErr } = await supabase

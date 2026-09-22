@@ -349,7 +349,7 @@
 - `components/trainer/ScheduleBlockModal.tsx`: label **"End Time"** ditambahkan (dulu cuma "Start Time" untuk 2 field), dan semua field pakai `FIELD_BG` (`#1F1F1F` dark / `#F1F1F1` light) menggantikan `colors.input` yang nyaris tidak terbedakan dari background modal.
 - Service Setting: ikon kategori dikecilkan jadi badge `wp(8)` sejajar judul (dulu lingkaran `wp(13)` setinggi kartu), ikon search dipindah ke kanan input sesuai Figma.
 
-## Pakasir — slug project diganti ke `vex-technology`
+## Pakasir — slug project (riwayat: `vex-technology`, sejak 2026-09-20 `mycoach-id`)
 - `create-pakasir-payment` (edge function, tidak ada salinannya di repo — sumbernya hanya di Supabase) sudah memakai default `vex-technology`.
 - `pakasir-webhook` & `create-pakasir-package-payment` sebelumnya masih default `mycoach`, sehingga webhook membuang semua callback dengan alasan "project mismatch" (`project !== PAKASIR_PROJECT_SLUG`) dan pembayaran tidak pernah berubah jadi `paid`. Keduanya sudah diubah di repo; **`pakasir-webhook` sudah di-deploy ulang (v5)**, `create-pakasir-package-payment` belum (alur paket belum dites).
 - Slug tetap dibaca dari env `PAKASIR_PROJECT_SLUG` bila di-set — nilai di kode hanya default.

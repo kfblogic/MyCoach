@@ -1,9 +1,11 @@
 # PRD & Rencana — Pembayaran Pakasir (Top Up Poin, Booking Coach, Paket Sesi, Pencairan Trainer)
 
 > Dokumen serah-terima untuk Claude/pengembang di perangkat lain. Ditulis 2026-09-20 dari pembacaan kode + probe produksi.
-> **Status keseluruhan: pembayaran Pakasir DIBEKUKAN atas permintaan pemilik** ("akan ada yang di-update dari sisi Pakasir")
-> sampai pemilik memberi tahu bahwa pembaruan Pakasir selesai. **Jangan mengubah, men-deploy, atau menguji alur uang Pakasir
-> sebelum ada konfirmasi eksplisit dari pemilik.** Dokumen ini mencatat apa yang ada, apa yang belum diuji, dan urutan pengerjaan.
+> **Status keseluruhan (2026-09-20, sesi lanjutan): pembekuan DICABUT** — pemilik meminta menyambungkan Pakasir sesuai rencana
+> ini (Top Up + pembayaran booking). Proyek Pakasir baru **"MyCoach ID"** (slug `mycoach-id`, **mode Sandbox**, webhook →
+> `https://udarzatkwekcxrzekbkn.supabase.co/functions/v1/pakasir-webhook`) sudah dibuat lewat browser. Kode: default slug diganti,
+> webhook kini memverifikasi SEMUA jenis order (P0-1) — **belum di-deploy**. Urutan pemilik ada di `HANDOFF_HISTORY.md` §4.4.
+> Tetap pegang prinsip: mode Production baru dinyalakan setelah seluruh matriks uji §6 lulus di Sandbox.
 > Tanda: ✅ terverifikasi · ⚠️ ada tapi belum diuji/berisiko · ❌ belum ada / rusak di produksi · ❓ tidak diketahui (perlu dicek).
 
 ---
@@ -23,7 +25,7 @@ MyCoach mempertemukan **customer** dengan **trainer (coach)**. Uang bergerak di 
 Pakasir dipakai sebagai **halaman pembayaran ter-host (QRIS only)**: server membuat URL `https://app.pakasir.com/pay/{slug}/{amount}?order_id=…&qris_only=1`,
 app menampilkannya di WebView, Pakasir memanggil **webhook** saat lunas.
 
-- Project slug: `vex-technology` (env `PAKASIR_PROJECT_SLUG`, default sama).
+- Project slug: `mycoach-id` (env `PAKASIR_PROJECT_SLUG`, default sama; proyek "MyCoach ID" dibuat 2026-09-20, mode **Sandbox**, akun Pakasir `mycoachid`. Slug lama `vex-technology` tidak ada di akun ini.)
 - API verifikasi: `GET https://app.pakasir.com/api/transactiondetail?project=&amount=&order_id=&api_key=` (butuh `PAKASIR_API_KEY`).
 - Webhook Pakasir **tidak ditandatangani**. Body: `{amount, order_id, project, status, payment_method, completed_at}`.
 
@@ -52,7 +54,7 @@ Pemetaan status Pakasir → `payments.status`: `completed|success`→`paid`; `pe
 | RPC `trainer_submit_withdraw(p_points)` | migration `trainer_submit_withdraw_fix_amount.sql`, `trainer_withdraw_note_format.sql` | ✅ ter-apply (28 Jul) | fee Rp 10.000, min > 10.000 poin. |
 | RPC `complete_booking_session` | `session_status_integrity.sql` | ✅ ter-apply 2026-09-20 | Kredit poin trainer; hanya customer pemilik, sekali. |
 | Secret `PAKASIR_API_KEY` | — | ❌ **belum ada** (per `secrets list` terakhir) | Tanpa ini verifikasi top up fail-closed → poin tak dikredit (sengaja). |
-| Secret `PAKASIR_PROJECT_SLUG` | — | default `vex-technology` | ok |
+| Secret `PAKASIR_PROJECT_SLUG` | — | default `mycoach-id` | ok |
 | URL webhook di dashboard Pakasir | — | ❓ | Harus menunjuk `https://udarzatkwekcxrzekbkn.supabase.co/functions/v1/pakasir-webhook`. Verifikasi manual di dashboard Pakasir. |
 
 ### Nilai konfigurasi produksi (`payment_settings`, terbaca di admin `/settings/fees`)

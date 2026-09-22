@@ -554,7 +554,7 @@ export default function CustomerHome() {
               marginHorizontal: H_PAD,
               borderRadius: cw(3.7),
               borderWidth: 1,
-              borderColor: upcomingAccent.main,
+              borderColor: C.primary,
               paddingHorizontal: cw(4),
               paddingVertical: cw(3.7),
               marginBottom: hp("2.2%"),

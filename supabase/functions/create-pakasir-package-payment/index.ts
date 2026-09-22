@@ -5,7 +5,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
 const PAKASIR_BASE_URL = "https://app.pakasir.com";
-const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "vex-technology";
+const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "mycoach-id";
 
 if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
   console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
@@ -39,7 +39,7 @@ function toNumber(v: any, fallback = 0) {
 function buildPakasirUrl(orderId: string, amount: number) {
   return (
     `${PAKASIR_BASE_URL}/pay/${PAKASIR_PROJECT_SLUG}/${amount}` +
-    `?order_id=${encodeURIComponent(orderId)}&qris_only=1`
+    `?order_id=${encodeURIComponent(orderId)}`
   );
 }
 
@@ -275,11 +275,17 @@ Deno.serve(async (req) => {
     const service_category_id = body?.service_category_id ?? null;
     const package_sessions = body?.package_sessions;
     const booking_type: BookingType = normalizeBookingType(body?.booking_type);
+    const payWithPoints = body?.pay_with_points === true;
     console.log(body);
 
     if (!customer_id || !trainer_id) {
       return json({ error: "customer_id & trainer_id wajib" }, 400);
     }
+
+    // Wajib user login dan customer_id harus milik pemanggil (sebelumnya body dipercaya begitu saja).
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    const { data: authData } = token ? await supabase.auth.getUser(token) : { data: { user: null } };
+    if (authData?.user?.id !== customer_id) return json({ error: "Unauthorized" }, 401);
     if (!package_sessions || typeof package_sessions !== "number" || package_sessions <= 0) {
       return json({ error: "package_sessions wajib dan harus > 0" }, 400);
     }
@@ -303,7 +309,7 @@ Deno.serve(async (req) => {
 
     const { data: pendingCps } = await cpsQuery.maybeSingle();
 
-    if (pendingCps?.payment_id) {
+    if (!payWithPoints && pendingCps?.payment_id) {
       const { data: pay } = await supabase
         .from("payments")
         .select("id, order_id, redirect_url, status, total_amount")
@@ -348,7 +354,8 @@ Deno.serve(async (req) => {
     // Harga sudah langsung per tipe booking (session_packages[].type /
     // prices_by_type) — tidak ada lagi perkalian ×2 hardcode untuk couple.
     const subtotal = Math.round(basePackagePrice);
-    const tax = Math.round((subtotal * taxRate) / 100);
+    // payment_settings.tax disimpan pecahan (0.11) oleh admin, atau persen (11) — samakan seperti create-pakasir-payment
+    const tax = Math.round(subtotal * (taxRate > 1 ? taxRate / 100 : taxRate));
     const service_fee = Math.round(serviceFee);
     const total = subtotal + tax + service_fee;
 
@@ -379,6 +386,61 @@ Deno.serve(async (req) => {
     if (cpsErr || !cps) {
       console.error("insert_customer_package_session_failed", cpsErr);
       return json({ error: "insert_customer_package_session_failed" }, 500);
+    }
+
+    // 1b) Bayar dengan POIN customer (1 poin = Rp 1.000, total penuh dibulatkan ke atas): potong poin +
+    // aktifkan paket atomik di RPC pay_with_points.
+    if (payWithPoints) {
+      const points = Math.ceil(total / 1000);
+      const { data: pay, error: payErr } = await supabase
+        .from("payments")
+        .insert({
+          booking_id: null,
+          package_session_id: cps.id,
+          method: "loyalty_points",
+          status: "pending_payment",
+          subtotal_amount: subtotal,
+          tax_amount: tax,
+          service_fee: service_fee,
+          total_amount: total,
+          provider: "points",
+          order_id: `POINTS-${cps.id}-${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`,
+          token: null,
+          redirect_url: null,
+        })
+        .select()
+        .single();
+
+      const cleanup = async () => {
+        if (pay?.id) await supabase.from("payments").delete().eq("id", pay.id);
+        await supabase.from("customer_package_session").delete().eq("id", cps.id);
+      };
+
+      if (payErr || !pay) {
+        console.error("insert_points_payment_failed", payErr);
+        await cleanup();
+        return json({ error: "insert_payment_failed" }, 500);
+      }
+
+      await supabase.from("customer_package_session").update({ payment_id: pay.id }).eq("id", cps.id);
+
+      const { data: spent, error: spendErr } = await supabase.rpc("pay_with_points", {
+        p_payment_id: pay.id,
+        p_points: points,
+      });
+      if (spendErr || !spent?.ok) {
+        await cleanup();
+        if (spent?.reason === "insufficient_points") {
+          return json({ error: "insufficient_points", balance: spent.balance, needed: points }, 402);
+        }
+        console.error("pay_with_points_failed", spendErr, spent);
+        return json({ error: "pay_with_points_failed" }, 500);
+      }
+
+      return json(
+        { package_session_id: cps.id, payment_id: pay.id, paid_with_points: true, points, booking_type, computed: { subtotal, tax, service_fee, total } },
+        200,
+      );
     }
 
     // 2) create payment

@@ -7,7 +7,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
 const PAKASIR_BASE_URL = "https://app.pakasir.com";
-const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "vex-technology";
+const PAKASIR_PROJECT_SLUG = Deno.env.get("PAKASIR_PROJECT_SLUG") ?? "mycoach-id";
 
 /** 1 poin = Rp 1.000 — harus sama dengan lib/customer/points.ts. */
 const POINT_IDR = 1000;
@@ -41,7 +41,7 @@ function toNumber(v: unknown, fallback = 0) {
 function buildPakasirUrl(orderId: string, amount: number) {
   return (
     `${PAKASIR_BASE_URL}/pay/${PAKASIR_PROJECT_SLUG}/${amount}` +
-    `?order_id=${encodeURIComponent(orderId)}&qris_only=1`
+    `?order_id=${encodeURIComponent(orderId)}`
   );
 }
 
